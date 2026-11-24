@@ -3,7 +3,7 @@
 //!
 //! Layout: `index` composes loaded snapshots, `snapshot` owns the on-disk
 //! format and its writer, `source` defines the reader seam and the directory
-//! reader, `fixture` is the in-memory test source (feature `test-support`),
+//! reader, `fixture` is the in-memory test source (feature `testing`),
 //! `aliases` owns one-hop resolution, and `import` holds the one-time
 //! converters (feature `convert`).
 //!
@@ -16,13 +16,13 @@
 pub mod import;
 
 mod aliases;
-#[cfg(feature = "test-support")]
+#[cfg(feature = "testing")]
 mod fixture;
 mod index;
 mod snapshot;
 mod source;
 
-#[cfg(feature = "test-support")]
+#[cfg(feature = "testing")]
 pub use fixture::FixtureSource;
 pub use index::IndexedSources;
 pub use snapshot::{CURRENT_SNAPSHOT_VERSION, ImportReport, SourceSnapshot, write_source};

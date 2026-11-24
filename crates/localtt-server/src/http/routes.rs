@@ -1,10 +1,6 @@
 //! REST handlers and the WebSocket upgrade route (`docs/architecture.md` section 6).
 
-use std::{
-    net::{IpAddr, SocketAddr},
-    path::PathBuf,
-    time::Duration,
-};
+use std::{path::PathBuf, time::Duration};
 
 use axum::{
     Json,
@@ -52,15 +48,13 @@ use super::{
     ApiState,
     ErrorResponse,
     MAX_BODY_BYTES,
-    ServerToken,
     auth::authorize,
     request_id::{REQUEST_ID_HEADER, correlate},
-    url_host,
     ws,
 };
 use crate::{
     app::ContentQuery,
-    identity::Viewer,
+    identity::{InviteSite, Viewer, create_invite, reissue_invite, revoke_invite},
     protocol::{
         CampaignViewDto,
         CommandDto,
@@ -141,17 +135,9 @@ pub(crate) fn router_with_web(state: ApiState, web_dir: PathBuf) -> Router {
 /// The static-asset CSP with every enabled WebSocket origin.
 pub(super) fn content_security_policy(state: &ApiState) -> HeaderValue {
     let mut connect = String::from("'self' ws://127.0.0.1:* ws://localhost:* ws://[::1]:*");
-    for ip in &state.lan_ips {
+    for host in state.lan.connect_hosts() {
         connect.push_str(" ws://");
-        connect.push_str(&url_host(*ip));
-        connect.push_str(":*");
-    }
-    if let Some(host) = &state.lan_host {
-        let host = host
-            .rsplit_once(':')
-            .map_or(host.as_str(), |(host, _)| host);
-        connect.push_str(" ws://");
-        connect.push_str(host);
+        connect.push_str(&host);
         connect.push_str(":*");
     }
     HeaderValue::from_str(&format!(
@@ -182,8 +168,8 @@ fn api_router(state: ApiState) -> Router {
         )
         .route(
             RosterReissueInvite::ROUTE,
-            post(reissue_invite)
-                .delete(revoke_invite)
+            post(reissue_roster_invite)
+                .delete(revoke_roster_invite)
                 .options(preflight),
         )
         .route(
@@ -309,30 +295,14 @@ async fn create_roster_entry(
 ) -> Result<(StatusCode, Json<InviteDto>), ErrorResponse> {
     require_dm(viewer)?;
     let Json(request) = payload.map_err(json_rejection)?;
-    let player = PlayerId::new();
-    let token = ServerToken::generate();
-    state
-        .app
-        .execute(
-            viewer.id,
-            Command::AddPlayer {
-                id: player,
-                display_name: request.display_name,
-                token_hash: Some(token.hash()),
-            },
-        )
+    let site = invite_site(&state, &headers);
+    let invite = create_invite(&state.app, viewer.id, request.display_name, &site)
         .await
         .map_err(ErrorResponse::from)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(InviteDto {
-            player,
-            invite_url: invite_url(&state, &headers, token.expose()),
-        }),
-    ))
+    Ok((StatusCode::CREATED, Json(invite)))
 }
 
-async fn reissue_invite(
+async fn reissue_roster_invite(
     State(state): State<ApiState>,
     Extension(viewer): Extension<Viewer>,
     headers: HeaderMap,
@@ -342,25 +312,14 @@ async fn reissue_invite(
     let Path(raw) = path.map_err(|_| ErrorResponse::malformed())?;
     let player = parse_player_id(&raw)?;
     require_other_seat(&viewer, player)?;
-    let token = ServerToken::generate();
-    state
-        .app
-        .execute(
-            viewer.id,
-            Command::SetPlayerToken {
-                player,
-                token_hash: Some(token.hash()),
-            },
-        )
+    let site = invite_site(&state, &headers);
+    let invite = reissue_invite(&state.app, viewer.id, player, &site)
         .await
         .map_err(ErrorResponse::from)?;
-    Ok(Json(InviteDto {
-        player,
-        invite_url: invite_url(&state, &headers, token.expose()),
-    }))
+    Ok(Json(invite))
 }
 
-async fn revoke_invite(
+async fn revoke_roster_invite(
     State(state): State<ApiState>,
     Extension(viewer): Extension<Viewer>,
     path: Result<Path<String>, PathRejection>,
@@ -369,15 +328,7 @@ async fn revoke_invite(
     let Path(raw) = path.map_err(|_| ErrorResponse::malformed())?;
     let player = parse_player_id(&raw)?;
     require_other_seat(&viewer, player)?;
-    state
-        .app
-        .execute(
-            viewer.id,
-            Command::SetPlayerToken {
-                player,
-                token_hash: None,
-            },
-        )
+    revoke_invite(&state.app, viewer.id, player)
         .await
         .map_err(ErrorResponse::from)?;
     Ok(StatusCode::NO_CONTENT)
@@ -419,79 +370,19 @@ fn parse_player_id(raw: &str) -> Result<PlayerId, ErrorResponse> {
         .map_err(|_| ErrorResponse::malformed())
 }
 
-fn invite_url(state: &ApiState, headers: &HeaderMap, token: &str) -> String {
-    let base = state
-        .lan_host
-        .as_deref()
-        .map(|host| format!("http://{host}"))
-        .or_else(|| {
-            headers
-                .get(ORIGIN)
-                .and_then(|value| value.to_str().ok())
-                .filter(|origin| state.origins.allows(origin))
-                .and_then(origin_base)
-        })
-        .or_else(|| {
-            headers
-                .get(HOST)
-                .and_then(|value| value.to_str().ok())
-                .and_then(host_base)
-        })
-        .or_else(|| {
-            state
-                .lan_ips
-                .first()
-                .map(|ip| format!("http://{}", SocketAddr::new(*ip, state.bound.port())))
-        })
-        .unwrap_or_else(|| loopback_base(state.bound));
-    format!("{base}/#token={token}")
-}
-
-fn origin_base(origin: &str) -> Option<String> {
-    let rest = origin
-        .strip_prefix("http://")
-        .or_else(|| origin.strip_prefix("https://"))?;
-    let host = rest.split('/').next()?;
-    (!is_loopback_host(host)).then(|| origin.trim_end_matches('/').to_owned())
-}
-
-fn host_base(host: &str) -> Option<String> {
-    let host = host.trim();
-    if host.is_empty() || host.chars().any(char::is_whitespace) || is_loopback_host(host) {
-        return None;
+/// What this request reveals about where invite links should point.
+///
+/// An `Origin` only counts when the origin policy allows it.
+fn invite_site<'a>(state: &'a ApiState, headers: &'a HeaderMap) -> InviteSite<'a> {
+    InviteSite {
+        lan: &state.lan,
+        bound: state.bound,
+        origin: headers
+            .get(ORIGIN)
+            .and_then(|value| value.to_str().ok())
+            .filter(|origin| state.origins.allows(origin)),
+        host: headers.get(HOST).and_then(|value| value.to_str().ok()),
     }
-    Some(format!("http://{host}"))
-}
-
-fn is_loopback_host(host: &str) -> bool {
-    if let Some(ip) = host_ip(host) {
-        return ip.is_loopback() || ip.is_unspecified();
-    }
-    let name = host.split(':').next().unwrap_or(host);
-    name.eq_ignore_ascii_case("localhost")
-}
-
-fn host_ip(host: &str) -> Option<IpAddr> {
-    if let Some(rest) = host.strip_prefix('[') {
-        let (ip, _) = rest.split_once(']')?;
-        return ip.parse().ok();
-    }
-    host.parse()
-        .ok()
-        .or_else(|| host.rsplit_once(':').and_then(|(ip, _)| ip.parse().ok()))
-}
-
-fn loopback_base(bound: SocketAddr) -> String {
-    let address = if bound.ip().is_unspecified() {
-        if bound.is_ipv6() {
-            format!("[::1]:{}", bound.port())
-        } else {
-            format!("127.0.0.1:{}", bound.port())
-        }
-    } else {
-        bound.to_string()
-    };
-    format!("http://{address}")
 }
 
 async fn preflight() -> StatusCode {

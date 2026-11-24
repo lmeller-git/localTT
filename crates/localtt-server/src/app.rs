@@ -10,7 +10,7 @@
 
 use std::{
     collections::BTreeSet,
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, Mutex},
     thread::JoinHandle,
     time::{Duration, Instant},
 };
@@ -37,7 +37,10 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use tracing::Instrument;
 
 pub use crate::projection::{ActorStats, CommandOutcome, FeedPage, StreamEvent};
-use crate::{error::AppError, identity::AuthIndex};
+use crate::{
+    error::AppError,
+    identity::{AuthIndex, Registry, VerifiedSnapshot},
+};
 
 /// How many unread requests the actor channel buffers.
 const REQUEST_BUFFER: usize = 64;
@@ -96,7 +99,7 @@ pub struct AppHandle {
 struct Inner {
     sender: mpsc::Sender<Request>,
     content: Arc<dyn ReferenceSource>,
-    auth: Arc<RwLock<Arc<AuthIndex>>>,
+    registry: Arc<Registry>,
     join: Mutex<Option<JoinHandle<()>>>,
     started: Instant,
 }
@@ -104,8 +107,8 @@ struct Inner {
 impl AppHandle {
     /// Starts the actor on a dedicated thread.
     ///
-    /// `snapshot` must be the current durable contents of `store`; the caller
-    /// normally obtains it from [`crate::session::start`]. `env` is owned by
+    /// `snapshot` must be the current durable contents of `store`; its roster
+    /// was verified when the [`VerifiedSnapshot`] was built. `env` is owned by
     /// the actor between commands. `content` must be the same source the
     /// environment serves; content reads use the handle's clone directly and
     /// never enter the actor queue.
@@ -115,23 +118,14 @@ impl AppHandle {
     /// that serialized thread. A panic in the store ends the actor, after
     /// which every request answers [`AppError::ActorGone`].
     ///
-    /// `snapshot` must come from a roster already validated by
-    /// [`crate::session::start`]; a duplicate seat id or token hash is a
-    /// programming error and panics here, because a server cannot choose one
-    /// seat over the other.
-    ///
     /// # Errors
     ///
     /// Returns the runtime-build or OS thread-spawn error if the actor cannot
     /// start.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the roster has a duplicate seat id or full token hash.
     #[inline]
     pub fn start<S>(
         store: S,
-        snapshot: CampaignSnapshot,
+        snapshot: VerifiedSnapshot,
         env: Box<dyn CommandEnv>,
         content: Arc<dyn ReferenceSource>,
     ) -> std::io::Result<Self>
@@ -143,18 +137,19 @@ impl AppHandle {
             .build()?;
         let (sender, receiver) = mpsc::channel(REQUEST_BUFFER);
         let started = Instant::now();
-        let index = AuthIndex::build(&snapshot.campaign)
-            .expect("the caller passed a roster validated by session::start");
-        let auth = Arc::new(RwLock::new(Arc::new(index)));
-        let actor_auth = Arc::clone(&auth);
+        let (snapshot, index) = snapshot.into_parts();
+        let registry = Arc::new(Registry::new(index));
+        let actor_registry = Arc::clone(&registry);
         let join = std::thread::Builder::new()
             .name("localtt-actor".to_owned())
-            .spawn(move || Actor::new(store, snapshot, env, actor_auth).run(receiver, runtime))?;
+            .spawn(move || {
+                Actor::new(store, snapshot, env, actor_registry).run(receiver, runtime);
+            })?;
         Ok(Self {
             inner: Arc::new(Inner {
                 sender,
                 content,
-                auth,
+                registry,
                 join: Mutex::new(Some(join)),
                 started,
             }),
@@ -163,19 +158,13 @@ impl AppHandle {
 
     /// The current roster-derived auth index.
     ///
-    /// The actor replaces the index after every committed command, so a token
-    /// issued, rotated or revoked through the engine is visible here without an
-    /// actor round-trip.
+    /// The actor refreshes the index after every committed command that
+    /// changes the campaign, so a token issued, rotated or revoked through the
+    /// engine is visible here without an actor round-trip.
     #[must_use]
     #[inline]
     pub fn auth_index(&self) -> Arc<AuthIndex> {
-        Arc::clone(
-            &self
-                .inner
-                .auth
-                .read()
-                .expect("the auth index lock is not poisoned"),
-        )
+        self.inner.registry.index()
     }
 
     /// Executes one command and returns the acting client's projection.
@@ -572,8 +561,7 @@ struct Subscriber {
 struct Actor<S> {
     executor: Executor,
     store: S,
-    auth: Arc<RwLock<Arc<AuthIndex>>>,
-    auth_degraded: bool,
+    registry: Arc<Registry>,
     subscribers: Vec<Subscriber>,
     stats: ActorStats,
 }
@@ -586,13 +574,12 @@ where
         store: S,
         snapshot: CampaignSnapshot,
         env: Box<dyn CommandEnv>,
-        auth: Arc<RwLock<Arc<AuthIndex>>>,
+        registry: Arc<Registry>,
     ) -> Self {
         Self {
             executor: Executor::new(Box::new(LoadedCampaign::from_snapshot(snapshot)), env),
             store,
-            auth,
-            auth_degraded: false,
+            registry,
             subscribers: Vec::new(),
             stats: ActorStats::default(),
         }
@@ -723,7 +710,7 @@ where
 
         let response = match result {
             Ok(executed) => {
-                self.rebuild_auth_index();
+                self.refresh_registry(&executed);
                 let outcome = self.outcome(actor, executed);
                 self.dispatch(&outcome.executed);
                 Ok(outcome)
@@ -735,27 +722,16 @@ where
         failed
     }
 
-    /// Rebuilds the shared auth index from the just-committed roster.
-    ///
-    /// A build failure means a command wrote a roster the engine's own checks
-    /// should have refused. Keep the previous index (the new token cannot
-    /// authenticate) and log loudly rather than silently admitting a duplicate.
-    /// Mark the actor degraded until a later rebuild succeeds: existing
-    /// token-bound streams are revoked and new token-bound subscriptions are
-    /// refused, so an unindexable roster cannot keep a stale credential alive.
-    fn rebuild_auth_index(&mut self) {
-        match AuthIndex::build(self.working_set().campaign()) {
-            Ok(index) => {
-                *self
-                    .auth
-                    .write()
-                    .expect("the auth index lock is not poisoned") = Arc::new(index);
-                self.auth_degraded = false;
-            }
-            Err(error) => {
-                self.auth_degraded = true;
-                tracing::error!(%error, "the committed roster cannot be indexed; keeping the previous auth index");
-            }
+    /// Refreshes the credential registry after a command that changed the
+    /// campaign document, the only place the roster lives. A registry left
+    /// degraded by an earlier failed refresh is retried on every command.
+    fn refresh_registry(&self, executed: &Executed) {
+        let campaign_changed = executed
+            .events
+            .iter()
+            .any(|event| matches!(event, Event::CampaignChanged));
+        if campaign_changed || self.registry.is_degraded() {
+            self.registry.refresh(self.working_set().campaign());
         }
     }
 
@@ -827,7 +803,7 @@ where
             changed.remove(id);
         }
 
-        if campaign_changed || self.auth_degraded {
+        if campaign_changed || self.registry.is_degraded() {
             self.revoke_stale_subscribers();
             if self.subscribers.is_empty() {
                 return;
@@ -876,21 +852,12 @@ where
     /// sender is dropped, which closes the channel once that event is read.
     /// Tokenless subscribers are the trusted local path and are never revoked.
     fn revoke_stale_subscribers(&mut self) {
-        let index = {
-            let auth = self
-                .auth
-                .read()
-                .expect("the auth index lock is not poisoned");
-            Arc::clone(&auth)
-        };
-        let degraded = self.auth_degraded;
+        let registry = &self.registry;
         self.subscribers.retain(|subscriber| {
-            let current = subscriber.token_hash.as_ref().is_none_or(|hash| {
-                !degraded
-                    && index
-                        .lookup(hash)
-                        .is_some_and(|viewer| viewer.id == subscriber.viewer)
-            });
+            let current = subscriber
+                .token_hash
+                .as_ref()
+                .is_none_or(|hash| registry.admits(hash, subscriber.viewer));
             if !current {
                 let _ = subscriber.sender.send(StreamEvent::Revoked);
             }
@@ -905,17 +872,10 @@ where
     ) -> Result<EventStream, AppError> {
         let state = self.working_set();
         services::campaign_view(state, viewer).map_err(AppError::Engine)?;
-        if let Some(hash) = &token_hash {
-            let current = !self.auth_degraded
-                && self
-                    .auth
-                    .read()
-                    .expect("the auth index lock is not poisoned")
-                    .lookup(hash)
-                    .is_some_and(|authenticated| authenticated.id == viewer);
-            if !current {
-                return Err(AppError::Unauthorized);
-            }
+        if let Some(hash) = &token_hash
+            && !self.registry.admits(hash, viewer)
+        {
+            return Err(AppError::Unauthorized);
         }
         let known = state
             .headers()
@@ -1018,7 +978,7 @@ mod tests {
     use tokio::{sync::broadcast, time::timeout};
 
     use super::*;
-    use crate::env::ServerEnv;
+    use crate::compose::ServerEnv;
 
     struct BackupSpy<S> {
         inner: S,
@@ -1101,11 +1061,18 @@ mod tests {
     }
 
     fn env(content: Arc<dyn ReferenceSource>) -> Box<dyn CommandEnv> {
-        Box::new(ServerEnv::with_rng(content, ChaChaRng::from_seed([11; 32])))
+        Box::new(ServerEnv::with_rng(
+            content,
+            Box::new(ChaChaRng::from_seed([11; 32])),
+        ))
     }
 
-    fn auth_slot() -> Arc<RwLock<Arc<AuthIndex>>> {
-        Arc::new(RwLock::new(Arc::new(AuthIndex::default())))
+    fn registry() -> Arc<Registry> {
+        Arc::new(Registry::new(AuthIndex::default()))
+    }
+
+    fn verified(snapshot: CampaignSnapshot) -> VerifiedSnapshot {
+        VerifiedSnapshot::new(snapshot).expect("the fixture roster is indexable")
     }
 
     fn assign_token(campaign: &mut Campaign, seat: PlayerId, token: &str) -> TokenHash {
@@ -1134,8 +1101,13 @@ mod tests {
             syncs: Arc::clone(&syncs),
         };
         let content = content();
-        let app = AppHandle::start(store, snapshot, env(Arc::clone(&content)), content)
-            .expect("the actor starts");
+        let app = AppHandle::start(
+            store,
+            verified(snapshot),
+            env(Arc::clone(&content)),
+            content,
+        )
+        .expect("the actor starts");
         (app, syncs)
     }
 
@@ -1342,7 +1314,7 @@ mod tests {
             },
             snapshot,
             env(content()),
-            auth_slot(),
+            registry(),
         );
         let hash = crate::identity::hash_token("owner-secret");
         let (sender, mut receiver) = broadcast::channel(8);
@@ -1367,7 +1339,7 @@ mod tests {
         });
 
         // Act
-        actor.rebuild_auth_index();
+        actor.registry.refresh(actor.working_set().campaign());
         actor.dispatch(&Executed {
             warnings: Vec::new(),
             events: Vec::new(),
@@ -1375,7 +1347,10 @@ mod tests {
         let subscribe = actor.subscribe(fixture.owner, Some(hash));
 
         // Assert
-        assert!(actor.auth_degraded, "the duplicate roster is not indexed");
+        assert!(
+            actor.registry.is_degraded(),
+            "the duplicate roster is not indexed"
+        );
         assert_eq!(
             timeout(Duration::from_secs(1), receiver.recv())
                 .await
@@ -1627,7 +1602,7 @@ mod tests {
             },
             snapshot,
             env(content()),
-            auth_slot(),
+            registry(),
         );
         let (sender, mut receiver) = broadcast::channel(8);
         actor.subscribers.push(Subscriber {
@@ -1667,7 +1642,7 @@ mod tests {
             },
             snapshot,
             env(content()),
-            auth_slot(),
+            registry(),
         );
         let (sender, mut receiver) = broadcast::channel(8);
         actor.subscribers.push(Subscriber {
@@ -1746,7 +1721,7 @@ mod tests {
                 inner: store,
                 syncs: Arc::new(AtomicUsize::new(0)),
             },
-            snapshot,
+            verified(snapshot),
             env(Arc::clone(&content)),
             content,
         )

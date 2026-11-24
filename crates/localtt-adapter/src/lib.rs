@@ -6,7 +6,7 @@
 //!
 //! The runtime surface is the SQLite store, the snapshot reader and `ChaChaRng`.
 //! Two opt-in features keep the rest out of the shipped binary: `convert` (the
-//! offline Open5e importer and `localtt-content-convert`) and `test-support`
+//! offline Open5e importer and `localtt-content-convert`) and `testing`
 //! (`MemoryStore` and `FixtureSource`, for the suites of other crates).
 
 #![deny(missing_docs)]

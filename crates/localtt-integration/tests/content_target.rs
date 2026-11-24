@@ -10,10 +10,10 @@
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 use localtt_adapter::reference::{
+    ImportReport,
     IndexedSources,
     SHIPPED_DATA_ROOT,
     SourceSnapshot,
-    import::ImportReport,
     write_source,
 };
 use localtt_core::types::{Ext, ItemKind, Namespace, RefId};

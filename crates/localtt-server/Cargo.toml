@@ -57,7 +57,7 @@ mime_guess = { version = "2.0.5", optional = true }
 lazy_static = { version = "1.1.0", optional = true }
 
 [dev-dependencies]
-localtt-adapter = { path = "../localtt-adapter", features = ["test-support"] }
+localtt-adapter = { path = "../localtt-adapter", features = ["testing"] }
 localtt-engine = { path = "../localtt-engine", features = ["testing"] }
 futures-util = "0.3.34"
 tempfile.workspace = true

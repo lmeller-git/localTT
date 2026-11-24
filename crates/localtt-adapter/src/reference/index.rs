@@ -323,8 +323,8 @@ mod tests {
 
     use super::IndexedSources;
     use crate::reference::{
-        fixture::MemorySnapshot,
         ImportReport,
+        fixture::MemorySnapshot,
         snapshot::{SourceSnapshot, write_source},
     };
 

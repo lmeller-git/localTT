@@ -12,6 +12,7 @@ use localtt_engine::{
     content::ReferenceSource,
     dice::{self, RollPlan},
     error::EngineError,
+    ports::rng::Rng,
 };
 
 /// Wall clock, one seeded die source, a UUID v7 id source and the shared
@@ -21,7 +22,7 @@ use localtt_engine::{
 /// process. The RNG lives here so every command draws from the same sequence;
 /// the reference source is shared with the content read path.
 pub struct ServerEnv {
-    rng: ChaChaRng,
+    rng: Box<dyn Rng>,
     reference: Arc<dyn ReferenceSource>,
 }
 
@@ -36,7 +37,7 @@ impl ServerEnv {
     #[inline]
     pub fn new(reference: Arc<dyn ReferenceSource>) -> Self {
         Self {
-            rng: ChaChaRng::new(),
+            rng: Box::new(ChaChaRng::new()),
             reference,
         }
     }
@@ -46,7 +47,7 @@ impl ServerEnv {
     /// Tests use a seeded source so a session can be replayed.
     #[must_use]
     #[inline]
-    pub fn with_rng(reference: Arc<dyn ReferenceSource>, rng: ChaChaRng) -> Self {
+    pub fn with_rng(reference: Arc<dyn ReferenceSource>, rng: Box<dyn Rng>) -> Self {
         Self { rng, reference }
     }
 }
@@ -68,7 +69,7 @@ impl CommandEnv for ServerEnv {
 
     #[inline]
     fn roll(&mut self, plan: &RollPlan) -> Result<DiceResult, EngineError> {
-        Ok(dice::roll(plan, &mut self.rng))
+        Ok(dice::roll(plan, self.rng.as_mut()))
     }
 
     #[inline]
@@ -101,7 +102,7 @@ mod tests {
             .as_secs();
         let env = ServerEnv::with_rng(
             Arc::new(FixtureSource::new()),
-            localtt_adapter::rng::ChaChaRng::from_seed([3; 32]),
+            Box::new(localtt_adapter::rng::ChaChaRng::from_seed([3; 32])),
         );
         let after = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -116,7 +117,7 @@ mod tests {
     fn rolls_use_the_configured_source() {
         let mut env = ServerEnv::with_rng(
             Arc::new(FixtureSource::new()),
-            localtt_adapter::rng::ChaChaRng::from_seed([9; 32]),
+            Box::new(localtt_adapter::rng::ChaChaRng::from_seed([9; 32])),
         );
         let expression = dice::parse("1d6").expect("a literal expression");
         let plan = dice::compose(

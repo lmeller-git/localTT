@@ -1,7 +1,7 @@
 //! Store implementations behind the engine's `CampaignStore` port
 //! (`docs/architecture.md` section 7).
 //!
-//! Layout per `docs/architecture.md` section 7: `memory` (feature `test-support`; engine tests and the contract suite),
+//! Layout per `docs/architecture.md` section 7: `memory` (feature `testing`; engine tests and the contract suite),
 //! `sqlite` (the shipped store), `export` (bundle decode and import), the
 //! `StoreBackup` capability, and the crate-internal `schema` and
 //! `doc_migrations` modules.
@@ -18,7 +18,7 @@ use serde_json::Value;
 use crate::load;
 
 pub mod export;
-#[cfg(feature = "test-support")]
+#[cfg(feature = "testing")]
 pub mod memory;
 pub mod sqlite;
 
@@ -28,7 +28,7 @@ pub(crate) mod schema;
 
 pub use backup::StoreBackup;
 pub use export::{ExportBundle, decode_bundle, import_into};
-#[cfg(feature = "test-support")]
+#[cfg(feature = "testing")]
 pub use memory::MemoryStore;
 pub use sqlite::{SqliteOptions, SqliteStore};
 

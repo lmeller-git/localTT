@@ -31,7 +31,7 @@ workspace = true
 convert = []
 # In-memory test doubles (`MemoryStore`, `FixtureSource`) for the suites of
 # other crates.
-test-support = []
+testing = []
 
 [[bin]]
 name = "localtt-content-convert"
@@ -41,5 +41,5 @@ required-features = ["convert"]
 [dev-dependencies]
 # The adapter's own suites need the gated items; a self dev-dependency enables
 # them for every test target without a per-test `required-features`.
-localtt-adapter = { path = ".", features = ["convert", "test-support"] }
+localtt-adapter = { path = ".", features = ["convert", "testing"] }
 tempfile = { workspace = true }
