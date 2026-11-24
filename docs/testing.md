@@ -33,8 +33,10 @@ endpoint tests.
 point. Both share `tests/support/server.rs`, which starts a real server
 in-process on an ephemeral loopback port with:
 
-- a temporary SQLite campaign seeded through `session::start`;
-- the shipped `FixtureSource` for reference data;
+- a temporary SQLite campaign opened through `compose::open_session`, the
+  production composition with a fixture content source, a seeded die source and
+  a fixed DM key;
+- the `FixtureSource` (adapter `testing` feature) for reference data;
 - `ServerEnv::with_rng` with a fixed seed, so dice are deterministic;
 - `web/dist` from the repository, served through `--web-dir`.
 

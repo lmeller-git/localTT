@@ -74,8 +74,8 @@ Dependency direction, enforced by convention and reviewed:
   `ActorStats`) are server types (`server::projection`, re-exported from `app`)
   and are converted into DTOs at the HTTP/WebSocket edge (ARCH-30).
 - `server` depends on `protocol`, `engine`, `adapter` and `core`; composition
-  (wiring adapters into the engine) lives in `server`'s `localtt` binary
-  (ENG-5).
+  (wiring adapters into the engine) lives in `server`'s `compose` module, and the
+  `localtt` binary only parses the CLI and prints (ENG-5, ARCH-38).
 - `web` is a nested Cargo workspace that depends on `protocol` (without its
   `engine` feature) and `core`; it links neither the engine, the server nor its
   runtime (`cargo tree --target wasm32-unknown-unknown -e normal` in `web/` shows
@@ -92,16 +92,20 @@ production, and the home of the end-to-end scenario suite.
   `clock`, `rules/`, `dice/`, `authz/`, `services`, `content`, `error`,
   `ports/`, and the feature-gated `testing`. The behaviour contract is in
   [`engine.md`](engine.md).
-- **adapter**: `store/` (memory, SQLite, the `StoreBackup` capability, the
-  `ExportBundle` envelope and its decoder), `load` (schema gate),
-  `reference/` (snapshot reader, index, aliases, fixture source, Open5e
-  converter), `rng` (`ChaChaRng`).
+- **adapter**: `store/` (SQLite, the `StoreBackup` capability, the
+  `ExportBundle` envelope and its decoder; `MemoryStore` under the `testing`
+  feature), `load` (the one document pipeline: schema gate, migrations, parse),
+  `reference/` (snapshot reader, index, aliases; `FixtureSource` under `testing`
+  and the Open5e converter under `convert`), `rng` (`ChaChaRng`).
 - **protocol**: `command`, `event`, `outcome`, `content`, `sheet`, `view`, `health`,
   `diagnostics`, `roster`, `error`, `endpoint` (the typed route table); DTOs only,
   plus `convert/` (the engine conversions, behind the `engine` feature).
-- **server**: `app` (actor and `AppHandle`), `session`, `env`, `error`,
-  `identity` (auth index), `http/` (router, routes, WebSocket, auth, request
-  ids), `config`, `content`, `tui/`, and `src/bin/localtt.rs`.
+- **server**: `app` (actor and `AppHandle`), `compose` (`open_session`,
+  `start_http`, `ServerEnv`, runtime content loading), `identity` (tokens, auth
+  index and `Registry`, DM key, invites), `net` (LAN access), `http/` (router,
+  routes, WebSocket, auth, request ids), `error`, and `tui/`. `session`
+  (campaign bootstrap) and `config` (data root, lock) are private. The
+  `src/bin/localtt.rs` binary is CLI parsing and printing.
 - **web**: `app` (session and UI state), `http` (typed helpers over
   `protocol::endpoint`), `commands`, `format`, `url` (join links and tokens);
   pure command, format and join-link helpers compile natively.
@@ -122,11 +126,13 @@ production, and the home of the end-to-end scenario suite.
   contract is in [`engine.md`](engine.md).
 - **adapter** (`crates/localtt-adapter`) -- driven adapters implementing the
   engine's ports: the SQLite store, reference data (SRD snapshot, packs), and later
-  PDF import/export. Currently the campaign store (`store`: memory + SQLite,
-  the `StoreBackup` capability, the `ExportBundle` envelope and its
-  import/decode), the schema-gated loader `load`,
-  and the content reference (`reference/`: snapshot format, index, fixture, Open5e
-  converter). The snapshot pipeline is described in section 8.
+  PDF import/export. Currently the campaign store (`store`: SQLite, the
+  `StoreBackup` capability, the `ExportBundle` envelope and its import/decode),
+  the document pipeline `load`, and the content reference (`reference/`: snapshot
+  format, index). Test doubles (`MemoryStore`, `FixtureSource`) are behind the
+  `testing` feature and the Open5e converter behind `convert`, so the shipped
+  server binary links neither (ARCH-39). The snapshot pipeline is described in
+  section 8.
 - **protocol** (`crates/localtt-protocol`) -- transport contract shared by the
   server and clients: command, event, warning, content, sheet, health,
   diagnostics, response and safe error DTOs. It depends on `core`; the engine
@@ -142,17 +148,24 @@ production, and the home of the end-to-end scenario suite.
   for tests; the UI is gated to `wasm32` and Trunk builds `web/dist`. It depends
   on `protocol` and `core`, not `server`.
 - **server** (`crates/localtt-server`) -- driving adapter: async `AppHandle`,
-  the single-writer actor (`app`), campaign startup/bootstrap (`session`), the
-  process command environment (`env`), the server failure type (`error`), the
-  actor's projected values (`projection`), the transport contract re-exported
-  from `protocol`, the HTTP/WS adapter (`http`:
-  axum router, token, origin/CORS, body cap, auth rate limit, request-id tracing,
-  REST handlers, diagnostic endpoint, WebSocket stream), data root/lock policy
-  (`config`), runtime content loading
-  (`content`) and the TUI (`tui`: pure reducer, pure renderer, terminal task,
-  new-character form). The
-  composition root is `src/bin/localtt.rs`; it can run the TUI, `tui --serve`, or
-  headless `serve`. Optional `--web-dir` serves built browser assets through
+  the single-writer actor (`app`), the actor's projected values (`projection`),
+  the server failure type (`error`), the transport contract re-exported from
+  `protocol`, and the HTTP/WS adapter (`http`: axum router, origin/CORS, body cap,
+  auth rate limit, request-id tracing, REST handlers, diagnostic endpoint,
+  WebSocket stream). `identity` owns every credential concern (token minting and
+  hashing, the auth index and the `Registry` the actor refreshes when the campaign
+  changes, the DM key file lifecycle, invite minting and the one invite-base
+  resolver); `net` owns LAN interface detection and the bases origins, the CSP and
+  invites are built from. `compose` is the composition root: `open_session`
+  (data root, campaign lock, store, content, actor) and `start_http` (DM key, LAN
+  access, listener) return values rather than printing, so the binary, the
+  integration harness and embedders share one wiring. Campaign bootstrap
+  (`session`, which returns a roster-verified snapshot) and data root/lock policy
+  (`config`) are private to the crate, as are the TUI internals. The TUI
+  (`tui`: pure reducer, pure renderer, terminal task, new-character form) is an
+  in-process privileged client on engine types (ARCH-40). `src/bin/localtt.rs`
+  parses the CLI and prints; it can run the TUI, `tui --serve`, or headless
+  `serve`. Optional `--web-dir` serves built browser assets through
   `ServeDir` with an SPA fallback and security headers, while `/api` and `/ws`
   stay guarded. Roster identity, invites, the DM key, stream revocation and the
   browser roster panel are built. The HTTP surface is documented in section 6;
@@ -306,9 +319,9 @@ auth failures and unknown API paths.
 
 Roster routes mint a 256-bit token server-side. The raw token appears once in
 `invite_url` as `#token=<raw>`; the store keeps only its SHA-256 hash. Invite
-bases are chosen in this order: `--lan-host`, an allowed non-loopback request
-`Origin`/`Host`, the first detected LAN address (default-route interface first),
-then loopback. A loopback invite is flagged in the banner and the roster panel
+bases are chosen in this order (`identity::InviteSite`): `--lan-host`, an allowed
+non-loopback request `Origin`/`Host`, the first detected LAN address
+(default-route interface first), then loopback. A loopback invite is flagged in the banner and the roster panel
 because it only works on the DM's machine.
 
 The WebSocket handler subscribes the viewer before completing the upgrade and

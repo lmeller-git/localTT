@@ -4,7 +4,7 @@
 //! The rule this module enforces is that a raw token never leaves the site
 //! that minted it and only its SHA-256 hash is stored on the roster.
 //!
-//! - [`ServerToken`] and [`hash_token`]: minting and hashing.
+//! - [`ServerToken`]: minting and hashing (`hash_token` is crate-private).
 //! - [`AuthIndex`], [`Viewer`], [`VerifiedSnapshot`]: the roster-derived lookup
 //!   and the proof that a roster can be indexed.
 //! - [`Registry`]: the shared, actor-maintained index handed to the HTTP
