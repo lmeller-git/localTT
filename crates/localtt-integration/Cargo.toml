@@ -22,7 +22,7 @@ uuid = { workspace = true }
 [dev-dependencies]
 anyhow.workspace = true
 fantoccini = "0.22.1"
-localtt-adapter = { path = "../localtt-adapter" }
+localtt-adapter = { path = "../localtt-adapter", features = ["test-support"] }
 localtt-engine = { path = "../localtt-engine", features = ["testing"] }
 localtt-protocol = { path = "../localtt-protocol", features = ["engine"] }
 localtt-server = { path = "../localtt-server", default-features = false }

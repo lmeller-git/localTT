@@ -8,10 +8,9 @@
 //! that is not a redesign.
 
 use localtt_core::types::SchemaVersion;
-use localtt_engine::ports::store::StoreFault;
 use serde_json::Value;
 
-use crate::load::value_version;
+use crate::load::{LoadError, value_version};
 
 /// A pure JSON document migration: it moves one document version forward.
 pub(crate) type DocMigration = fn(Value) -> Value;
@@ -25,7 +24,7 @@ pub(crate) const DOC_MIGRATIONS: &[((u16, u16), DocMigration)] = &[];
 /// until no step is registered for the document's current version.
 ///
 /// Each step must strictly advance `schema_version`; a step that leaves it
-/// unchanged or drops it is a [`StoreFault::DocumentMigration`]. The caller
+/// unchanged or drops it is a [`LoadError::Migration`]. The caller
 /// re-checks the version gate on the result.
 ///
 /// The registry is a parameter (not always [`DOC_MIGRATIONS`]) so the whole
@@ -34,7 +33,7 @@ pub(crate) const DOC_MIGRATIONS: &[((u16, u16), DocMigration)] = &[];
 pub(crate) fn apply_with(
     registry: &[((u16, u16), DocMigration)],
     mut value: Value,
-) -> Result<Value, StoreFault> {
+) -> Result<Value, LoadError> {
     loop {
         let Some(version) = version_of(&value) else {
             return Ok(value);
@@ -46,14 +45,14 @@ pub(crate) fn apply_with(
         match version_of(&migrated) {
             Some(next) if next > version => value = migrated,
             Some(next) => {
-                return Err(StoreFault::DocumentMigration {
+                return Err(LoadError::Migration {
                     from: version,
                     to: next,
                     message: "the migration did not advance the document version".to_owned(),
                 });
             }
             None => {
-                return Err(StoreFault::DocumentMigration {
+                return Err(LoadError::Migration {
                     from: version,
                     to: version,
                     message: "the migration dropped schema_version".to_owned(),
@@ -160,11 +159,11 @@ mod tests {
         let value = json!({ "schema_version": { "major": 0, "minor": 9 } });
 
         match apply_with(&[((0, 9), stuck)], value) {
-            Err(StoreFault::DocumentMigration { from, to, .. }) => {
+            Err(LoadError::Migration { from, to, .. }) => {
                 assert_eq!(from, SchemaVersion { major: 0, minor: 9 });
                 assert_eq!(to, from);
             }
-            other => panic!("a stuck migration must be a DocumentMigration fault, got {other:?}"),
+            other => panic!("a stuck migration must be a Migration error, got {other:?}"),
         }
     }
 
@@ -181,7 +180,7 @@ mod tests {
             &[((0, 9), drops)],
             json!({ "schema_version": { "major": 0, "minor": 9 } }),
         ) {
-            Err(StoreFault::DocumentMigration { message, .. }) => {
+            Err(LoadError::Migration { message, .. }) => {
                 assert!(message.contains("dropped"), "diagnostic names the failure");
             }
             other => panic!("a version-dropping migration must be refused, got {other:?}"),

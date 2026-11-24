@@ -3,20 +3,29 @@
 //!
 //! Layout: `index` composes loaded snapshots, `snapshot` owns the on-disk
 //! format and its writer, `source` defines the reader seam and the directory
-//! reader, `fixture` is the in-memory test source, `aliases` owns one-hop
-//! resolution, and `import` holds the one-time converters.
+//! reader, `fixture` is the in-memory test source (feature `test-support`),
+//! `aliases` owns one-hop resolution, and `import` holds the one-time
+//! converters (feature `convert`).
+//!
+//! The snapshot format stores the engine's content enums (`ContentKind`,
+//! `ContentData`, `Provenance`) as-is, so the format is only as stable as those
+//! types; changing one of them is a snapshot-format change and needs a
+//! `CURRENT_SNAPSHOT_VERSION` decision.
 
+#[cfg(feature = "convert")]
 pub mod import;
 
 mod aliases;
+#[cfg(feature = "test-support")]
 mod fixture;
 mod index;
 mod snapshot;
 mod source;
 
+#[cfg(feature = "test-support")]
 pub use fixture::FixtureSource;
 pub use index::IndexedSources;
-pub use snapshot::{CURRENT_SNAPSHOT_VERSION, SourceSnapshot, write_source};
+pub use snapshot::{CURRENT_SNAPSHOT_VERSION, ImportReport, SourceSnapshot, write_source};
 pub use source::SnapshotReader;
 
 /// The committed data root in this checkout: `<crate>/data`.
