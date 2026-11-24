@@ -41,7 +41,7 @@ const CONTENT_SEARCH_LIMIT: usize = 50;
 
 /// One message into the reducer.
 #[derive(Debug)]
-pub enum TuiMsg {
+pub(super) enum TuiMsg {
     /// A terminal key.
     Key(KeyEvent),
     /// The terminal changed size; the renderer reads the fresh size on draw.
@@ -83,7 +83,7 @@ pub enum TuiMsg {
 
 /// One side effect the task should run.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Effect {
+pub(super) enum Effect {
     /// Reload the campaign and roster.
     LoadCampaign,
     /// Reload the visible entity list.
@@ -119,7 +119,7 @@ pub enum Effect {
 /// Every field is a single line and the cursor stays at the end of the focused
 /// field; the toy aims for quick creation, not a full text editor.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CreateForm {
+pub(super) struct CreateForm {
     /// Field values in display order: name, class, level, max HP, abilities.
     pub fields: [String; 5],
     /// Focused field index.
@@ -154,7 +154,7 @@ impl CreateForm {
     /// The human-readable label for `index`.
     #[must_use]
     #[inline]
-    pub fn label(index: usize) -> &'static str {
+    pub(super) fn label(index: usize) -> &'static str {
         match index {
             NAME_FIELD => "name",
             CLASS_FIELD => "class",
@@ -172,7 +172,7 @@ impl CreateForm {
     /// A human-readable validation message; the reducer shows it in the status
     /// line and keeps the form open.
     #[inline]
-    pub fn command(&self, actor: PlayerId, ruleset: &RulesetId) -> Result<Command, String> {
+    pub(super) fn command(&self, actor: PlayerId, ruleset: &RulesetId) -> Result<Command, String> {
         let name = self.fields[NAME_FIELD].trim();
         if name.is_empty() {
             return Err("name is required".to_owned());
@@ -245,7 +245,7 @@ fn parse_abilities(raw: &str) -> Result<Abilities, String> {
 
 /// The small handout form: kind, document name, text or item name.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HandoutForm {
+pub(super) struct HandoutForm {
     /// Field values in display order: kind, name, content.
     pub fields: [String; 3],
     /// Focused field index.
@@ -272,7 +272,7 @@ impl HandoutForm {
     /// The human-readable label for `index`.
     #[must_use]
     #[inline]
-    pub fn label(index: usize) -> &'static str {
+    pub(super) fn label(index: usize) -> &'static str {
         match index {
             HANDOUT_KIND_FIELD => "kind",
             HANDOUT_NAME_FIELD => "name",
@@ -287,7 +287,7 @@ impl HandoutForm {
     ///
     /// A short message when a field is missing or the kind is unknown.
     #[inline]
-    pub fn command(&self, actor: PlayerId, ruleset: &RulesetId) -> Result<Command, String> {
+    pub(super) fn command(&self, actor: PlayerId, ruleset: &RulesetId) -> Result<Command, String> {
         handout_command(
             &self.fields[HANDOUT_KIND_FIELD],
             &self.fields[HANDOUT_NAME_FIELD],
@@ -303,7 +303,7 @@ impl HandoutForm {
 /// The entry itself lives on [`TuiState::content_entry`] so the mode stays
 /// cheap to clone on every key event.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ContentBrowser {
+pub(super) struct ContentBrowser {
     /// The query text; it is what the last or pending search used.
     pub query: String,
     /// True while the search line accepts characters.
@@ -331,7 +331,7 @@ impl Default for ContentBrowser {
 
 /// The current input mode.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Mode {
+pub(super) enum Mode {
     /// Normal navigation and action keys.
     Normal,
     /// A one-line prompt is open.
@@ -348,7 +348,7 @@ pub enum Mode {
 
 /// One open prompt.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Prompt {
+pub(super) struct Prompt {
     /// The command grammar to parse on Enter.
     pub kind: PromptKind,
     /// The current buffer.
@@ -356,7 +356,7 @@ pub struct Prompt {
 }
 
 /// The whole TUI state.
-pub struct TuiState {
+pub(super) struct TuiState {
     /// The local actor's player id.
     pub actor: PlayerId,
     /// The local actor's display name, when the roster has it.
@@ -393,7 +393,7 @@ impl TuiState {
     /// Builds the initial state from the startup reads.
     #[must_use]
     #[inline]
-    pub fn new(
+    pub(super) fn new(
         actor: PlayerId,
         campaign: CampaignView,
         mut entities: Vec<EntityView>,
@@ -432,7 +432,7 @@ impl TuiState {
 
     /// Folds one message into the state.
     #[inline]
-    pub fn update(&mut self, message: TuiMsg) -> Vec<Effect> {
+    pub(super) fn update(&mut self, message: TuiMsg) -> Vec<Effect> {
         match message {
             TuiMsg::Key(key) => self.key(key),
             TuiMsg::Resize => Vec::new(),
@@ -502,28 +502,28 @@ impl TuiState {
     /// Effects the task runs after the startup reads.
     #[must_use]
     #[inline]
-    pub fn initial_effects(&mut self) -> Vec<Effect> {
+    pub(super) fn initial_effects(&mut self) -> Vec<Effect> {
         self.sheet_effects()
     }
 
     /// The selected entity id, if the list is non-empty.
     #[must_use]
     #[inline]
-    pub fn selected_id(&self) -> Option<EntityId> {
+    pub(super) fn selected_id(&self) -> Option<EntityId> {
         self.entities.get(self.selected).map(|entity| entity.id)
     }
 
     /// The selected entity view, if the list is non-empty.
     #[must_use]
     #[inline]
-    pub fn selected(&self) -> Option<&EntityView> {
+    pub(super) fn selected(&self) -> Option<&EntityView> {
         self.entities.get(self.selected)
     }
 
     /// The selected entity's addressable ids, for prompt parsing.
     #[must_use]
     #[inline]
-    pub fn target(&self) -> Option<ActionTarget> {
+    pub(super) fn target(&self) -> Option<ActionTarget> {
         let entity = self.selected()?;
         let mut target = ActionTarget {
             id: entity.id,
@@ -566,7 +566,7 @@ impl TuiState {
     /// The campaign clock, or the origin before the campaign read completes.
     #[must_use]
     #[inline]
-    pub fn clock(&self) -> CampaignTime {
+    pub(super) fn clock(&self) -> CampaignTime {
         self.campaign
             .as_ref()
             .map_or_else(|| CampaignTime::from_seconds(0), |campaign| campaign.clock)
@@ -575,7 +575,7 @@ impl TuiState {
     /// A compact clock label for the header.
     #[must_use]
     #[inline]
-    pub fn clock_text(&self) -> String {
+    pub(super) fn clock_text(&self) -> String {
         let clock = self.clock();
         format!("day {} {}", clock.days_since_start(), clock.time_of_day())
     }

@@ -75,7 +75,7 @@ impl fmt::Debug for ServerToken {
 /// SHA-256 of a raw token as a lowercase-hex digest.
 #[must_use]
 #[inline]
-pub fn hash_token(token: &str) -> TokenHash {
+pub(crate) fn hash_token(token: &str) -> TokenHash {
     let digest = Sha256::digest(token.as_bytes());
     let mut hex = String::with_capacity(digest.len() * 2);
     for byte in digest.iter() {

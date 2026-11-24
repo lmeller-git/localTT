@@ -28,4 +28,5 @@ pub(crate) use index::Credential;
 pub use index::{AuthIndex, AuthIndexError, VerifiedSnapshot, Viewer};
 pub(crate) use invite::{InviteSite, create_invite, reissue_invite, revoke_invite};
 pub use registry::Registry;
-pub use token::{ServerToken, hash_token};
+pub use token::ServerToken;
+pub(crate) use token::hash_token;

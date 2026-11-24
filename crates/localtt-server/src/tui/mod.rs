@@ -6,9 +6,9 @@
 
 #![cfg(feature = "tui")]
 
-pub mod command;
-pub mod render;
-pub mod state;
+mod command;
+mod render;
+mod state;
 
 mod task;
 

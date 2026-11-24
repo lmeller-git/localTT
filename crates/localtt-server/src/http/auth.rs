@@ -35,8 +35,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-use super::{ApiState, ErrorResponse};
-use crate::identity::{Credential, hash_token};
+use super::ApiState;
+use crate::{
+    identity::{Credential, hash_token},
+    protocol::ErrorResponse as ProtocolErrorResponse,
+};
 
 /// Failed authentication attempts allowed in one window before 429 responses.
 const FAILURE_LIMIT: u32 = 8;
@@ -187,7 +190,8 @@ pub(crate) async fn authorize(
             .to_str()
             .is_ok_and(|origin| state.origins.allows(origin));
         if !allowed {
-            return ErrorResponse::origin_denied().into_response();
+            return crate::http::ErrorResponse::from(ProtocolErrorResponse::origin_denied())
+                .into_response();
         }
     }
 
@@ -230,7 +234,8 @@ pub(crate) async fn authorize(
 }
 
 fn unauthorized() -> Response {
-    let mut response = ErrorResponse::unauthorized().into_response();
+    let mut response =
+        crate::http::ErrorResponse::from(ProtocolErrorResponse::unauthorized()).into_response();
     response
         .headers_mut()
         .insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
@@ -238,7 +243,8 @@ fn unauthorized() -> Response {
 }
 
 fn rate_limited() -> Response {
-    let mut response = ErrorResponse::auth_rate_limited().into_response();
+    let mut response = crate::http::ErrorResponse::from(ProtocolErrorResponse::auth_rate_limited())
+        .into_response();
     response
         .headers_mut()
         .insert(RETRY_AFTER, HeaderValue::from(FAILURE_WINDOW.as_secs()));

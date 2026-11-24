@@ -20,12 +20,7 @@ use axum::{
     },
     response::{IntoResponse, Response},
 };
-use localtt_protocol::{
-    ErrorCode,
-    ErrorResponse as ProtocolErrorResponse,
-    HttpStatus,
-    UnsupportedCommand,
-};
+use localtt_protocol::{ErrorResponse as ProtocolErrorResponse, UnsupportedCommand};
 use thiserror::Error;
 use tokio::net::TcpListener;
 
@@ -50,36 +45,6 @@ pub const MAX_BODY_BYTES: usize = 1024 * 1024;
 /// response implementation and the server-side conversions.
 #[derive(Debug)]
 pub(crate) struct ErrorResponse(ProtocolErrorResponse);
-
-impl ErrorResponse {
-    pub(crate) fn new(status: HttpStatus, code: ErrorCode) -> Self {
-        Self(ProtocolErrorResponse::new(status, code))
-    }
-
-    pub(crate) fn malformed() -> Self {
-        Self(ProtocolErrorResponse::malformed())
-    }
-
-    pub(crate) fn payload_too_large() -> Self {
-        Self(ProtocolErrorResponse::payload_too_large())
-    }
-
-    pub(crate) fn unauthorized() -> Self {
-        Self(ProtocolErrorResponse::unauthorized())
-    }
-
-    pub(crate) fn forbidden() -> Self {
-        Self::new(HttpStatus::Forbidden, ErrorCode::Unauthorized)
-    }
-
-    pub(crate) fn auth_rate_limited() -> Self {
-        Self(ProtocolErrorResponse::auth_rate_limited())
-    }
-
-    pub(crate) fn origin_denied() -> Self {
-        Self(ProtocolErrorResponse::origin_denied())
-    }
-}
 
 impl From<ProtocolErrorResponse> for ErrorResponse {
     fn from(response: ProtocolErrorResponse) -> Self {

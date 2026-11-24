@@ -64,10 +64,9 @@ use crate::{
         CreateRosterEntryRequest,
         DiagnosticsDto,
         EntityViewDto,
-        ErrorCode,
+        ErrorResponse as ProtocolErrorResponse,
         FeedPageDto,
         HealthDto,
-        HttpStatus,
         InviteDto,
         RosterAdminEntryDto,
         SheetViewDto,
@@ -204,7 +203,7 @@ fn api_router(state: ApiState) -> Router {
 }
 
 async fn api_not_found() -> ErrorResponse {
-    ErrorResponse::new(HttpStatus::NotFound, ErrorCode::NotFound)
+    ProtocolErrorResponse::not_found().into()
 }
 
 async fn health(
@@ -225,10 +224,7 @@ async fn diagnostics(
 ) -> Result<Json<DiagnosticsDto>, ErrorResponse> {
     require_dm(viewer)?;
     if !state.diagnostics {
-        return Err(ErrorResponse::new(
-            HttpStatus::NotFound,
-            ErrorCode::NotFound,
-        ));
+        return Err(ProtocolErrorResponse::not_found().into());
     }
     let campaign = state
         .app
@@ -268,7 +264,7 @@ fn require_dm(viewer: Viewer) -> Result<(), ErrorResponse> {
     if viewer.role == Role::Dm {
         Ok(())
     } else {
-        Err(ErrorResponse::forbidden())
+        Err(ProtocolErrorResponse::forbidden().into())
     }
 }
 
@@ -309,7 +305,7 @@ async fn reissue_roster_invite(
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<InviteDto>, ErrorResponse> {
     require_dm(viewer)?;
-    let Path(raw) = path.map_err(|_| ErrorResponse::malformed())?;
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
     let player = parse_player_id(&raw)?;
     require_other_seat(&viewer, player)?;
     let site = invite_site(&state, &headers);
@@ -325,7 +321,7 @@ async fn revoke_roster_invite(
     path: Result<Path<String>, PathRejection>,
 ) -> Result<StatusCode, ErrorResponse> {
     require_dm(viewer)?;
-    let Path(raw) = path.map_err(|_| ErrorResponse::malformed())?;
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
     let player = parse_player_id(&raw)?;
     require_other_seat(&viewer, player)?;
     revoke_invite(&state.app, viewer.id, player)
@@ -340,7 +336,7 @@ async fn remove_roster_entry(
     path: Result<Path<String>, PathRejection>,
 ) -> Result<StatusCode, ErrorResponse> {
     require_dm(viewer)?;
-    let Path(raw) = path.map_err(|_| ErrorResponse::malformed())?;
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
     let player = parse_player_id(&raw)?;
     state
         .app
@@ -358,7 +354,7 @@ async fn remove_roster_entry(
 
 fn require_other_seat(viewer: &Viewer, player: PlayerId) -> Result<(), ErrorResponse> {
     if viewer.id == player {
-        Err(ErrorResponse::forbidden())
+        Err(ProtocolErrorResponse::forbidden().into())
     } else {
         Ok(())
     }
@@ -367,7 +363,7 @@ fn require_other_seat(viewer: &Viewer, player: PlayerId) -> Result<(), ErrorResp
 fn parse_player_id(raw: &str) -> Result<PlayerId, ErrorResponse> {
     Uuid::parse_str(raw)
         .map(PlayerId::from_uuid)
-        .map_err(|_| ErrorResponse::malformed())
+        .map_err(|_| ProtocolErrorResponse::malformed().into())
 }
 
 /// What this request reveals about where invite links should point.
@@ -399,7 +395,7 @@ async fn entities(
     Extension(viewer): Extension<Viewer>,
     query: Result<Query<EntityQuery>, QueryRejection>,
 ) -> Result<Json<Vec<EntityViewDto>>, ErrorResponse> {
-    let Query(query) = query.map_err(|_| ErrorResponse::malformed())?;
+    let Query(query) = query.map_err(|_| ProtocolErrorResponse::malformed())?;
     let kind = query.kind.as_deref().map(parse_entity_kind).transpose()?;
     let entities = state
         .app
@@ -423,7 +419,7 @@ async fn entity(
     Extension(viewer): Extension<Viewer>,
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<EntityViewDto>, ErrorResponse> {
-    let Path(raw) = path.map_err(|_| ErrorResponse::malformed())?;
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
     let id = parse_entity_id(&raw)?;
     let view = state
         .app
@@ -438,7 +434,7 @@ async fn entity_sheet(
     Extension(viewer): Extension<Viewer>,
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<SheetViewDto>, ErrorResponse> {
-    let Path(raw) = path.map_err(|_| ErrorResponse::malformed())?;
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
     let id = parse_entity_id(&raw)?;
     let sheet = state
         .app
@@ -474,7 +470,7 @@ async fn feed(
     Extension(viewer): Extension<Viewer>,
     query: Result<Query<FeedQuery>, QueryRejection>,
 ) -> Result<Json<FeedPageDto>, ErrorResponse> {
-    let Query(query) = query.map_err(|_| ErrorResponse::malformed())?;
+    let Query(query) = query.map_err(|_| ProtocolErrorResponse::malformed())?;
     let after = query
         .after
         .as_deref()
@@ -500,7 +496,7 @@ async fn reference_search(
     State(state): State<ApiState>,
     query: Result<Query<ReferenceSearchQuery>, QueryRejection>,
 ) -> Result<Json<Vec<ContentSummaryDto>>, ErrorResponse> {
-    let Query(query) = query.map_err(|_| ErrorResponse::malformed())?;
+    let Query(query) = query.map_err(|_| ProtocolErrorResponse::malformed())?;
     let kinds = parse_content_kinds(query.kind.as_deref())?;
     let summaries = state
         .app
@@ -531,28 +527,27 @@ async fn reference_entry(
     State(state): State<ApiState>,
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<ContentEntryDto>, ErrorResponse> {
-    let Path(raw) = path.map_err(|_| ErrorResponse::malformed())?;
-    let id = RefId::parse(&raw).map_err(|_| ErrorResponse::malformed())?;
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let id = RefId::parse(&raw).map_err(|_| ProtocolErrorResponse::malformed())?;
     let entry = state
         .app
         .content_entry(&id)
         .await
         .map_err(ErrorResponse::from)?;
-    let entry =
-        entry.ok_or_else(|| ErrorResponse::new(HttpStatus::NotFound, ErrorCode::NotFound))?;
+    let entry = entry.ok_or_else(ProtocolErrorResponse::not_found)?;
     Ok(Json(ContentEntryDto::from(entry)))
 }
 
 fn parse_entity_id(raw: &str) -> Result<EntityId, ErrorResponse> {
     Uuid::parse_str(raw)
         .map(EntityId::from_uuid)
-        .map_err(|_| ErrorResponse::malformed())
+        .map_err(|_| ProtocolErrorResponse::malformed().into())
 }
 
 fn parse_feed_entry_id(raw: &str) -> Result<FeedEntryId, ErrorResponse> {
     raw.parse::<u64>()
         .map(FeedEntryId::new)
-        .map_err(|_| ErrorResponse::malformed())
+        .map_err(|_| ProtocolErrorResponse::malformed().into())
 }
 
 fn parse_entity_kind(raw: &str) -> Result<EntityKind, ErrorResponse> {
@@ -565,7 +560,7 @@ fn parse_entity_kind(raw: &str) -> Result<EntityKind, ErrorResponse> {
         "monster" => EntityKind::Monster,
         "note" => EntityKind::Note,
         "handout" => EntityKind::Handout,
-        _ => return Err(ErrorResponse::malformed()),
+        _ => return Err(ProtocolErrorResponse::malformed().into()),
     };
     Ok(kind)
 }
@@ -582,15 +577,16 @@ fn parse_content_kinds(raw: Option<&str>) -> Result<Vec<ContentKind>, ErrorRespo
                 .iter()
                 .copied()
                 .find(|candidate| candidate.as_str() == kind)
-                .ok_or_else(ErrorResponse::malformed)
+                .ok_or_else(|| ErrorResponse::from(ProtocolErrorResponse::malformed()))
         })
         .collect()
 }
 
 fn json_rejection(rejection: JsonRejection) -> ErrorResponse {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        ErrorResponse::payload_too_large()
+        ProtocolErrorResponse::payload_too_large()
     } else {
-        ErrorResponse::malformed()
+        ProtocolErrorResponse::malformed()
     }
+    .into()
 }
