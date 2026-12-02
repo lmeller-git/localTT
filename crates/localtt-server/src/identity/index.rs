@@ -270,4 +270,27 @@ mod tests {
             })
         );
     }
+
+    #[test]
+    fn a_verified_snapshot_refuses_a_duplicate_token_hash() {
+        // Arrange
+        let mut builder = localtt_core::builders::CampaignBuilder::new("Duplicate");
+        builder.dm("DM");
+        builder.player("Alex");
+        let mut campaign = builder.build();
+        for seat in &mut campaign.players {
+            seat.token_hash = Some(hash_token("shared"));
+        }
+        let snapshot = CampaignSnapshot {
+            campaign,
+            entities: Vec::new(),
+            feed: Vec::new(),
+        };
+
+        // Act
+        let result = VerifiedSnapshot::new(snapshot);
+
+        // Assert
+        assert!(matches!(result, Err(AuthIndexError::DuplicateHash { .. })));
+    }
 }

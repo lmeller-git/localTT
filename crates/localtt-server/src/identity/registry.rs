@@ -89,3 +89,82 @@ impl Registry {
             .expect("the auth registry lock is not poisoned")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use localtt_core::builders::CampaignBuilder;
+
+    use super::*;
+    use crate::identity::hash_token;
+
+    fn campaign_with(tokens: &[(&str, &str)]) -> (Campaign, Vec<PlayerId>) {
+        let mut builder = CampaignBuilder::new("Registry");
+        let ids: Vec<PlayerId> = tokens
+            .iter()
+            .enumerate()
+            .map(|(index, (name, _))| {
+                if index == 0 {
+                    builder.dm(*name)
+                } else {
+                    builder.player(*name)
+                }
+            })
+            .collect();
+        let mut campaign = builder.build();
+        for (seat, (_, token)) in campaign.players.iter_mut().zip(tokens) {
+            seat.token_hash = Some(hash_token(token));
+        }
+        (campaign, ids)
+    }
+
+    #[test]
+    fn a_successful_refresh_swaps_the_index_and_clears_degraded() {
+        // Arrange
+        let (old, _) = campaign_with(&[("DM", "old")]);
+        let registry = Registry::new(AuthIndex::build(&old).expect("indexable"));
+        let (duplicate, _) = campaign_with(&[("DM", "same"), ("Alex", "same")]);
+        registry.refresh(&duplicate);
+        let (new, ids) = campaign_with(&[("DM", "new")]);
+
+        // Act
+        registry.refresh(&new);
+
+        // Assert
+        assert!(!registry.is_degraded());
+        assert!(registry.index().lookup(&hash_token("old")).is_none());
+        assert!(registry.admits(&hash_token("new"), ids[0]));
+    }
+
+    #[test]
+    fn a_failed_refresh_keeps_the_old_index_and_refuses_every_token() {
+        // Arrange
+        let (old, ids) = campaign_with(&[("DM", "old")]);
+        let registry = Registry::new(AuthIndex::build(&old).expect("indexable"));
+        let (duplicate, _) = campaign_with(&[("DM", "same"), ("Alex", "same")]);
+
+        // Act
+        registry.refresh(&duplicate);
+
+        // Assert
+        assert!(registry.is_degraded());
+        assert!(registry.index().lookup(&hash_token("old")).is_some());
+        assert!(!registry.admits(&hash_token("old"), ids[0]));
+    }
+
+    #[test]
+    fn a_token_is_admitted_only_for_its_own_seat() {
+        // Arrange
+        let (campaign, ids) = campaign_with(&[("DM", "dm"), ("Alex", "alex")]);
+        let registry = Registry::new(AuthIndex::build(&campaign).expect("indexable"));
+
+        // Act
+        let own = registry.admits(&hash_token("alex"), ids[1]);
+        let other = registry.admits(&hash_token("alex"), ids[0]);
+        let unknown = registry.admits(&hash_token("nobody"), ids[1]);
+
+        // Assert
+        assert!(own);
+        assert!(!other);
+        assert!(!unknown);
+    }
+}

@@ -940,10 +940,20 @@ contract now lives in `docs/engine.md`.
   `VerifiedSnapshot` (a roster that built an `AuthIndex`), so `AppHandle::start`
   takes it and can no longer panic on a duplicate seat. `session`, `config`,
   `ServerEnv`'s module and the TUI internals are private; `ServerEnv` takes a
-  `Box<dyn Rng>`. Behaviour is unchanged. Two visible changes: `ConfigError`'s
-  DM-key variants moved to `identity::DmKeyError`, and a key file that cannot be
-  published after the hash is committed now reports one error that carries the
-  rerun hint instead of printing it. The HTTP `ErrorResponse` keeps only its
+  `Box<dyn Rng>`. Runtime behaviour is unchanged apart from one message: a key
+  file that cannot be published after the hash is committed now reports one
+  error (`DmKeyError::Unpublished`) that carries the rerun hint instead of
+  printing it. The library's public API changes (the binary and the integration
+  suite are its only consumers): `session`, `config`, `env` and `content` are no
+  longer public modules (`compose` re-exports `CreateCampaign`, `StartError`,
+  `ConfigError` and `ServerEnv`); `http::ServerToken` moved to
+  `identity::ServerToken`; `identity::hash_token` is crate-private;
+  `AppHandle::start` takes a `VerifiedSnapshot`; `ServerEnv::with_rng` takes a
+  `Box<dyn Rng>`; `ServerConfig` holds a `LanAccess` instead of `lan_host` and
+  `lan_ips`; `ConfigError`'s DM-key variants moved to `DmKeyError`;
+  `tui::{command, render, state}` are private. Known and unchanged from before:
+  `--rotate-dm-key` still adopts a leftover `<data>/server.token` instead of
+  minting, if an earlier adoption could not rename it. The HTTP `ErrorResponse` keeps only its
   conversions; handlers call protocol's constructors (`forbidden` and
   `not_found` were added). -- Accepted (backend architecture review,
   2026-11-24).

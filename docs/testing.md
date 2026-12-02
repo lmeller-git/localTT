@@ -37,7 +37,8 @@ in-process on an ephemeral loopback port with:
   production composition with a fixture content source, a seeded die source and
   a fixed DM key;
 - the `FixtureSource` (adapter `testing` feature) for reference data;
-- `ServerEnv::with_rng` with a fixed seed, so dice are deterministic;
+- a fixed-seed `ChaChaRng` passed through `SessionOptions::rng`, so dice are
+  deterministic;
 - `web/dist` from the repository, served through `--web-dir`.
 
 `tests/support/browser.rs` starts geckodriver on a free port, opens headless
