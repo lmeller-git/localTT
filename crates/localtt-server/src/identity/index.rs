@@ -274,7 +274,7 @@ mod tests {
     #[test]
     fn a_verified_snapshot_refuses_a_duplicate_token_hash() {
         // Arrange
-        let mut builder = localtt_core::builders::CampaignBuilder::new("Duplicate");
+        let mut builder = CampaignBuilder::new("Duplicate");
         builder.dm("DM");
         builder.player("Alex");
         let mut campaign = builder.build();
