@@ -25,6 +25,7 @@ use crate::{
 /// [`AddStatus`](crate::commands::Command::AddStatus) command with
 /// `kind == Concentration` is the U3 wire spelling: it appends and warns
 /// `MultipleConcentration` on a second status instead of replacing.
+#[cfg(any(test, feature = "testing"))]
 #[inline]
 pub fn begin_concentration(entity: &mut StatblockEntity, status: Status) {
     entity
@@ -55,7 +56,7 @@ pub(super) fn add_status_command(
         });
     }
     statblock.body.statuses.push(Status {
-        id: StatusId::new(),
+        id: env.new_id(),
         kind: spec.kind,
         name: spec.name.clone(),
         reference: spec.reference.clone(),

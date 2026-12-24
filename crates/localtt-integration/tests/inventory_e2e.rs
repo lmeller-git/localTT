@@ -19,15 +19,17 @@ use localtt_core::{
         ItemKind,
         ItemState,
         UnixTime,
+        Uuid,
     },
 };
 use localtt_engine::{
     commands::{Command, CommandEnv},
+    content::{EmptyReference, ReferenceSource},
     dice::RollPlan,
     error::EngineError,
-    executor::Executor,
     ports::store::{CampaignStore, StatePatch},
     state::LoadedCampaign,
+    testing::BoundExecutor,
 };
 use tempfile::TempDir;
 
@@ -44,6 +46,14 @@ impl CommandEnv for Env {
         Err(EngineError::Environment {
             reason: "the inventory test rolls nothing".to_owned(),
         })
+    }
+
+    fn reference(&self) -> &dyn ReferenceSource {
+        &EmptyReference
+    }
+
+    fn new_uuid(&mut self) -> Uuid {
+        Uuid::now_v7()
     }
 }
 
@@ -84,7 +94,7 @@ fn items_edits_and_a_given_handout_survive_a_store_reopen() {
         .apply(&campaign_only(&campaign))
         .expect("the campaign seeds the store");
     let snapshot = store.load().expect("the campaign loads");
-    let mut executor = Executor::new(
+    let mut executor = BoundExecutor::new(
         Box::new(LoadedCampaign::from_snapshot(snapshot)),
         &mut store,
         Box::new(Env),

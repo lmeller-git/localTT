@@ -25,6 +25,7 @@ use localtt_core::{
         ClassLevelId,
         Coins,
         DiceExpr,
+        DiceResult,
         Entity,
         EntityId,
         EntityKind,
@@ -65,6 +66,7 @@ use localtt_core::{
         StatusId,
         StatusKind,
         UnixTime,
+        Uuid,
         ViewField,
     },
 };
@@ -79,11 +81,13 @@ use localtt_engine::{
         StatblockView,
     },
     commands::{Command, CommandEnv, Event, RollSpec, StatusSpec},
+    content::{EmptyReference, ReferenceSource},
+    dice::RollPlan,
     error::{ElementRef, EngineError},
-    executor::Executor,
     ports::store::{CampaignSnapshot, CampaignStore, StatePatch},
     services,
     state::{LoadedCampaign, WorkingSet},
+    testing::BoundExecutor,
 };
 use localtt_integration::fixtures;
 use localtt_protocol::{EntityViewDto, FeedEntryViewDto};
@@ -201,7 +205,7 @@ fn statblock_view(view: &EntityView) -> &StatblockView {
 }
 
 // ---------------------------------------------------------------------------
-// Executor and working-set helpers
+// BoundExecutor and working-set helpers
 // ---------------------------------------------------------------------------
 
 /// The environment seam: the clock only; dice and content stay fail-closed
@@ -211,6 +215,20 @@ struct FixedEnv;
 impl CommandEnv for FixedEnv {
     fn now(&self) -> UnixTime {
         UnixTime::from_seconds(FIXED_TIME)
+    }
+
+    fn reference(&self) -> &dyn ReferenceSource {
+        &EmptyReference
+    }
+
+    fn roll(&mut self, _plan: &RollPlan) -> Result<DiceResult, EngineError> {
+        Err(EngineError::Environment {
+            reason: "no dice source is configured".to_owned(),
+        })
+    }
+
+    fn new_uuid(&mut self) -> Uuid {
+        Uuid::now_v7()
     }
 }
 
@@ -253,9 +271,9 @@ fn seeded_store(campaign: &Campaign, entities: &[AnyEntity], feed: &[FeedEntry])
 }
 
 /// An executor over a just-seeded store and the fixed environment.
-fn seeded_executor<'a>(store: &'a mut MemoryStore) -> Executor<'a> {
+fn seeded_executor<'a>(store: &'a mut MemoryStore) -> BoundExecutor<'a> {
     let state = LoadedCampaign::from_snapshot(store.load().expect("the store was just seeded"));
-    Executor::new(Box::new(state), store, Box::new(FixedEnv))
+    BoundExecutor::new(Box::new(state), store, Box::new(FixedEnv))
 }
 
 /// A loaded working set, for the read-service tests.

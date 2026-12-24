@@ -1,11 +1,12 @@
 //! The async façade and the single-writer actor (`docs/architecture.md`
 //! sections 2 and 6).
 //!
-//! The actor owns the working set, the store and the command environment. It
-//! runs on a dedicated thread with a current-thread Tokio runtime and
-//! constructs one [`AsyncExecutor`] per command so the store borrow ends before
-//! a save/backup. Read services and projections run on the same thread, which
-//! keeps every view consistent with the last commit.
+//! The actor owns one [`Executor`] (working set and command environment) and
+//! the store. It runs on a dedicated thread with a current-thread Tokio
+//! runtime. Each command is planned, written to the store and then committed,
+//! so the executor is never borrowed across a save/backup. Read services and
+//! projections run on the same thread, which keeps every view consistent with
+//! the last commit.
 
 use std::{
     collections::BTreeSet,
@@ -14,6 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use localtt_adapter::store::StoreBackup;
 use localtt_core::types::{EntityId, FeedEntryId, PlayerId, RefId, TokenHash};
 use localtt_engine::{
     authz::{self, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
@@ -26,10 +28,10 @@ use localtt_engine::{
         ReferenceSource,
         SearchQuery,
     },
-    executor::{AsyncExecutor, Executed},
-    ports::store::{AsyncCampaignStore, CampaignSnapshot, StoreBackup},
+    executor::{Executed, Executor},
+    ports::store::{CampaignSnapshot, CampaignStore},
     services::{self, SheetView},
-    state::{LoadedCampaign, WorkingSet, WorkingSetMut},
+    state::{LoadedCampaign, WorkingSet},
 };
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tracing::Instrument;
@@ -108,9 +110,10 @@ impl AppHandle {
     /// environment serves; content reads use the handle's clone directly and
     /// never enter the actor queue.
     ///
-    /// The actor thread owns a current-thread Tokio runtime; store operations
-    /// may move to the blocking pool, while reads and backups stay on the
-    /// serialized actor thread.
+    /// The actor thread owns a current-thread Tokio runtime that drives only
+    /// the request loop; command writes, reads and backups all run inline on
+    /// that serialized thread. A panic in the store ends the actor, after
+    /// which every request answers [`AppError::ActorGone`].
     ///
     /// `snapshot` must come from a roster already validated by
     /// [`crate::session::start`]; a duplicate seat id or token hash is a
@@ -133,7 +136,7 @@ impl AppHandle {
         content: Arc<dyn ReferenceSource>,
     ) -> std::io::Result<Self>
     where
-        S: AsyncCampaignStore + StoreBackup + 'static,
+        S: CampaignStore + StoreBackup + 'static,
     {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -567,8 +570,7 @@ struct Subscriber {
 }
 
 struct Actor<S> {
-    state: Option<Box<dyn WorkingSetMut>>,
-    env: Option<Box<dyn CommandEnv>>,
+    executor: Executor,
     store: S,
     auth: Arc<RwLock<Arc<AuthIndex>>>,
     auth_degraded: bool,
@@ -578,7 +580,7 @@ struct Actor<S> {
 
 impl<S> Actor<S>
 where
-    S: AsyncCampaignStore + StoreBackup,
+    S: CampaignStore + StoreBackup,
 {
     fn new(
         store: S,
@@ -587,8 +589,7 @@ where
         auth: Arc<RwLock<Arc<AuthIndex>>>,
     ) -> Self {
         Self {
-            state: Some(Box::new(LoadedCampaign::from_snapshot(snapshot))),
-            env: Some(env),
+            executor: Executor::new(Box::new(LoadedCampaign::from_snapshot(snapshot)), env),
             store,
             auth,
             auth_degraded: false,
@@ -671,13 +672,13 @@ where
                 (false, failed)
             }
             Request::Sheet { viewer, id, reply } => {
-                let reference = self
-                    .env
-                    .as_ref()
-                    .expect("the actor always owns an environment")
-                    .reference();
-                let result = services::derived_sheet(self.working_set(), reference, id, viewer)
-                    .map_err(AppError::Engine);
+                let result = services::derived_sheet(
+                    self.working_set(),
+                    self.executor.reference(),
+                    id,
+                    viewer,
+                )
+                .map_err(AppError::Engine);
                 let failed = result.is_err();
                 let _ = reply.send(result);
                 (false, failed)
@@ -718,19 +719,7 @@ where
         command: Command,
         reply: oneshot::Sender<Result<CommandOutcome, AppError>>,
     ) -> bool {
-        let state = self
-            .state
-            .take()
-            .expect("the actor always owns a working set");
-        let env = self
-            .env
-            .take()
-            .expect("the actor always owns an environment");
-        let mut executor = AsyncExecutor::new(state, &mut self.store, env);
-        let result = executor.execute_as(actor, &command).await;
-        let (state, env) = executor.into_parts();
-        self.state = Some(state);
-        self.env = Some(env);
+        let result = self.executor.execute_as(&mut self.store, actor, &command);
 
         let response = match result {
             Ok(executed) => {
@@ -846,12 +835,11 @@ where
         }
 
         let Self {
-            state, subscribers, ..
+            executor,
+            subscribers,
+            ..
         } = self;
-        let state = state
-            .as_ref()
-            .expect("the actor always owns a working set")
-            .as_ref();
+        let state = executor.state();
         for subscriber in subscribers {
             for id in &changed {
                 if services::get_entity(state, *id, subscriber.viewer).is_ok() {
@@ -962,10 +950,7 @@ where
     }
 
     fn working_set(&self) -> &dyn WorkingSet {
-        self.state
-            .as_ref()
-            .expect("the actor always owns a working set")
-            .as_ref()
+        self.executor.state()
     }
 }
 
@@ -998,8 +983,11 @@ mod tests {
         time::Duration,
     };
 
-    use async_trait::async_trait;
-    use localtt_adapter::{reference::FixtureSource, rng::ChaChaRng, store::MemoryStore};
+    use localtt_adapter::{
+        reference::FixtureSource,
+        rng::ChaChaRng,
+        store::{MemoryStore, StoreBackup},
+    };
     use localtt_core::{
         builders::{CampaignBuilder, StatblockBuilder},
         types::{
@@ -1025,13 +1013,7 @@ mod tests {
         commands::{Command, Event},
         content::ReferenceSource,
         error::EngineError,
-        ports::store::{
-            AsyncCampaignStore,
-            CampaignSnapshot,
-            CampaignStore,
-            StatePatch,
-            StoreFault,
-        },
+        ports::store::{CampaignSnapshot, CampaignStore, StatePatch, StoreFault},
     };
     use tokio::{sync::broadcast, time::timeout};
 
@@ -1043,18 +1025,17 @@ mod tests {
         syncs: Arc<AtomicUsize>,
     }
 
-    #[async_trait]
-    impl<S: AsyncCampaignStore> AsyncCampaignStore for BackupSpy<S> {
-        async fn load(&self) -> Result<CampaignSnapshot, StoreFault> {
-            self.inner.load().await
+    impl<S: CampaignStore> CampaignStore for BackupSpy<S> {
+        fn load(&self) -> Result<CampaignSnapshot, StoreFault> {
+            self.inner.load()
         }
 
-        async fn apply(&mut self, patch: &StatePatch<'_>) -> Result<(), StoreFault> {
-            self.inner.apply(patch).await
+        fn apply(&mut self, patch: &StatePatch<'_>) -> Result<(), StoreFault> {
+            self.inner.apply(patch)
         }
     }
 
-    impl<S: AsyncCampaignStore> StoreBackup for BackupSpy<S> {
+    impl<S: CampaignStore> StoreBackup for BackupSpy<S> {
         fn backup(&mut self, _to: &Path) -> Result<(), StoreFault> {
             Err(StoreFault::Unavailable {
                 message: "the backup spy has no file".to_owned(),
@@ -1377,17 +1358,13 @@ mod tests {
                 seat.token_hash = Some(hash.clone());
             }
         }
-        actor
-            .state
-            .as_mut()
-            .expect("the actor owns a working set")
-            .apply(&StatePatch {
-                campaign: Some(&campaign),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
-            });
+        actor.executor.state_mut().apply(&StatePatch {
+            campaign: Some(&campaign),
+            upserts: Vec::new(),
+            removals: Vec::new(),
+            feed_appends: Vec::new(),
+            feed_keep_from: None,
+        });
 
         // Act
         actor.rebuild_auth_index();
@@ -1699,17 +1676,13 @@ mod tests {
             sender,
             known: BTreeSet::from([fixture.entity_id]),
         });
-        actor
-            .state
-            .as_mut()
-            .expect("the actor owns a working set")
-            .apply(&StatePatch {
-                campaign: None,
-                upserts: Vec::new(),
-                removals: vec![fixture.entity_id],
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
-            });
+        actor.executor.state_mut().apply(&StatePatch {
+            campaign: None,
+            upserts: Vec::new(),
+            removals: vec![fixture.entity_id],
+            feed_appends: Vec::new(),
+            feed_keep_from: None,
+        });
 
         actor.dispatch(&Executed {
             warnings: Vec::new(),

@@ -10,21 +10,13 @@ use localtt_core::types::{
     PlayerId,
     Roll,
     RollContext,
-    RollId,
     RollKind,
     StatKey,
 };
 
-use super::{
-    CommandEnv,
-    Event,
-    RollSpec,
-    Transition,
-    cap_feed,
-    load_statblock,
-    materialize_item_content,
-};
+use super::{CommandEnv, Event, RollSpec, Transition, cap_feed, load_statblock};
 use crate::{
+    content::materialize_item_content,
     dice::{self, RollPlan, TermPlan},
     error::EngineError,
     rules::{self, RulesContext},
@@ -110,7 +102,7 @@ pub(super) fn roll_command(
     let now = env.now();
     let audience = audience.unwrap_or(state.campaign().settings.player_roll_audience_default);
     let roll = Roll {
-        id: RollId::new(),
+        id: env.new_id(),
         roller: actor,
         entity,
         ts: now,

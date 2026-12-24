@@ -20,7 +20,6 @@ use localtt_core::types::{
     ResourceKind,
     Roll,
     RollContext,
-    RollId,
     RollKind,
     StatKey,
     StatblockEntity,
@@ -32,12 +31,12 @@ use super::{
     cap_feed,
     heal,
     load_statblock,
-    materialize_item_content,
     one_upsert,
     stamp,
     stamped_with_feed,
 };
 use crate::{
+    content::materialize_item_content,
     dice,
     error::{ElementRef, EngineError, Warning, WarningCode},
     rules::{self, RollHint, RollParts, RulesContext},
@@ -47,7 +46,7 @@ use crate::{
 /// Spends `amount` of a tracked resource; overspending is allowed and warned.
 /// Saturates at the `i32` bounds.
 #[inline]
-pub fn spend_resource(entity: &mut StatblockEntity, id: ResourceId, amount: i32) {
+pub(crate) fn spend_resource(entity: &mut StatblockEntity, id: ResourceId, amount: i32) {
     if let Some(resource) = entity.body.resources.iter_mut().find(|r| r.id == id) {
         resource.current = resource.current.saturating_sub(amount);
     }
@@ -183,7 +182,7 @@ pub(super) fn add_resource_command(
     validate_resource_max(new.max)?;
     let current = new.current.unwrap_or_else(|| default_current(new.max));
     statblock.body.resources.push(Resource {
-        id: ResourceId::new(),
+        id: env.new_id(),
         name,
         kind: new.kind,
         max: new.max.clone(),
@@ -418,7 +417,7 @@ pub(super) fn spend_hit_die_command(
     let now = env.now();
     let audience = state.campaign().settings.player_roll_audience_default;
     let roll = Roll {
-        id: RollId::new(),
+        id: env.new_id(),
         roller: actor,
         entity: Some(entity),
         ts: now,

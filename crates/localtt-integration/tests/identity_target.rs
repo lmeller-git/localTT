@@ -4,13 +4,25 @@
 //! and must keep compiling unchanged as the server evolves.
 
 use localtt_adapter::store::memory::MemoryStore;
-use localtt_core::types::{AclEntry, AclLevel, AnyEntity, PlayerId, Role, TokenHash, UnixTime};
+use localtt_core::types::{
+    AclEntry,
+    AclLevel,
+    AnyEntity,
+    DiceResult,
+    PlayerId,
+    Role,
+    TokenHash,
+    UnixTime,
+    Uuid,
+};
 use localtt_engine::{
     commands::{Command, CommandEnv, Event},
+    content::{EmptyReference, ReferenceSource},
+    dice::RollPlan,
     error::EngineError,
-    executor::Executor,
     ports::store::{CampaignSnapshot, CampaignStore, StatePatch},
     state::LoadedCampaign,
+    testing::BoundExecutor,
 };
 use localtt_integration::fixtures;
 
@@ -23,6 +35,20 @@ struct FixedEnv;
 impl CommandEnv for FixedEnv {
     fn now(&self) -> UnixTime {
         UnixTime::from_seconds(FIXED_TIME)
+    }
+
+    fn reference(&self) -> &dyn ReferenceSource {
+        &EmptyReference
+    }
+
+    fn roll(&mut self, _plan: &RollPlan) -> Result<DiceResult, EngineError> {
+        Err(EngineError::Environment {
+            reason: "no dice source is configured".to_owned(),
+        })
+    }
+
+    fn new_uuid(&mut self) -> Uuid {
+        Uuid::now_v7()
     }
 }
 
@@ -46,9 +72,9 @@ fn seeded_store(campaign: &localtt_core::types::Campaign, entities: &[AnyEntity]
     store
 }
 
-fn executor<'a>(store: &'a mut MemoryStore) -> Executor<'a> {
+fn executor<'a>(store: &'a mut MemoryStore) -> BoundExecutor<'a> {
     let snapshot: CampaignSnapshot = store.load().expect("the fixture campaign was loaded");
-    Executor::new(
+    BoundExecutor::new(
         Box::new(LoadedCampaign::from_snapshot(snapshot)),
         store,
         Box::new(FixedEnv),
