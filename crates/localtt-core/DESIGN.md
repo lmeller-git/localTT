@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Implemented. This document supersedes the former `RFC-0002-core-types.md` (removed). |
-| **Scope** | `crates/localtt-core/`: `src/types/` (the versioned wire contract) and `src/builders/` (ergonomic constructors). |
+| **Scope** | `crates/localtt-core/`: `src/types/` (the versioned wire contract), `src/builders/` (ergonomic constructors) and `src/dice/` (the dice notation parser). |
 | **Read with** | `RFC-0001-localtt.md` (product intent and invariants, still current), `docs/architecture.md` (crate map), `docs/decisions.md` (decision log). |
 
 ## 1. What core is
@@ -60,6 +60,9 @@ why a WASM build needs `uuid`'s `js` feature. `Id::from_uuid` is the injected pa
 - `src/builders/` -- `CampaignBuilder`, `StatblockBuilder` and constructor sugar
   (section 8), with `builders::literal` for the literal helpers. Kept out of
   `types/` so the wire contract stays separate from the convenience layer.
+- `src/dice/` -- the dice notation lexer, parser and cap validator over
+  `DiceExpr` (`parse`, `validate`, `DiceError`); see section 3.10. It lives in
+  core so clients share the grammar without the engine (ARCH-32).
 
 ## 3. Data model
 
@@ -242,8 +245,10 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
 
 - `DiceExpr` AST: `Const`, `Roll { count, sides, keep }`, `Advantage`,
   `Disadvantage`, `Add`, `Sub`, `Mul`; `Keep::{Highest, Lowest}`. The AST lives in
-  core because it is part of the serialized `Roll`; the parser and roller live in
-  `engine::dice`.
+  core because it is part of the serialized `Roll`. The notation parser and the cap
+  validator (`localtt_core::dice`, returning `DiceError`) live beside it so clients
+  share the grammar without the engine (ARCH-32); composition and the roller live
+  in `engine::dice`.
 - `Roll { id, roller, entity, ts, expr, result, context, audience }`;
   `DiceResult { terms, total }`; `TermResult { dice, total, source }`;
   `DieResult { value, kept }`; `RollContext { kind, stat, target_dc }`;

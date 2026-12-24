@@ -25,28 +25,29 @@ use localtt_core::types::{
     SpellcastingBlockId,
 };
 use localtt_protocol::{
-    CampaignView,
+    CampaignViewDto,
     CommandDto,
     CommandOutcomeDto,
     ContentEntryDto,
+    ContentKindDto,
     ContentSummaryDto,
     CreateRosterEntryRequest,
     DerivedAttackDto,
     DerivedValueDto,
     DiagnosticsDto,
-    EntityView,
-    EntityViewBody,
-    FeedEntryView,
-    FeedPageDto,
+    EntityViewBodyDto,
+    EntityViewDto,
+    FeedEntryViewDto,
     HealthDto,
-    InitiativeEntryView,
+    InitiativeEntryViewDto,
     InviteDto,
     RollHintDto,
-    RosterAdminEntry,
+    RosterAdminEntryDto,
     SheetViewDto,
     SourceInfoDto,
-    StatblockView,
+    StatblockViewDto,
     StreamEventDto,
+    endpoint::{self, Endpoint as _},
 };
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::window;
@@ -64,7 +65,7 @@ use crate::{
         SpellDraft,
     },
     format,
-    http::{WebError, api_delete, api_get, api_post, api_post_action, api_post_empty},
+    http::{self, WebError},
     url,
 };
 
@@ -110,12 +111,12 @@ struct AppState {
     token: Option<String>,
     session: Session,
     health: Option<HealthDto>,
-    campaign: Option<CampaignView>,
-    entities: Vec<EntityView>,
+    campaign: Option<CampaignViewDto>,
+    entities: Vec<EntityViewDto>,
     selected: Option<EntityId>,
-    selected_view: Option<EntityView>,
+    selected_view: Option<EntityViewDto>,
     sheet: Option<SheetViewDto>,
-    feed: Vec<FeedEntryView>,
+    feed: Vec<FeedEntryViewDto>,
     feed_trimmed_before: Option<FeedEntryId>,
     sources: Vec<SourceInfoDto>,
     search_results: Vec<ContentSummaryDto>,
@@ -124,7 +125,7 @@ struct AppState {
     stream_status: String,
     error: Option<String>,
     busy: bool,
-    roster: Option<Vec<RosterAdminEntry>>,
+    roster: Option<Vec<RosterAdminEntryDto>>,
     roster_busy: bool,
     roster_draft: String,
     roster_seq: u64,
@@ -818,7 +819,7 @@ fn RosterPanel(state: RwSignal<AppState>) -> impl IntoView {
     }
 }
 
-fn roster_row(state: RwSignal<AppState>, entry: RosterAdminEntry) -> impl IntoView {
+fn roster_row(state: RwSignal<AppState>, entry: RosterAdminEntryDto) -> impl IntoView {
     let id = entry.id;
     let name = entry.display_name;
     let role = entry.role;
@@ -1021,16 +1022,16 @@ fn EntityDetail(state: RwSignal<AppState>) -> impl IntoView {
                     </div>
                 </header>
                 {match body {
-                    Some(EntityViewBody::Statblock(stats)) => {
+                    Some(EntityViewBodyDto::Statblock(stats)) => {
                         view! {
                             <StatblockPanel state entity_id writable stats sheet />
                         }
                         .into_any()
                     }
-                    Some(EntityViewBody::Note(note)) => {
+                    Some(EntityViewBodyDto::Note(note)) => {
                         view! { <pre class="content-text">{note.text}</pre> }.into_any()
                     }
-                    Some(EntityViewBody::Handout(handout)) => {
+                    Some(EntityViewBodyDto::Handout(handout)) => {
                         match handout.content {
                             HandoutContent::Text { text } => {
                                 view! { <pre class="content-text">{text}</pre> }.into_any()
@@ -1057,7 +1058,7 @@ fn StatblockPanel(
     state: RwSignal<AppState>,
     entity_id: EntityId,
     writable: bool,
-    stats: StatblockView,
+    stats: StatblockViewDto,
     sheet: Option<SheetViewDto>,
 ) -> impl IntoView {
     let hp = stats
@@ -1944,8 +1945,11 @@ fn SpellAddForm(
         };
         searching.set(true);
         spawn_local(async move {
-            match api_get::<Vec<ContentSummaryDto>>(&url::spell_search_path(&text, 20), &token)
-                .await
+            match http::get::<endpoint::ReferenceSearch>(
+                &endpoint::ReferenceSearch::path(&text, Some(ContentKindDto::Spell), 20),
+                &token,
+            )
+            .await
             {
                 Ok(results) => {
                     if active(state, &token) {
@@ -2311,7 +2315,9 @@ fn prefill_spell(
     };
     prefilling.set(true);
     spawn_local(async move {
-        match api_get::<ContentEntryDto>(&url::content_path(&id), &token).await {
+        match http::get::<endpoint::ReferenceEntry>(&endpoint::ReferenceEntry::path(&id), &token)
+            .await
+        {
             Ok(entry) => {
                 if active(state, &token) {
                     draft.update(|draft| {
@@ -2660,7 +2666,11 @@ fn InventoryAddForm(state: RwSignal<AppState>, entity_id: EntityId) -> impl Into
         };
         searching.set(true);
         spawn_local(async move {
-            match api_get::<Vec<ContentSummaryDto>>(&url::item_search_path(&text, 20), &token).await
+            match http::get::<endpoint::ReferenceSearch>(
+                &endpoint::ReferenceSearch::path(&text, Some(ContentKindDto::Item), 20),
+                &token,
+            )
+            .await
             {
                 Ok(results) => {
                     if active(state, &token) {
@@ -2959,7 +2969,7 @@ fn GiveHandoutForm(state: RwSignal<AppState>, handout: EntityId) -> impl IntoVie
             .entities
             .iter()
             .filter(|entity| {
-                entity.id != handout && matches!(entity.body, Some(EntityViewBody::Statblock(_)))
+                entity.id != handout && matches!(entity.body, Some(EntityViewBodyDto::Statblock(_)))
             })
             .map(|entity| (entity.id, format::entity_name(entity)))
             .collect::<Vec<_>>()
@@ -3071,7 +3081,7 @@ fn InitiativePanel(state: RwSignal<AppState>) -> impl IntoView {
             .get()
             .entities
             .iter()
-            .filter(|entity| matches!(&entity.body, Some(EntityViewBody::Statblock(_))))
+            .filter(|entity| matches!(&entity.body, Some(EntityViewBodyDto::Statblock(_))))
             .map(|entity| (entity.id, format::entity_name(entity)))
             .collect::<Vec<_>>()
     };
@@ -3198,7 +3208,7 @@ fn InitiativePanel(state: RwSignal<AppState>) -> impl IntoView {
 }
 
 #[component]
-fn InitiativeRow(state: RwSignal<AppState>, entry: InitiativeEntryView) -> impl IntoView {
+fn InitiativeRow(state: RwSignal<AppState>, entry: InitiativeEntryViewDto) -> impl IntoView {
     let id = entry.entity;
     let owner = entry.owner;
     let name = entry.name;
@@ -3547,7 +3557,7 @@ fn execute_command(state: RwSignal<AppState>, command: CommandDto) {
         state.error = None;
     });
     spawn_local(async move {
-        match api_post::<CommandOutcomeDto, _>("/api/v1/commands", &token, &command).await {
+        match http::post::<endpoint::Commands>(endpoint::Commands::ROUTE, &token, &command).await {
             Ok(outcome) => {
                 if !active(state, &token) {
                     return;
@@ -3628,7 +3638,7 @@ fn apply_outcome(state: RwSignal<AppState>, outcome: CommandOutcomeDto) -> Optio
     }
 }
 
-fn merge_feed(state: &mut AppState, entries: Vec<FeedEntryView>) {
+fn merge_feed(state: &mut AppState, entries: Vec<FeedEntryViewDto>) {
     for entry in entries {
         if !state.feed.iter().any(|known| known.id == entry.id) {
             state.feed.push(entry);
@@ -3650,7 +3660,9 @@ fn save_campaign(state: RwSignal<AppState>) {
         state.error = None;
     });
     spawn_local(async move {
-        match api_post_empty("/api/v1/campaign/save", &token).await {
+        match http::post_empty::<endpoint::SaveCampaign>(endpoint::SaveCampaign::ROUTE, &token)
+            .await
+        {
             Ok(()) => {
                 if active(state, &token) {
                     state.update(|state| {
@@ -3779,10 +3791,10 @@ async fn load_initial(state: RwSignal<AppState>, token: String) -> bool {
     }
     state.update(|state| state.status = "loading".to_owned());
     let result = async {
-        let health = api_get::<HealthDto>("/api/v1/health", &token).await?;
-        let campaign = api_get::<CampaignView>("/api/v1/campaign", &token).await?;
-        let entities = api_get::<Vec<EntityView>>("/api/v1/entities", &token).await?;
-        let feed = api_get::<FeedPageDto>(&url::feed_path(None, 100), &token).await?;
+        let health = http::get::<endpoint::Health>(endpoint::Health::ROUTE, &token).await?;
+        let campaign = http::get::<endpoint::Campaign>(endpoint::Campaign::ROUTE, &token).await?;
+        let entities = http::get::<endpoint::Entities>(endpoint::Entities::ROUTE, &token).await?;
+        let feed = http::get::<endpoint::Feed>(&endpoint::Feed::path(None, 100), &token).await?;
         Ok::<_, WebError>((health, campaign, entities, feed))
     }
     .await;
@@ -3797,6 +3809,7 @@ async fn load_initial(state: RwSignal<AppState>, token: String) -> bool {
                 .filter(|id| entities.iter().any(|entity| entity.id == *id))
                 .or_else(|| entities.first().map(|entity| entity.id));
             let campaign_name = health.campaign_name.clone();
+            let notice = format::protocol_notice(health.protocol_version);
             store_token(&token);
             state.update(|state| {
                 state.session = Session::Ready;
@@ -3811,12 +3824,16 @@ async fn load_initial(state: RwSignal<AppState>, token: String) -> bool {
                 state.status = "ready".to_owned();
                 state.error = None;
                 state.note(format!("campaign loaded: {campaign_name}"));
+                if let Some(notice) = notice {
+                    state.fail(notice);
+                }
             });
             if let Some(id) = selected {
                 load_detail(state, token.clone(), id).await;
             }
             if let Ok(sources) =
-                api_get::<Vec<SourceInfoDto>>("/api/v1/reference/sources", &token).await
+                http::get::<endpoint::ReferenceSources>(endpoint::ReferenceSources::ROUTE, &token)
+                    .await
                 && active(state, &token)
             {
                 state.update(|state| state.sources = sources);
@@ -3845,7 +3862,9 @@ async fn load_initial(state: RwSignal<AppState>, token: String) -> bool {
 }
 
 async fn load_detail(state: RwSignal<AppState>, token: String, id: EntityId) {
-    let view = match api_get::<EntityView>(&url::entity_path(id), &token).await {
+    let view = match http::get::<endpoint::EntityDetail>(&endpoint::EntityDetail::path(id), &token)
+        .await
+    {
         Ok(view) => view,
         Err(error) => {
             handle_error(state, &token, &error);
@@ -3855,7 +3874,7 @@ async fn load_detail(state: RwSignal<AppState>, token: String, id: EntityId) {
     if !active(state, &token) || state.get().selected != Some(id) {
         return;
     }
-    let is_statblock = matches!(view.body, Some(EntityViewBody::Statblock(_)));
+    let is_statblock = matches!(view.body, Some(EntityViewBodyDto::Statblock(_)));
     state.update(|state| {
         state.selected_view = Some(view);
         state.sheet = None;
@@ -3863,7 +3882,7 @@ async fn load_detail(state: RwSignal<AppState>, token: String, id: EntityId) {
     if !is_statblock {
         return;
     }
-    match api_get::<SheetViewDto>(&url::sheet_path(id), &token).await {
+    match http::get::<endpoint::EntitySheet>(&endpoint::EntitySheet::path(id), &token).await {
         Ok(sheet) => {
             if active(state, &token) && state.get().selected == Some(id) {
                 state.update(|state| state.sheet = Some(sheet));
@@ -3889,7 +3908,12 @@ fn select_entity(state: RwSignal<AppState>, id: EntityId) {
 }
 
 async fn search_content(state: RwSignal<AppState>, token: String, query: String) {
-    match api_get::<Vec<ContentSummaryDto>>(&url::search_path(&query, 20), &token).await {
+    match http::get::<endpoint::ReferenceSearch>(
+        &endpoint::ReferenceSearch::path(&query, None, 20),
+        &token,
+    )
+    .await
+    {
         Ok(results) => {
             if active(state, &token) {
                 state.update(|state| state.search_results = results);
@@ -3906,7 +3930,9 @@ fn open_content(state: RwSignal<AppState>, id: RefId) {
         return;
     };
     spawn_local(async move {
-        match api_get::<ContentEntryDto>(&url::content_path(&id), &token).await {
+        match http::get::<endpoint::ReferenceEntry>(&endpoint::ReferenceEntry::path(&id), &token)
+            .await
+        {
             Ok(entry) => {
                 if active(state, &token) {
                     state.update(|state| state.content = Some(entry));
@@ -3920,7 +3946,7 @@ fn open_content(state: RwSignal<AppState>, id: RefId) {
 }
 
 async fn refresh_entities(state: RwSignal<AppState>, token: String) {
-    match api_get::<Vec<EntityView>>("/api/v1/entities", &token).await {
+    match http::get::<endpoint::Entities>(endpoint::Entities::ROUTE, &token).await {
         Ok(entities) => {
             if !active(state, &token) {
                 return;
@@ -3943,8 +3969,8 @@ async fn refresh_entities(state: RwSignal<AppState>, token: String) {
 
 async fn refresh_campaign(state: RwSignal<AppState>, token: String) {
     let result = async {
-        let health = api_get::<HealthDto>("/api/v1/health", &token).await?;
-        let campaign = api_get::<CampaignView>("/api/v1/campaign", &token).await?;
+        let health = http::get::<endpoint::Health>(endpoint::Health::ROUTE, &token).await?;
+        let campaign = http::get::<endpoint::Campaign>(endpoint::Campaign::ROUTE, &token).await?;
         Ok::<_, WebError>((health, campaign))
     }
     .await;
@@ -3964,7 +3990,7 @@ async fn refresh_campaign(state: RwSignal<AppState>, token: String) {
 }
 
 async fn load_diagnostics(state: RwSignal<AppState>, token: String) {
-    match api_get::<DiagnosticsDto>("/api/v1/diagnostics", &token).await {
+    match http::get::<endpoint::Diagnostics>(endpoint::Diagnostics::ROUTE, &token).await {
         Ok(diagnostics) => {
             if active(state, &token) {
                 state.update(|state| {
@@ -3995,7 +4021,7 @@ async fn load_roster(state: RwSignal<AppState>, token: String) {
         state.roster_seq = state.roster_seq.saturating_add(1);
         seq = state.roster_seq;
     });
-    match api_get::<Vec<RosterAdminEntry>>(url::roster_path(), &token).await {
+    match http::get::<endpoint::RosterList>(endpoint::RosterList::ROUTE, &token).await {
         Ok(entries) => {
             if active(state, &token) {
                 apply_roster(state, seq, entries);
@@ -4010,7 +4036,7 @@ async fn load_roster(state: RwSignal<AppState>, token: String) {
 }
 
 /// Applies a roster response only when it belongs to the newest request.
-fn apply_roster(state: RwSignal<AppState>, seq: u64, entries: Vec<RosterAdminEntry>) {
+fn apply_roster(state: RwSignal<AppState>, seq: u64, entries: Vec<RosterAdminEntryDto>) {
     state.update(|state| {
         if state.roster_seq == seq {
             state.roster = Some(entries);
@@ -4021,7 +4047,9 @@ fn apply_roster(state: RwSignal<AppState>, seq: u64, entries: Vec<RosterAdminEnt
 
 async fn create_roster_entry(state: RwSignal<AppState>, token: String, display_name: String) {
     let request = CreateRosterEntryRequest { display_name };
-    match api_post::<InviteDto, _>(url::roster_path(), &token, &request).await {
+    match http::post::<endpoint::RosterCreate>(endpoint::RosterCreate::ROUTE, &token, &request)
+        .await
+    {
         Ok(invite) => {
             if active(state, &token) {
                 state.update(|state| {
@@ -4039,7 +4067,12 @@ async fn create_roster_entry(state: RwSignal<AppState>, token: String, display_n
 }
 
 async fn reissue_invite(state: RwSignal<AppState>, token: String, player: PlayerId) {
-    match api_post_action::<InviteDto>(&url::invite_path(player), &token).await {
+    match http::post_action::<endpoint::RosterReissueInvite>(
+        &endpoint::RosterReissueInvite::path(player),
+        &token,
+    )
+    .await
+    {
         Ok(invite) => {
             if active(state, &token) {
                 state.update(|state| {
@@ -4056,7 +4089,12 @@ async fn reissue_invite(state: RwSignal<AppState>, token: String, player: Player
 }
 
 async fn revoke_invite(state: RwSignal<AppState>, token: String, player: PlayerId) {
-    match api_delete(&url::invite_path(player), &token).await {
+    match http::delete::<endpoint::RosterRevokeInvite>(
+        &endpoint::RosterRevokeInvite::path(player),
+        &token,
+    )
+    .await
+    {
         Ok(()) => {
             if active(state, &token) {
                 state.update(|state| {
@@ -4072,7 +4110,9 @@ async fn revoke_invite(state: RwSignal<AppState>, token: String, player: PlayerI
 }
 
 async fn remove_roster_entry(state: RwSignal<AppState>, token: String, player: PlayerId) {
-    match api_delete(&url::roster_entry_path(player), &token).await {
+    match http::delete::<endpoint::RosterRemove>(&endpoint::RosterRemove::path(player), &token)
+        .await
+    {
         Ok(()) => {
             if active(state, &token) {
                 state.update(|state| {
@@ -4170,7 +4210,7 @@ fn mark_copy_failed(state: RwSignal<AppState>, token: &str) {
 
 async fn refresh_feed(state: RwSignal<AppState>, token: String) {
     let after = state.get().feed.last().map(|entry| entry.id);
-    match api_get::<FeedPageDto>(&url::feed_path(after, 100), &token).await {
+    match http::get::<endpoint::Feed>(&endpoint::Feed::path(after, 100), &token).await {
         Ok(page) => {
             if active(state, &token) {
                 state.update(|state| {
@@ -4306,14 +4346,14 @@ async fn watch_stream(state: RwSignal<AppState>, token: String, mut needs_resync
 mod tests {
     use leptos::mount::mount_to;
     use localtt_core::types::{Audience, CampaignTime, RulesetId};
-    use localtt_protocol::{CampaignSettingsView, InitiativeView, RosterEntryView};
+    use localtt_protocol::{CampaignSettingsViewDto, InitiativeViewDto, RosterEntryViewDto};
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::wasm_bindgen_test;
 
     use super::*;
 
-    fn roster_entry(name: &str) -> RosterAdminEntry {
-        RosterAdminEntry {
+    fn roster_entry(name: &str) -> RosterAdminEntryDto {
+        RosterAdminEntryDto {
             id: PlayerId::new(),
             display_name: name.to_owned(),
             role: Role::Player,
@@ -4323,19 +4363,19 @@ mod tests {
 
     fn state_for(role: Role) -> AppState {
         let viewer = PlayerId::new();
-        let campaign = CampaignView {
+        let campaign = CampaignViewDto {
             viewer,
             id: localtt_core::types::CampaignId::new(),
             name: "Test".to_owned(),
             default_ruleset: RulesetId::parse(RulesetId::DND5E_2014).expect("the ruleset parses"),
             clock: CampaignTime::from_seconds(0),
-            settings: CampaignSettingsView {
+            settings: CampaignSettingsViewDto {
                 player_roll_audience_default: Audience::Public,
                 feed_capacity: 100,
                 dawn_hour: 6,
             },
-            initiative: InitiativeView::default(),
-            roster: vec![RosterEntryView {
+            initiative: InitiativeViewDto::default(),
+            roster: vec![RosterEntryViewDto {
                 id: viewer,
                 display_name: "Viewer".to_owned(),
                 role,

@@ -20,9 +20,10 @@ use localtt_core::types::{
 use localtt_protocol::{
     ContributionDto,
     ContributionOpDto,
-    EntityView,
-    FeedEntryView,
-    RosterEntryView,
+    EntityViewDto,
+    FeedEntryViewDto,
+    PROTOCOL_VERSION,
+    RosterEntryViewDto,
     SheetViewDto,
 };
 
@@ -49,13 +50,13 @@ pub fn clock(value: CampaignTime) -> String {
 
 /// The visible name of an entity view.
 #[must_use]
-pub fn entity_name(view: &EntityView) -> String {
+pub fn entity_name(view: &EntityViewDto) -> String {
     view.name.clone().unwrap_or_else(|| "Unnamed".to_owned())
 }
 
 /// A player's display name, or their id when the roster does not know them.
 #[must_use]
-pub fn player_name(id: PlayerId, roster: &[RosterEntryView]) -> String {
+pub fn player_name(id: PlayerId, roster: &[RosterEntryViewDto]) -> String {
     roster
         .iter()
         .find(|entry| entry.id == id)
@@ -127,6 +128,27 @@ pub fn item_reference(item: &InventoryItem) -> Option<RefId> {
         InventoryItem::Ref(reference) => Some(reference.id.clone()),
         InventoryItem::Inline(_) => None,
     }
+}
+
+/// The banner text when the server speaks a different protocol version than
+/// this build, `None` when they match.
+///
+/// Version `0` is a server that predates the field. The check only warns: the
+/// session stays usable, since a mismatch may well be harmless.
+#[must_use]
+pub fn protocol_notice(server_version: u32) -> Option<String> {
+    if server_version == PROTOCOL_VERSION {
+        return None;
+    }
+    let server = if server_version == 0 {
+        "an unknown protocol version".to_owned()
+    } else {
+        format!("protocol version {server_version}")
+    };
+    Some(format!(
+        "this page speaks protocol version {PROTOCOL_VERSION} but the server reports {server}; \
+         rebuild web/dist or reload if something looks wrong"
+    ))
 }
 
 /// A signed bonus the way a paper sheet writes it: `+6`, `+0`, `-1`.
@@ -224,7 +246,7 @@ pub const fn item_state_label(state: ItemState) -> &'static str {
 
 /// One readable feed line.
 #[must_use]
-pub fn feed_line(entry: &FeedEntryView, roster: &[RosterEntryView]) -> String {
+pub fn feed_line(entry: &FeedEntryViewDto, roster: &[RosterEntryViewDto]) -> String {
     let time = clock(entry.clock_s);
     let text = match &entry.payload {
         FeedPayload::Roll { roll } => {
@@ -336,7 +358,7 @@ mod tests {
 
     #[test]
     fn hint_feed_lines_carry_the_clock_and_text() {
-        let entry = FeedEntryView {
+        let entry = FeedEntryViewDto {
             id: FeedEntryId::new(1),
             ts: UnixTime::from_seconds(0),
             clock_s: CampaignTime::from_seconds(3_600),
@@ -572,5 +594,20 @@ mod tests {
         assert_eq!(labels, ["Cantrips", "1st", "3rd", "Unleveled"]);
         assert_eq!(groups[2].2[0].name, "Fireball");
         assert_eq!(groups[0].2[0].name, "Spark");
+    }
+
+    #[test]
+    fn protocol_notice_warns_only_on_a_mismatch() {
+        assert_eq!(protocol_notice(PROTOCOL_VERSION), None);
+        assert!(
+            protocol_notice(PROTOCOL_VERSION + 1)
+                .expect("a newer server warns")
+                .contains("protocol version 2")
+        );
+        assert!(
+            protocol_notice(0)
+                .expect("a server without the field warns")
+                .contains("unknown protocol version")
+        );
     }
 }

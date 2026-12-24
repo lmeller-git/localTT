@@ -1,39 +1,33 @@
-//! Transport DTOs and projected values shared by local-tt clients
+//! Transport DTOs shared by local-tt clients
 //! (`docs/architecture.md` section 6).
 //!
 //! The engine and actor stay transport-free. This crate owns the tagged command
-//! input, the stable error projection, content/sheet/health/diagnostics DTOs,
-//! response and stream shapes, the projected values the actor returns, and the
-//! dice parser shared with clients. Diagnostic strings are never serialized into
-//! error DTOs; unknown engine variants map to explicit `Unknown` values.
+//! input, the stable error projection, and the view, content, sheet, health,
+//! diagnostics, response and stream DTOs, plus `parse_dice`, the entry point to
+//! core's dice notation parser that clients share. Diagnostic strings are never
+//! serialized into error DTOs; unknown engine variants map to explicit
+//! `Unknown` values.
+//!
+//! The DTOs depend on `localtt-core` only. The `engine` feature adds the
+//! `From`/`TryFrom` conversions that name engine types (`convert`); the server
+//! enables it, the browser client does not, so the WASM bundle never links the
+//! engine.
 
 #![deny(missing_docs)]
 
 mod command;
 mod content;
+#[cfg(feature = "engine")]
+mod convert;
 mod diagnostics;
+pub mod endpoint;
 mod error;
 mod event;
 mod health;
-mod model;
 mod outcome;
 mod roster;
 mod sheet;
-
-pub use localtt_engine::authz::{
-    CampaignSettingsView,
-    CampaignView,
-    EntityView,
-    EntityViewBody,
-    FeedEntryView,
-    HandoutView,
-    InitiativeEntryView,
-    InitiativeView,
-    NoteView,
-    RosterAdminEntry,
-    RosterEntryView,
-    StatblockView,
-};
+mod view;
 
 pub use self::{
     command::{
@@ -45,12 +39,20 @@ pub use self::{
         StatusSpecDto,
         UnsupportedCommand,
     },
-    content::{ContentEntryDto, ContentSummaryDto, SourceInfoDto, SpellDataDto},
+    content::{
+        ContentDataDto,
+        ContentEntryDto,
+        ContentKindDto,
+        ContentSummaryDto,
+        FeatureDataDto,
+        MonsterDataDto,
+        SourceInfoDto,
+        SpellDataDto,
+    },
     diagnostics::{ActorStatsDto, DiagnosticsDto},
     error::{ErrorBody, ErrorCode, ErrorResponse, HttpStatus},
     event::{ElementRefDto, EventDto, WarningCodeDto, WarningDto},
-    health::HealthDto,
-    model::{CommandOutcome, FeedPage, StreamEvent},
+    health::{HealthDto, PROTOCOL_VERSION},
     outcome::{CommandOutcomeDto, ExecutedDto, FeedPageDto, StreamEventDto},
     roster::{CreateRosterEntryRequest, InviteDto},
     sheet::{
@@ -67,9 +69,24 @@ pub use self::{
         SlotMaximaDto,
         WeaponAttackKindDto,
     },
+    view::{
+        CampaignSettingsViewDto,
+        CampaignViewDto,
+        EntityViewBodyDto,
+        EntityViewDto,
+        FeedEntryViewDto,
+        HandoutViewDto,
+        InitiativeEntryViewDto,
+        InitiativeViewDto,
+        NoteViewDto,
+        ProficienciesViewDto,
+        RosterAdminEntryDto,
+        RosterEntryViewDto,
+        StatblockViewDto,
+    },
 };
 
-/// Parses dice notation with the engine's validated grammar.
+/// Parses dice notation with the shared validated grammar (`localtt_core::dice`).
 ///
 /// Client adapters that build [`CommandDto::Roll`] use this instead of carrying
 /// a second parser. Errors are display strings; the server still validates the
@@ -80,8 +97,8 @@ pub use self::{
 /// Returns the engine's syntax or range message when `notation` is malformed.
 #[inline]
 pub fn parse_dice(notation: &str) -> Result<localtt_core::types::DiceExpr, String> {
-    localtt_engine::dice::parse(notation).map_err(|error| error.to_string())
+    localtt_core::dice::parse(notation).map_err(|error| error.to_string())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "engine"))]
 mod tests;

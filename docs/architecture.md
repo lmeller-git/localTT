@@ -62,14 +62,23 @@ Dependency direction, enforced by convention and reviewed:
   its own port traits (`engine::ports`, `engine::content`, `engine::export`).
 - `adapter` depends on `engine` and `core`, implementing the engine's ports; the
   engine never depends on it.
-- `protocol` depends on `engine` and `core`; it owns the transport DTOs and the
-  projected values shared by the server and future clients. It has no HTTP,
-  runtime or store dependency.
+- `protocol` depends on `core`, and on `engine` only behind its `engine` feature
+  (the conversions in `convert/`, enabled by the server and the integration
+  suite; ARCH-33). It owns the transport DTOs shared
+  by the server and clients: commands, errors, and a `*Dto` mirror of every
+  engine output shape (views, sheet, content, warnings, events). Core value
+  types appear unchanged inside those DTOs, so core's serde shape is part of the
+  transport contract (ARCH-31). It has no HTTP, runtime or store dependency. The
+  actor's own projected values (`CommandOutcome`, `FeedPage`, `StreamEvent`,
+  `ActorStats`) are server types (`server::projection`, re-exported from `app`)
+  and are converted into DTOs at the HTTP/WebSocket edge (ARCH-30).
 - `server` depends on `protocol`, `engine`, `adapter` and `core`; composition
   (wiring adapters into the engine) lives in `server`'s `localtt` binary
   (ENG-5).
-- `web` is a nested Cargo workspace that depends on `protocol` and `core` only;
-  it never links the server or its runtime. The browser reaches the actor through
+- `web` is a nested Cargo workspace that depends on `protocol` (without its
+  `engine` feature) and `core`; it links neither the engine, the server nor its
+  runtime (`cargo tree --target wasm32-unknown-unknown -e normal` in `web/` shows
+  no `localtt-engine`). The browser reaches the actor through
   REST and the WebSocket.
 
 `localtt-integration` is a leaf consumer: dev-only, depended on by nobody in
@@ -83,13 +92,15 @@ production, and the home of the end-to-end scenario suite.
 - **adapter**: `store/` (memory, SQLite, backup, export), `load` (schema gate),
   `reference/` (snapshot reader, index, aliases, fixture source, Open5e
   converter), `rng` (`ChaChaRng`).
-- **protocol**: `command`, `event`, `outcome`, `content`, `sheet`, `health`,
-  `diagnostics`, `roster`, `error`; DTOs and projected values only.
+- **protocol**: `command`, `event`, `outcome`, `content`, `sheet`, `view`, `health`,
+  `diagnostics`, `roster`, `error`, `endpoint` (the typed route table); DTOs only,
+  plus `convert/` (the engine conversions, behind the `engine` feature).
 - **server**: `app` (actor and `AppHandle`), `session`, `env`, `error`,
   `identity` (auth index), `http/` (router, routes, WebSocket, auth, request
   ids), `config`, `content`, `tui/`, and `src/bin/localtt.rs`.
-- **web**: `app` (session and UI state), `http`, `commands`, `format`, `url`;
-  pure command/format/URL builders compile natively.
+- **web**: `app` (session and UI state), `http` (typed helpers over
+  `protocol::endpoint`), `commands`, `format`, `url` (join links and tokens);
+  pure command, format and join-link helpers compile natively.
 
 ## 3. Responsibilities per crate
 
@@ -113,22 +124,23 @@ production, and the home of the end-to-end scenario suite.
   converter). The snapshot pipeline is described in section 8.
 - **protocol** (`crates/localtt-protocol`) -- transport contract shared by the
   server and clients: command, event, warning, content, sheet, health,
-  diagnostics, response and safe error DTOs, plus the actor's projected values
-  (`CommandOutcome`, `FeedPage`, `StreamEvent`). It depends only on `core` and
-  `engine`, so a WASM client can consume it without pulling in axum or tokio.
+  diagnostics, response and safe error DTOs. It depends on `core`; the engine
+  conversions sit behind the `engine` feature, so a WASM client consumes it without
+  pulling in the engine, axum or tokio.
 - **web** (`web/`) -- the Leptos 0.8 CSR browser client: token entry, join-link
   consumption and the `SignedOut`/`Connecting`/`Ready` session lifecycle, REST
   reads (health, campaign, entity/sheet, feed, reference), `/ws` resync, the core
   command forms (creation, inventory/handouts, HP/rest, dice, clock, save), the
   DM roster panel (create, one-time invite, reissue, revoke, two-step removal)
   and a debug panel over the gated diagnostics route with a bounded local
-  event/error ring. Pure command, formatting and URL builders compile natively
+  event/error ring. Pure command, formatting and join-link helpers compile natively
   for tests; the UI is gated to `wasm32` and Trunk builds `web/dist`. It depends
   on `protocol` and `core`, not `server`.
 - **server** (`crates/localtt-server`) -- driving adapter: async `AppHandle`,
   the single-writer actor (`app`), campaign startup/bootstrap (`session`), the
   process command environment (`env`), the server failure type (`error`), the
-  transport contract re-exported from `protocol`, the HTTP/WS adapter (`http`:
+  actor's projected values (`projection`), the transport contract re-exported
+  from `protocol`, the HTTP/WS adapter (`http`:
   axum router, token, origin/CORS, body cap, auth rate limit, request-id tracing,
   REST handlers, diagnostic endpoint, WebSocket stream), data root/lock policy
   (`config`), runtime content loading
@@ -169,8 +181,8 @@ production, and the home of the end-to-end scenario suite.
   is a planned additive layer.
 - **One egress point.** `view_of(entity, viewer)` in the engine is the only
   function that produces viewer-facing representations; REST and WebSocket output
-  both pass through it. Core provides only the `AclEntry`/`FieldMask`/`ViewField`
-  data.
+  both pass through it, converted into the protocol's `*ViewDto` mirrors at the
+  edge. Core provides only the `AclEntry`/`FieldMask`/`ViewField` data.
 - **Audience, not secrecy by cryptography.** Rolls and feed entries carry an
   audience (`Public`, `RollerAndDm`, `RollerOnly`); "secret" means hidden from
   other players, and the DM can read the file.
@@ -223,8 +235,9 @@ production, and the home of the end-to-end scenario suite.
   create seats, mint or revoke player invites, and remove seats; the raw invite
   token is returned once as a `#token=` fragment and only its hash is stored. The
   TUI and the API share the actor; `localtt serve` runs headless and
-  `localtt tui --serve` runs both. Sheet and health DTOs live in `protocol`, so
-  the engine's `DerivedSheet` stays serde-free (ARCH-14).
+  `localtt tui --serve` runs both. Sheet, health, view and content DTOs live
+  in `protocol`, so the engine's `DerivedSheet` and views stay serde-free
+  (ARCH-14, ARCH-31).
   `/ws` uses the same router and middleware, subscribes the viewer before the
   upgrade, and serializes the projected `StreamEvent`s as `StreamEventDto` text
   frames; a lagged client resyncs over REST (ARCH-15). The stream records the
@@ -248,6 +261,13 @@ production, and the home of the end-to-end scenario suite.
 
 ## 6. HTTP and WebSocket surface
 
+The route table below is also code: `localtt_protocol::endpoint` has one marker
+type per route (method, route template, request and response types, and a `path`
+builder where the route has parameters). The server mounts its router from the
+templates and the browser calls through `web::http::{get, post, ...}` with the
+same markers, so a renamed path or a changed response type fails to compile on
+both sides (ARCH-35). A server test requests every endpoint under its method.
+
 Every API request and WebSocket upgrade requires `Authorization: Bearer
 <roster token>`. `/ws` may instead use `?token=` because the browser WebSocket
 API cannot set headers. A CORS preflight is origin-checked and unauthenticated.
@@ -258,7 +278,7 @@ auth failures and unknown API paths.
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/v1/health` | version, campaign id/name, clock summary |
+| `GET /api/v1/health` | version, `protocol_version`, campaign id/name, clock summary |
 | `GET /api/v1/diagnostics` | opt-in via `--diagnostics`; campaign summary, uptime and `ActorStatsDto`; 404 when disabled |
 | `GET /api/v1/campaign` | `CampaignView` with the authenticated viewer and a roster without token hashes |
 | `POST /api/v1/campaign/save` | `StoreBackup::sync` (WAL checkpoint); DM-only |

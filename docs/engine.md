@@ -15,7 +15,9 @@ authority where this document and the implementation disagree.
 - `state` - `WorkingSet`, `WorkingSetMut`, `LoadedCampaign` and the expiry index.
 - `clock` - exact campaign-clock arithmetic, including dawn crossings.
 - `rules/` - `derive` and `roll_parts`; pure, no I/O.
-- `dice/` - notation parser, cap validation, composition and roller.
+- `dice/` - composition and roller. The notation parser and cap validation are
+  `localtt_core::dice`; `dice::parse` and `dice::validate` map its `DiceError` onto
+  `EngineError` with identical variants and messages.
 - `authz/` - access predicates, entity/campaign views and feed visibility.
 - `services` - list/get/campaign/roster/sheet/feed reads over a `WorkingSet`.
 - `content` - the engine-owned content model and `ReferenceSource` port.
@@ -432,8 +434,14 @@ and mirrored headers. It is byte-identical for "no grant" and "empty mask".
 Hidden sections are absent keys, not `null`s. No value from a hidden section may
 reach the wire; the serialized marker sweep checks the whole JSON string.
 
-`EntityViewBody` is internally tagged `type` with `statblock`, `note` or
-`handout`. `FeedEntryView` serializes exactly `id`, `ts`, `clock_s`, `actor`,
+The engine's view types are serde-free (ARCH-31). The wire shape is the
+`localtt-protocol` `*ViewDto` mirror of each view, built by `From`, and the
+marker sweep and the serialization assertions run over that DTO's JSON
+(`crates/localtt-integration/tests/authz_target.rs`,
+`crates/localtt-protocol/src/tests.rs`).
+
+`EntityViewBodyDto` is internally tagged `type` with `statblock`, `note` or
+`handout`. `FeedEntryViewDto` serializes exactly `id`, `ts`, `clock_s`, `actor`,
 `entity` and `payload`; it never carries `audience`.
 
 ### 5.4 Feed visibility

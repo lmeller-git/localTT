@@ -39,11 +39,7 @@ use axum::{
     routing::{any, delete, get, post},
 };
 use localtt_core::types::{EntityId, EntityKind, FeedEntryId, PlayerId, RefId, Role};
-use localtt_engine::{
-    authz::{CampaignView, EntityView},
-    commands::Command,
-    content::ContentKind,
-};
+use localtt_engine::{commands::Command, content::ContentKind};
 use serde::Deserialize;
 use tower_http::{
     cors::{AllowOrigin, CorsLayer},
@@ -66,20 +62,41 @@ use crate::{
     app::ContentQuery,
     identity::Viewer,
     protocol::{
+        CampaignViewDto,
         CommandDto,
         CommandOutcomeDto,
         ContentEntryDto,
         ContentSummaryDto,
         CreateRosterEntryRequest,
         DiagnosticsDto,
+        EntityViewDto,
         ErrorCode,
         FeedPageDto,
         HealthDto,
         HttpStatus,
         InviteDto,
-        RosterAdminEntry,
+        RosterAdminEntryDto,
         SheetViewDto,
         SourceInfoDto,
+        endpoint::{
+            Campaign,
+            Commands,
+            Diagnostics,
+            Endpoint,
+            Entities,
+            EntityDetail,
+            EntitySheet,
+            Feed,
+            Health,
+            ReferenceEntry,
+            ReferenceSearch,
+            ReferenceSources,
+            RosterList,
+            RosterReissueInvite,
+            RosterRemove,
+            SaveCampaign,
+            WS_ROUTE,
+        },
     },
 };
 
@@ -155,47 +172,44 @@ fn api_router(state: ApiState) -> Router {
         .max_age(Duration::from_secs(600));
 
     Router::new()
-        .route("/api/v1/health", get(health).options(preflight))
-        .route("/api/v1/diagnostics", get(diagnostics).options(preflight))
-        .route("/api/v1/campaign", get(campaign).options(preflight))
-        .route("/api/v1/campaign/save", post(save).options(preflight))
+        .route(Health::ROUTE, get(health).options(preflight))
+        .route(Diagnostics::ROUTE, get(diagnostics).options(preflight))
+        .route(Campaign::ROUTE, get(campaign).options(preflight))
+        .route(SaveCampaign::ROUTE, post(save).options(preflight))
         .route(
-            "/api/v1/roster",
+            RosterList::ROUTE,
             get(roster).post(create_roster_entry).options(preflight),
         )
         .route(
-            "/api/v1/roster/{id}/invite",
+            RosterReissueInvite::ROUTE,
             post(reissue_invite)
                 .delete(revoke_invite)
                 .options(preflight),
         )
         .route(
-            "/api/v1/roster/{id}",
+            RosterRemove::ROUTE,
             delete(remove_roster_entry).options(preflight),
         )
-        .route("/api/v1/entities", get(entities).options(preflight))
-        .route("/api/v1/entities/{id}", get(entity).options(preflight))
+        .route(Entities::ROUTE, get(entities).options(preflight))
+        .route(EntityDetail::ROUTE, get(entity).options(preflight))
+        .route(EntitySheet::ROUTE, get(entity_sheet).options(preflight))
+        .route(Commands::ROUTE, post(command).options(preflight))
+        .route(Feed::ROUTE, get(feed).options(preflight))
         .route(
-            "/api/v1/entities/{id}/sheet",
-            get(entity_sheet).options(preflight),
-        )
-        .route("/api/v1/commands", post(command).options(preflight))
-        .route("/api/v1/feed", get(feed).options(preflight))
-        .route(
-            "/api/v1/reference/search",
+            ReferenceSearch::ROUTE,
             get(reference_search).options(preflight),
         )
         .route(
-            "/api/v1/reference/sources",
+            ReferenceSources::ROUTE,
             get(reference_sources).options(preflight),
         )
         .route(
-            "/api/v1/reference/{*id}",
+            ReferenceEntry::ROUTE,
             get(reference_entry).options(preflight),
         )
         .route("/api", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
-        .route("/ws", get(ws::websocket))
+        .route(WS_ROUTE, get(ws::websocket))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .route_layer(middleware::from_fn_with_state(state.clone(), authorize))
         .layer(cors)
@@ -216,7 +230,7 @@ async fn health(
         .campaign(viewer.id)
         .await
         .map_err(ErrorResponse::from)?;
-    Ok(Json(HealthDto::new(&campaign)))
+    Ok(Json(HealthDto::new(&CampaignViewDto::from(campaign))))
 }
 
 async fn diagnostics(
@@ -237,22 +251,22 @@ async fn diagnostics(
         .map_err(ErrorResponse::from)?;
     let stats = state.app.stats().await.map_err(ErrorResponse::from)?;
     Ok(Json(DiagnosticsDto::new(
-        &campaign,
+        &CampaignViewDto::from(campaign),
         state.app.uptime().as_secs(),
-        stats,
+        stats.into(),
     )))
 }
 
 async fn campaign(
     State(state): State<ApiState>,
     Extension(viewer): Extension<Viewer>,
-) -> Result<Json<CampaignView>, ErrorResponse> {
+) -> Result<Json<CampaignViewDto>, ErrorResponse> {
     let campaign = state
         .app
         .campaign(viewer.id)
         .await
         .map_err(ErrorResponse::from)?;
-    Ok(Json(campaign))
+    Ok(Json(CampaignViewDto::from(campaign)))
 }
 
 async fn save(
@@ -275,14 +289,16 @@ fn require_dm(viewer: Viewer) -> Result<(), ErrorResponse> {
 async fn roster(
     State(state): State<ApiState>,
     Extension(viewer): Extension<Viewer>,
-) -> Result<Json<Vec<RosterAdminEntry>>, ErrorResponse> {
+) -> Result<Json<Vec<RosterAdminEntryDto>>, ErrorResponse> {
     require_dm(viewer)?;
     let entries = state
         .app
         .roster_admin(viewer.id)
         .await
         .map_err(ErrorResponse::from)?;
-    Ok(Json(entries))
+    Ok(Json(
+        entries.into_iter().map(RosterAdminEntryDto::from).collect(),
+    ))
 }
 
 async fn create_roster_entry(
@@ -491,7 +507,7 @@ async fn entities(
     State(state): State<ApiState>,
     Extension(viewer): Extension<Viewer>,
     query: Result<Query<EntityQuery>, QueryRejection>,
-) -> Result<Json<Vec<EntityView>>, ErrorResponse> {
+) -> Result<Json<Vec<EntityViewDto>>, ErrorResponse> {
     let Query(query) = query.map_err(|_| ErrorResponse::malformed())?;
     let kind = query.kind.as_deref().map(parse_entity_kind).transpose()?;
     let entities = state
@@ -506,14 +522,16 @@ async fn entities(
             .collect(),
         None => entities,
     };
-    Ok(Json(entities))
+    Ok(Json(
+        entities.into_iter().map(EntityViewDto::from).collect(),
+    ))
 }
 
 async fn entity(
     State(state): State<ApiState>,
     Extension(viewer): Extension<Viewer>,
     path: Result<Path<String>, PathRejection>,
-) -> Result<Json<EntityView>, ErrorResponse> {
+) -> Result<Json<EntityViewDto>, ErrorResponse> {
     let Path(raw) = path.map_err(|_| ErrorResponse::malformed())?;
     let id = parse_entity_id(&raw)?;
     let view = state
@@ -521,7 +539,7 @@ async fn entity(
         .get_entity(viewer.id, id)
         .await
         .map_err(ErrorResponse::from)?;
-    Ok(Json(view))
+    Ok(Json(EntityViewDto::from(view)))
 }
 
 async fn entity_sheet(

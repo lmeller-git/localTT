@@ -504,7 +504,8 @@ contract now lives in `docs/engine.md`.
   `PlayerExists` and `PlayerTokenInUse` are 409, logical `TooLarge` is 400, store
   version/format refusals are 409 (not 426, which is for a protocol upgrade), and
   unavailable dependencies are 503. Golden JSON and mapping tests pin the
-  contract. -- Accepted (B3, 2026-10-21; M5 roster routes 2026-10-28).
+  contract. -- Accepted (B3, 2026-10-21; M5 roster routes 2026-10-28). Refined by
+  ARCH-30 to ARCH-35.
 - **ARCH-14: the REST adapter authenticates every route and keeps transport
   policy outside the actor.** -- `http` wraps `AppHandle` with a per-run 256-bit
   bearer token, an origin allowlist (loopback plus explicit `--origin` values), CORS
@@ -708,6 +709,96 @@ contract now lives in `docs/engine.md`.
   `Id::new` (no consumer could turn it off; the real fix is an engine-side id
   source), and wiring a document `validate()` into the load path (would refuse
   files that load today). These are in `TODO.md`. -- Accepted (core architecture
+  review, 2026-11-23).
+- **ARCH-30: the actor's projected values are server types, not protocol types.**
+  -- `CommandOutcome`, `FeedPage` and `StreamEvent` hold engine values
+  (`Executed`, `EntityView`) and are produced and consumed only by the actor, the
+  REST/WS adapters and the TUI; the protocol crate hosted them only so the server
+  could re-export them, which tied the client contract to `engine::executor`. They
+  now live in `server::projection` (re-exported from `server::app`), with
+  `From<..>` impls into the `*Dto` shapes, and the actor counts requests in its
+  own `ActorStats` converted into `ActorStatsDto`. No wire shape changed.
+  -- Accepted (protocol architecture review, 2026-11-23).
+- **ARCH-31: protocol is the one serde boundary for engine output shapes.** --
+  The per-viewer views (`EntityView`, `CampaignView`, `FeedEntryView`, the roster
+  views) were engine types that derived serde and were re-exported by protocol, so
+  an engine refactor silently changed the HTTP API, and `ContentEntryDto.data`
+  embedded the engine's `ContentData`. Protocol now owns a `*Dto` mirror of every
+  one (`EntityViewDto`, `CampaignViewDto`, ..., `ContentKindDto`, `ContentDataDto`),
+  built by `From`, with every `skip_serializing_if`, tag and rename reproduced; the
+  engine views lost their serde derives and the web client names the DTOs.
+  Golden tests are unchanged, and new parity tests pin `ContentKindDto` and
+  `ContentDataDto` against the engine's serde spelling. The engine's content
+  payload types keep serde because the adapter persists them in snapshots
+  (`EntryRecord`, `ImportReport`): that is the snapshot format, not the wire
+  contract. The redaction marker sweeps moved onto the DTO JSON. Core value types
+  (`Hp`, `Resource`, `InventoryEntry`, ...) still appear unchanged inside DTOs, so
+  core's serde shape is also API; that is intentional and now stated in
+  `crates/localtt-core/DESIGN.md`. Refines ARCH-13 and ARCH-16. -- Accepted
+  (protocol architecture review, 2026-11-23).
+- **ARCH-32: the dice notation parser and cap validator live in core.** -- The
+  grammar and caps are a function of the `DiceExpr` AST that core already owns and
+  are what a browser needs to reject bad input before sending it, but they sat in
+  `engine::dice`, so the only way for a client to parse dice was to link the whole
+  engine. `lexer`, `parser` and `validate` moved to `localtt_core::dice` unchanged
+  apart from a core `DiceError` (same two variants, same display strings as the
+  `EngineError` they replace); `engine::dice::{parse, validate}` stay as thin
+  wrappers using `From<DiceError> for EngineError`, so every engine caller and the
+  `TooLarge { what, limit }` payloads are unchanged. Composition and the roller
+  stay in the engine. -- Accepted (protocol architecture review, 2026-11-23).
+- **ARCH-33: protocol's engine conversions sit behind an off-by-default `engine`
+  feature.** -- `web -> protocol -> engine` meant the WASM bundle linked the
+  executor, rules, authz and services only to name view types, so "web depends on
+  protocol and core only" was true of the manifest and false of the bundle. After
+  ARCH-30, ARCH-31 and ARCH-32 nothing in the DTOs themselves needs the engine, so
+  every `From`/`TryFrom`/`ErrorResponse::from_engine` that names an engine type
+  moved to `protocol::convert` behind `engine = ["dep:localtt-engine"]`. The
+  server and the integration suite enable it; the browser does not, and the
+  protocol tests that exercise conversions are gated with it (`just test` runs
+  `--all-features`). The check is `cargo tree --target wasm32-unknown-unknown -e
+  normal` in `web/`, which no longer lists `localtt-engine`, and `web/Cargo.lock`
+  lost the edge. Refines ARCH-16. -- Accepted (protocol architecture review,
+  2026-11-23).
+- **ARCH-34: the server reports a protocol version and the browser warns on a
+  mismatch.** -- `web/dist` is built separately from the server, so a bundle and a
+  server from different checkouts could disagree on a shape and fail field by
+  field. `protocol::PROTOCOL_VERSION` (a `u32`, starting at 1) is bumped when a
+  shape changes in a way an older client cannot read, and `HealthDto` carries it
+  as an additive `protocol_version` (`#[serde(default)]`, so a server without it
+  reads as `0`). The browser compares it at sign-in and shows the existing
+  dismissible banner; it deliberately does not refuse the session, since a
+  mismatch is often harmless and a hard refusal would be new behaviour. Enforcing
+  it is a follow-up in `TODO.md`. -- Accepted (protocol architecture review,
+  2026-11-23).
+- **ARCH-35: the REST surface is a typed route table in protocol.** -- Routes were
+  string literals in the server router, string builders in `web::url` and a table
+  in the docs, with the response type picked at each `api_get::<T>` call, so
+  nothing tied a path to its method, request and response; the RFC's generated
+  schema never materialized. `protocol::endpoint` now has one marker type per route
+  implementing `Endpoint` (`METHOD`, `ROUTE` in the router's own `{id}`/`{*id}`
+  syntax, `Request`, `Response`) plus `path` builders for parameterised routes and
+  `websocket_url`. The server mounts `Endpoint::ROUTE`; `web::http` has typed
+  `get`/`post`/`post_empty`/`post_action`/`delete` over the markers, and
+  `web::url` keeps only join-link and token parsing. Pinned by a protocol test
+  (every `path` builder against its template, query spellings) and a server test
+  (every endpoint is mounted under its method). Protocol has its own `Method`
+  rather than depending on an HTTP crate. Generating OpenAPI from the table is
+  now possible and stays in `TODO.md`. -- Accepted (protocol architecture review,
+  2026-11-23).
+- **ARCH-36: protocol architecture review, items reviewed and declined for now.**
+  -- Each would change a wire shape or engine logic, or belongs to another unit's
+  refactor: an `EntityDraft`/`NewEntity` input for `CreateEntity` (the engine would
+  mint ids, revision and timestamps; changes the command's wire shape and the
+  browser's id minting), a macro generating the mirror enums (the explicit `From`
+  impls are the readable contract and the duplication is the accepted price),
+  moving the TUI onto `CommandDto` and the `*Dto` outputs (a server-unit decision
+  that also needs a shared `localtt-client` crate), stripping serde from the
+  engine's content payload types (the adapter persists them in snapshots), and
+  replacing `server::http::ErrorResponse`'s constructors with `From` calls
+  (the wrapper exists for the orphan rule; ~40 call sites for no behaviour gain).
+  Core types that travel inside DTOs (`AnyEntity` in `CreateEntity`,
+  `InventoryItem`, `Resource`, ...) are already pinned by the command and view
+  golden tests. These are in `TODO.md`. -- Accepted (protocol architecture
   review, 2026-11-23).
 
 ## Storage
