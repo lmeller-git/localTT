@@ -158,7 +158,9 @@ behavioural contract is in [`docs/engine.md`](engine.md).
 - **ENG-5: the composition root is `localtt-server`'s `[[bin]]`, named `localtt`.** -- No
   fifth crate whose only content is wiring; the library stays testable; a future headless
   CLI can reuse `build_app`. -- Accepted (composition root; see
-  [`docs/architecture.md`](architecture.md)).
+  [`docs/architecture.md`](architecture.md)). *Revised by ARCH-38:* the wiring
+  moved into the library as `compose::{open_session, start_http}` (what `build_app`
+  was meant to be) and the binary keeps only CLI parsing and printing.
 - **ENG-6: the expiry index is a `BTreeMap<CampaignTime, Vec<(EntityId, StatusId)>>`;
   timing wheels are rejected.** -- A party holds tens of statuses at discrete command
   points, so `O(log n)` is plenty; rewind is first-class and one range query answers
@@ -917,6 +919,75 @@ contract now lives in `docs/engine.md`.
   to each handler (they share fixtures), and an `EntityDraft` for `CreateEntity`
   (still declined, ARCH-36). These are in `TODO.md`. -- Accepted (engine
   architecture review, 2026-11-23).
+- **ARCH-38: identity and composition live in the server library, not the
+  binary.** -- The rule "a raw token never leaves its minting site and only its
+  hash is stored" was spread over `core`, the engine roster commands,
+  `http::auth`, `config` and the `localtt` binary, and the invite-base order was
+  written twice (`http::routes` and the binary's banner). `server::identity` now
+  owns `ServerToken` and `hash_token`, `AuthIndex`/`Viewer`, a `Registry`, the DM
+  key lifecycle (`plan_dm_key`, the staged secret file, legacy token adoption)
+  and invite minting with one base resolver (`InviteSite`); `server::net::LanAccess`
+  owns interface detection and the bases that origins, the CSP and the banner are
+  built from. HTTP keeps "extract the bearer, ask the registry, rate-limit". The
+  engine keeps the roster commands. The actor now holds the `Registry` and
+  refreshes it only when a command emitted `CampaignChanged` (every roster and
+  token command does, and the actor already revoked subscribers on exactly that
+  event) or while a previous refresh left it degraded, instead of after every
+  command. `compose::{open_session, start_http}` carry what the binary did (data
+  root, lock, store, backup policy, content, actor, DM key, LAN access, listener),
+  return notices instead of printing, and are what the integration harness calls
+  with a fixed content source, seed and DM key. `session::start` returns a
+  `VerifiedSnapshot` (a roster that built an `AuthIndex`), so `AppHandle::start`
+  takes it and can no longer panic on a duplicate seat. `session`, `config`,
+  `ServerEnv`'s module and the TUI internals are private; `ServerEnv` takes a
+  `Box<dyn Rng>`. Runtime behaviour is unchanged apart from one message: a key
+  file that cannot be published after the hash is committed now reports one
+  error (`DmKeyError::Unpublished`) that carries the rerun hint instead of
+  printing it. The library's public API changes (the binary and the integration
+  suite are its only consumers): `session`, `config`, `env` and `content` are no
+  longer public modules (`compose` re-exports `CreateCampaign`, `StartError`,
+  `ConfigError` and `ServerEnv`); `http::ServerToken` moved to
+  `identity::ServerToken`; `identity::hash_token` is crate-private;
+  `AppHandle::start` takes a `VerifiedSnapshot`; `ServerEnv::with_rng` takes a
+  `Box<dyn Rng>`; `ServerConfig` holds a `LanAccess` instead of `lan_host` and
+  `lan_ips`; `ConfigError`'s DM-key variants moved to `DmKeyError`;
+  `tui::{command, render, state}` are private. Known and unchanged from before:
+  `--rotate-dm-key` still adopts a leftover `<data>/server.token` instead of
+  minting, if an earlier adoption could not rename it. The HTTP `ErrorResponse` keeps only its
+  conversions; handlers call protocol's constructors (`forbidden` and
+  `not_found` were added). -- Accepted (backend architecture review,
+  2026-11-24).
+- **ARCH-39: the adapter ships its runtime surface only; the converter and the
+  test doubles are opt-in, and there is one document pipeline.** -- The server
+  binary linked the 2.2k-line Open5e converter, `MemoryStore` and
+  `FixtureSource`. `reference::import` and `localtt-content-convert` are behind
+  `convert`; `MemoryStore` and `FixtureSource` behind `testing` (the engine's
+  name for the same idea). The adapter's own suites get both through a self
+  dev-dependency, and the server and integration crates enable `testing` in
+  their dev-dependencies. `ImportReport` moved next to `SourceSnapshot`, which
+  stores it, so the writer does not need the converter. The schema gate existed
+  twice (`load::load_checked` for the integration suite, `store::parse_value`
+  for the stores, only the latter migrating). It is one pipeline in `load` (gate,
+  migrate, re-gate, parse) used by both stores, the export importer and
+  `load_checked`; `LoadError` gained `Migration` and converts into `StoreFault`.
+  No migration is registered, so nothing observable changes. Splitting the
+  adapter into crates stays deferred (`TODO.md`). The snapshot format stores the
+  engine's content enums as-is, so changing one is a snapshot-format decision
+  (stated in `reference`'s module docs). -- Accepted (backend architecture review,
+  2026-11-24).
+- **ARCH-40: backend architecture review, decisions and items declined.** -- The
+  TUI is an in-process privileged client: it keeps building engine `Command`s and
+  reading engine views, and does not go through `CommandDto` or the HTTP edge.
+  Making it a protocol client would force a DTO round-trip for a frontend that
+  shares the process, and a shared `localtt-client` crate is only worth it once
+  the browser and TUI need the same form logic; it is in `TODO.md`. Reads stay on
+  the actor (ARCH-8) and content reads bypass it (ARCH-11), so ARCH-11's "never
+  queue behind SQLite writes" holds for search and entry reads but not for sheet
+  derivation, which calls `ReferenceSource` on the actor thread; publishing an
+  `Arc` snapshot of the working set for off-actor reads is deferred until it
+  matters. Splitting `tui/state.rs` into `forms.rs` and a `localtt-store-sqlite`
+  / `localtt-content` / `localtt-content-convert` crate split are deferred. --
+  Accepted (backend architecture review, 2026-11-24).
 
 ## Storage
 

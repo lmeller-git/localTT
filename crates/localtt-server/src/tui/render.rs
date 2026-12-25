@@ -38,7 +38,7 @@ const FEED_LINES: usize = 9;
 
 /// Draws one frame.
 #[inline]
-pub fn draw(frame: &mut Frame<'_>, state: &TuiState) {
+pub(super) fn draw(frame: &mut Frame<'_>, state: &TuiState) {
     let area = frame.area();
     let chunks = Layout::vertical([
         Constraint::Length(4),

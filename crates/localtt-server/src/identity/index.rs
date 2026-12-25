@@ -4,14 +4,13 @@
 //! resolves to exactly one roster seat. Legacy or malformed short hashes are
 //! skipped, so they can never authenticate.
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt::Write as _,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 use localtt_core::types::{Campaign, PlayerId, Role, TokenHash};
-use sha2::{Digest, Sha256};
+use localtt_engine::ports::store::CampaignSnapshot;
 use thiserror::Error;
+
+use super::token::hash_token;
 
 /// The identity a bearer token resolves to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +51,44 @@ pub enum AuthIndexError {
         /// The second seat claiming it.
         second: PlayerId,
     },
+}
+
+/// A campaign snapshot whose roster is known to be indexable.
+///
+/// The only way to build one is [`Self::new`], which runs
+/// [`AuthIndex::build`]; [`crate::app::AppHandle::start`] takes this type, so
+/// an actor can never start on a roster with a duplicated seat id or token
+/// hash.
+#[derive(Clone, Debug)]
+pub struct VerifiedSnapshot {
+    snapshot: CampaignSnapshot,
+    index: AuthIndex,
+}
+
+impl VerifiedSnapshot {
+    /// Verifies the snapshot's roster.
+    ///
+    /// # Errors
+    ///
+    /// The [`AuthIndexError`] for a repeated seat id or a token hash shared by
+    /// two seats.
+    #[inline]
+    pub fn new(snapshot: CampaignSnapshot) -> Result<Self, AuthIndexError> {
+        let index = AuthIndex::build(&snapshot.campaign)?;
+        Ok(Self { snapshot, index })
+    }
+
+    /// The verified snapshot.
+    #[must_use]
+    #[inline]
+    pub fn snapshot(&self) -> &CampaignSnapshot {
+        &self.snapshot
+    }
+
+    /// Splits into the snapshot and the index built from its roster.
+    pub(crate) fn into_parts(self) -> (CampaignSnapshot, AuthIndex) {
+        (self.snapshot, self.index)
+    }
 }
 
 /// A lookup from full SHA-256 token hashes to roster seats.
@@ -131,18 +168,6 @@ impl AuthIndex {
     }
 }
 
-/// SHA-256 of a raw token as a lowercase-hex digest.
-#[must_use]
-#[inline]
-pub fn hash_token(token: &str) -> TokenHash {
-    let digest = Sha256::digest(token.as_bytes());
-    let mut hex = String::with_capacity(digest.len() * 2);
-    for byte in digest.iter() {
-        write!(&mut hex, "{byte:02x}").expect("writing to a String cannot fail");
-    }
-    TokenHash::parse(&hex).expect("a SHA-256 digest is 64 lowercase hex characters")
-}
-
 #[cfg(test)]
 mod tests {
     use localtt_core::{
@@ -166,14 +191,6 @@ mod tests {
             .find(|seat| seat.id == player)
             .expect("the seat exists")
             .token_hash = Some(hash_token(token));
-    }
-
-    #[test]
-    fn hash_token_matches_a_known_sha256_vector() {
-        assert_eq!(
-            hash_token("abc").as_str(),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
     }
 
     #[test]
@@ -252,5 +269,28 @@ mod tests {
                 second: player
             })
         );
+    }
+
+    #[test]
+    fn a_verified_snapshot_refuses_a_duplicate_token_hash() {
+        // Arrange
+        let mut builder = CampaignBuilder::new("Duplicate");
+        builder.dm("DM");
+        builder.player("Alex");
+        let mut campaign = builder.build();
+        for seat in &mut campaign.players {
+            seat.token_hash = Some(hash_token("shared"));
+        }
+        let snapshot = CampaignSnapshot {
+            campaign,
+            entities: Vec::new(),
+            feed: Vec::new(),
+        };
+
+        // Act
+        let result = VerifiedSnapshot::new(snapshot);
+
+        // Assert
+        assert!(matches!(result, Err(AuthIndexError::DuplicateHash { .. })));
     }
 }

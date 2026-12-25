@@ -67,6 +67,13 @@ stay in `RFC-0001-localtt.md` section 9.3.
   value sharing one derivation between a command's reads; an `Engine` façade over
   the read services; splitting `CommandEnv` into separate clock, id, dice and
   content parameters; moving the command tests next to each handler.
+- Backend architecture review, declined for now (ARCH-40): a TUI that speaks
+  `CommandDto` and shares a `localtt-client` crate with `web`; off-actor reads
+  from an `Arc` snapshot of the working set (sheet derivation still reads
+  content on the actor); `tui/state.rs` split into `forms.rs`; splitting the
+  adapter into `localtt-store-sqlite`, `localtt-content` and
+  `localtt-content-convert` crates (the `convert` and `testing` features cover
+  the packaging need for now).
 - Route the pre-command helper functions (`give_handout`, `summon_from_template`)
   through an id source, or delete them once the scenario suite drives the
   commands instead.

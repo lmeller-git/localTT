@@ -1,14 +1,13 @@
 //! Bearer-token, origin and auth-rate-limit middleware.
 //!
-//! A bearer token resolves to one roster seat through the actor-owned auth
-//! index. Every API route is authenticated except an origin-checked CORS
+//! A bearer token resolves to one roster seat through the actor-owned
+//! [`crate::identity::Registry`]. Every API route is authenticated except an origin-checked CORS
 //! preflight; the TUI bypasses HTTP. Browser WebSocket clients may pass the
 //! token in `?token=` because the WebSocket API cannot set headers; all other
 //! requests use `Authorization: Bearer`.
 
 use std::{
     collections::BTreeMap,
-    fmt::{self, Write as _},
     net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
@@ -35,10 +34,12 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use localtt_core::types::TokenHash;
 
-use super::{ApiState, ErrorResponse};
-use crate::identity::{Credential, hash_token};
+use super::ApiState;
+use crate::{
+    identity::{Credential, hash_token},
+    protocol::ErrorResponse as ProtocolErrorResponse,
+};
 
 /// Failed authentication attempts allowed in one window before 429 responses.
 const FAILURE_LIMIT: u32 = 8;
@@ -54,70 +55,6 @@ const MAX_TRACKED_IPS: usize = 1024;
 
 /// The limiter key used by router tests and embedders without `ConnectInfo`.
 const UNKNOWN_CLIENT: IpAddr = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
-
-/// A bearer token, usually the DM key persisted on disk.
-///
-/// `Debug` is redacted; use [`Self::expose`] only where the token is
-/// intentionally shown or written.
-#[derive(Clone)]
-pub struct ServerToken {
-    secret: Arc<str>,
-}
-
-impl ServerToken {
-    /// Generates a 256-bit token from the OS entropy source.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the OS entropy source is unavailable; there is no meaningful
-    /// fallback secret.
-    #[must_use]
-    #[inline]
-    pub fn generate() -> Self {
-        let mut bytes = [0_u8; 32];
-        getrandom::fill(&mut bytes).expect("the OS entropy source is available");
-        let mut secret = String::with_capacity(64);
-        for byte in bytes {
-            write!(&mut secret, "{byte:02x}").expect("writing to a String cannot fail");
-        }
-        Self {
-            secret: Arc::from(secret),
-        }
-    }
-
-    /// Wraps an externally supplied secret.
-    ///
-    /// Tests, key-file loading and embedders use this; production callers mint a
-    /// new key with [`Self::generate`] so the token has 256 bits of entropy.
-    #[must_use]
-    #[inline]
-    pub fn from_secret(secret: impl Into<String>) -> Self {
-        Self {
-            secret: Arc::from(secret.into()),
-        }
-    }
-
-    /// The token value, for the one-time startup print and token file.
-    #[must_use]
-    #[inline]
-    pub fn expose(&self) -> &str {
-        &self.secret
-    }
-
-    /// The SHA-256 digest persisted on the roster.
-    #[must_use]
-    #[inline]
-    pub fn hash(&self) -> TokenHash {
-        hash_token(self.expose())
-    }
-}
-
-impl fmt::Debug for ServerToken {
-    #[inline]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("ServerToken(<redacted>)")
-    }
-}
 
 /// Browser origins allowed to call the API.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -253,7 +190,8 @@ pub(crate) async fn authorize(
             .to_str()
             .is_ok_and(|origin| state.origins.allows(origin));
         if !allowed {
-            return ErrorResponse::origin_denied().into_response();
+            return crate::http::ErrorResponse::from(ProtocolErrorResponse::origin_denied())
+                .into_response();
         }
     }
 
@@ -296,7 +234,8 @@ pub(crate) async fn authorize(
 }
 
 fn unauthorized() -> Response {
-    let mut response = ErrorResponse::unauthorized().into_response();
+    let mut response =
+        crate::http::ErrorResponse::from(ProtocolErrorResponse::unauthorized()).into_response();
     response
         .headers_mut()
         .insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
@@ -304,7 +243,8 @@ fn unauthorized() -> Response {
 }
 
 fn rate_limited() -> Response {
-    let mut response = ErrorResponse::auth_rate_limited().into_response();
+    let mut response = crate::http::ErrorResponse::from(ProtocolErrorResponse::auth_rate_limited())
+        .into_response();
     response
         .headers_mut()
         .insert(RETRY_AFTER, HeaderValue::from(FAILURE_WINDOW.as_secs()));
@@ -335,15 +275,7 @@ fn query_token(uri: &Uri) -> Option<&str> {
 mod tests {
     use std::net::IpAddr;
 
-    use super::{AuthLimiter, MAX_TRACKED_IPS, OriginPolicy, ServerToken};
-
-    #[test]
-    fn the_generated_token_is_256_bits_of_hex() {
-        let token = ServerToken::generate();
-        assert_eq!(token.expose().len(), 64);
-        assert!(token.expose().bytes().all(|byte| byte.is_ascii_hexdigit()));
-        assert_eq!(format!("{token:?}"), "ServerToken(<redacted>)");
-    }
+    use super::{AuthLimiter, MAX_TRACKED_IPS, OriginPolicy};
 
     #[test]
     fn the_origin_policy_trims_slashes_and_deduplicates() {

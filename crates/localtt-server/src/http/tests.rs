@@ -72,7 +72,12 @@ use super::{
     serve,
     state_for,
 };
-use crate::{app::AppHandle, env::ServerEnv, identity::hash_token};
+use crate::{
+    app::AppHandle,
+    compose::ServerEnv,
+    identity::{VerifiedSnapshot, hash_token},
+    net::LanAccess,
+};
 
 const TOKEN: &str = "test-token-0123456789abcdef";
 const PLAYER_TOKEN: &str = "player-token-0123456789abcdef";
@@ -163,10 +168,10 @@ fn fixture() -> Fixture {
     let content: Arc<dyn ReferenceSource> = Arc::new(FixtureSource::new());
     let app = AppHandle::start(
         store,
-        snapshot,
+        VerifiedSnapshot::new(snapshot).expect("the fixture roster is indexable"),
         Box::new(ServerEnv::with_rng(
             Arc::clone(&content),
-            ChaChaRng::from_seed([11; 32]),
+            Box::new(ChaChaRng::from_seed([11; 32])),
         )),
         content,
     )
@@ -1347,8 +1352,10 @@ async fn a_pinned_lan_host_wins_and_a_lan_address_is_the_last_base() {
         false,
         test_bound(),
     );
-    state.lan_host = Some("tt.local:8787".to_owned());
-    state.lan_ips = vec!["192.168.1.5".parse().expect("a LAN address")];
+    state.lan = LanAccess::new(
+        Some("tt.local:8787".to_owned()),
+        ["192.168.1.5".parse().expect("a LAN address")],
+    );
     let router = routes::router(state);
 
     // Act
@@ -1380,7 +1387,7 @@ async fn a_pinned_lan_host_wins_and_a_lan_address_is_the_last_base() {
         false,
         test_bound(),
     );
-    state.lan_ips = vec!["192.168.1.5".parse().expect("a LAN address")];
+    state.lan = LanAccess::new(None, ["192.168.1.5".parse().expect("a LAN address")]);
     let router = routes::router(state);
     let (status, body) = send(
         &router,
@@ -1408,11 +1415,13 @@ async fn the_csp_includes_lan_websocket_origins() {
         false,
         test_bound(),
     );
-    state.lan_host = Some("[fd00::2]:8787".to_owned());
-    state.lan_ips = vec![
-        "192.168.1.5".parse().expect("a LAN address"),
-        "fd00::1".parse().expect("a LAN address"),
-    ];
+    state.lan = LanAccess::new(
+        Some("[fd00::2]:8787".to_owned()),
+        [
+            "192.168.1.5".parse().expect("a LAN address"),
+            "fd00::1".parse().expect("a LAN address"),
+        ],
+    );
 
     // Act
     let csp = routes::content_security_policy(&state)

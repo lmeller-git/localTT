@@ -198,6 +198,20 @@ impl ErrorResponse {
         Self::new(HttpStatus::BadRequest, ErrorCode::UnsupportedCommand)
     }
 
+    /// A valid bearer token without the role the route needs.
+    #[must_use]
+    #[inline]
+    pub fn forbidden() -> Self {
+        Self::new(HttpStatus::Forbidden, ErrorCode::Unauthorized)
+    }
+
+    /// No route or resource matches the request.
+    #[must_use]
+    #[inline]
+    pub fn not_found() -> Self {
+        Self::new(HttpStatus::NotFound, ErrorCode::NotFound)
+    }
+
     /// A missing or wrong bearer token.
     #[must_use]
     #[inline]

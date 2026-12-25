@@ -122,7 +122,7 @@ mod tests {
 
     use super::{DirSnapshot, SnapshotReader};
     use crate::reference::{
-        import::ImportReport,
+        ImportReport,
         snapshot::{SourceSnapshot, write_source},
     };
 

@@ -26,5 +26,20 @@ thiserror = { workspace = true }
 [lints]
 workspace = true
 
+[features]
+# The offline Open5e converter and its `localtt-content-convert` binary.
+convert = []
+# In-memory test doubles (`MemoryStore`, `FixtureSource`) for the suites of
+# other crates.
+testing = []
+
+[[bin]]
+name = "localtt-content-convert"
+path = "src/bin/localtt-content-convert.rs"
+required-features = ["convert"]
+
 [dev-dependencies]
+# The adapter's own suites need the gated items; a self dev-dependency enables
+# them for every test target without a per-test `required-features`.
+localtt-adapter = { path = ".", features = ["convert", "testing"] }
 tempfile = { workspace = true }

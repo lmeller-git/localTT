@@ -12,17 +12,17 @@ use localtt_adapter::reference::{IndexedSources, SHIPPED_DATA_ROOT};
 use localtt_engine::content::{EmptyReference, ReferenceSource};
 
 /// The loaded content source plus an optional startup warning.
-pub struct RuntimeContent {
-    /// The shared source handed to [`crate::env::ServerEnv`].
-    pub source: Arc<dyn ReferenceSource>,
+pub(super) struct RuntimeContent {
+    /// The shared source handed to [`super::ServerEnv`].
+    pub(super) source: Arc<dyn ReferenceSource>,
     /// Present when the configured roots could not be loaded.
-    pub warning: Option<String>,
+    pub(super) warning: Option<String>,
 }
 
 /// Loads the runtime reference source.
 #[must_use]
 #[inline]
-pub fn load(reference_dir: &Path) -> RuntimeContent {
+pub(super) fn load(reference_dir: &Path) -> RuntimeContent {
     if has_namespaces(reference_dir) {
         return match IndexedSources::from_dirs(&[reference_dir.to_path_buf()]) {
             Ok(sources) => RuntimeContent {

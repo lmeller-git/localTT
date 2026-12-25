@@ -7,7 +7,7 @@
 //! temp + rename: its presence marks the namespace complete.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, BufRead, BufReader, Seek as _, SeekFrom},
     path::{Path, PathBuf},
@@ -17,10 +17,44 @@ use localtt_core::types::{Ext, RefId};
 use localtt_engine::content::{ContentData, ContentEntry, ContentFault, ContentKind, Provenance};
 use serde::{Deserialize, Serialize};
 
-use crate::reference::{aliases::AliasTable, import::ImportReport};
+use crate::reference::aliases::AliasTable;
 
 /// The current on-disk snapshot version; a newer file is refused at load.
 pub const CURRENT_SNAPSHOT_VERSION: u32 = 1;
+
+/// What an import produced.
+///
+/// Written as `report.json` next to the snapshot, so fidelity is auditable
+/// (CONTENT-7).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportReport {
+    /// The importer's format identifier (`Importer::format` under the `convert` feature).
+    pub format: String,
+    /// The pinned source revision, recorded verbatim.
+    pub source_revision: String,
+    /// Entries per kind.
+    pub counts: BTreeMap<ContentKind, usize>,
+    /// Review notes per entry id.
+    pub review: BTreeMap<RefId, Vec<String>>,
+}
+
+impl ImportReport {
+    /// A report with the given format and revision and empty counts and review
+    /// notes.
+    ///
+    /// Hand-authored snapshots (fixtures, tests, future packs) start here and
+    /// fill in what they know instead of a field-by-field literal.
+    #[must_use]
+    #[inline]
+    pub fn new(format: String, source_revision: String) -> Self {
+        Self {
+            format,
+            source_revision,
+            counts: BTreeMap::new(),
+            review: BTreeMap::new(),
+        }
+    }
+}
 
 /// Everything [`write_source`] needs for one namespace.
 #[derive(Clone, Debug)]
@@ -417,7 +451,7 @@ mod tests {
         read_index,
         write_source,
     };
-    use crate::reference::import::ImportReport;
+    use crate::reference::ImportReport;
 
     fn ref_id(raw: &str) -> RefId {
         RefId::parse(raw).expect("a literal reference")

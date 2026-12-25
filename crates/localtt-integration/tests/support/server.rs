@@ -2,19 +2,27 @@
 
 use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Arc,
 };
 
 use anyhow::{Context, ensure};
-use localtt_adapter::{reference::FixtureSource, rng::ChaChaRng, store::SqliteStore};
-use localtt_engine::{commands::Command, content::ReferenceSource};
+use localtt_adapter::{reference::FixtureSource, rng::ChaChaRng};
+use localtt_engine::commands::Command;
 use localtt_server::{
-    app::AppHandle,
-    env::ServerEnv,
-    http::{ServerConfig, ServerHandle, serve},
-    identity::hash_token,
-    session::{CreateCampaign, start},
+    compose::{
+        CreateCampaign,
+        DmKeyMode,
+        HttpOptions,
+        LanMode,
+        ServerToken,
+        Session,
+        SessionOptions,
+        open_session,
+        start_http,
+    },
+    http::ServerHandle,
+    net::LanAccess,
 };
 use tempfile::TempDir;
 
@@ -26,7 +34,7 @@ pub(crate) struct TestServer {
     base_url: String,
     addr: SocketAddr,
     token: String,
-    app: AppHandle,
+    session: Session,
     server: ServerHandle,
     temp: Option<TempDir>,
     campaign_path: PathBuf,
@@ -112,7 +120,8 @@ impl TestServer {
             .take()
             .context("the test data directory is still owned")?;
         self.server.stop();
-        self.app
+        self.session
+            .app()
             .shutdown()
             .await
             .context("stopping the browser-test actor")?;
@@ -139,7 +148,8 @@ impl TestServer {
     /// Stops the listener and joins the actor thread.
     pub(crate) async fn shutdown(&mut self) -> anyhow::Result<()> {
         self.server.stop();
-        self.app
+        self.session
+            .app()
             .shutdown()
             .await
             .context("stopping the browser-test actor")
@@ -201,7 +211,8 @@ struct BootConfig {
     advertise: Option<IpAddr>,
 }
 
-/// Opens the campaign store, starts the actor and serves the browser assets.
+/// Opens the campaign through the production composition, with a fixture
+/// content source, a seeded die source and a fixed DM key.
 async fn boot(
     temp: TempDir,
     campaign_path: PathBuf,
@@ -215,42 +226,42 @@ async fn boot(
         lan_ips,
         advertise,
     } = config;
-    let mut store = open_store(&campaign_path)?;
-    let started = start(&mut store, create.as_ref(), None)
-        .context("creating or loading the browser-test campaign")?;
-
-    let content: Arc<dyn ReferenceSource> = Arc::new(FixtureSource::new());
-    let env = ServerEnv::with_rng(Arc::clone(&content), ChaChaRng::from_seed([7; 32]));
-    let app = AppHandle::start(store, started.snapshot, Box::new(env), content)
-        .context("starting the browser-test actor")?;
-    app.execute(
-        started.actor,
-        Command::RotateDmKey {
-            player: started.actor,
-            token_hash: hash_token(&token),
-        },
-    )
-    .await
-    .context("setting the browser-test DM key")?;
+    let mut options = SessionOptions::new()
+        .data(temp.path())
+        .campaign(&campaign_path)
+        .backup(false)
+        .content(Arc::new(FixtureSource::new()))
+        .rng(Box::new(ChaChaRng::from_seed([7; 32])));
+    if let Some(create) = create {
+        options = options.create(create);
+    }
+    let session = open_session(options).context("creating or loading the browser-test campaign")?;
     for command in commands {
-        app.execute(started.actor, command.clone())
+        session
+            .app()
+            .execute(session.actor(), command.clone())
             .await
             .context("applying a pre-serve test command")?;
     }
 
-    let mut server_config = ServerConfig::new(addr)
-        .with_web_dir(web_dist()?)
-        .with_diagnostics(true);
+    let mut http_options = HttpOptions::new(addr)
+        .web_dir(web_dist()?)
+        .diagnostics(true)
+        .dm_key(DmKeyMode::Fixed(ServerToken::from_secret(token.as_str())));
     if !lan_ips.is_empty() {
-        server_config = server_config.with_lan(None, lan_ips.iter().copied());
+        http_options = http_options.lan(LanMode::Fixed(LanAccess::new(
+            None,
+            lan_ips.iter().copied(),
+        )));
     }
-    let server = match serve(app.clone(), server_config).await {
-        Ok(server) => server,
+    let http = match start_http(&session, http_options).await {
+        Ok(http) => http,
         Err(error) => {
-            let _ = app.shutdown().await;
+            let _ = session.app().shutdown().await;
             return Err(error).context("starting the browser-test HTTP server");
         }
     };
+    let server = http.server;
     let addr = server.local_addr();
     let advertised = SocketAddr::new(advertise.unwrap_or_else(|| addr.ip()), addr.port());
 
@@ -258,7 +269,7 @@ async fn boot(
         base_url: format!("http://{advertised}"),
         addr,
         token,
-        app,
+        session,
         server,
         temp: Some(temp),
         campaign_path,
@@ -275,11 +286,6 @@ fn lan_ipv4() -> Option<Ipv4Addr> {
         IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_unspecified() => Some(ip),
         _ => None,
     }
-}
-
-fn open_store(campaign_path: &Path) -> anyhow::Result<SqliteStore> {
-    SqliteStore::open(campaign_path)
-        .with_context(|| format!("opening the test store at {}", campaign_path.display()))
 }
 
 fn web_dist() -> anyhow::Result<PathBuf> {

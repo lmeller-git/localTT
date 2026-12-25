@@ -1312,6 +1312,7 @@ name = "localtt-adapter"
 version = "0.0.0"
 dependencies = [
  "getrandom 0.4.3",
+ "localtt-adapter",
  "localtt-core",
  "localtt-engine",
  "rand_chacha 0.10.0",

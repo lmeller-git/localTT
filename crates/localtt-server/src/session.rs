@@ -7,7 +7,7 @@ use localtt_core::{
 use localtt_engine::ports::store::{CampaignSnapshot, CampaignStore, StatePatch, StoreFault};
 use thiserror::Error;
 
-use crate::identity::{AuthIndex, AuthIndexError};
+use crate::identity::{AuthIndexError, VerifiedSnapshot};
 
 /// The campaign to create when the store is empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,12 +31,36 @@ impl CreateCampaign {
 }
 
 /// The opened campaign and the local actor's seat.
+///
+/// The snapshot's roster is verified, so [`crate::app::AppHandle::start`] can
+/// take it without re-validating.
 #[derive(Clone, Debug)]
-pub struct StartedCampaign {
+pub(crate) struct StartedCampaign {
+    snapshot: VerifiedSnapshot,
+    actor: PlayerId,
+}
+
+impl StartedCampaign {
     /// The loaded campaign and its entities/feed.
-    pub snapshot: CampaignSnapshot,
+    #[must_use]
+    #[inline]
+    pub(crate) fn snapshot(&self) -> &CampaignSnapshot {
+        self.snapshot.snapshot()
+    }
+
     /// The local DM (or the explicitly selected roster member).
-    pub actor: PlayerId,
+    #[must_use]
+    #[inline]
+    pub(crate) fn actor(&self) -> PlayerId {
+        self.actor
+    }
+
+    /// Splits into the verified snapshot the actor starts from and the seat.
+    #[must_use]
+    #[inline]
+    pub(crate) fn into_parts(self) -> (VerifiedSnapshot, PlayerId) {
+        (self.snapshot, self.actor)
+    }
 }
 
 /// Why startup could not open a campaign.
@@ -80,7 +104,7 @@ pub enum StartError {
 /// Propagates store faults and reports an empty/ambiguous campaign or an
 /// explicit actor outside the roster.
 #[inline]
-pub fn start<S: CampaignStore>(
+pub(crate) fn start<S: CampaignStore>(
     store: &mut S,
     create: Option<&CreateCampaign>,
     actor: Option<PlayerId>,
@@ -113,11 +137,12 @@ pub fn start<S: CampaignStore>(
     };
 
     // Fail closed on a duplicated roster before any token can authenticate.
-    AuthIndex::build(&snapshot.campaign)?;
+    let snapshot = VerifiedSnapshot::new(snapshot)?;
 
     let actor = match actor {
         Some(actor) => {
             let seat = snapshot
+                .snapshot()
                 .campaign
                 .players
                 .iter()
@@ -130,6 +155,7 @@ pub fn start<S: CampaignStore>(
         }
         None => {
             let mut dms = snapshot
+                .snapshot()
                 .campaign
                 .players
                 .iter()
@@ -179,14 +205,14 @@ mod tests {
         let started = start(&mut store, Some(&create("Curse of the Vault")), None)
             .expect("an empty store creates the campaign");
 
-        assert_eq!(started.snapshot.campaign.name, "Curse of the Vault");
-        assert_eq!(started.snapshot.campaign.players.len(), 1);
-        assert_eq!(started.snapshot.campaign.players[0].role, Role::Dm);
-        assert_eq!(started.snapshot.campaign.players[0].id, started.actor);
+        assert_eq!(started.snapshot().campaign.name, "Curse of the Vault");
+        assert_eq!(started.snapshot().campaign.players.len(), 1);
+        assert_eq!(started.snapshot().campaign.players[0].role, Role::Dm);
+        assert_eq!(started.snapshot().campaign.players[0].id, started.actor());
 
         let loaded = start(&mut store, None, None).expect("the campaign now loads");
-        assert_eq!(loaded.snapshot, started.snapshot);
-        assert_eq!(loaded.actor, started.actor);
+        assert_eq!(loaded.snapshot(), started.snapshot());
+        assert_eq!(loaded.actor(), started.actor());
 
         assert!(matches!(
             start(&mut store, Some(&create("Another")), None),
@@ -256,10 +282,10 @@ mod tests {
             Err(StartError::MultipleDms)
         ));
         let started = start(&mut store, None, Some(first)).expect("the first DM is on the roster");
-        assert_eq!(started.actor, first);
+        assert_eq!(started.actor(), first);
         let started =
             start(&mut store, None, Some(second)).expect("the second DM is on the roster");
-        assert_eq!(started.actor, second);
+        assert_eq!(started.actor(), second);
     }
 
     #[test]

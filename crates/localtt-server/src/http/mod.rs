@@ -20,16 +20,11 @@ use axum::{
     },
     response::{IntoResponse, Response},
 };
-use localtt_protocol::{
-    ErrorCode,
-    ErrorResponse as ProtocolErrorResponse,
-    HttpStatus,
-    UnsupportedCommand,
-};
+use localtt_protocol::{ErrorResponse as ProtocolErrorResponse, UnsupportedCommand};
 use thiserror::Error;
 use tokio::net::TcpListener;
 
-use crate::{app::AppHandle, error::AppError};
+use crate::{app::AppHandle, error::AppError, net::LanAccess};
 
 mod auth;
 mod request_id;
@@ -39,7 +34,6 @@ mod ws;
 #[cfg(test)]
 mod tests;
 
-pub use auth::ServerToken;
 use auth::{AuthLimiter, OriginPolicy};
 
 /// The maximum request body accepted by the HTTP adapter (1 MiB).
@@ -51,36 +45,6 @@ pub const MAX_BODY_BYTES: usize = 1024 * 1024;
 /// response implementation and the server-side conversions.
 #[derive(Debug)]
 pub(crate) struct ErrorResponse(ProtocolErrorResponse);
-
-impl ErrorResponse {
-    pub(crate) fn new(status: HttpStatus, code: ErrorCode) -> Self {
-        Self(ProtocolErrorResponse::new(status, code))
-    }
-
-    pub(crate) fn malformed() -> Self {
-        Self(ProtocolErrorResponse::malformed())
-    }
-
-    pub(crate) fn payload_too_large() -> Self {
-        Self(ProtocolErrorResponse::payload_too_large())
-    }
-
-    pub(crate) fn unauthorized() -> Self {
-        Self(ProtocolErrorResponse::unauthorized())
-    }
-
-    pub(crate) fn forbidden() -> Self {
-        Self::new(HttpStatus::Forbidden, ErrorCode::Unauthorized)
-    }
-
-    pub(crate) fn auth_rate_limited() -> Self {
-        Self(ProtocolErrorResponse::auth_rate_limited())
-    }
-
-    pub(crate) fn origin_denied() -> Self {
-        Self(ProtocolErrorResponse::origin_denied())
-    }
-}
 
 impl From<ProtocolErrorResponse> for ErrorResponse {
     fn from(response: ProtocolErrorResponse) -> Self {
@@ -124,8 +88,7 @@ pub(crate) struct ApiState {
     pub(crate) auth: AuthLimiter,
     pub(crate) diagnostics: bool,
     pub(crate) bound: SocketAddr,
-    pub(crate) lan_host: Option<String>,
-    pub(crate) lan_ips: Vec<IpAddr>,
+    pub(crate) lan: LanAccess,
 }
 
 /// How one HTTP listener is configured.
@@ -139,10 +102,9 @@ pub struct ServerConfig {
     pub web_dir: Option<PathBuf>,
     /// Whether the authenticated diagnostics endpoint is exposed.
     pub diagnostics: bool,
-    /// Pinned LAN host in `host:port` form; takes first place in invite bases.
-    pub lan_host: Option<String>,
-    /// Non-loopback interface addresses enabled by `--lan`.
-    pub lan_ips: Vec<IpAddr>,
+    /// How other devices reach the listener: the pinned invite host and the
+    /// non-loopback interface addresses.
+    pub lan: LanAccess,
 }
 
 impl ServerConfig {
@@ -156,8 +118,7 @@ impl ServerConfig {
             origins: Vec::new(),
             web_dir: None,
             diagnostics: false,
-            lan_host: None,
-            lan_ips: Vec::new(),
+            lan: LanAccess::default(),
         }
     }
 
@@ -180,8 +141,7 @@ impl ServerConfig {
         lan_host: Option<String>,
         lan_ips: impl IntoIterator<Item = IpAddr>,
     ) -> Self {
-        self.lan_host = lan_host;
-        self.lan_ips.extend(lan_ips);
+        self.lan = LanAccess::new(lan_host, self.lan.ips().iter().copied().chain(lan_ips));
         self
     }
 
@@ -270,20 +230,13 @@ pub async fn serve(app: AppHandle, config: ServerConfig) -> Result<ServerHandle,
     }
     let listener = TcpListener::bind(config.bind).await?;
     let local_addr = listener.local_addr()?;
-    let mut lan_ips = config.lan_ips;
-    if !local_addr.ip().is_loopback()
-        && !local_addr.ip().is_unspecified()
-        && !lan_ips.contains(&local_addr.ip())
-    {
-        lan_ips.push(local_addr.ip());
+    let mut lan = config.lan;
+    if !local_addr.ip().is_loopback() && !local_addr.ip().is_unspecified() {
+        lan.include(local_addr.ip());
     }
     let mut origins = OriginPolicy::loopback(local_addr).extended(config.origins);
-    if config.lan_host.is_some() || !lan_ips.is_empty() {
-        origins = origins.extended(lan_origins(
-            local_addr.port(),
-            config.lan_host.as_deref(),
-            &lan_ips,
-        ));
+    if !lan.is_empty() {
+        origins = origins.extended(lan.origins(local_addr.port()));
     }
     let state = ApiState {
         app,
@@ -291,8 +244,7 @@ pub async fn serve(app: AppHandle, config: ServerConfig) -> Result<ServerHandle,
         auth: AuthLimiter::default(),
         diagnostics: config.diagnostics,
         bound: local_addr,
-        lan_host: config.lan_host,
-        lan_ips,
+        lan,
     };
     let router = match config.web_dir {
         Some(web_dir) => routes::router_with_web(state, web_dir),
@@ -306,28 +258,6 @@ pub async fn serve(app: AppHandle, config: ServerConfig) -> Result<ServerHandle,
         .await
     });
     Ok(ServerHandle { local_addr, task })
-}
-
-/// The browser origins contributed by LAN binding.
-pub(crate) fn lan_origins(port: u16, lan_host: Option<&str>, lan_ips: &[IpAddr]) -> Vec<String> {
-    let mut origins = Vec::with_capacity(lan_ips.len() + usize::from(lan_host.is_some()));
-    if let Some(host) = lan_host {
-        origins.push(format!("http://{host}"));
-    }
-    origins.extend(
-        lan_ips
-            .iter()
-            .map(|ip| format!("http://{}", SocketAddr::new(*ip, port))),
-    );
-    origins
-}
-
-/// An IP in URL host form, bracketing IPv6.
-pub(crate) fn url_host(ip: IpAddr) -> String {
-    match ip {
-        IpAddr::V4(ip) => ip.to_string(),
-        IpAddr::V6(ip) => format!("[{ip}]"),
-    }
 }
 
 /// The shared state builder for tests.
@@ -344,36 +274,6 @@ pub(crate) fn state_for(
         auth: AuthLimiter::default(),
         diagnostics,
         bound,
-        lan_host: None,
-        lan_ips: Vec::new(),
-    }
-}
-
-#[cfg(test)]
-mod unit_tests {
-    use std::net::IpAddr;
-
-    use super::lan_origins;
-
-    #[test]
-    fn lan_origins_cover_the_pinned_host_and_interface_addresses() {
-        // Arrange
-        let lan_ips: Vec<IpAddr> = ["192.168.1.5", "fd00::1"]
-            .into_iter()
-            .map(|ip| ip.parse().expect("an IP address"))
-            .collect();
-
-        // Act
-        let origins = lan_origins(8787, Some("tt.local:8787"), &lan_ips);
-
-        // Assert
-        assert_eq!(
-            origins,
-            vec![
-                "http://tt.local:8787".to_owned(),
-                "http://192.168.1.5:8787".to_owned(),
-                "http://[fd00::1]:8787".to_owned(),
-            ]
-        );
+        lan: LanAccess::default(),
     }
 }

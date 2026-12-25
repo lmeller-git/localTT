@@ -34,7 +34,7 @@ use localtt_engine::{
 
 /// The ids the prompt parser may address on the selected entity.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ActionTarget {
+pub(super) struct ActionTarget {
     /// The selected entity.
     pub id: EntityId,
     /// Status ids in view order.
@@ -51,7 +51,7 @@ pub struct ActionTarget {
 
 /// One input prompt's command grammar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PromptKind {
+pub(super) enum PromptKind {
     /// Damage the selected entity.
     Damage,
     /// Heal the selected entity.
@@ -100,7 +100,7 @@ impl PromptKind {
     /// The prompt label shown on the status line.
     #[must_use]
     #[inline]
-    pub const fn label(self) -> &'static str {
+    pub(super) const fn label(self) -> &'static str {
         match self {
             Self::Damage => "damage amount",
             Self::Heal => "heal amount",
@@ -134,7 +134,7 @@ impl PromptKind {
 /// Returns a short, user-facing message when the input is malformed, an index
 /// is outside the selected view, or the command needs a selected entity.
 #[inline]
-pub fn parse(
+pub(super) fn parse(
     kind: PromptKind,
     input: &str,
     target: Option<&ActionTarget>,
@@ -436,7 +436,7 @@ pub fn parse(
 /// A short message when the kind is unknown, a name is empty, or the document
 /// builder refuses the kind/body pairing.
 #[inline]
-pub fn handout_command(
+pub(super) fn handout_command(
     kind: &str,
     name: &str,
     content: &str,

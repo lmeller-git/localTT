@@ -1672,6 +1672,14 @@ fn error_mapping_uses_safe_fields_and_stable_statuses() {
     assert_eq!(auth.body.code, ErrorCode::Unauthorized);
     assert_eq!(ErrorResponse::unauthorized(), auth);
 
+    let forbidden = ErrorResponse::forbidden();
+    assert_eq!(forbidden.status.as_u16(), 403);
+    assert_eq!(forbidden.body.code, ErrorCode::Unauthorized);
+
+    let not_found = ErrorResponse::not_found();
+    assert_eq!(not_found.status.as_u16(), 404);
+    assert_eq!(not_found.body.code, ErrorCode::NotFound);
+
     let rate_limited = ErrorResponse::auth_rate_limited();
     assert_eq!(rate_limited.status.as_u16(), 429);
     assert_eq!(rate_limited.body.code, ErrorCode::AuthRateLimited);
