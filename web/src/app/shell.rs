@@ -9,6 +9,7 @@ use super::{
     create::CreatePanel,
     debug::DebugPanel,
     desk::Desk,
+    edit::PageDrafts,
     entities::{EntityDetail, EntityList},
     initiative::InitiativePanel,
     roster::{RosterPanel, load_roster},
@@ -202,6 +203,7 @@ pub(super) fn Shell(
 /// the tools.
 #[component]
 fn DmTable(state: RwSignal<AppState>) -> impl IntoView {
+    PageDrafts::provide();
     let open = Memo::new(move |_| state.with(|state| state.selected.is_some()));
     view! {
         <div class="layout dm" class:with-page=open>
@@ -239,6 +241,7 @@ fn DmTable(state: RwSignal<AppState>) -> impl IntoView {
 
 #[component]
 fn PlayerTable(state: RwSignal<AppState>) -> impl IntoView {
+    PageDrafts::provide();
     view! {
         <div class="layout">
             <aside class="panel entities" data-testid="entities-panel">

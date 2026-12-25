@@ -36,6 +36,7 @@ pub use self::{
         NewSpellDto,
         RollSpecDto,
         SpellPlacementDto,
+        StatblockEditDto,
         StatusSpecDto,
         UnsupportedCommand,
     },

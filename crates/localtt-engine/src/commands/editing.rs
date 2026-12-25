@@ -1,0 +1,791 @@
+//! Document editing: names, free text, statblock fields, derived-value
+//! overrides and deletion (see `docs/engine.md` section 4.6).
+
+use std::collections::BTreeSet;
+
+use localtt_core::types::{
+    Abilities,
+    AnyEntity,
+    EntityId,
+    HandoutContent,
+    KnownStat,
+    OverrideValue,
+    StatKey,
+    StatblockBody,
+};
+
+use super::{
+    CommandEnv,
+    Event,
+    StatblockEdit,
+    Transition,
+    initiative,
+    load_statblock,
+    load_target,
+    one_upsert,
+    stamp,
+};
+use crate::{error::EngineError, state::WorkingSet};
+
+/// The longest entity name, in characters after trimming.
+const MAX_ENTITY_NAME: usize = 200;
+
+/// The longest text override, in characters.
+const MAX_OVERRIDE_TEXT: usize = 200;
+
+fn malformed(reason: impl Into<String>) -> EngineError {
+    EngineError::Malformed {
+        reason: reason.into(),
+    }
+}
+
+/// Trims an entity name and rejects an empty or overlong one.
+pub(super) fn validate_name(name: &str) -> Result<&str, EngineError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(malformed("an entity name must not be empty"));
+    }
+    if name.chars().count() > MAX_ENTITY_NAME {
+        return Err(malformed(format!(
+            "an entity name must be at most {MAX_ENTITY_NAME} characters"
+        )));
+    }
+    Ok(name)
+}
+
+/// The `RenameEntity` command: renames any document and its row in the
+/// initiative order.
+pub(super) fn rename_entity_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    name: &str,
+    expected_rev: Option<u64>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    let mut document = load_target(state, entity, expected_rev)?;
+    let name = validate_name(name)?;
+    if document.name() == name {
+        return Ok(Transition::empty());
+    }
+    match &mut document {
+        AnyEntity::Statblock(document) => name.clone_into(&mut document.name),
+        AnyEntity::Note(document) => name.clone_into(&mut document.name),
+        AnyEntity::Handout(document) => name.clone_into(&mut document.name),
+    }
+    stamp(&mut document, env.now());
+    let mut transition = one_upsert(document, Vec::new());
+
+    let mut campaign = state.campaign().clone();
+    if let Some(entry) = campaign
+        .initiative
+        .entries
+        .iter_mut()
+        .find(|entry| entry.entity == entity)
+    {
+        name.clone_into(&mut entry.name);
+        transition.campaign = Some(campaign);
+        transition.events.push(Event::CampaignChanged);
+    }
+    Ok(transition)
+}
+
+/// The `EditText` command: replaces a note's text, a text handout's text or a
+/// statblock's notes. An item handout has no text and is `Malformed`.
+pub(super) fn edit_text_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    text: &str,
+    expected_rev: Option<u64>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    let mut document = load_target(state, entity, expected_rev)?;
+    let current = match &mut document {
+        AnyEntity::Statblock(document) => &mut document.body.notes,
+        AnyEntity::Note(document) => &mut document.body.text,
+        AnyEntity::Handout(document) => match &mut document.body.content {
+            HandoutContent::Text { text } => text,
+            HandoutContent::Item { .. } => {
+                return Err(malformed(format!(
+                    "handout {entity} holds an item, not text"
+                )));
+            }
+        },
+    };
+    if current == text {
+        return Ok(Transition::empty());
+    }
+    text.clone_into(current);
+    stamp(&mut document, env.now());
+    Ok(one_upsert(document, Vec::new()))
+}
+
+/// The `EditStatblock` command: replaces the set fields and leaves the rest.
+/// An edit that changes nothing is an empty transition.
+pub(super) fn edit_statblock_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    edit: &StatblockEdit,
+    expected_rev: Option<u64>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    let mut statblock = load_statblock(state, entity, expected_rev)?;
+    validate_edit(edit)?;
+    let before = statblock.body.clone();
+    apply_edit(&mut statblock.body, edit);
+    if statblock.body == before {
+        return Ok(Transition::empty());
+    }
+    let mut document = AnyEntity::from(statblock);
+    stamp(&mut document, env.now());
+    Ok(one_upsert(document, Vec::new()))
+}
+
+fn validate_edit(edit: &StatblockEdit) -> Result<(), EngineError> {
+    if let Some(abilities) = &edit.abilities
+        && let Some(score) = scores(abilities)
+            .into_iter()
+            .find(|score| !(1..=30).contains(score))
+    {
+        return Err(malformed(format!(
+            "ability scores go from 1 to 30, got {score}"
+        )));
+    }
+    if let Some(max) = edit.hp_max
+        && max < 1
+    {
+        return Err(malformed(format!(
+            "the hit point maximum must be at least 1, got {max}"
+        )));
+    }
+    if let Some(speed) = &edit.speed
+        && [
+            Some(speed.walk_ft),
+            speed.fly_ft,
+            speed.swim_ft,
+            speed.climb_ft,
+            speed.burrow_ft,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|feet| feet < 0)
+    {
+        return Err(malformed("a speed must not be negative"));
+    }
+    if let Some(level) = edit.exhaustion
+        && level > 6
+    {
+        return Err(malformed(format!("exhaustion goes up to 6, got {level}")));
+    }
+    if let Some(levels) = &edit.levels {
+        if let Some(level) = levels
+            .iter()
+            .map(|level| level.level)
+            .find(|level| !(1..=20).contains(level))
+        {
+            return Err(malformed(format!(
+                "class levels go from 1 to 20, got {level}"
+            )));
+        }
+        let ids = levels.iter().map(|level| level.id).collect::<BTreeSet<_>>();
+        if ids.len() != levels.len() {
+            return Err(malformed("class level ids must be unique"));
+        }
+    }
+    Ok(())
+}
+
+fn scores(abilities: &Abilities) -> [i32; 6] {
+    [
+        abilities.strength,
+        abilities.dexterity,
+        abilities.constitution,
+        abilities.intelligence,
+        abilities.wisdom,
+        abilities.charisma,
+    ]
+}
+
+fn apply_edit(body: &mut StatblockBody, edit: &StatblockEdit) {
+    if let Some(abilities) = edit.abilities {
+        body.abilities = abilities;
+    }
+    if let Some(max) = edit.hp_max {
+        // An unhurt creature stays unhurt; a wounded one keeps its hit points
+        // up to the new maximum.
+        body.hp.current = if body.hp.current >= body.hp.max {
+            max
+        } else {
+            body.hp.current.min(max)
+        };
+        body.hp.max = max;
+    }
+    if let Some(speed) = edit.speed {
+        body.speed = speed;
+    }
+    if let Some(levels) = &edit.levels {
+        body.levels.clone_from(levels);
+    }
+    if let Some(saves) = &edit.saves {
+        body.proficiencies.saves.clone_from(saves);
+    }
+    if let Some(skills) = &edit.skills {
+        body.proficiencies.skills.clone_from(skills);
+    }
+    if let Some(senses) = &edit.senses {
+        body.senses.clone_from(senses);
+    }
+    if let Some(exhaustion) = edit.exhaustion {
+        body.exhaustion = exhaustion;
+    }
+    if let Some(inspiration) = edit.inspiration {
+        body.inspiration = inspiration;
+    }
+}
+
+/// The `SetOverride` command: sets one derived-value override, or clears it
+/// with `None`.
+///
+/// Group keys are rejected: they are never stored as values, so an override on
+/// one would silently do nothing.
+pub(super) fn set_override_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    stat: &StatKey,
+    value: Option<&OverrideValue>,
+    expected_rev: Option<u64>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    let mut statblock = load_statblock(state, entity, expected_rev)?;
+    if matches!(stat, StatKey::Known(KnownStat::Group(_))) {
+        return Err(malformed(format!(
+            "{stat} is a group of stats and cannot be overridden"
+        )));
+    }
+    if let Some(OverrideValue::Text(text)) = value
+        && text.chars().count() > MAX_OVERRIDE_TEXT
+    {
+        return Err(malformed(format!(
+            "a text override must be at most {MAX_OVERRIDE_TEXT} characters"
+        )));
+    }
+    let overrides = &mut statblock.body.overrides;
+    if overrides.get(stat) == value {
+        return Ok(Transition::empty());
+    }
+    match value {
+        Some(value) => {
+            overrides.insert(stat.clone(), value.clone());
+        }
+        None => {
+            overrides.remove(stat);
+        }
+    }
+    let mut document = AnyEntity::from(statblock);
+    stamp(&mut document, env.now());
+    Ok(one_upsert(document, Vec::new()))
+}
+
+/// The `DeleteEntity` command: removes a document for good.
+///
+/// The entity leaves the initiative order as `RemoveInitiative` would, and
+/// documents that named it as their parent lose that link. Feed entries keep
+/// their text.
+pub(super) fn delete_entity_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    expected_rev: Option<u64>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    load_target(state, entity, expected_rev)?;
+    let now = env.now();
+    let mut transition = Transition::empty();
+    transition.removals.push(entity);
+
+    for header in state.headers() {
+        if header.parent != Some(entity) || header.id == entity {
+            continue;
+        }
+        let Some(mut child) = state.entity(header.id)? else {
+            continue;
+        };
+        match &mut child {
+            AnyEntity::Statblock(document) => document.parent = None,
+            AnyEntity::Note(document) => document.parent = None,
+            AnyEntity::Handout(document) => document.parent = None,
+        }
+        stamp(&mut child, now);
+        transition.upserts.push(child);
+    }
+    transition.upserts.sort_by_key(AnyEntity::id);
+    transition
+        .events
+        .extend(transition.upserts.iter().map(|child| Event::EntityChanged {
+            id: child.id(),
+            rev: child.rev(),
+            kind: child.kind(),
+        }));
+    transition.events.push(Event::EntityRemoved { id: entity });
+
+    let mut campaign = state.campaign().clone();
+    if initiative::remove_entry(&mut campaign.initiative, entity) {
+        transition.campaign = Some(campaign);
+        transition.events.push(Event::CampaignChanged);
+    }
+    Ok(transition)
+}
+
+#[cfg(test)]
+mod tests {
+    use localtt_core::{
+        builders::{CampaignBuilder, StatblockBuilder},
+        types::{
+            Campaign,
+            DiceResult,
+            Entity,
+            EntityKind,
+            Ext,
+            HandoutBody,
+            InlineItem,
+            ItemKind,
+            NoteBody,
+            PlayerId,
+            StatGroup,
+            StatblockEntity,
+            UnixTime,
+            Uuid,
+        },
+    };
+
+    use super::*;
+    use crate::{
+        commands::{Command, apply},
+        content::{EmptyReference, ReferenceSource},
+        dice::RollPlan,
+        ports::store::CampaignSnapshot,
+        state::LoadedCampaign,
+    };
+
+    const NOW: i64 = 1_750_000_000;
+
+    struct FixedEnv;
+
+    impl CommandEnv for FixedEnv {
+        fn now(&self) -> UnixTime {
+            UnixTime::from_seconds(NOW)
+        }
+
+        fn reference(&self) -> &dyn ReferenceSource {
+            &EmptyReference
+        }
+
+        fn roll(&mut self, _plan: &RollPlan) -> Result<DiceResult, EngineError> {
+            Err(EngineError::Environment {
+                reason: "no dice source is configured".to_owned(),
+            })
+        }
+
+        fn new_uuid(&mut self) -> Uuid {
+            Uuid::now_v7()
+        }
+    }
+
+    fn campaign() -> (Campaign, PlayerId) {
+        let mut builder = CampaignBuilder::new("Editing");
+        let dm = builder.dm("DM");
+        (builder.build(), dm)
+    }
+
+    fn creature(owner: PlayerId, name: &str) -> StatblockEntity {
+        let mut builder = StatblockBuilder::character();
+        builder.abilities(Abilities::all(10)).hp(20, 20);
+        builder
+            .build_entity(EntityKind::Pc, EntityId::new(), name, owner)
+            .expect("abilities and hp are set")
+    }
+
+    fn note(owner: PlayerId, text: &str) -> AnyEntity {
+        let body = NoteBody {
+            text: text.to_owned(),
+        };
+        AnyEntity::from(
+            Entity::builder(EntityKind::Note, EntityId::new(), "Plot", owner, body)
+                .build()
+                .expect("a note body fits its kind"),
+        )
+    }
+
+    fn state_with(campaign: Campaign, entities: Vec<AnyEntity>) -> LoadedCampaign {
+        LoadedCampaign::from_snapshot(CampaignSnapshot {
+            campaign,
+            entities,
+            feed: Vec::new(),
+        })
+    }
+
+    fn run(state: &LoadedCampaign, command: &Command) -> Result<Transition, EngineError> {
+        apply(state, command, &mut FixedEnv)
+    }
+
+    fn queue(state: &mut LoadedCampaign, entity: EntityId, value: i32) {
+        let queued = run(state, &Command::SetInitiative { entity, value }).expect("it is queued");
+        crate::state::WorkingSetMut::apply(state, &queued.patch());
+    }
+
+    fn edited(transition: &Transition) -> &StatblockBody {
+        match transition.upserts.as_slice() {
+            [AnyEntity::Statblock(document)] => &document.body,
+            other => panic!("expected one statblock, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_rename_trims_the_name_and_follows_into_the_initiative_order() {
+        let (campaign, dm) = campaign();
+        let target = creature(dm, "Goblin 1");
+        let id = target.id;
+        let mut state = state_with(campaign, vec![target.into()]);
+        queue(&mut state, id, 12);
+
+        let renamed = run(
+            &state,
+            &Command::RenameEntity {
+                entity: id,
+                name: "  Snikk ".to_owned(),
+                expected_rev: Some(0),
+            },
+        )
+        .expect("the rename is accepted");
+
+        assert_eq!(renamed.upserts[0].name(), "Snikk");
+        assert_eq!(renamed.upserts[0].rev(), 1);
+        let order = &renamed
+            .campaign
+            .as_ref()
+            .expect("the order changed")
+            .initiative;
+        assert_eq!(order.entries[0].name, "Snikk");
+        assert_eq!(renamed.events.last(), Some(&Event::CampaignChanged));
+    }
+
+    #[test]
+    fn a_rename_outside_the_order_leaves_the_campaign_alone() {
+        let (campaign, dm) = campaign();
+        let target = note(dm, "text");
+        let id = target.id();
+        let state = state_with(campaign, vec![target]);
+
+        let rename = |name: &str| {
+            run(
+                &state,
+                &Command::RenameEntity {
+                    entity: id,
+                    name: name.to_owned(),
+                    expected_rev: None,
+                },
+            )
+        };
+
+        assert!(
+            rename("Secrets")
+                .expect("a note can be renamed")
+                .campaign
+                .is_none()
+        );
+        assert!(rename("Plot").expect("same name").upserts.is_empty());
+        assert!(matches!(rename("  "), Err(EngineError::Malformed { .. })));
+        assert!(matches!(
+            rename(&"x".repeat(201)),
+            Err(EngineError::Malformed { .. })
+        ));
+    }
+
+    #[test]
+    fn text_edits_reach_notes_and_sheets_but_not_item_handouts() {
+        let (campaign, dm) = campaign();
+        let page = note(dm, "old");
+        let sheet = creature(dm, "Aria");
+        let item = Entity::builder(
+            EntityKind::Handout,
+            EntityId::new(),
+            "Ring",
+            dm,
+            HandoutBody {
+                content: HandoutContent::Item {
+                    item: InlineItem {
+                        name: "Ring".to_owned(),
+                        description: String::new(),
+                        kind: ItemKind::Gear,
+                        requires_attunement: false,
+                        weight_oz: None,
+                        value: None,
+                        properties: None,
+                        modifiers: Vec::new(),
+                        resource: None,
+                        ext: Ext::new(),
+                    },
+                },
+            },
+        )
+        .build()
+        .expect("a handout body fits its kind");
+        let (page_id, sheet_id, item_id) = (page.id(), sheet.id, item.id);
+        let state = state_with(campaign, vec![page, sheet.into(), item.into()]);
+
+        let edit = |entity| {
+            run(
+                &state,
+                &Command::EditText {
+                    entity,
+                    text: "new".to_owned(),
+                    expected_rev: None,
+                },
+            )
+        };
+
+        let page = edit(page_id).expect("a note has text");
+        assert!(matches!(&page.upserts[0], AnyEntity::Note(note) if note.body.text == "new"));
+        assert_eq!(
+            edited(&edit(sheet_id).expect("a sheet has notes")).notes,
+            "new"
+        );
+        assert!(matches!(edit(item_id), Err(EngineError::Malformed { .. })));
+    }
+
+    #[test]
+    fn a_stale_revision_is_a_conflict() {
+        let (campaign, dm) = campaign();
+        let page = note(dm, "old");
+        let id = page.id();
+        let state = state_with(campaign, vec![page]);
+
+        for command in [
+            Command::EditText {
+                entity: id,
+                text: "new".to_owned(),
+                expected_rev: Some(4),
+            },
+            Command::DeleteEntity {
+                entity: id,
+                expected_rev: Some(4),
+            },
+        ] {
+            assert!(matches!(
+                run(&state, &command),
+                Err(EngineError::Conflict {
+                    expected: 4,
+                    actual: 0,
+                    ..
+                })
+            ));
+        }
+    }
+
+    #[test]
+    fn a_new_maximum_keeps_wounds_and_fills_the_unhurt() {
+        for (current, max, expected) in [
+            (20, 30, 30),
+            (20, 8, 8),
+            (12, 30, 12),
+            (12, 8, 8),
+            (-3, 8, -3),
+        ] {
+            let (campaign, dm) = campaign();
+            let mut target = creature(dm, "Aria");
+            target.body.hp.current = current;
+            let id = target.id;
+            let state = state_with(campaign, vec![target.into()]);
+
+            let transition = run(
+                &state,
+                &Command::EditStatblock {
+                    entity: id,
+                    edit: Box::new(StatblockEdit {
+                        hp_max: Some(max),
+                        ..StatblockEdit::default()
+                    }),
+                    expected_rev: None,
+                },
+            )
+            .expect("the maximum is valid");
+
+            let hp = edited(&transition).hp;
+            assert_eq!((hp.current, hp.max), (expected, max));
+        }
+    }
+
+    #[test]
+    fn an_edit_replaces_only_the_set_fields() {
+        let (campaign, dm) = campaign();
+        let target = creature(dm, "Aria");
+        let id = target.id;
+        let before = target.body.clone();
+        let state = state_with(campaign, vec![target.into()]);
+        let edit = |edit| {
+            run(
+                &state,
+                &Command::EditStatblock {
+                    entity: id,
+                    edit: Box::new(edit),
+                    expected_rev: None,
+                },
+            )
+            .expect("the edit is valid")
+        };
+
+        let changed = edit(StatblockEdit {
+            abilities: Some(Abilities::all(14)),
+            exhaustion: Some(2),
+            ..StatblockEdit::default()
+        });
+        let mut expected = before;
+        expected.abilities = Abilities::all(14);
+        expected.exhaustion = 2;
+        assert_eq!(edited(&changed), &expected);
+
+        assert!(edit(StatblockEdit::default()).upserts.is_empty());
+        assert!(
+            edit(StatblockEdit {
+                abilities: Some(Abilities::all(10)),
+                ..StatblockEdit::default()
+            })
+            .events
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn edits_outside_the_rules_are_malformed() {
+        let (campaign, dm) = campaign();
+        let target = creature(dm, "Aria");
+        let id = target.id;
+        let speed = localtt_core::types::Speed {
+            walk_ft: -5,
+            ..target.body.speed
+        };
+        let state = state_with(campaign, vec![target.into()]);
+        let edits = [
+            StatblockEdit {
+                abilities: Some(Abilities::all(0)),
+                ..StatblockEdit::default()
+            },
+            StatblockEdit {
+                hp_max: Some(0),
+                ..StatblockEdit::default()
+            },
+            StatblockEdit {
+                speed: Some(speed),
+                ..StatblockEdit::default()
+            },
+            StatblockEdit {
+                exhaustion: Some(7),
+                ..StatblockEdit::default()
+            },
+        ];
+        for edit in edits {
+            let command = Command::EditStatblock {
+                entity: id,
+                edit: Box::new(edit),
+                expected_rev: None,
+            };
+            assert!(matches!(
+                run(&state, &command),
+                Err(EngineError::Malformed { .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn an_override_is_set_cleared_and_refused_on_groups() {
+        let (campaign, dm) = campaign();
+        let ac = StatKey::Known(KnownStat::Ac);
+        let mut target = creature(dm, "Aria");
+        target
+            .body
+            .overrides
+            .insert(ac.clone(), OverrideValue::Int(12));
+        let id = target.id;
+        let state = state_with(campaign, vec![target.into()]);
+        let set = |stat: &StatKey, value: Option<i32>| {
+            run(
+                &state,
+                &Command::SetOverride {
+                    entity: id,
+                    stat: stat.clone(),
+                    value: value.map(OverrideValue::Int),
+                    expected_rev: None,
+                },
+            )
+        };
+
+        assert_eq!(
+            edited(&set(&ac, Some(17)).expect("ac can be set"))
+                .overrides
+                .get(&ac),
+            Some(&OverrideValue::Int(17))
+        );
+        assert!(
+            edited(&set(&ac, None).expect("ac can be cleared"))
+                .overrides
+                .is_empty()
+        );
+        assert!(set(&ac, Some(12)).expect("no change").upserts.is_empty());
+        assert!(matches!(
+            set(&StatKey::Known(KnownStat::Group(StatGroup::Save)), Some(1)),
+            Err(EngineError::Malformed { .. })
+        ));
+    }
+
+    #[test]
+    fn a_deletion_leaves_the_order_and_frees_the_children() {
+        let (campaign, dm) = campaign();
+        let caster = creature(dm, "Mirelle");
+        let other = creature(dm, "Borin");
+        let mut summon = creature(dm, "Wolf");
+        summon.parent = Some(caster.id);
+        let (caster_id, other_id, summon_id) = (caster.id, other.id, summon.id);
+        let mut state = state_with(campaign, vec![caster.into(), other.into(), summon.into()]);
+        queue(&mut state, caster_id, 18);
+        queue(&mut state, other_id, 9);
+        let started = run(&state, &Command::AdvanceInitiative).expect("the battle starts");
+        crate::state::WorkingSetMut::apply(&mut state, &started.patch());
+
+        let deleted = run(
+            &state,
+            &Command::DeleteEntity {
+                entity: caster_id,
+                expected_rev: None,
+            },
+        )
+        .expect("the caster is deleted");
+
+        assert_eq!(deleted.removals, vec![caster_id]);
+        assert_eq!(deleted.upserts.len(), 1);
+        assert_eq!(deleted.upserts[0].id(), summon_id);
+        assert_eq!(deleted.upserts[0].parent(), None);
+        let order = &deleted
+            .campaign
+            .as_ref()
+            .expect("the order changed")
+            .initiative;
+        assert_eq!(order.entries.len(), 1);
+        assert_eq!(order.current, Some(other_id));
+        assert!(
+            deleted
+                .events
+                .contains(&Event::EntityRemoved { id: caster_id })
+        );
+        assert!(deleted.events.contains(&Event::CampaignChanged));
+
+        crate::state::WorkingSetMut::apply(&mut state, &deleted.patch());
+        assert!(matches!(
+            run(
+                &state,
+                &Command::DeleteEntity {
+                    entity: caster_id,
+                    expected_rev: None,
+                },
+            ),
+            Err(EngineError::NotFound { .. })
+        ));
+    }
+}

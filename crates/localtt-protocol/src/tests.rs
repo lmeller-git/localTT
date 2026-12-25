@@ -29,6 +29,7 @@ use localtt_core::{
         InventoryItem,
         ItemKind,
         ItemState,
+        KnownStat,
         Namespace,
         OverrideValue,
         PlayerId,
@@ -61,7 +62,7 @@ use localtt_engine::{
         RosterAdminEntry,
         RosterEntryView,
     },
-    commands::{Command, Event, ItemMove, NewSpell, RollSpec, SpellPlacement},
+    commands::{Command, Event, ItemMove, NewSpell, RollSpec, SpellPlacement, StatblockEdit},
     content::{
         ContentData,
         ContentEntry,
@@ -469,6 +470,37 @@ fn command_golden_json_covers_every_variant() {
             expected_rev: None,
         },
         json!({"type": "set_temp_hp", "entity": entity, "amount": 3}),
+    );
+    assert_command_json(
+        CommandDto::EditStatblock {
+            entity,
+            edit: Box::new(StatblockEditDto {
+                hp_max: Some(12),
+                ..StatblockEditDto::default()
+            }),
+            expected_rev: None,
+        },
+        json!({
+            "type": "edit_statblock",
+            "entity": entity,
+            "edit": {"hp_max": 12}
+        }),
+    );
+    assert_command_json(
+        CommandDto::SetOverride {
+            entity,
+            stat: StatKey::Known(KnownStat::Ac),
+            value: None,
+            expected_rev: None,
+        },
+        json!({"type": "set_override", "entity": entity, "stat": "ac"}),
+    );
+    assert_command_json(
+        CommandDto::DeleteEntity {
+            entity,
+            expected_rev: Some(3),
+        },
+        json!({"type": "delete_entity", "entity": entity, "expected_rev": 3}),
     );
     assert_command_json(
         CommandDto::SetDeathSaves {
@@ -1033,6 +1065,74 @@ fn every_known_command_maps_to_its_engine_variant() {
             entity,
             amount: 4,
             expected_rev: None,
+        }
+    );
+    maps!(
+        CommandDto::RenameEntity {
+            entity,
+            name: "Aria".to_owned(),
+            expected_rev: Some(7),
+        },
+        Command::RenameEntity {
+            entity,
+            name: "Aria".to_owned(),
+            expected_rev: Some(7),
+        }
+    );
+    maps!(
+        CommandDto::EditText {
+            entity,
+            text: "The door is trapped.".to_owned(),
+            expected_rev: Some(7),
+        },
+        Command::EditText {
+            entity,
+            text: "The door is trapped.".to_owned(),
+            expected_rev: Some(7),
+        }
+    );
+    maps!(
+        CommandDto::EditStatblock {
+            entity,
+            edit: Box::new(StatblockEditDto {
+                hp_max: Some(12),
+                exhaustion: Some(1),
+                ..StatblockEditDto::default()
+            }),
+            expected_rev: None,
+        },
+        Command::EditStatblock {
+            entity,
+            edit: Box::new(StatblockEdit {
+                hp_max: Some(12),
+                exhaustion: Some(1),
+                ..StatblockEdit::default()
+            }),
+            expected_rev: None,
+        }
+    );
+    maps!(
+        CommandDto::SetOverride {
+            entity,
+            stat: StatKey::Known(KnownStat::Ac),
+            value: Some(OverrideValue::Int(17)),
+            expected_rev: None,
+        },
+        Command::SetOverride {
+            entity,
+            stat: StatKey::Known(KnownStat::Ac),
+            value: Some(OverrideValue::Int(17)),
+            expected_rev: None,
+        }
+    );
+    maps!(
+        CommandDto::DeleteEntity {
+            entity,
+            expected_rev: Some(7),
+        },
+        Command::DeleteEntity {
+            entity,
+            expected_rev: Some(7),
         }
     );
     maps!(

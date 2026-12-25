@@ -1,10 +1,14 @@
 //! The command vocabulary: the [`Command`] enum and its supporting value types.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use localtt_core::types::{
+    Abilities,
     Ability,
     AnyEntity,
     Audience,
     CampaignTime,
+    ClassLevel,
     Coins,
     DeathSaves,
     DiceExpr,
@@ -14,12 +18,16 @@ use localtt_core::types::{
     InventoryItem,
     ItemState,
     Modifier,
+    OverrideValue,
     PlayerId,
     Recharge,
     RefId,
     RefOrText,
     ResourceId,
     ResourceKind,
+    Skill,
+    SkillProficiency,
+    Speed,
     SpellEntryId,
     SpellcastingBlockId,
     StatKey,
@@ -98,6 +106,56 @@ pub enum Command {
     CreateEntity {
         /// The draft document; its header fields are validated and stamped.
         entity: Box<AnyEntity>,
+    },
+    /// Renames a document of any kind, and its row in the initiative order.
+    RenameEntity {
+        /// The document to rename.
+        entity: EntityId,
+        /// The new name; trimmed, non-empty and at most 200 characters.
+        name: String,
+        /// Optional compare-and-swap on the entity's revision.
+        expected_rev: Option<u64>,
+    },
+    /// Replaces a note's text, a text handout's text or a statblock's notes.
+    ///
+    /// A handout that holds an item is `Malformed`.
+    EditText {
+        /// The document to edit.
+        entity: EntityId,
+        /// The new text.
+        text: String,
+        /// Optional compare-and-swap on the entity's revision.
+        expected_rev: Option<u64>,
+    },
+    /// Replaces the set fields of a statblock.
+    EditStatblock {
+        /// The target statblock.
+        entity: EntityId,
+        /// The new values; an unset field is left unchanged.
+        edit: Box<StatblockEdit>,
+        /// Optional compare-and-swap on the entity's revision.
+        expected_rev: Option<u64>,
+    },
+    /// Overrides one derived value, or clears the override.
+    SetOverride {
+        /// The target statblock.
+        entity: EntityId,
+        /// The stat to override; a group such as `"save"` is `Malformed`.
+        stat: StatKey,
+        /// The override, or `None` to go back to the computed value.
+        value: Option<OverrideValue>,
+        /// Optional compare-and-swap on the entity's revision.
+        expected_rev: Option<u64>,
+    },
+    /// Deletes a document for good; its owner or the DM may do so.
+    ///
+    /// The entity leaves the initiative order, and documents naming it as
+    /// their parent lose that link. Feed entries are kept.
+    DeleteEntity {
+        /// The document to delete.
+        entity: EntityId,
+        /// Optional compare-and-swap on the entity's revision.
+        expected_rev: Option<u64>,
     },
     /// Adds one inventory entry to a statblock.
     ///
@@ -540,6 +598,30 @@ pub struct ItemMove {
     pub entry: InventoryEntryId,
     /// How many units to move; positive and at most the stored quantity.
     pub qty: i32,
+}
+
+/// The fields [`Command::EditStatblock`] replaces; `None` leaves one unchanged.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatblockEdit {
+    /// Ability scores, 1 to 30 each.
+    pub abilities: Option<Abilities>,
+    /// Hit point maximum, at least 1. A creature at full hit points stays at
+    /// full; a wounded one keeps its hit points up to the new maximum.
+    pub hp_max: Option<i32>,
+    /// Movement speeds; none may be negative.
+    pub speed: Option<Speed>,
+    /// Class levels, 1 to 20 each, with unique ids.
+    pub levels: Option<Vec<ClassLevel>>,
+    /// Save proficiencies.
+    pub saves: Option<BTreeSet<Ability>>,
+    /// Skill proficiencies.
+    pub skills: Option<BTreeMap<Skill, SkillProficiency>>,
+    /// Senses, free text.
+    pub senses: Option<String>,
+    /// Exhaustion level, at most 6.
+    pub exhaustion: Option<u8>,
+    /// Inspiration flag.
+    pub inspiration: Option<bool>,
 }
 
 /// Where [`Command::AddSpell`] puts a new spell entry.

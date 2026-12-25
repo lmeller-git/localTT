@@ -395,6 +395,30 @@ feed entry. A long rest regains `max(1, max / 2)` hit dice per hit-die pool.
 unexpired concentration status: DC `max(10, damage / 2)`, using the damage
 operand before temporary-HP absorption.
 
+### 4.6 Document editing
+
+`RenameEntity` works on every kind and also updates the name in the initiative
+order. A name follows the `CreateEntity` rule: trimmed, non-empty, at most 200
+characters.
+
+`EditText` replaces a note's text, a text handout's text or a statblock's notes.
+A handout that holds an item is `Malformed`.
+
+`EditStatblock` replaces the fields set in `StatblockEdit`: ability scores
+(1 to 30), hit point maximum (at least 1), speeds, class levels (1 to 20, unique
+ids), save and skill proficiencies, senses, exhaustion (up to 6) and inspiration.
+With a new maximum, a creature at full hit points stays at full, and a wounded one
+keeps its hit points up to the new maximum.
+
+`SetOverride` sets or clears one entry of `StatblockBody::overrides`. A group key
+is `Malformed`, because derivation ignores it (section 3.1).
+
+`DeleteEntity` removes the document for good. The entity leaves the initiative
+order as `RemoveInitiative` would, and documents that name it as `parent` lose the
+link. Feed entries are kept, and so is a `StatusSource.entity` that points at it.
+
+An edit that changes nothing is an empty transition: no revision, no event.
+
 ## 5. Authorization and views
 
 ### 5.1 Access algebra
@@ -504,7 +528,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 | `Roll { entity: None, .. }` | `Member` | `entity: None` |
 | `Roll { entity: Some(id), .. }` | `Read(id)` | `entity: Some(id)` |
 | `TransferItems`, `TransferCoins` | `Write(source)` | `entity: Some(source)` |
-| `TransferEntity` | `Owner(id)` | `entity: Some(id)` |
+| `TransferEntity`, `DeleteEntity` | `Owner(id)` | `entity: Some(id)` |
 | every other entity command | `Write(entity)` | `entity: Some(id)` |
 
 ## 6. Read services
@@ -527,7 +551,7 @@ The read services take `&dyn WorkingSet`, not the store or the executor.
 ## 7. Deferred engine work
 
 The consolidated backlog is [`TODO.md`](../TODO.md). The main deferred areas
-are field/ACL/delete commands, campaign-level CAS, derived values inside views,
+are ACL commands, campaign-level CAS, derived values inside views,
 a header-only entity list, reverse feed paging, the packs loader and
 `FreezeReference`, content-driven class progression, weapon proficiency and
 magic-weapon bonuses, and a cached/incremental derivation path.

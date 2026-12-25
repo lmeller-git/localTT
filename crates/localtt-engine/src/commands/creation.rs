@@ -6,7 +6,7 @@
 
 use localtt_core::types::{AnyEntity, PlayerId, SchemaVersion, UnixTime};
 
-use super::{Transition, one_upsert};
+use super::{Transition, editing::validate_name, one_upsert};
 use crate::{authz, error::EngineError, state::WorkingSet};
 
 /// Creates one entity from a draft document.
@@ -47,17 +47,7 @@ pub(super) fn create_entity_command(
             ),
         });
     }
-    let name = entity.name().trim();
-    if name.is_empty() {
-        return Err(EngineError::Malformed {
-            reason: "an entity name must not be empty".to_owned(),
-        });
-    }
-    if name.chars().count() > 200 {
-        return Err(EngineError::Malformed {
-            reason: "an entity name must be at most 200 characters".to_owned(),
-        });
-    }
+    validate_name(entity.name())?;
 
     let owner = entity.owner();
     if !campaign.players.iter().any(|player| player.id == owner) {

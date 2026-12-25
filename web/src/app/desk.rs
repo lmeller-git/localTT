@@ -6,6 +6,7 @@ use localtt_core::types::{EntityId, EntityKind};
 use super::{
     api::select_entity,
     create::DmCreatePanel,
+    edit::ClearFallen,
     state::AppState,
     vitals::{HpBar, StatusChips, vitals},
 };
@@ -72,6 +73,7 @@ fn DeskPile(state: RwSignal<AppState>, pile: Pile, title: &'static str) -> impl 
             view! {
                 <section class="pile">
                     <h2>{title}</h2>
+                    {(pile == Pile::Cast).then(|| view! { <ClearFallen state /> })}
                     <div class="pile-cards">
                         <For
                             each=move || ids.get()

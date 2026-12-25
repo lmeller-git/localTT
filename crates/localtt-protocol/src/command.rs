@@ -5,11 +5,15 @@
 //! engine command. Every known variant is accepted; an unknown tag is a
 //! client error, never a silently ignored command.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use localtt_core::types::{
+    Abilities,
     Ability,
     AnyEntity,
     Audience,
     CampaignTime,
+    ClassLevel,
     Coins,
     DeathSaves,
     DiceExpr,
@@ -19,12 +23,16 @@ use localtt_core::types::{
     InventoryItem,
     ItemState,
     Modifier,
+    OverrideValue,
     PlayerId,
     Recharge,
     RefId,
     RefOrText,
     ResourceId,
     ResourceKind,
+    Skill,
+    SkillProficiency,
+    Speed,
     SpellEntryId,
     SpellcastingBlockId,
     StatKey,
@@ -78,6 +86,38 @@ pub struct NewSpellDto {
     pub prepared: bool,
 }
 
+/// The fields an `edit_statblock` command replaces; an absent one is unchanged.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StatblockEditDto {
+    /// Ability scores, 1 to 30 each.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abilities: Option<Abilities>,
+    /// Hit point maximum, at least 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hp_max: Option<i32>,
+    /// Movement speeds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<Speed>,
+    /// Class levels, 1 to 20 each.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<Vec<ClassLevel>>,
+    /// Save proficiencies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saves: Option<BTreeSet<Ability>>,
+    /// Skill proficiencies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<BTreeMap<Skill, SkillProficiency>>,
+    /// Senses, free text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub senses: Option<String>,
+    /// Exhaustion level, at most 6.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exhaustion: Option<u8>,
+    /// Inspiration flag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inspiration: Option<bool>,
+}
+
 /// A tagged command sent to `POST /api/v1/commands`.
 ///
 /// The tag is `type`; variant spelling is `snake_case`. Optional fields are
@@ -124,6 +164,57 @@ pub enum CommandDto {
     CreateEntity {
         /// The draft document.
         entity: Box<AnyEntity>,
+    },
+    /// Renames a document of any kind, and its row in the initiative order.
+    RenameEntity {
+        /// The document to rename.
+        entity: EntityId,
+        /// The new name; the engine trims it and rejects an empty one.
+        name: String,
+        /// Optional compare-and-swap on the entity's revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_rev: Option<u64>,
+    },
+    /// Replaces a note's text, a text handout's text or a statblock's notes.
+    EditText {
+        /// The document to edit.
+        entity: EntityId,
+        /// The new text.
+        text: String,
+        /// Optional compare-and-swap on the entity's revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_rev: Option<u64>,
+    },
+    /// Replaces the set fields of a statblock.
+    EditStatblock {
+        /// The target statblock.
+        entity: EntityId,
+        /// The new values; an absent field is left unchanged.
+        edit: Box<StatblockEditDto>,
+        /// Optional compare-and-swap on the entity's revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_rev: Option<u64>,
+    },
+    /// Overrides one derived value, or clears the override.
+    SetOverride {
+        /// The target statblock.
+        entity: EntityId,
+        /// The stat to override; the engine rejects a group such as `"save"`.
+        stat: StatKey,
+        /// The override, or absent to go back to the computed value.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<OverrideValue>,
+        /// Optional compare-and-swap on the entity's revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_rev: Option<u64>,
+    },
+    /// Deletes a document for good; its owner or the DM may do so.
+    DeleteEntity {
+        /// The document to delete.
+        entity: EntityId,
+        /// Optional compare-and-swap on the entity's revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_rev: Option<u64>,
     },
     /// Adds one inventory entry to a statblock.
     AddInventoryItem {

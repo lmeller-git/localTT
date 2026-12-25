@@ -70,6 +70,16 @@ async fn browser_dm_runs_a_battle() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_edits_and_deletes_documents() {
+    let mut journey = Journey::start("browser-editing", "Browser Editing")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = document_editing(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_reconnects_and_resyncs() {
     let mut journey = Journey::start("browser-resync", "Browser Resync")
         .await
@@ -464,6 +474,129 @@ async fn card_id(browser: &Browser, name: &str) -> anyhow::Result<String> {
         .attr("data-entity-id")
         .await?
         .with_context(|| format!("the card of {name} exposes its id"))
+}
+
+async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
+    let browser = journey.browser();
+    browser.enter_campaign(journey.server().token()).await?;
+
+    // A note keeps unsaved text while another document is open.
+    browser.click("[data-testid='note-create'] summary").await?;
+    browser.fill("[data-testid='note-name']", "Plot").await?;
+    browser
+        .fill("[data-testid='note-text']", "The baron lies.")
+        .await?;
+    browser.click("[data-testid='create-note-button']").await?;
+    browser
+        .wait_text("[data-testid='entity-name']", "Plot")
+        .await
+        .context("the new note opens")?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='edit-button']").await?;
+    browser
+        .fill("[data-testid='edit-text']", "The baron is a doppelganger.")
+        .await?;
+    flows::add_paper_player(browser, "Borin", "18", "30", "13").await?;
+    browser
+        .click_text("[data-testid='entity-row']", "Borin")
+        .await?;
+    browser
+        .wait_text("[data-testid='entity-name']", "Borin")
+        .await?;
+    browser
+        .click_text("[data-testid='entity-row']", "Plot")
+        .await?;
+    browser
+        .wait_text("[data-testid='entity-name']", "Plot")
+        .await?;
+    let kept = browser.input_value("[data-testid='edit-text']").await?;
+    ensure!(
+        kept == "The baron is a doppelganger.",
+        "the unsaved text was lost: {kept}"
+    );
+    browser
+        .fill("[data-testid='edit-name']", "Plot twist")
+        .await?;
+    browser.click("[data-testid='edit-save']").await?;
+    browser
+        .wait_text("[data-testid='entity-name']", "Plot twist")
+        .await
+        .context("the note is renamed")?;
+    browser
+        .wait_text("[data-testid='entity-detail']", "doppelganger")
+        .await
+        .context("the note has its new text")?;
+
+    // A sheet: only the changed fields are written, AC as an override.
+    browser
+        .click_text("[data-testid='entity-row']", "Borin")
+        .await?;
+    browser
+        .wait_text("[data-testid='ac-value']", "18")
+        .await
+        .context("the sheet shows the entered armor class")?;
+    browser.click("[data-testid='edit-button']").await?;
+    browser.fill("[data-testid='edit-ac']", "20").await?;
+    browser.fill("[data-testid='edit-max-hp']", "38").await?;
+    browser.click("[data-testid='edit-save']").await?;
+    browser
+        .wait_text("[data-testid='ac-value']", "20")
+        .await
+        .context("the new armor class shows")?;
+    browser
+        .wait_text("[data-testid='hp-value']", "38/38")
+        .await
+        .context("an unhurt character stays unhurt")?;
+    browser
+        .wait_count("[data-testid='sheet-edit-form']", 0)
+        .await
+        .context("the form closes once it is saved")?;
+
+    // Deleting asks first.
+    browser.click("[data-testid='delete-button']").await?;
+    browser.click("[data-testid='delete-keep']").await?;
+    browser.click("[data-testid='delete-button']").await?;
+    browser.click("[data-testid='delete-confirm']").await?;
+    browser
+        .wait_count("[data-testid='entity-detail']", 0)
+        .await
+        .context("a deleted document closes")?;
+    browser
+        .wait_count("[data-testid='entity-row']", 1)
+        .await
+        .context("only the note is left on the desk")?;
+
+    // Fallen monsters are cleared once they are out of the battle.
+    browser
+        .click("[data-testid='battle-setup'] summary")
+        .await?;
+    flows::add_goblins_to_battle(browser, "2").await?;
+    let first = card_id(browser, "Goblin 1").await?;
+    browser
+        .fill(&row(&first, "initiative-hp"), &format!("9{ENTER}"))
+        .await?;
+    browser
+        .wait_text(&row(&first, "overview-hp"), "-2/7")
+        .await?;
+    ensure!(
+        browser.count("[data-testid='clear-fallen-button']").await? == 0,
+        "a creature in the battle must not be offered for clearing"
+    );
+    browser.click("[data-testid='initiative-advance']").await?;
+    browser.click("[data-testid='initiative-clear']").await?;
+    browser.wait_idle().await?;
+    browser
+        .click("[data-testid='clear-fallen-button']")
+        .await
+        .context("the fallen goblin can be cleared")?;
+    browser
+        .click("[data-testid='clear-fallen-confirm']")
+        .await?;
+    browser
+        .wait_count("[data-testid='entity-row']", 2)
+        .await
+        .context("the living goblin and the note stay")?;
+    Ok(())
 }
 
 async fn dm_battle(journey: &mut Journey) -> anyhow::Result<()> {

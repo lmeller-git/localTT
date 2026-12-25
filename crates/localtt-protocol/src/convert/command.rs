@@ -1,6 +1,14 @@
 //! Conversions between the engine's `command` types and their DTOs.
 
-use localtt_engine::commands::{Command, ItemMove, NewSpell, RollSpec, SpellPlacement, StatusSpec};
+use localtt_engine::commands::{
+    Command,
+    ItemMove,
+    NewSpell,
+    RollSpec,
+    SpellPlacement,
+    StatblockEdit,
+    StatusSpec,
+};
 
 use crate::{
     CommandDto,
@@ -8,6 +16,7 @@ use crate::{
     NewSpellDto,
     RollSpecDto,
     SpellPlacementDto,
+    StatblockEditDto,
     StatusSpecDto,
     UnsupportedCommand,
 };
@@ -40,6 +49,23 @@ impl From<NewSpellDto> for NewSpell {
             reference: dto.reference,
             level: dto.level,
             prepared: dto.prepared,
+        }
+    }
+}
+
+impl From<StatblockEditDto> for StatblockEdit {
+    #[inline]
+    fn from(dto: StatblockEditDto) -> Self {
+        Self {
+            abilities: dto.abilities,
+            hp_max: dto.hp_max,
+            speed: dto.speed,
+            levels: dto.levels,
+            saves: dto.saves,
+            skills: dto.skills,
+            senses: dto.senses,
+            exhaustion: dto.exhaustion,
+            inspiration: dto.inspiration,
         }
     }
 }
@@ -85,6 +111,51 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::AdvanceInitiative => Ok(Self::AdvanceInitiative),
             CommandDto::SetInitiativeTurn { entity } => Ok(Self::SetInitiativeTurn { entity }),
             CommandDto::CreateEntity { entity } => Ok(Self::CreateEntity { entity }),
+            CommandDto::RenameEntity {
+                entity,
+                name,
+                expected_rev,
+            } => Ok(Self::RenameEntity {
+                entity,
+                name,
+                expected_rev,
+            }),
+            CommandDto::EditText {
+                entity,
+                text,
+                expected_rev,
+            } => Ok(Self::EditText {
+                entity,
+                text,
+                expected_rev,
+            }),
+            CommandDto::EditStatblock {
+                entity,
+                edit,
+                expected_rev,
+            } => Ok(Self::EditStatblock {
+                entity,
+                edit: Box::new((*edit).into()),
+                expected_rev,
+            }),
+            CommandDto::SetOverride {
+                entity,
+                stat,
+                value,
+                expected_rev,
+            } => Ok(Self::SetOverride {
+                entity,
+                stat,
+                value,
+                expected_rev,
+            }),
+            CommandDto::DeleteEntity {
+                entity,
+                expected_rev,
+            } => Ok(Self::DeleteEntity {
+                entity,
+                expected_rev,
+            }),
             CommandDto::AddInventoryItem {
                 entity,
                 item,

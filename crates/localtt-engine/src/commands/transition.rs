@@ -68,8 +68,7 @@ pub enum Event {
         /// The entity kind, for client routing.
         kind: EntityKind,
     },
-    /// An entity was removed. No U3 producer; declared for the later
-    /// lifecycle commands.
+    /// An entity was deleted.
     EntityRemoved {
         /// The removed entity.
         id: EntityId,

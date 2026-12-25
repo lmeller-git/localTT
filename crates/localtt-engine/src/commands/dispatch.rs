@@ -11,6 +11,7 @@ use crate::{
         clock,
         creation,
         dice_cmd,
+        editing,
         hp,
         initiative,
         inventory,
@@ -69,6 +70,33 @@ pub(crate) fn apply_as(
         Command::CreateEntity { entity } => {
             creation::create_entity_command(state, entity.as_ref().clone(), actor, env.now())
         }
+        Command::RenameEntity {
+            entity,
+            name,
+            expected_rev,
+        } => editing::rename_entity_command(state, *entity, name, *expected_rev, env),
+        Command::EditText {
+            entity,
+            text,
+            expected_rev,
+        } => editing::edit_text_command(state, *entity, text, *expected_rev, env),
+        Command::EditStatblock {
+            entity,
+            edit,
+            expected_rev,
+        } => editing::edit_statblock_command(state, *entity, edit, *expected_rev, env),
+        Command::SetOverride {
+            entity,
+            stat,
+            value,
+            expected_rev,
+        } => {
+            editing::set_override_command(state, *entity, stat, value.as_ref(), *expected_rev, env)
+        }
+        Command::DeleteEntity {
+            entity,
+            expected_rev,
+        } => editing::delete_entity_command(state, *entity, *expected_rev, env),
         Command::AddInventoryItem {
             entity,
             item,

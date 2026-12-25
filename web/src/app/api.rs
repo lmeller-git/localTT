@@ -9,6 +9,7 @@ use localtt_protocol::{
     ContentKindDto,
     ContentSummaryDto,
     EntityViewBodyDto,
+    EventDto,
     FeedEntryViewDto,
     endpoint::{self, Endpoint as _},
 };
@@ -149,6 +150,21 @@ pub(super) fn execute_command_then(
     });
 }
 
+/// Deletes documents for good, one after another.
+pub(super) fn delete_entities(state: RwSignal<AppState>, ids: Vec<EntityId>) {
+    run_task(state, move |sender| async move {
+        for entity in ids {
+            sender
+                .send(&CommandDto::DeleteEntity {
+                    entity,
+                    expected_rev: None,
+                })
+                .await?;
+        }
+        Ok(())
+    });
+}
+
 /// Folds one command outcome into the state.
 fn apply_outcome(state: RwSignal<AppState>, outcome: CommandOutcomeDto) -> Applied {
     let CommandOutcomeDto {
@@ -165,6 +181,11 @@ fn apply_outcome(state: RwSignal<AppState>, outcome: CommandOutcomeDto) -> Appli
     let mut created = None;
     let appended = feed.clone();
     state.update(|state| {
+        for event in &executed.events {
+            if let EventDto::EntityRemoved { id } = event {
+                state.forget_entity(*id);
+            }
+        }
         for view in views {
             let id = view.id;
             if state.upsert_entity(view) {

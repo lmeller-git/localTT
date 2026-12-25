@@ -7,7 +7,6 @@ use localtt_core::types::{
     Formula,
     Recharge,
     RefId,
-    RefOrText,
     Resource,
     ResourceKind,
     SpellEntry,
@@ -53,14 +52,6 @@ fn slot_resources(resources: &[Resource]) -> Vec<Resource> {
         .collect::<Vec<_>>();
     slots.sort_by_key(|(rank, _)| *rank);
     slots.into_iter().map(|(_, resource)| resource).collect()
-}
-
-/// The display name of a spellcasting block's source.
-fn block_source(source: &RefOrText) -> String {
-    match source {
-        RefOrText::Ref(reference) => reference.name.clone(),
-        RefOrText::Text(text) => text.clone(),
-    }
 }
 
 /// The button that starts tracking a slot capacity the class tables grant.
@@ -146,7 +137,7 @@ pub(super) fn SpellPanel(
                     let ability = block.ability.to_string().to_uppercase();
                     (
                         block.id,
-                        format!("{} / {ability}", block_source(&block.source)),
+                        format!("{} / {ability}", format::ref_text(&block.source)),
                     )
                 })
                 .collect::<Vec<_>>()
