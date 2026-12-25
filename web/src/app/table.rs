@@ -184,7 +184,7 @@ pub(super) fn ReferencePanel(state: RwSignal<AppState>) -> impl IntoView {
                         let attribution = entry.provenance.attribution.clone();
                         let review = entry.needs_review;
                         view! {
-                            <article class="entry">
+                            <article class="entry note-box">
                                 <h3>{title}</h3>
                                 <p class="muted">{kind}</p>
                                 {if review {

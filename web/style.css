@@ -1,82 +1,119 @@
 :root,
 :root[data-theme="daylight"] {
   color-scheme: light;
-  --desk: #8a7458;
-  --paper: #f6eedb;
-  --paper-2: #eee3c9;
-  --field: #fbf6e9;
-  --rule: #b9a681;
-  --rule-soft: #d8c9a8;
-  --ink: #2a2018;
-  --ink-soft: #65543f;
-  --pencil: #5d5a57;
+  --desk: #51443a;
+  --paper: #f1e8d0;
+  --paper-2: #e9ddbf;
+  --field: #f8f2e2;
+  --block: #fbf0da;
+  --note: #e3e4c4;
+  --row: rgb(120 134 74 / 17%);
+  --rule: #b59a63;
+  --rule-soft: #d8c69b;
+  --gold: #c49a45;
+  --title: #5b1a10;
+  --ink: #231d17;
+  --ink-soft: #5a4a38;
+  --pencil: #565350;
   --pen: #1f3a68;
-  --red: #96281b;
-  --red-wash: #f3d9cd;
-  --amber: #7a4d00;
-  --amber-wash: #f5e3b5;
-  --shadow: rgb(42 32 24 / 28%);
-  --scroll: url("/art/scroll-daylight.svg");
-  --slip: url("/art/slip-daylight.svg");
+  --red: #9c1c11;
+  --red-wash: #f0cfc0;
+  --amber: #6e4500;
+  --amber-wash: #f2deac;
+  --stain: rgb(104 68 28 / 26%);
+  --shadow: rgb(20 12 6 / 45%);
+  --grain: url("/art/grain-daylight.webp");
+  --torn: url("/art/torn-daylight.svg");
 }
 
 :root[data-theme="candlelight"] {
   color-scheme: dark;
-  --desk: #120e0a;
-  --paper: #262019;
-  --paper-2: #302820;
-  --field: #1c1712;
-  --rule: #6b5a43;
-  --rule-soft: #463b2d;
+  --desk: #0e0b08;
+  --paper: #29221a;
+  --paper-2: #332a20;
+  --field: #1e1913;
+  --block: #30271c;
+  --note: #2c2f22;
+  --row: rgb(150 160 100 / 12%);
+  --rule: #75603c;
+  --rule-soft: #4b3e2c;
+  --gold: #a37d35;
+  --title: #e3a183;
   --ink: #ecdfc6;
-  --ink-soft: #b8a685;
-  --pencil: #b3aca3;
+  --ink-soft: #bcaa8a;
+  --pencil: #b8b1a7;
   --pen: #a9c3ea;
-  --red: #ee9180;
-  --red-wash: #47241d;
+  --red: #ff8672;
+  --red-wash: #502318;
   --amber: #e6bf6d;
   --amber-wash: #3d3018;
-  --shadow: rgb(0 0 0 / 45%);
-  --scroll: url("/art/scroll-candlelight.svg");
-  --slip: url("/art/slip-candlelight.svg");
+  --stain: rgb(0 0 0 / 45%);
+  --shadow: rgb(0 0 0 / 60%);
+  --grain: url("/art/grain-candlelight.webp");
+  --torn: url("/art/torn-candlelight.svg");
 }
 
 :root {
   --focus: var(--pen);
-  --font-body: "Alegreya Sans", system-ui, sans-serif;
-  --font-print: "Alegreya", Georgia, serif;
-  --font-hand: "Patrick Hand", "Alegreya Sans", cursive;
+  --font-body: "Scaly Sans", system-ui, sans-serif;
+  --font-prose: "Bookinsanity", Georgia, serif;
+  --font-title: "Mr Eaves", Georgia, serif;
+  --font-hand: "Patrick Hand", "Scaly Sans", cursive;
   font-family: var(--font-body);
   font-size: 106.25%;
-  font-variant-numeric: lining-nums;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 @font-face {
-  font-family: "Alegreya";
+  font-family: "Mr Eaves";
   font-weight: 400;
   font-display: swap;
-  src: url("/fonts/alegreya-400.woff2") format("woff2");
+  src: url("/fonts/mr-eaves-small-caps.woff2") format("woff2");
 }
 
 @font-face {
-  font-family: "Alegreya";
-  font-weight: 700;
-  font-display: swap;
-  src: url("/fonts/alegreya-700.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Alegreya Sans";
+  font-family: "Bookinsanity";
   font-weight: 400;
   font-display: swap;
-  src: url("/fonts/alegreya-sans-400.woff2") format("woff2");
+  src: url("/fonts/bookinsanity-400.woff2") format("woff2");
 }
 
 @font-face {
-  font-family: "Alegreya Sans";
+  font-family: "Bookinsanity";
   font-weight: 700;
   font-display: swap;
-  src: url("/fonts/alegreya-sans-700.woff2") format("woff2");
+  src: url("/fonts/bookinsanity-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Scaly Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/scaly-sans-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Scaly Sans";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/scaly-sans-700.woff2") format("woff2");
+}
+
+/* Scaly Sans has only old-style figures, whose zero reads as an "o". */
+@font-face {
+  font-family: "Scaly Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/alegreya-sans-digits-400.woff2") format("woff2");
+  unicode-range: U+30-39;
+}
+
+@font-face {
+  font-family: "Scaly Sans";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/alegreya-sans-digits-700.woff2") format("woff2");
+  unicode-range: U+30-39;
 }
 
 @font-face {
@@ -547,7 +584,7 @@ small {
 
 .inventory-add .grow,
 .inventory-edit .grow {
-  flex: 1 1 9rem;
+  flex: 1 1 5.5rem;
 }
 
 .inventory-add .narrow,
@@ -1235,7 +1272,7 @@ small {
   color: var(--ink-soft);
 }
 
-/* Paper: how printed, written and computed marks differ (docs/ui-style.md). */
+/* The rulebook layer: pages, boxes and tables (docs/ui-style.md). */
 
 .written {
   color: var(--pen);
@@ -1252,91 +1289,242 @@ s.pencil {
   text-decoration-thickness: 2px;
 }
 
-/* Scrolls: the frame image holds the rolled ends, the padding box the paper. */
-.panel,
-.topbar,
-.login,
-.roster,
-.debug {
-  border: solid transparent;
-  border-width: 24px 18px;
-  border-image: var(--scroll) 24 18 / 24px 18px stretch;
-  border-radius: 0;
-  background-clip: padding-box;
-  filter: drop-shadow(0 2px 3px var(--shadow));
-}
-
-.panel {
-  padding: 0.5rem 0.35rem;
-}
-
-.topbar,
-.roster,
-.debug {
-  padding: 0.25rem 0.5rem;
-}
-
-.stat,
-.ability {
-  border: solid transparent;
-  border-width: 11px 8px;
-  border-image: var(--slip) 11 8 / 11px 8px stretch;
-  border-radius: 0;
-  background: var(--field);
-  background-clip: padding-box;
-}
-
 h1,
 h2,
 h3,
 h4,
 h5 {
-  font-family: var(--font-print);
+  color: var(--title);
+  font-family: var(--font-title);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.05;
+  text-transform: none;
+}
+
+h1 {
+  font-size: 1.9rem;
 }
 
 h2 {
-  font-size: 1.1rem;
-  letter-spacing: 0.01em;
-  text-transform: none;
-  color: var(--ink);
+  font-size: 1.6rem;
 }
 
 h3 {
-  padding-bottom: 0.15rem;
-  border-bottom: 2px solid var(--ink);
-  font-size: 0.95rem;
-  letter-spacing: 0.01em;
-  text-transform: none;
+  padding-bottom: 0.1rem;
+  border-bottom: 2px solid var(--gold);
+  font-size: 1.3rem;
+}
+
+h4 {
+  font-size: 1.15rem;
+}
+
+/* A page: grained paper, stained darker towards its edges. */
+.panel,
+.topbar,
+.login,
+.roster,
+.debug {
+  border: 0;
+  border-radius: 1px;
+  background: var(--grain) var(--paper);
+  box-shadow:
+    inset 0 0 2.2rem var(--stain),
+    inset 0 0 0.3rem var(--stain),
+    0 3px 10px var(--shadow);
+}
+
+.panel {
+  padding: 1.1rem;
+}
+
+.login {
+  padding: 2rem;
+}
+
+.login h1 {
+  font-size: 2.6rem;
+}
+
+/* A stat block: paler card between two gold bars that overhang its sides. */
+.stat-block {
+  position: relative;
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.9rem 0.8rem;
+  background: var(--grain) var(--block);
+  box-shadow: 0 0 6px var(--shadow);
+}
+
+.stat-block::before,
+.stat-block::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  left: -3px;
+  height: 5px;
+  border: 1px solid var(--ink);
+  background: var(--gold);
+}
+
+
+.stat-block::before {
+  top: -3px;
+}
+
+.stat-block::after {
+  bottom: -3px;
+}
+
+/* A note box: a torn scrap laid on the page. */
+.note-box,
+.warnings,
+.notice,
+.invite {
+  padding: 0.1rem 0.3rem;
+  border: 20px solid transparent;
+  border-image: var(--torn) 20 / 20px round;
+  border-radius: 0;
+  background: var(--note);
+  background-clip: padding-box;
   color: var(--ink);
+  filter: drop-shadow(0 2px 3px var(--shadow));
+}
+
+.warnings {
+  color: var(--amber);
+}
+
+.note-box h3 {
+  border-bottom: 0;
+}
+
+/* Read-aloud text: a pale box held by two dark lines with pinned corners. */
+.paper-letter .content-text {
+  position: relative;
+  margin: 1rem 0.4rem;
+  padding: 0.9rem 1.1rem;
+  overflow: visible;
+  border: solid var(--title);
+  border-width: 0 1px;
+  background: var(--field);
+}
+
+.paper-letter .content-text::before {
+  --dot: radial-gradient(circle, var(--title) 3px, transparent 3.5px);
+  content: "";
+  position: absolute;
+  inset: -4px -5px;
+  background:
+    var(--dot) 0 0 / 9px 9px no-repeat,
+    var(--dot) 100% 0 / 9px 9px no-repeat,
+    var(--dot) 0 100% / 9px 9px no-repeat,
+    var(--dot) 100% 100% / 9px 9px no-repeat;
+  pointer-events: none;
+}
+
+.content-text {
+  font-family: var(--font-prose);
+}
+
+.content-text.written {
+  font-family: var(--font-hand);
+  font-size: 1.15rem;
+}
+
+/* A tapered rule closes a page or stat block header. */
+.detail-head {
+  position: relative;
+  padding-bottom: 0.7rem;
+  border-bottom: 0;
+}
+
+.detail-head::after,
+.stat-block > .stat-row::after {
+  content: "";
+  height: 5px;
+  background: var(--title);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.detail-head::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.stat-block > .stat-row::after {
+  grid-column: 1 / -1;
+}
+
+.detail-head h2 {
+  color: var(--title);
+  font-size: 2.3rem;
+}
+
+/* Tables shade every other row instead of boxing each one. */
+.line,
+.attack-row,
+.slot-entry,
+.spell-row,
+.inventory-row,
+.feed-line {
+  padding: 0.25rem 0.4rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.inventory-row,
+.slot-entry,
+.attack-row + .attack-row {
+  margin-top: 0;
+}
+
+.inventory-row > .line,
+.slot-entry > .slot-row {
+  padding: 0;
+  background: none;
+}
+
+section > .line:nth-of-type(odd),
+.attack-row:nth-of-type(odd),
+.slot-entry:nth-of-type(odd),
+.inventory-row:nth-of-type(odd),
+.spell-row:nth-of-type(odd),
+.feed-line:nth-of-type(odd) {
+  background: var(--row);
+}
+
+.line {
+  align-items: center;
+}
+
+.line.written,
+.line > .written {
+  font-size: 1.1rem;
 }
 
 button {
-  background: var(--field);
   border-color: var(--rule);
+  background: var(--field);
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--title);
+  color: var(--title);
 }
 
 button.danger {
   color: var(--red);
 }
 
-.detail-head {
-  border-bottom: 3px double var(--ink);
-}
-
-.detail-head h2 {
-  font-size: 1.9rem;
-  line-height: 1.1;
-}
-
-.detail-head h2.written,
-.paper-letter .written {
-  color: var(--pen);
-}
-
 .sheet {
   display: grid;
   grid-template-columns: 4.6rem minmax(0, 2fr) minmax(9rem, 1fr);
-  gap: 1rem;
+  gap: 1.1rem;
   align-items: start;
   margin-top: 0.9rem;
 }
@@ -1344,7 +1532,7 @@ button.danger {
 .sheet-main,
 .sheet-side {
   display: grid;
-  gap: 1rem;
+  gap: 1.1rem;
   min-width: 0;
 }
 
@@ -1353,12 +1541,19 @@ button.danger {
   gap: 0.5rem;
 }
 
+/* A form box on the character sheet: a double line with clipped corners. */
 .ability {
-  padding: 0.1rem 0;
+  padding: 0.45rem 0.2rem;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(var(--field), var(--field)) content-box, var(--field);
+  outline: 1px solid var(--title);
+  outline-offset: -4px;
+  box-shadow: 0 0 0 1px var(--rule);
 }
 
 .ability span {
-  color: var(--ink);
+  color: var(--title);
   font-weight: 700;
 }
 
@@ -1372,42 +1567,48 @@ button.danger {
   font-size: 1rem;
 }
 
-.sheet .stat-row,
-.sheet .command-bar,
-.sheet .attack-panel {
+.stat-block .stat-row,
+.stat-block .command-bar,
+.stat-block .attack-panel {
   margin: 0;
 }
 
-.sheet .command-bar .divider {
+.stat-block .command-bar {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.stat-block .command-bar .divider {
   display: none;
 }
 
-.sheet .attack-panel {
+.stat-block .attack-panel {
   padding-top: 0;
   border-top: 0;
 }
 
 .stat-row {
-  grid-template-columns: repeat(auto-fit, minmax(5.2rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
 }
 
 .stat {
   align-items: center;
-  padding: 0.1rem 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.stat span {
+  color: var(--title);
+  font-weight: 700;
+  letter-spacing: 0.03em;
 }
 
 .stat strong {
-  font-size: 1.45rem;
+  color: var(--ink);
+  font-size: 1.6rem;
   line-height: 1.1;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-
-.line > .written {
-  font-size: 1.1rem;
-}
-
-.line.written {
-  font-size: 1.1rem;
 }
 
 .pip {
@@ -1434,29 +1635,34 @@ button.danger {
   font-size: 1.15rem;
 }
 
+.initiative-row {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.initiative-row:nth-of-type(odd) {
+  background: var(--row);
+}
+
 .initiative-row.current {
   border-left: 5px solid var(--red);
+  background: var(--red-wash);
 }
 
 .entity-row.selected {
-  border-color: var(--ink);
-  background: var(--paper-2);
+  border-color: var(--rule);
+  background: var(--row);
 }
 
-.feed-line {
-  border-bottom-style: dotted;
+.entity-name {
+  color: var(--ink);
+  font-weight: 700;
 }
 
-.content-text.written {
-  font-family: var(--font-hand);
-  font-size: 1.15rem;
-}
-
-/* A ruled notebook page: the text sits on the lines it is written on. */
+/* A ruled page: the text sits on the lines it is written on. */
 .paper-note .content-text {
   margin: 0.4rem 0;
-  padding-left: 1.6rem;
-  border-left: 2px solid var(--red);
   background-image: repeating-linear-gradient(
     transparent 0,
     transparent calc(1.75rem - 1px),
@@ -1464,13 +1670,6 @@ button.danger {
     var(--rule-soft) 1.75rem
   );
   line-height: 1.75rem;
-}
-
-.paper-letter .content-text {
-  padding: 1.6rem 1.8rem;
-  border: 1px solid var(--rule);
-  background: var(--field);
-  box-shadow: 1px 2px 5px var(--shadow);
 }
 
 @media (max-width: 1100px) {

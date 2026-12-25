@@ -100,8 +100,9 @@ runs one scenario against a fresh campaign:
 5. capture the narrow layout from the top and again with the detail pane
    scrolled into view;
 6. capture the attack panel at desktop and narrow widths;
-7. open the debug panel and capture the diagnostics snapshot on desktop;
-8. capture the sheet in the candlelight theme.
+7. create a text handout, open a reference entry and capture both on desktop;
+8. open the debug panel and capture the diagnostics snapshot on desktop;
+9. capture the handout in the candlelight theme.
 
 The run clears and rewrites `target/ui/latest` (under the Cargo target
 directory):

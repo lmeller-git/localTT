@@ -218,19 +218,21 @@ pub(super) fn StatblockPanel(
         <div class="sheet">
             <div class="abilities">{ability_boxes}</div>
             <div class="sheet-main">
-                <div class="stat-row" data-testid="stat-row">
-                    <div class="stat"><span>"HP"</span><strong data-testid="hp-value">{hp}</strong></div>
-                    <div class="stat"><span>"Temp"</span><strong data-testid="temp-hp-value">{temp_hp}</strong></div>
-                    <div class="stat"><span>"AC"</span><strong data-testid="ac-value">{move || derived("ac")}</strong></div>
-                    <div class="stat"><span>"Initiative"</span><strong>{move || bonus("initiative")}</strong></div>
-                    <div class="stat"><span>"Speed"</span><strong>{speed}</strong></div>
-                    <div class="stat"><span>"Inspiration"</span><strong>{inspiration}</strong></div>
-                    <div class="stat"><span>"Exhaustion"</span><strong>{exhaustion}</strong></div>
+                <div class="stat-block">
+                    <div class="stat-row" data-testid="stat-row">
+                        <div class="stat"><span>"HP"</span><strong data-testid="hp-value">{hp}</strong></div>
+                        <div class="stat"><span>"Temp"</span><strong data-testid="temp-hp-value">{temp_hp}</strong></div>
+                        <div class="stat"><span>"AC"</span><strong data-testid="ac-value">{move || derived("ac")}</strong></div>
+                        <div class="stat"><span>"Initiative"</span><strong>{move || bonus("initiative")}</strong></div>
+                        <div class="stat"><span>"Speed"</span><strong>{speed}</strong></div>
+                        <div class="stat"><span>"Inspiration"</span><strong>{inspiration}</strong></div>
+                        <div class="stat"><span>"Exhaustion"</span><strong>{exhaustion}</strong></div>
+                    </div>
+
+                    {writable.then(|| view! { <ActionPanel state entity_id /> })}
+
+                    {move || view! { <AttackPanel state attacks=attacks.get() inventory=inventory.get() /> }}
                 </div>
-
-                {writable.then(|| view! { <ActionPanel state entity_id /> })}
-
-                {move || view! { <AttackPanel state attacks=attacks.get() inventory=inventory.get() /> }}
 
                 <section data-testid="inventory-section">
                     <h3>"Inventory"</h3>
@@ -263,7 +265,7 @@ pub(super) fn StatblockPanel(
                         .filter(|notes| !notes.is_empty())
                         .map(|notes| {
                             view! {
-                                <section class="paper-note">
+                                <section class="paper-note note-box">
                                     <h3>"Notes"</h3>
                                     <pre class="content-text written">{notes}</pre>
                                 </section>

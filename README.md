@@ -149,3 +149,8 @@ just ui-shot   # captures the browser loop into target/ui/latest
 
 See [`docs/testing.md`](docs/testing.md) for the browser E2E harness, UI snapshot
 report and artifact locations.
+
+## Bundled fonts
+
+The fonts in `web/fonts/` keep their own licences (CC-BY-SA 4.0 and OFL 1.1), separate
+from the licence of this repository. See [`web/fonts/README.md`](web/fonts/README.md).

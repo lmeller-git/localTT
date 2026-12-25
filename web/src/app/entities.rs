@@ -160,7 +160,7 @@ fn EntityPage(
             });
             (move || match content.get()? {
                 HandoutContent::Text { text } => {
-                    Some(view! { <pre class="content-text written">{text}</pre> }.into_any())
+                    Some(view! { <pre class="content-text">{text}</pre> }.into_any())
                 }
                 HandoutContent::Item { item } => Some(
                     view! {
@@ -184,7 +184,7 @@ fn EntityPage(
         >
             <header class="detail-head">
                 <div>
-                    <h2 class="written" data-testid="entity-name">{name}</h2>
+                    <h2 data-testid="entity-name">{name}</h2>
                     <p class="muted">{subtitle}</p>
                 </div>
                 <div class="badges">
