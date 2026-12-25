@@ -16,7 +16,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 
 ## Colour
 
-- Use the tokens (`--paper`, `--ink`, `--pen`, ...); no literal colours outside the two theme blocks.
+- Use the tokens (`--paper`, `--ink`, `--pen`, ...); no literal colours outside the two theme blocks and `web/art/`.
 - **Red means damage, danger or the current turn.** Links, hover and focus are never red.
 - Amber is for warnings that do not block.
 - Both themes, `daylight` and `candlelight`, define every token. Text tokens keep at least 4.5:1 contrast on `--paper`, `--paper-2` and `--field`.
@@ -28,7 +28,9 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Note:** `.paper-note`, a ruled page with a red margin line. The line height equals the rule spacing.
 - **Handout:** `.paper-letter`, a loose letter.
 - **Trackers** (slots, death saves, hit dice): square boxes that fill with ink.
-- Sections are separated by a printed rule under the heading, not by nested cards. Corners stay square.
+- Sections are separated by a printed rule under the heading, not by nested cards. Controls keep square corners.
+- **Boxes are scrolls.** Panels use the `--scroll` frame and stat or ability boxes the smaller `--slip` frame, both as `border-image`, so the rolled ends keep their size and stay put while a panel scrolls. Do not nest a scroll in a scroll; a slip inside a scroll is fine. Rows and forms inside a panel stay plain.
+- The frames in `web/art/` cannot read CSS tokens. When `--paper` or `--field` changes, change the matching fill there.
 
 ## Limits
 
