@@ -71,7 +71,7 @@ DM browser stays open.
 | `browser_hp_temp_and_long_rest` | damage, temporary hit points absorbing damage first, healing and a long rest restoring the maximum |
 | `browser_handout_give` | item handout creation, giving it to the only statblock and the recipient inventory |
 | `browser_initiative_queue` | adding a participant, starting the encounter without a clock tick, advancing through the first turn, wrapping into the next round, and clearing the order |
-| `browser_dm_runs_a_battle` | a quick player from a paper sheet, typed initiative, two goblins from the reference rolled in, damage and healing from a row, one amount on several rows with half for a save, a timed status running out after a round, the concentration save prompt, death saves, and a sheet opening beside the tracker |
+| `browser_dm_runs_a_battle` | a quick player from a paper sheet, typed initiative, two goblins from the reference rolled in, damage and healing from a row, one amount on several rows with half for a save, a timed status running out after a round, the concentration save prompt, a player going from dying to stable and back, and a sheet opening beside the tracker |
 | `browser_edits_and_deletes_documents` | unsaved note text surviving a switch to another document, a renamed and rewritten note, a changed AC and maximum on a sheet, deletion asking first, and clearing fallen monsters once they are out of the battle |
 | `browser_reconnects_and_resyncs` | a server restart on the same origin, a command applied while no client is subscribed, and the reconnect resyncing the sheet over REST |
 | `browser_restart_keeps_the_campaign` | save, restart on the same data directory, page reload with the stored token, and the campaign, character and hit points intact |

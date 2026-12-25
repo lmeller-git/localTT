@@ -708,11 +708,28 @@ async fn dm_battle(journey: &mut Journey) -> anyhow::Result<()> {
     browser
         .fill(&row(&borin, "initiative-hp"), &format!("10{ENTER}"))
         .await?;
+    browser
+        .wait_text(&row(&borin, "life-state"), "dying")
+        .await
+        .context("a player without hit points is dying")?;
     browser.click(&row(&borin, "death-failure")).await?;
     browser
         .wait_attr(&row(&borin, "death-failure"), "aria-pressed", "true")
         .await
         .context("a downed player tracks death saves")?;
+    let third = |testid: &str| format!("{}:nth-of-type(3)", row(&borin, testid));
+    browser.click(&third("death-success")).await?;
+    browser
+        .wait_text(&row(&borin, "life-state"), "stable")
+        .await
+        .context("three successes stabilise")?;
+    browser
+        .fill(&row(&borin, "initiative-hp"), &format!("1{ENTER}"))
+        .await?;
+    browser
+        .wait_text(&row(&borin, "life-state"), "dying")
+        .await
+        .context("a hit on a stable player starts the dying over")?;
 
     // A full round moves the clock and ends the one-round status.
     for name in ["Goblin", "Goblin", "Borin"] {

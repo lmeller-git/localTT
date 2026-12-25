@@ -47,6 +47,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - Hit points are always a bar plus the number; the bar turns red at half. Statuses are chips: a dashed border means concentration, struck through means the time ran out.
 - Editing happens in place: the form opens on the document itself. A note is replaced by its form; a sheet stays usable below it. Unsaved page text survives opening another document.
 - Deleting takes a second click on a question that names what goes. Offer bulk deletion only for creatures outside the battle.
+- Do not show a control that implies state the engine does not keep. If the app only counts, label it as counting ("Spend 1", not "Cast").
 - Single-key shortcuts must not fire while a form control has focus. Name them in the button's `title`.
 
 ## Limits

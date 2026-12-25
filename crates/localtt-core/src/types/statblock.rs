@@ -15,6 +15,7 @@ use crate::types::{
     BodyKind,
     ChallengeRatingError,
     ClassLevelId,
+    EntityKind,
     FeatureEntry,
     InventoryEntry,
     RefOrText,
@@ -333,6 +334,46 @@ pub struct DeathSaves {
     pub successes: u8,
     /// Failed death saves.
     pub failures: u8,
+}
+
+/// Whether a creature can still act, read from its hit points and death saves.
+///
+/// Derived, never stored. Only a player character rolls death saves; any other
+/// creature is dead without hit points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LifeState {
+    /// Has hit points left.
+    Up,
+    /// Without hit points and rolling death saves.
+    Dying,
+    /// Three successes: unconscious, but no longer rolling.
+    Stable,
+    /// Three failures, or no hit points and no death saves to roll.
+    Dead,
+}
+
+impl LifeState {
+    /// Reads the state of a creature. Three failures win over three successes.
+    #[must_use]
+    #[inline]
+    pub fn of(kind: EntityKind, hp: Hp, saves: DeathSaves) -> Self {
+        if hp.current > 0 {
+            Self::Up
+        } else if kind != EntityKind::Pc || saves.failures >= 3 {
+            Self::Dead
+        } else if saves.successes >= 3 {
+            Self::Stable
+        } else {
+            Self::Dying
+        }
+    }
+
+    /// Whether the creature gets a turn: a dying one does, to roll its save.
+    #[must_use]
+    #[inline]
+    pub fn takes_turns(self) -> bool {
+        matches!(self, Self::Up | Self::Dying)
+    }
 }
 
 /// Coin amounts.

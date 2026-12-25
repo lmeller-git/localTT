@@ -8,7 +8,7 @@ use super::{
     create::DmCreatePanel,
     edit::ClearFallen,
     state::AppState,
-    vitals::{HpBar, StatusChips, vitals},
+    vitals::{HpBar, LifeBadge, StatusChips, vitals},
 };
 use crate::format;
 
@@ -124,7 +124,7 @@ fn DeskCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
             </span>
             <span class="entity-kind">{move || title.get().map(|(_, kind)| kind)}</span>
             <HpBar vitals />
-            <span class="chips"><StatusChips state id vitals editable=false /></span>
+            <span class="chips"><LifeBadge vitals /><StatusChips state id vitals editable=false /></span>
         </button>
     }
 }
