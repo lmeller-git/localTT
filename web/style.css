@@ -1,26 +1,97 @@
-:root {
+:root,
+:root[data-theme="daylight"] {
+  color-scheme: light;
+  --desk: #8a7458;
+  --paper: #f6eedb;
+  --paper-2: #eee3c9;
+  --field: #fbf6e9;
+  --rule: #b9a681;
+  --rule-soft: #d8c9a8;
+  --ink: #2a2018;
+  --ink-soft: #65543f;
+  --pencil: #5d5a57;
+  --pen: #1f3a68;
+  --red: #96281b;
+  --red-wash: #f3d9cd;
+  --amber: #7a4d00;
+  --amber-wash: #f5e3b5;
+  --shadow: rgb(42 32 24 / 28%);
+}
+
+:root[data-theme="candlelight"] {
   color-scheme: dark;
-  --bg: #121417;
-  --panel: #1b1f24;
-  --panel-2: #232931;
-  --line: #343c46;
-  --text: #e7e9ec;
-  --muted: #98a2ae;
-  --accent: #d6a85f;
-  --accent-soft: #3b3020;
-  --danger: #e07a6b;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --desk: #120e0a;
+  --paper: #262019;
+  --paper-2: #302820;
+  --field: #1c1712;
+  --rule: #6b5a43;
+  --rule-soft: #463b2d;
+  --ink: #ecdfc6;
+  --ink-soft: #b8a685;
+  --pencil: #b3aca3;
+  --pen: #a9c3ea;
+  --red: #ee9180;
+  --red-wash: #47241d;
+  --amber: #e6bf6d;
+  --amber-wash: #3d3018;
+  --shadow: rgb(0 0 0 / 45%);
+}
+
+:root {
+  --focus: var(--pen);
+  --font-body: "Alegreya Sans", system-ui, sans-serif;
+  --font-print: "Alegreya", Georgia, serif;
+  --font-hand: "Patrick Hand", "Alegreya Sans", cursive;
+  font-family: var(--font-body);
+  font-size: 106.25%;
+  font-variant-numeric: lining-nums;
+}
+
+@font-face {
+  font-family: "Alegreya";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/alegreya-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Alegreya";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/alegreya-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Alegreya Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/alegreya-sans-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Alegreya Sans";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/alegreya-sans-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Patrick Hand";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/patrick-hand-400.woff2") format("woff2");
 }
 
 * {
   box-sizing: border-box;
+  scrollbar-color: var(--rule) transparent;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(circle at top, #1d232b 0, var(--bg) 44rem);
-  color: var(--text);
+  background: var(--desk);
+  color: var(--ink);
 }
 
 button,
@@ -33,10 +104,10 @@ textarea {
 select,
 textarea {
   min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 0.45rem;
-  background: #101317;
-  color: var(--text);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--field);
+  color: var(--ink);
   padding: 0.55rem 0.7rem;
 }
 
@@ -45,10 +116,10 @@ textarea {
 }
 
 button {
-  border: 1px solid var(--line);
-  border-radius: 0.45rem;
-  background: var(--panel-2);
-  color: var(--text);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
+  color: var(--ink);
   padding: 0.45rem 0.7rem;
   cursor: pointer;
 }
@@ -59,12 +130,12 @@ button:disabled {
 }
 
 button.danger {
-  border-color: #6d3a34;
-  color: #ffb8ad;
+  border-color: var(--red);
+  color: var(--red);
 }
 
 button:hover {
-  border-color: var(--accent);
+  border-color: var(--ink);
 }
 
 button:focus-visible,
@@ -72,7 +143,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -92,14 +163,14 @@ h2 {
   font-size: 0.9rem;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--ink);
 }
 
 h3 {
   font-size: 0.8rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ink-soft);
   margin-bottom: 0.45rem;
 }
 
@@ -113,9 +184,9 @@ h3 {
   width: min(32rem, 100%);
   margin: 12vh auto 0;
   padding: 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper);
 }
 
 .login h1 {
@@ -136,15 +207,15 @@ h3 {
   font-size: 0.8rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 input {
   min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 0.45rem;
-  background: #101317;
-  color: var(--text);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--field);
+  color: var(--ink);
   padding: 0.55rem 0.7rem;
 }
 
@@ -155,9 +226,9 @@ input {
   gap: 1rem;
   margin-bottom: 0.8rem;
   padding: 0.8rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.7rem;
-  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper);
 }
 
 .topbar > div:first-child {
@@ -170,7 +241,7 @@ input {
 .stream,
 .muted,
 small {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .stream {
@@ -186,11 +257,10 @@ small {
   flex-wrap: wrap;
 }
 
-.error,
-.status {
+.error {
   margin-bottom: 0.8rem;
   padding: 0.65rem 0.8rem;
-  border-radius: 0.5rem;
+  border-radius: 2px;
 }
 
 .error {
@@ -198,14 +268,14 @@ small {
   align-items: center;
   justify-content: space-between;
   gap: 0.8rem;
-  border: 1px solid #6d3a34;
-  background: #2a1b1a;
-  color: #ffb8ad;
+  border: 1px solid var(--red);
+  background: var(--red-wash);
+  color: var(--red);
 }
 
 .error button {
   flex: none;
-  border-color: #6d3a34;
+  border-color: var(--red);
   background: transparent;
   color: inherit;
   padding: 0.25rem 0.55rem;
@@ -213,9 +283,7 @@ small {
 }
 
 .status {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .notice {
@@ -225,17 +293,17 @@ small {
   gap: 0.8rem;
   margin-bottom: 0.8rem;
   padding: 0.65rem 0.8rem;
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
-  background: var(--accent-soft);
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .roster {
   margin-bottom: 0.8rem;
   padding: 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 0.7rem;
-  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper);
 }
 
 .roster-head {
@@ -255,11 +323,11 @@ small {
   gap: 0.35rem;
   margin: 0.8rem 0;
   padding-bottom: 0.8rem;
-  border-bottom: 1px solid #2a3038;
+  border-bottom: 1px solid var(--rule-soft);
 }
 
 .roster-create label {
-  color: var(--muted);
+  color: var(--ink-soft);
   font-size: 0.72rem;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -284,9 +352,9 @@ small {
   justify-content: space-between;
   flex-wrap: wrap;
   padding: 0.5rem 0.6rem;
-  border: 1px solid #2a3038;
-  border-radius: 0.45rem;
-  background: var(--panel-2);
+  border: 1px solid var(--rule-soft);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .roster-who {
@@ -303,9 +371,9 @@ small {
 .invite {
   margin: 0.8rem 0;
   padding: 0.6rem 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--panel-2);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .invite input {
@@ -321,9 +389,9 @@ small {
 .debug {
   margin-bottom: 0.8rem;
   padding: 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 0.7rem;
-  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper);
 }
 
 .debug-head {
@@ -348,13 +416,13 @@ small {
 .diagnostics div {
   min-width: 0;
   padding: 0.4rem 0.5rem;
-  border: 1px solid #2a3038;
-  border-radius: 0.4rem;
-  background: var(--panel-2);
+  border: 1px solid var(--rule-soft);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .diagnostics dt {
-  color: var(--muted);
+  color: var(--ink-soft);
   font-size: 0.68rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -376,7 +444,7 @@ small {
 }
 
 .debug-ring li[data-level="error"] {
-  color: #ffb8ad;
+  color: var(--red);
 }
 
 .command-form {
@@ -393,7 +461,7 @@ small {
 
 .command-form label > span,
 .command-form .label {
-  color: var(--muted);
+  color: var(--ink-soft);
   font-size: 0.72rem;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -436,9 +504,9 @@ small {
 .command-bar {
   margin: 0.8rem 0;
   padding: 0.55rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: #161a1f;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .command-bar .amount {
@@ -447,7 +515,7 @@ small {
 }
 
 .command-bar .amount span {
-  color: var(--muted);
+  color: var(--ink-soft);
   font-size: 0.72rem;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -461,7 +529,7 @@ small {
   align-self: stretch;
   width: 1px;
   margin: 0 0.25rem;
-  background: var(--line);
+  background: var(--rule);
 }
 
 .inventory-add,
@@ -489,16 +557,16 @@ small {
 
 .row-edit summary {
   cursor: pointer;
-  color: var(--accent);
+  color: var(--ink);
   font-size: 0.75rem;
   padding: 0.15rem 0;
 }
 
 .inventory-edit {
   padding: 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: #161a1f;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .inventory-edit label.check {
@@ -508,7 +576,7 @@ small {
 .create {
   margin-top: 1.2rem;
   padding-top: 0.8rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 
 .create > h2 {
@@ -521,14 +589,14 @@ small {
 
 .create summary {
   cursor: pointer;
-  color: var(--muted);
+  color: var(--ink-soft);
   padding: 0.2rem 0;
 }
 
 .give {
   margin-top: 1rem;
   padding-top: 0.6rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 
 .initiative {
@@ -551,14 +619,14 @@ small {
   display: grid;
   gap: 0.3rem;
   padding: 0.4rem 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--panel-2);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .initiative-row.current {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--red);
+  background: var(--red-wash);
 }
 
 .initiative-who {
@@ -613,7 +681,7 @@ small {
 
 .commands .command-form {
   padding-bottom: 0.5rem;
-  border-bottom: 1px solid #2a3038;
+  border-bottom: 1px solid var(--rule-soft);
 }
 
 .commands .command-form:last-child {
@@ -635,9 +703,9 @@ small {
 .panel {
   min-width: 0;
   padding: 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: 0.7rem;
-  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper);
 }
 
 .entities,
@@ -666,12 +734,12 @@ small {
 }
 
 .entity-row:hover {
-  background: var(--panel-2);
+  background: var(--paper-2);
 }
 
 .entity-row.selected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--ink);
+  background: var(--paper-2);
 }
 
 .entity-name {
@@ -680,7 +748,7 @@ small {
 
 .entity-kind {
   font-size: 0.75rem;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .detail {
@@ -693,14 +761,14 @@ small {
   gap: 1rem;
   align-items: start;
   padding-bottom: 0.8rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 
 .detail-head h2 {
   font-size: 1.15rem;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .badges {
@@ -712,16 +780,16 @@ small {
 
 .badge {
   padding: 0.2rem 0.45rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
   border-radius: 100px;
-  color: var(--muted);
+  color: var(--ink-soft);
   font-size: 0.75rem;
   white-space: nowrap;
 }
 
 .badge.warning {
-  border-color: #6d5a2e;
-  color: #e8c776;
+  border-color: var(--amber);
+  color: var(--amber);
 }
 
 .stat-row {
@@ -736,13 +804,13 @@ small {
   flex-direction: column;
   gap: 0.15rem;
   padding: 0.55rem 0.65rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--panel-2);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .stat span {
-  color: var(--muted);
+  color: var(--ink-soft);
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.07em;
@@ -752,12 +820,6 @@ small {
   font-size: 1.1rem;
 }
 
-.abilities {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.45rem;
-  margin: 0.7rem 0;
-}
 
 .ability {
   display: flex;
@@ -765,13 +827,13 @@ small {
   align-items: center;
   gap: 0.1rem;
   padding: 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: #161a1f;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .ability span {
-  color: var(--accent);
+  color: var(--ink);
   font-size: 0.72rem;
   letter-spacing: 0.08em;
 }
@@ -796,7 +858,7 @@ small {
   justify-content: space-between;
   gap: 0.6rem;
   padding: 0.25rem 0;
-  border-bottom: 1px solid #2a3038;
+  border-bottom: 1px solid var(--rule-soft);
 }
 
 .line small {
@@ -808,7 +870,7 @@ small {
   margin-top: 1.2rem;
   margin-bottom: 1rem;
   padding-top: 0.8rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 
 .attack-panel > h3 {
@@ -824,9 +886,9 @@ small {
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.4rem 0.65rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--panel-2);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .attack-row + .attack-row {
@@ -840,7 +902,7 @@ small {
 }
 
 .attack-head strong {
-  color: var(--accent);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -848,11 +910,11 @@ small {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 0.8rem;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .attack-hint {
-  color: var(--accent);
+  color: var(--ink);
   text-transform: uppercase;
   font-size: 0.72rem;
   letter-spacing: 0.04em;
@@ -862,7 +924,7 @@ small {
   margin-top: 1.2rem;
   margin-bottom: 1rem;
   padding-top: 0.8rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 
 .spell-panel > h3 {
@@ -874,13 +936,13 @@ small {
   justify-content: space-between;
   gap: 0.6rem;
   padding: 0.45rem 0.65rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--panel-2);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .spell-head small {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .slot-row {
@@ -888,7 +950,7 @@ small {
   align-items: center;
   gap: 0.6rem;
   padding: 0.3rem 0;
-  border-bottom: 1px solid #2a3038;
+  border-bottom: 1px solid var(--rule-soft);
   font-variant-numeric: tabular-nums;
 }
 
@@ -904,13 +966,13 @@ small {
 .pip {
   width: 0.62rem;
   height: 0.62rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
   border-radius: 50%;
 }
 
 .pip.filled {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--ink);
+  background: var(--ink);
 }
 
 .slot-actions {
@@ -924,7 +986,7 @@ small {
 }
 
 .slot-entry {
-  border-bottom: 1px solid #2a3038;
+  border-bottom: 1px solid var(--rule-soft);
 }
 
 .slot-entry .slot-row {
@@ -936,9 +998,9 @@ small {
   grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
   align-items: end;
   padding: 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: #161a1f;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .slot-edit button,
@@ -968,16 +1030,16 @@ small {
 
 .spell-add .command-form {
   padding: 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: #161a1f;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .spell-edit-form {
   padding: 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: #161a1f;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-2);
 }
 
 .spell-block {
@@ -1002,8 +1064,8 @@ small {
 .spell-group h5 {
   margin: 0.55rem 0 0.2rem;
   padding-bottom: 0.15rem;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-soft);
   font-size: 0.78rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1022,11 +1084,11 @@ small {
   gap: 0.5rem;
   min-height: 1.7rem;
   padding: 0.22rem 0;
-  border-bottom: 1px solid #2a3038;
+  border-bottom: 1px solid var(--rule-soft);
 }
 
 .spell-row input[type="checkbox"] {
-  accent-color: var(--accent);
+  accent-color: var(--ink);
 }
 
 .spell-row .badge {
@@ -1042,7 +1104,7 @@ small {
   padding: 0;
   border: none;
   background: none;
-  color: var(--accent);
+  color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -1064,21 +1126,21 @@ small {
 .warnings {
   margin-top: 1rem;
   padding: 0.7rem;
-  border: 1px solid #6d5a2e;
-  border-radius: 0.5rem;
-  background: #241f14;
-  color: #e8c776;
+  border: 1px solid var(--amber);
+  border-radius: 2px;
+  background: var(--amber-wash);
+  color: var(--amber);
 }
 
 .derived {
   margin-top: 1rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   padding-top: 0.6rem;
 }
 
 .derived > summary {
   cursor: pointer;
-  color: var(--accent);
+  color: var(--ink);
   font-size: 0.8rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1087,8 +1149,8 @@ small {
 .value-row {
   margin: 0.35rem 0;
   padding: 0.35rem 0.4rem;
-  border: 1px solid #2a3038;
-  border-radius: 0.4rem;
+  border: 1px solid var(--rule-soft);
+  border-radius: 2px;
 }
 
 .value-row summary {
@@ -1115,7 +1177,7 @@ small {
 
 .feed-line {
   padding: 0.35rem 0;
-  border-bottom: 1px solid #2a3038;
+  border-bottom: 1px solid var(--rule-soft);
   font-size: 0.85rem;
   line-height: 1.4;
 }
@@ -1137,18 +1199,18 @@ small {
 }
 
 .hit:hover {
-  background: var(--panel-2);
+  background: var(--paper-2);
 }
 
 .entry {
   margin-top: 0.7rem;
   padding-top: 0.7rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 
 .entry h3 {
   margin-bottom: 0.2rem;
-  color: var(--text);
+  color: var(--ink);
   font-size: 1rem;
   letter-spacing: 0;
   text-transform: none;
@@ -1156,7 +1218,7 @@ small {
 
 .sources {
   margin-top: 0.8rem;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .sources summary {
@@ -1166,7 +1228,219 @@ small {
 .empty {
   padding: 4rem 1rem;
   text-align: center;
-  color: var(--muted);
+  color: var(--ink-soft);
+}
+
+/* Paper: how printed, written and computed marks differ (docs/ui-style.md). */
+
+.written {
+  color: var(--pen);
+  font-family: var(--font-hand);
+  font-weight: 400;
+}
+
+.pencil {
+  color: var(--pencil);
+  font-weight: 400;
+}
+
+s.pencil {
+  text-decoration-thickness: 2px;
+}
+
+.panel,
+.topbar,
+.login {
+  box-shadow: 0 2px 6px var(--shadow);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5 {
+  font-family: var(--font-print);
+}
+
+h2 {
+  font-size: 1.1rem;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ink);
+}
+
+h3 {
+  padding-bottom: 0.15rem;
+  border-bottom: 2px solid var(--ink);
+  font-size: 0.95rem;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ink);
+}
+
+button {
+  background: var(--field);
+  border-color: var(--rule);
+}
+
+button.danger {
+  color: var(--red);
+}
+
+.detail-head {
+  border-bottom: 3px double var(--ink);
+}
+
+.detail-head h2 {
+  font-size: 1.9rem;
+  line-height: 1.1;
+}
+
+.detail-head h2.written,
+.paper-letter .written {
+  color: var(--pen);
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 2fr) minmax(9rem, 1fr);
+  gap: 1rem;
+  align-items: start;
+  margin-top: 0.9rem;
+}
+
+.sheet-main,
+.sheet-side {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.abilities {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ability {
+  border: 2px solid var(--ink);
+  background: var(--field);
+}
+
+.ability span {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.ability strong {
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+.ability small {
+  color: var(--pencil);
+  font-size: 1rem;
+}
+
+.sheet .stat-row,
+.sheet .command-bar,
+.sheet .attack-panel {
+  margin: 0;
+}
+
+.sheet .command-bar .divider {
+  display: none;
+}
+
+.sheet .attack-panel {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.stat-row {
+  grid-template-columns: repeat(auto-fit, minmax(5.2rem, 1fr));
+}
+
+.stat {
+  align-items: center;
+  border: 2px solid var(--ink);
+  background: var(--field);
+}
+
+.stat strong {
+  font-size: 1.45rem;
+  line-height: 1.1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.line > .written {
+  font-size: 1.1rem;
+}
+
+.line.written {
+  font-size: 1.1rem;
+}
+
+.pip {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+}
+
+.pip.filled {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.spell-link,
+.item-link {
+  color: var(--pen);
+  font-family: var(--font-hand);
+  font-size: 1.1rem;
+}
+
+.attack-head strong {
+  color: var(--ink);
+  font-size: 1.15rem;
+}
+
+.initiative-row.current {
+  border-left: 5px solid var(--red);
+}
+
+.entity-row.selected {
+  border-color: var(--ink);
+  background: var(--paper-2);
+}
+
+.feed-line {
+  border-bottom-style: dotted;
+}
+
+.content-text.written {
+  font-family: var(--font-hand);
+  font-size: 1.15rem;
+}
+
+/* A ruled notebook page: the text sits on the lines it is written on. */
+.paper-note .content-text {
+  margin: 0.4rem 0;
+  padding-left: 1.6rem;
+  border-left: 2px solid var(--red);
+  background-image: repeating-linear-gradient(
+    transparent 0,
+    transparent calc(1.75rem - 1px),
+    var(--rule-soft) calc(1.75rem - 1px),
+    var(--rule-soft) 1.75rem
+  );
+  line-height: 1.75rem;
+}
+
+.paper-letter .content-text {
+  padding: 1.6rem 1.8rem;
+  border: 1px solid var(--rule);
+  background: var(--field);
+  box-shadow: 1px 2px 5px var(--shadow);
 }
 
 @media (max-width: 1100px) {
@@ -1198,6 +1472,10 @@ small {
 
   .stat-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sheet {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .abilities {

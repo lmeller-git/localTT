@@ -151,6 +151,19 @@ async fn run_scenario(
         .await
         .context("the diagnostics endpoint answers")?;
     scenario.capture(browser, "debug", DESKTOP).await?;
+    browser
+        .click("[data-testid='debug-button']")
+        .await
+        .context("the debug panel closes")?;
+    browser
+        .click("[data-testid='theme-button']")
+        .await
+        .context("the page switches to candlelight")?;
+    browser
+        .wait_attr("html", "data-theme", "candlelight")
+        .await
+        .context("the document carries the theme")?;
+    scenario.capture(browser, "candlelight", DESKTOP).await?;
     Ok(())
 }
 

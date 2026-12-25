@@ -100,7 +100,8 @@ runs one scenario against a fresh campaign:
 5. capture the narrow layout from the top and again with the detail pane
    scrolled into view;
 6. capture the attack panel at desktop and narrow widths;
-7. open the debug panel and capture the diagnostics snapshot on desktop.
+7. open the debug panel and capture the diagnostics snapshot on desktop;
+8. capture the sheet in the candlelight theme.
 
 The run clears and rewrites `target/ui/latest` (under the Cargo target
 directory):
@@ -127,6 +128,10 @@ The browser UI exposes stable hooks for tests:
 
 - `data-testid` on panels, forms, inputs, buttons, feed lines and inventory rows.
 - `data-state="ready"` on the top bar once the campaign view has loaded.
+- `data-view` on the top bar: `dm` or `play`, matching the `/dm` or `/play`
+  address the client moves to after sign-in.
+- `theme-button` toggles `data-theme` on `<html>` between `daylight` and
+  `candlelight`.
 - `data-busy` on the top bar while a command or save is in flight.
 - `data-error` on the top bar when the current error banner is populated.
 - `data-ws-state` on the top bar with the projected stream status:
@@ -149,10 +154,9 @@ When adding or renaming a control that a browser test drives, keep its
 `data-testid` stable. Prefer asserting the visible outcome (entity name, HP,
 status) over internal state.
 
-The sheet is rebuilt after every command, so the HP amount field comes back with
-its default value. Re-enter the amount after the previous update has been
-observed; filling it while the sheet is still replacing the input loses the
-value.
+Forms are not rebuilt by a command: the HP amount keeps its value, and the add
+forms reset only after the server accepted them. Inventory, slot and spell rows
+are rebuilt when their own entry changes, which folds their edit form away.
 
 The test server enables `--diagnostics`, so the smoke opens the debug panel,
 waits for the diagnostics snapshot and checks that the local ring records both a

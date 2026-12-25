@@ -13,6 +13,7 @@
 │   ├── architecture.md     # as-built crate map, boundaries, runtime and persistence model
 │   ├── engine.md           # engine contract: commands, rules, dice, authorization, reads
 │   ├── decisions.md        # decision log (DATA/VER/ENG/STORE/CONTENT/ARCH/BLD/PROC)
+│   ├── ui-style.md         # browser client look and interaction rules
 │   └── testing.md          # native, WASM, browser E2E and UI snapshot layers
 ├── TODO.md                 # consolidated deferred-work backlog
 ├── README.md               # usage: TUI, server, browser, Docker
@@ -214,6 +215,7 @@ The `fixtures/campaigns/` tree and a possible split of `adapter` by concern are 
 - Engine contract (commands, rules, dice, authorization, reads): [`docs/engine.md`](docs/engine.md).
 - Decision rationale and history: [`docs/decisions.md`](docs/decisions.md).
 - Consolidated deferred-work backlog: [`TODO.md`](TODO.md).
+- Browser client style (read before touching `web/` UI): [`docs/ui-style.md`](docs/ui-style.md).
 - Test layers and browser harness: [`docs/testing.md`](docs/testing.md).
 - Core data model, serde contract, version policy and builders: [`crates/localtt-core/DESIGN.md`](crates/localtt-core/DESIGN.md).
 - Scenario suite and golden-character catalog: [`crates/localtt-integration/DESIGN.md`](crates/localtt-integration/DESIGN.md).

@@ -64,6 +64,13 @@ fn parameter<'a>(value: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
+/// The address of the DM's or a player's view.
+#[must_use]
+#[inline]
+pub const fn view_path(is_dm: bool) -> &'static str {
+    if is_dm { "/dm" } else { "/play" }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,5 +129,11 @@ mod tests {
         assert_eq!(fragment_token("#tab&token=abc"), Some("abc"));
         assert_eq!(fragment_token("#tab"), None);
         assert_eq!(fragment_token("#tokentwo=abc"), None);
+    }
+
+    #[test]
+    fn each_role_has_its_own_view_address() {
+        assert_eq!(view_path(true), "/dm");
+        assert_eq!(view_path(false), "/play");
     }
 }

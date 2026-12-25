@@ -95,6 +95,14 @@ pub fn stat_value(sheet: &SheetViewDto, key: &str) -> String {
         .unwrap_or_else(|| "-".to_owned())
 }
 
+/// The displayed text of a derived bonus, such as a modifier: `+2`, `-1`.
+#[must_use]
+#[inline]
+pub fn stat_bonus(sheet: &SheetViewDto, key: &str) -> String {
+    let text = stat_value(sheet, key);
+    text.parse::<i32>().map_or(text, signed)
+}
+
 /// Formats one contribution in a derived-value breakdown.
 #[must_use]
 pub fn contribution_text(contribution: &ContributionDto) -> String {
@@ -336,6 +344,7 @@ mod tests {
         Keep,
         UnixTime,
     };
+    use localtt_protocol::{DerivedSheetDto, DerivedValueDto, SlotMaximaDto};
 
     use super::*;
 
@@ -395,6 +404,36 @@ mod tests {
         assert_eq!(item_state_label(ItemState::Carried), "carried");
         assert_eq!(item_state_label(ItemState::Equipped), "equipped");
         assert_eq!(item_state_label(ItemState::Stowed), "stowed");
+    }
+
+    #[test]
+    fn derived_bonuses_are_signed_and_unknown_ones_stay_blank() {
+        let key = StatKey::parse("ability_mod.dex").expect("the key parses");
+        let value = DerivedValueDto {
+            computed: Some(2),
+            override_value: None,
+            effective: Some(OverrideValue::Int(2)),
+            breakdown: Vec::new(),
+            hint: None,
+        };
+        let sheet = SheetViewDto {
+            entity: EntityId::new(),
+            rev: 1,
+            sheet: DerivedSheetDto {
+                values: BTreeMap::from([(key, value)]),
+                resources: BTreeMap::new(),
+                slots: SlotMaximaDto {
+                    spell: BTreeMap::new(),
+                    pact: None,
+                },
+                hit_dice: BTreeMap::new(),
+                warnings: Vec::new(),
+                attacks: Vec::new(),
+            },
+        };
+
+        assert_eq!(stat_bonus(&sheet, "ability_mod.dex"), "+2");
+        assert_eq!(stat_bonus(&sheet, "ability_mod.str"), "-");
     }
 
     #[test]
