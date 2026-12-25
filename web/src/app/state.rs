@@ -1,13 +1,14 @@
 //! Client state shared by every panel.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use localtt_core::types::{EntityId, FeedEntryId, PlayerId, Role};
+use localtt_core::types::{CampaignTime, EntityId, FeedEntryId, PlayerId, Role, StatusDuration};
 use localtt_protocol::{
     CampaignViewDto,
     ContentEntryDto,
     ContentSummaryDto,
     DiagnosticsDto,
+    EntityViewBodyDto,
     EntityViewDto,
     FeedEntryViewDto,
     HealthDto,
@@ -15,7 +16,10 @@ use localtt_protocol::{
     RosterAdminEntryDto,
     SheetViewDto,
     SourceInfoDto,
+    StatblockViewDto,
 };
+
+use crate::combat;
 
 pub(super) const DEBUG_LIMIT: usize = 24;
 
@@ -53,6 +57,15 @@ pub(super) enum Session {
     Ready,
 }
 
+/// A concentration save the DM still has to settle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ConcentrationPrompt {
+    pub(super) entity: EntityId,
+    pub(super) dc: i32,
+    /// The rolled save, once there is one.
+    pub(super) rolled: Option<i32>,
+}
+
 #[derive(Clone, Default)]
 pub(super) struct AppState {
     pub(super) token: Option<String>,
@@ -63,6 +76,10 @@ pub(super) struct AppState {
     pub(super) selected: Option<EntityId>,
     /// Derived sheets by entity; a stale one stays until its reload lands.
     pub(super) sheets: BTreeMap<EntityId, SheetViewDto>,
+    /// Sheets a clock move may have changed without a new revision.
+    pub(super) stale_sheets: BTreeSet<EntityId>,
+    pub(super) sheets_loading: bool,
+    pub(super) concentration: Vec<ConcentrationPrompt>,
     pub(super) feed: Vec<FeedEntryViewDto>,
     pub(super) feed_trimmed_before: Option<FeedEntryId>,
     pub(super) sources: Vec<SourceInfoDto>,
@@ -101,6 +118,9 @@ impl AppState {
         self.entities.clear();
         self.selected = None;
         self.sheets.clear();
+        self.stale_sheets.clear();
+        self.sheets_loading = false;
+        self.concentration.clear();
         self.feed.clear();
         self.feed_trimmed_before = None;
         self.sources.clear();
@@ -131,6 +151,85 @@ impl AppState {
         self.selected.and_then(|id| self.entity(id))
     }
 
+    /// The visible statblock of one entity.
+    pub(super) fn statblock(&self, id: EntityId) -> Option<&StatblockViewDto> {
+        match self.entity(id)?.body.as_ref()? {
+            EntityViewBodyDto::Statblock(stats) => Some(stats),
+            _ => None,
+        }
+    }
+
+    /// The campaign instant; the origin until the campaign is loaded.
+    pub(super) fn now(&self) -> CampaignTime {
+        self.campaign
+            .as_ref()
+            .map_or_else(|| CampaignTime::from_seconds(0), |campaign| campaign.clock)
+    }
+
+    /// Stores the campaign and marks the sheets a clock move can change.
+    ///
+    /// A timed status that runs out changes derived values without touching
+    /// the entity's revision.
+    pub(super) fn set_campaign(&mut self, campaign: CampaignViewDto) {
+        if self
+            .campaign
+            .as_ref()
+            .is_some_and(|known| known.clock != campaign.clock)
+        {
+            let timed = self
+                .entities
+                .iter()
+                .map(|entity| entity.id)
+                .filter(|id| {
+                    self.statblock(*id)
+                        .and_then(|stats| stats.statuses.as_ref())
+                        .is_some_and(|statuses| {
+                            statuses.iter().any(|status| {
+                                matches!(status.duration, StatusDuration::Timed { .. })
+                            })
+                        })
+                })
+                .collect::<Vec<_>>();
+            self.stale_sheets.extend(timed);
+        }
+        if let Some(health) = self.health.as_mut() {
+            health.clock = campaign.clock;
+        }
+        self.campaign = Some(campaign);
+    }
+
+    /// The next statblock whose derived sheet is missing or out of date.
+    pub(super) fn next_stale_sheet(&self) -> Option<EntityId> {
+        self.entities
+            .iter()
+            .filter(|entity| matches!(entity.body, Some(EntityViewBodyDto::Statblock(_))))
+            .find(|entity| {
+                self.stale_sheets.contains(&entity.id)
+                    || self
+                        .sheets
+                        .get(&entity.id)
+                        .is_none_or(|sheet| sheet.rev < entity.rev)
+            })
+            .map(|entity| entity.id)
+    }
+
+    /// Whether the entity has a running concentration.
+    pub(super) fn is_concentrating(&self, id: EntityId) -> bool {
+        self.statblock(id)
+            .and_then(|stats| stats.statuses.as_deref())
+            .is_some_and(|statuses| combat::is_concentrating(statuses, self.now()))
+    }
+
+    /// Asks for a concentration save, replacing an older one of the creature.
+    pub(super) fn prompt_concentration(&mut self, entity: EntityId, damage: i32) {
+        self.concentration.retain(|prompt| prompt.entity != entity);
+        self.concentration.push(ConcentrationPrompt {
+            entity,
+            dc: combat::concentration_dc(damage),
+            rolled: None,
+        });
+    }
+
     /// Stores one entity view and returns whether the entity is new.
     ///
     /// A response that was overtaken by a newer revision is ignored.
@@ -147,6 +246,7 @@ impl AppState {
 
     /// Stores one derived sheet unless a newer one is already cached.
     pub(super) fn upsert_sheet(&mut self, sheet: SheetViewDto) {
+        self.stale_sheets.remove(&sheet.entity);
         if self
             .sheets
             .get(&sheet.entity)
@@ -175,6 +275,8 @@ impl AppState {
     pub(super) fn forget_entity(&mut self, id: EntityId) {
         self.entities.retain(|entity| entity.id != id);
         self.sheets.remove(&id);
+        self.stale_sheets.remove(&id);
+        self.concentration.retain(|prompt| prompt.entity != id);
         if self.selected == Some(id) {
             self.selected = None;
         }

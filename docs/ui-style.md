@@ -39,6 +39,14 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Trackers** (slots, death saves, hit dice) are square boxes that fill with ink.
 - `web/art/` holds the grain and the torn edge, one file per theme. They were drawn for this project; never copy art from a published book. The torn edge cannot read CSS tokens, so update its fill when `--note` changes.
 
+## The two views
+
+- **DM (`/dm`):** built for a laptop. The desk lists the party, the cast and the papers; a running battle moves above it. An open document sits *beside* them, never over them, so hit points stay visible. Dice, feed and reference keep the right edge.
+- **Player (`/play`):** the open sheet is the centre.
+- Rarely used controls go in the top-bar menu. "Next turn" is the only filled (`.primary`) button in the battle header.
+- Hit points are always a bar plus the number; the bar turns red at half. Statuses are chips: a dashed border means concentration, struck through means the time ran out.
+- Single-key shortcuts must not fire while a form control has focus. Name them in the button's `title`.
+
 ## Limits
 
 - Combat numbers (HP, AC, initiative) are printed, large and in tabular lining figures. Never handwriting.

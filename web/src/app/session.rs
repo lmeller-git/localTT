@@ -4,6 +4,7 @@ use futures_util::StreamExt;
 use gloo_net::websocket::{Message, futures::WebSocket};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
+use localtt_core::types::Role;
 use localtt_protocol::{
     StreamEventDto,
     endpoint::{self, Endpoint as _},
@@ -12,7 +13,7 @@ use wasm_bindgen_futures::spawn_local;
 use web_sys::window;
 
 use super::{
-    api::{load_detail, refresh_campaign, refresh_entities, refresh_feed},
+    api::{load_detail, refresh_campaign, refresh_entities, refresh_feed, refresh_sheets},
     roster::load_roster,
     state::{AppState, DebugLevel, Session},
 };
@@ -187,17 +188,22 @@ pub(super) async fn load_initial(state: RwSignal<AppState>, token: String) -> bo
             if !active(state, &token) {
                 return false;
             }
+            // The DM starts at the desk; a player starts on their first sheet.
+            let is_dm = campaign
+                .roster
+                .iter()
+                .any(|seat| seat.id == campaign.viewer && seat.role == Role::Dm);
             let previous = state.with(|state| state.selected);
             let selected = previous
                 .filter(|id| entities.iter().any(|entity| entity.id == *id))
-                .or_else(|| entities.first().map(|entity| entity.id));
+                .or_else(|| entities.first().filter(|_| !is_dm).map(|entity| entity.id));
             let campaign_name = health.campaign_name.clone();
             let notice = format::protocol_notice(health.protocol_version);
             store_token(&token);
             state.update(|state| {
                 state.session = Session::Ready;
                 state.health = Some(health);
-                state.campaign = Some(campaign);
+                state.set_campaign(campaign);
                 state.replace_entities(entities);
                 state.feed = feed.entries;
                 state.feed_trimmed_before = feed.trimmed_before;
@@ -209,10 +215,11 @@ pub(super) async fn load_initial(state: RwSignal<AppState>, token: String) -> bo
                     state.fail(notice);
                 }
             });
-            sync_route(state.with(AppState::is_dm));
+            sync_route(is_dm);
             if let Some(id) = selected {
                 load_detail(state, token.clone(), id).await;
             }
+            spawn_local(refresh_sheets(state, token.clone()));
             if let Ok(sources) =
                 http::get::<endpoint::ReferenceSources>(endpoint::ReferenceSources::ROUTE, &token)
                     .await

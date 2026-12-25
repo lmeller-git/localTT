@@ -15,6 +15,9 @@ use support::{
 };
 use uuid::Uuid;
 
+/// The WebDriver code of the Enter key.
+const ENTER: char = '\u{E007}';
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_login_create_and_save() {
@@ -52,6 +55,16 @@ async fn browser_initiative_queue() {
         .await
         .expect("the browser-test server and browser start");
     let outcome = initiative_queue(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_dm_runs_a_battle() {
+    let mut journey = Journey::start("browser-battle", "Browser Battle")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = dm_battle(&mut journey).await;
     journey.finish(outcome).await;
 }
 
@@ -213,7 +226,7 @@ async fn session_smoke(journey: &mut Journey) -> anyhow::Result<()> {
         .context("the save status is visible")?;
 
     browser
-        .click("[data-testid='debug-button']")
+        .click_menu("debug-button")
         .await
         .context("the debug panel opens")?;
     browser
@@ -373,10 +386,16 @@ async fn initiative_queue(journey: &mut Journey) -> anyhow::Result<()> {
         .context("the selected character exposes its id")?;
 
     browser
-        .select_value("[data-testid='initiative-add-entity']", &id)
+        .click("[data-testid='battle-setup'] summary")
         .await?;
     browser
-        .fill("[data-testid='initiative-add-value']", "18")
+        .fill(
+            &format!(
+                "[data-testid='initiative-candidate'][data-entity-id='{id}'] \
+                 [data-testid='initiative-add-value']"
+            ),
+            "18",
+        )
         .await?;
     browser.click("[data-testid='initiative-add']").await?;
     browser
@@ -412,6 +431,9 @@ async fn initiative_queue(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("a solo participant wraps into the next round")?;
 
+    browser
+        .click("[data-testid='initiative-more'] summary")
+        .await?;
     browser.click("[data-testid='initiative-remove']").await?;
     browser
         .wait_for("[data-testid='initiative-empty']")
@@ -426,6 +448,179 @@ async fn initiative_queue(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_attr("[data-testid='shell']", "data-error", "false")
         .await
         .context("the initiative journey reports no errors")?;
+    Ok(())
+}
+
+/// The selector of a control inside one tracker row.
+fn row(id: &str, testid: &str) -> String {
+    format!("[data-testid='initiative-row'][data-entity-id='{id}'] [data-testid='{testid}']")
+}
+
+/// The id behind the desk card whose text contains `name`.
+async fn card_id(browser: &Browser, name: &str) -> anyhow::Result<String> {
+    browser
+        .wait_text("[data-testid='entity-row']", name)
+        .await?
+        .attr("data-entity-id")
+        .await?
+        .with_context(|| format!("the card of {name} exposes its id"))
+}
+
+async fn dm_battle(journey: &mut Journey) -> anyhow::Result<()> {
+    let browser = journey.browser();
+    browser.enter_campaign(journey.server().token()).await?;
+
+    flows::add_paper_player(browser, "Borin", "18", "30", "13").await?;
+    let borin = card_id(browser, "Borin").await?;
+    browser
+        .wait_text("[data-testid='entity-row']", "AC 18  PP 13")
+        .await
+        .context("the desk shows the values from the paper sheet")?;
+
+    browser
+        .click("[data-testid='battle-setup'] summary")
+        .await?;
+    browser
+        .fill("[data-testid='initiative-add-value']", "40")
+        .await?;
+    browser.click("[data-testid='initiative-add']").await?;
+    browser
+        .wait_count("[data-testid='initiative-row']", 1)
+        .await
+        .context("the player joins with the number rolled at the table")?;
+    flows::add_goblins_to_battle(browser, "2").await?;
+    browser
+        .wait_count("[data-testid='initiative-row']", 3)
+        .await
+        .context("both goblins roll into the battle")?;
+    let first = card_id(browser, "Goblin 1").await?;
+    let second = card_id(browser, "Goblin 2").await?;
+
+    browser.click("[data-testid='initiative-advance']").await?;
+    browser
+        .wait_text("[data-testid='turn-card']", "Borin")
+        .await
+        .context("the highest initiative acts first")?;
+
+    // One creature, straight from its row.
+    browser
+        .fill(&row(&first, "initiative-hp"), &format!("3{ENTER}"))
+        .await?;
+    browser
+        .wait_text(&row(&first, "overview-hp"), "4/7")
+        .await
+        .context("a plain number deals damage")?;
+    browser
+        .fill(&row(&first, "initiative-hp"), &format!("+2{ENTER}"))
+        .await?;
+    browser
+        .wait_text(&row(&first, "overview-hp"), "6/7")
+        .await
+        .context("a plus heals")?;
+
+    // Both goblins at once, one of them saved.
+    browser.click(&row(&first, "initiative-select")).await?;
+    browser.click(&row(&second, "initiative-select")).await?;
+    browser.click(&row(&second, "initiative-saved")).await?;
+    browser
+        .fill("[data-testid='selection-amount']", "5")
+        .await?;
+    browser.click("[data-testid='selection-damage']").await?;
+    browser
+        .wait_text(&row(&first, "overview-hp"), "1/7")
+        .await
+        .context("a failed save takes the full amount")?;
+    browser
+        .wait_text(&row(&second, "overview-hp"), "5/7")
+        .await
+        .context("a successful save takes half, rounded down")?;
+
+    browser.fill("[data-testid='status-name']", "Prone").await?;
+    browser.fill("[data-testid='status-rounds']", "1").await?;
+    browser.click("[data-testid='status-add']").await?;
+    browser
+        .wait_text(&row(&second, "status-chip"), "1 rd")
+        .await
+        .context("a status shows how long it lasts")?;
+
+    // Concentration survives until the DM settles the save.
+    browser.click(&row(&borin, "initiative-select")).await?;
+    browser.fill("[data-testid='status-name']", "Bless").await?;
+    browser
+        .click("[data-testid='status-concentration']")
+        .await?;
+    browser.click("[data-testid='status-add']").await?;
+    browser
+        .wait_text(&row(&borin, "status-chip"), "Bless")
+        .await
+        .context("the concentration is on the row")?;
+    browser
+        .fill(&row(&borin, "initiative-hp"), &format!("24{ENTER}"))
+        .await?;
+    browser
+        .wait_text("[data-testid='concentration-prompt']", "DC 12")
+        .await
+        .context("damage asks for a concentration save")?;
+    browser.click("[data-testid='concentration-roll']").await?;
+    browser
+        .wait_text("[data-testid='concentration-prompt']", "against DC 12")
+        .await
+        .context("the save is rolled against the DC")?;
+    browser.click("[data-testid='concentration-end']").await?;
+    browser
+        .wait_count(&row(&borin, "status-chip"), 0)
+        .await
+        .context("ending concentration removes its status")?;
+
+    browser
+        .fill(&row(&borin, "initiative-hp"), &format!("10{ENTER}"))
+        .await?;
+    browser.click(&row(&borin, "death-failure")).await?;
+    browser
+        .wait_attr(&row(&borin, "death-failure"), "aria-pressed", "true")
+        .await
+        .context("a downed player tracks death saves")?;
+
+    // A full round moves the clock and ends the one-round status.
+    for name in ["Goblin", "Goblin", "Borin"] {
+        let before = browser
+            .optional_attr("[data-testid='turn-card']", "data-entity-id")
+            .await?
+            .context("the turn card names its creature")?;
+        browser.click("[data-testid='initiative-advance']").await?;
+        browser
+            .wait_attr_change("[data-testid='turn-card']", "data-entity-id", &before)
+            .await?;
+        browser.wait_text("[data-testid='turn-card']", name).await?;
+    }
+    browser
+        .wait_text("[data-testid='initiative-round']", "Round 2")
+        .await?;
+    browser
+        .wait_text(&row(&second, "status-chip"), "ended")
+        .await
+        .context("the tracker marks a status that ran out")?;
+
+    browser.click(&row(&first, "initiative-open")).await?;
+    browser
+        .wait_text("[data-testid='entity-name']", "Goblin 1")
+        .await
+        .context("a sheet opens beside the tracker")?;
+    browser.click("[data-testid='detail-close']").await?;
+    browser
+        .wait_count("[data-testid='entity-detail']", 0)
+        .await
+        .context("the sheet closes again")?;
+
+    browser.click("[data-testid='initiative-clear']").await?;
+    browser
+        .wait_for("[data-testid='initiative-empty']")
+        .await
+        .context("the battle ends")?;
+    browser
+        .wait_attr("[data-testid='shell']", "data-error", "false")
+        .await
+        .context("the battle reports no errors")?;
     Ok(())
 }
 
@@ -506,6 +701,10 @@ async fn restart_persistence(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text("[data-testid='campaign-name']", "Browser Restart")
         .await
         .context("the campaign survives the restart")?;
+    browser
+        .click_text("[data-testid='entity-row']", "Aria Persist")
+        .await
+        .context("the character is back on the desk after the restart")?;
     browser
         .wait_text("[data-testid='entity-name']", "Aria Persist")
         .await
@@ -631,6 +830,10 @@ async fn session_expiry(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_attr("[data-testid='shell']", "data-state", "ready")
         .await
         .context("the rotated token opens the campaign")?;
+    browser
+        .click_text("[data-testid='entity-row']", "Aria Expired")
+        .await
+        .context("the character is on the desk after signing in again")?;
     browser
         .wait_text("[data-testid='hp-value']", "16/20")
         .await
@@ -764,7 +967,7 @@ async fn roster_invite_and_revoke(journey: &mut Journey) -> anyhow::Result<()> {
     dm.wait_for("[data-testid='debug-button']")
         .await
         .context("the DM sees the diagnostics control")?;
-    dm.click("[data-testid='roster-button']")
+    dm.click_menu("roster-button")
         .await
         .context("the roster panel opens")?;
     dm.wait_for("[data-testid='roster-panel']").await?;
@@ -830,7 +1033,7 @@ async fn roster_invite_and_revoke(journey: &mut Journey) -> anyhow::Result<()> {
         .await?
         .is_none()
     {
-        dm.click("[data-testid='roster-button']")
+        dm.click_menu("roster-button")
             .await
             .context("the roster panel reopens")?;
     }
@@ -874,7 +1077,7 @@ async fn roster_invite_and_revoke(journey: &mut Journey) -> anyhow::Result<()> {
 async fn roster_invite_lifecycle(journey: &mut Journey) -> anyhow::Result<()> {
     let dm = journey.browser();
     dm.enter_campaign(journey.server().token()).await?;
-    dm.click("[data-testid='roster-button']")
+    dm.click_menu("roster-button")
         .await
         .context("the roster panel opens")?;
     dm.wait_for("[data-testid='roster-panel']").await?;
@@ -991,7 +1194,7 @@ async fn roster_copy_fallback(journey: &mut Journey) -> anyhow::Result<()> {
     );
     let dm = journey.browser();
     dm.enter_campaign(journey.server().token()).await?;
-    dm.click("[data-testid='roster-button']")
+    dm.click_menu("roster-button")
         .await
         .context("the roster panel opens")?;
     dm.wait_for("[data-testid='roster-panel']").await?;

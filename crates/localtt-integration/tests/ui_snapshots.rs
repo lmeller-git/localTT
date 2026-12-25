@@ -152,7 +152,7 @@ async fn run_scenario(
         )
         .await?;
     browser
-        .click("[data-testid='debug-button']")
+        .click_menu("debug-button")
         .await
         .context("the debug panel opens")?;
     browser
@@ -161,11 +161,12 @@ async fn run_scenario(
         .context("the diagnostics endpoint answers")?;
     scenario.capture(browser, "debug", DESKTOP).await?;
     browser
-        .click("[data-testid='debug-button']")
+        .click_menu("debug-button")
         .await
         .context("the debug panel closes")?;
+    open_battle(browser, scenario).await?;
     browser
-        .click("[data-testid='theme-button']")
+        .click_menu("theme-button")
         .await
         .context("the page switches to candlelight")?;
     browser
@@ -174,6 +175,72 @@ async fn run_scenario(
         .context("the document carries the theme")?;
     scenario.capture(browser, "candlelight", DESKTOP).await?;
     Ok(())
+}
+
+/// Shows the desk, a running battle and a sheet open beside it.
+async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Result<()> {
+    browser.click("[data-testid='detail-close']").await?;
+    flows::add_paper_player(browser, "Borin", "18", "44", "13").await?;
+    flows::add_paper_player(browser, "Mirelle", "15", "31", "15").await?;
+    browser.scroll_top().await?;
+    scenario.capture(browser, "desk", DESKTOP).await?;
+
+    browser
+        .click("[data-testid='battle-setup'] summary")
+        .await?;
+    browser.click("[data-testid='initiative-party']").await?;
+    browser.click("[data-testid='initiative-add']").await?;
+    browser
+        .wait_count("[data-testid='initiative-row']", 3)
+        .await
+        .context("the party joins the battle")?;
+    flows::add_goblins_to_battle(browser, "4").await?;
+    browser
+        .wait_count("[data-testid='initiative-row']", 7)
+        .await
+        .context("the goblins join the battle")?;
+    browser
+        .click("[data-testid='battle-setup'] summary")
+        .await?;
+    browser.click("[data-testid='initiative-advance']").await?;
+
+    let select = "[data-testid='initiative-row']:nth-child(odd) [data-testid='initiative-select']";
+    for _ in 0..browser.count(select).await? {
+        browser.click(&format!("{select}:not(:checked)")).await?;
+    }
+    browser
+        .fill("[data-testid='selection-amount']", "5")
+        .await?;
+    browser.click("[data-testid='selection-damage']").await?;
+    browser.wait_idle().await?;
+    browser.fill("[data-testid='status-name']", "Prone").await?;
+    browser.fill("[data-testid='status-rounds']", "3").await?;
+    browser.click("[data-testid='status-add']").await?;
+    browser
+        .wait_count("[data-testid='selection-bar']", 0)
+        .await
+        .context("the status is on every selected row")?;
+    browser.wait_idle().await?;
+    browser
+        .click("[data-testid='initiative-row']:nth-child(2) [data-testid='initiative-select']")
+        .await?;
+    browser.scroll_top().await?;
+    scenario.capture(browser, "battle", DESKTOP).await?;
+
+    browser
+        .click_text("[data-testid='initiative-open']", "Aria Vale")
+        .await?;
+    browser
+        .wait_text("[data-testid='entity-name']", "Aria Vale")
+        .await
+        .context("the sheet opens beside the battle")?;
+    browser.wait_idle().await?;
+    browser.scroll_top().await?;
+    scenario.capture(browser, "battle-sheet", DESKTOP).await?;
+    scenario.capture(browser, "battle-sheet", MOBILE).await?;
+    browser
+        .set_window_size(DESKTOP.width(), DESKTOP.height())
+        .await
 }
 
 /// Creates a text handout and opens a reference entry beside it.

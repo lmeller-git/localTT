@@ -1,0 +1,836 @@
+//! Pure rules of the battle tracker and the DM's quick-create forms.
+//!
+//! Like [`crate::commands`], these build transport DTOs from form input and
+//! stay free of browser types, so they are tested natively.
+
+use localtt_core::{
+    builders::StatblockBuilder,
+    types::{
+        Abilities,
+        AnyEntity,
+        Body,
+        CampaignTime,
+        ChallengeRating,
+        DeathSaves,
+        Entity,
+        EntityId,
+        EntityKind,
+        FeedPayload,
+        NoteBody,
+        OverrideValue,
+        PlayerId,
+        RulesetId,
+        SECONDS_PER_ROUND,
+        StatKey,
+        StatblockBody,
+        Status,
+        StatusDuration,
+        StatusId,
+        StatusKind,
+    },
+};
+use localtt_protocol::{
+    CommandDto,
+    ContentDataDto,
+    ContentEntryDto,
+    FeedEntryViewDto,
+    RollSpecDto,
+    StatusSpecDto,
+};
+
+use crate::commands::parse_amount;
+
+/// The conditions offered while typing a status name.
+pub const CONDITIONS: [&str; 14] = [
+    "Blinded",
+    "Charmed",
+    "Deafened",
+    "Frightened",
+    "Grappled",
+    "Incapacitated",
+    "Invisible",
+    "Paralyzed",
+    "Petrified",
+    "Poisoned",
+    "Prone",
+    "Restrained",
+    "Stunned",
+    "Unconscious",
+];
+
+/// The most copies of one creature a single form creates.
+const MAX_COPIES: usize = 20;
+
+/// The longest status duration the tracker accepts, one day in rounds.
+const MAX_ROUNDS: i64 = 14_400;
+
+/// One status as the tracker shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatusMark {
+    /// The status id, for ending it.
+    pub id: StatusId,
+    /// Display name.
+    pub name: String,
+    /// Whether the creature concentrates on it.
+    pub concentration: bool,
+    /// The remaining time, when the status is timed or ends at a rest.
+    pub left: Option<String>,
+    /// Whether the time ran out; the engine keeps such a status on the sheet.
+    pub ended: bool,
+}
+
+/// Reads statuses as tracker marks at the campaign instant `now`.
+#[must_use]
+pub fn status_marks(statuses: &[Status], now: CampaignTime) -> Vec<StatusMark> {
+    statuses
+        .iter()
+        .map(|status| StatusMark {
+            id: status.id,
+            name: status.name.clone(),
+            concentration: status.kind == StatusKind::Concentration,
+            left: time_left(&status.duration, now),
+            ended: is_over(&status.duration, now),
+        })
+        .collect()
+}
+
+fn is_over(duration: &StatusDuration, now: CampaignTime) -> bool {
+    matches!(duration, StatusDuration::Timed { expires_at } if now >= *expires_at)
+}
+
+fn time_left(duration: &StatusDuration, now: CampaignTime) -> Option<String> {
+    match duration {
+        StatusDuration::Timed { expires_at } => {
+            let seconds = expires_at.seconds().saturating_sub(now.seconds());
+            Some(match seconds {
+                ..=0 => "ended".to_owned(),
+                1..=600 => format!("{} rd", ceil_div(seconds, SECONDS_PER_ROUND)),
+                601..=7_200 => format!("{} min", ceil_div(seconds, 60)),
+                _ => format!("{} h", ceil_div(seconds, 3_600)),
+            })
+        }
+        StatusDuration::UntilRest { .. } => Some("until rest".to_owned()),
+        StatusDuration::Indefinite => None,
+        StatusDuration::Manual { text } => (!text.is_empty()).then(|| text.clone()),
+    }
+}
+
+const fn ceil_div(value: i64, unit: i64) -> i64 {
+    (value + unit - 1) / unit
+}
+
+/// Whether any status is an unexpired concentration.
+#[must_use]
+pub fn is_concentrating(statuses: &[Status], now: CampaignTime) -> bool {
+    statuses
+        .iter()
+        .any(|status| status.kind == StatusKind::Concentration && !is_over(&status.duration, now))
+}
+
+/// The Constitution save DC that keeps concentration after `damage`.
+#[must_use]
+#[inline]
+pub fn concentration_dc(damage: i32) -> i32 {
+    (damage / 2).max(10)
+}
+
+/// Builds the Constitution save that keeps concentration.
+///
+/// # Errors
+///
+/// A display message when the stat key is not accepted by the core model.
+pub fn concentration_save_command(entity: EntityId, dc: i32) -> Result<CommandDto, String> {
+    check_command(entity, "save.con", Some(dc))
+}
+
+/// Builds the roll that decides a creature's place in the order.
+///
+/// # Errors
+///
+/// A display message when the stat key is not accepted by the core model.
+pub fn roll_initiative_command(entity: EntityId) -> Result<CommandDto, String> {
+    check_command(entity, "initiative", None)
+}
+
+fn check_command(
+    entity: EntityId,
+    stat: &str,
+    target_dc: Option<i32>,
+) -> Result<CommandDto, String> {
+    Ok(CommandDto::Roll {
+        entity: Some(entity),
+        spec: RollSpecDto::Check {
+            stat: stat_key(stat)?,
+            target_dc,
+        },
+        audience: None,
+    })
+}
+
+fn stat_key(raw: &str) -> Result<StatKey, String> {
+    StatKey::parse(raw).map_err(|error| format!("invalid stat {raw}: {error}"))
+}
+
+/// The total of the first roll `entity` made in a command's feed entries.
+#[must_use]
+pub fn roll_total(feed: &[FeedEntryViewDto], entity: EntityId) -> Option<i32> {
+    feed.iter().find_map(|entry| match &entry.payload {
+        FeedPayload::Roll { roll } if roll.entity == Some(entity) => Some(roll.result.total),
+        _ => None,
+    })
+}
+
+/// Reads the hit-point box of a tracker row.
+///
+/// A plain or negative number is damage and a number with a plus heals, which
+/// is how the change would be written on paper.
+///
+/// # Errors
+///
+/// A display message when the text is not a whole number in range.
+pub fn hp_entry_command(entity: EntityId, raw: &str) -> Result<CommandDto, String> {
+    let raw = raw.trim();
+    if let Some(healing) = raw.strip_prefix('+') {
+        return Ok(CommandDto::Heal {
+            entity,
+            amount: parse_amount(healing)?,
+            expected_rev: None,
+        });
+    }
+    Ok(CommandDto::ApplyDamage {
+        entity,
+        amount: parse_amount(raw.strip_prefix('-').unwrap_or(raw))?,
+        expected_rev: None,
+    })
+}
+
+/// How one amount changes the hit points of several creatures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HpChange {
+    /// Damage; creatures that saved take half, rounded down.
+    Damage,
+    /// Healing.
+    Heal,
+    /// Temporary hit points.
+    Temp,
+}
+
+impl HpChange {
+    /// Builds the command for one creature.
+    #[must_use]
+    pub fn command(self, entity: EntityId, amount: i32, saved: bool) -> CommandDto {
+        match self {
+            Self::Damage => CommandDto::ApplyDamage {
+                entity,
+                amount: if saved { amount / 2 } else { amount },
+                expected_rev: None,
+            },
+            Self::Heal => CommandDto::Heal {
+                entity,
+                amount,
+                expected_rev: None,
+            },
+            Self::Temp => CommandDto::SetTempHp {
+                entity,
+                amount,
+                expected_rev: None,
+            },
+        }
+    }
+}
+
+/// The status form of the tracker.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatusDraft {
+    /// Status name as entered.
+    pub name: String,
+    /// Duration in rounds as entered; empty lasts until it is removed.
+    pub rounds: String,
+    /// Whether the creature concentrates on it.
+    pub concentration: bool,
+}
+
+impl StatusDraft {
+    /// Builds the command that puts the status on one creature.
+    ///
+    /// # Errors
+    ///
+    /// A display message when the name is empty or the rounds are not a whole
+    /// number in range.
+    pub fn command(&self, entity: EntityId, now: CampaignTime) -> Result<CommandDto, String> {
+        let name = self.name.trim();
+        if name.is_empty() {
+            return Err("the status needs a name".to_owned());
+        }
+        let kind = if self.concentration {
+            StatusKind::Concentration
+        } else if CONDITIONS
+            .iter()
+            .any(|condition| condition.eq_ignore_ascii_case(name))
+        {
+            StatusKind::Condition
+        } else {
+            StatusKind::Effect
+        };
+        let status = StatusSpecDto {
+            kind,
+            name: name.to_owned(),
+            reference: None,
+            text: None,
+            duration: self.duration(now)?,
+            source: None,
+            modifiers: Vec::new(),
+        };
+        Ok(if self.concentration {
+            CommandDto::BeginConcentration {
+                entity,
+                status,
+                expected_rev: None,
+            }
+        } else {
+            CommandDto::AddStatus {
+                entity,
+                status,
+                expected_rev: None,
+            }
+        })
+    }
+
+    fn duration(&self, now: CampaignTime) -> Result<StatusDuration, String> {
+        let raw = self.rounds.trim();
+        if raw.is_empty() {
+            return Ok(StatusDuration::Indefinite);
+        }
+        let rounds = raw
+            .parse::<i64>()
+            .ok()
+            .filter(|rounds| (1..=MAX_ROUNDS).contains(rounds))
+            .ok_or_else(|| format!("rounds must be between 1 and {MAX_ROUNDS}"))?;
+        Ok(StatusDuration::Timed {
+            expires_at: CampaignTime::from_seconds(
+                now.seconds().saturating_add(rounds * SECONDS_PER_ROUND),
+            ),
+        })
+    }
+}
+
+/// Ticks a death-save box: a filled box empties back to it, an empty one fills.
+#[must_use]
+pub fn toggle_death_save(saves: DeathSaves, success: bool, index: u8) -> DeathSaves {
+    let toggle = |count: u8| if count > index { index } else { index + 1 };
+    if success {
+        DeathSaves {
+            successes: toggle(saves.successes),
+            ..saves
+        }
+    } else {
+        DeathSaves {
+            failures: toggle(saves.failures),
+            ..saves
+        }
+    }
+}
+
+/// Who creates a document, and under which ruleset.
+#[derive(Clone, Copy, Debug)]
+pub struct Seat<'a> {
+    /// The acting player, who becomes the owner.
+    pub actor: PlayerId,
+    /// The campaign's default ruleset.
+    pub ruleset: &'a RulesetId,
+}
+
+/// The quick form for a player who keeps their sheet on paper.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct QuickPlayerDraft {
+    /// Character name.
+    pub name: String,
+    /// Armor class as entered.
+    pub ac: String,
+    /// Maximum hit points as entered.
+    pub max_hp: String,
+    /// Passive Perception as entered; may stay empty.
+    pub passive: String,
+}
+
+impl QuickPlayerDraft {
+    /// Builds the creation command.
+    ///
+    /// # Errors
+    ///
+    /// A display message when a field is missing or out of range.
+    pub fn command(&self, seat: Seat<'_>) -> Result<CommandDto, String> {
+        let hp = number(&self.max_hp, "max hp", 1, 100_000)?;
+        let mut builder = StatblockBuilder::character();
+        builder.abilities(Abilities::all(10)).hp(hp, hp);
+        builder.override_stat(
+            stat_key("ac")?,
+            OverrideValue::Int(number(&self.ac, "AC", 0, 99)?),
+        );
+        if !self.passive.trim().is_empty() {
+            builder.override_stat(
+                stat_key("passive.perception")?,
+                OverrideValue::Int(number(&self.passive, "passive Perception", 0, 99)?),
+            );
+        }
+        let name = document_name(&self.name)?;
+        let body = build(builder)?;
+        create(body, EntityKind::Pc, name, seat, EntityId::new())
+    }
+}
+
+/// The creature form, filled by hand or from a reference entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CreatureDraft {
+    /// Creature name; copies are numbered.
+    pub name: String,
+    /// Armor class as entered.
+    pub ac: String,
+    /// Maximum hit points as entered.
+    pub max_hp: String,
+    /// How many copies to create, as entered.
+    pub count: String,
+    /// Whether these are named characters instead of monsters.
+    pub npc: bool,
+    /// Ability scores; ten each until a reference entry fills them.
+    pub abilities: Abilities,
+    /// Challenge rating of the reference entry.
+    pub cr: Option<ChallengeRating>,
+    /// The reference text, kept on the sheet as its notes.
+    pub text: String,
+}
+
+impl Default for CreatureDraft {
+    #[inline]
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            ac: "12".to_owned(),
+            max_hp: "10".to_owned(),
+            count: "1".to_owned(),
+            npc: false,
+            abilities: Abilities::all(10),
+            cr: None,
+            text: String::new(),
+        }
+    }
+}
+
+impl CreatureDraft {
+    /// Fills the form from a creature entry, keeping the count and kind.
+    ///
+    /// Any other entry leaves the form alone and returns `false`.
+    pub fn fill_from(&mut self, entry: &ContentEntryDto) -> bool {
+        let ContentDataDto::Monster(data) = &entry.data else {
+            return false;
+        };
+        self.name = entry.name.clone();
+        self.ac = data.armor_class.to_string();
+        self.max_hp = data.hit_points.to_string();
+        self.abilities = data.abilities;
+        self.cr = Some(data.challenge_rating);
+        self.text = entry.description.clone();
+        true
+    }
+
+    /// Builds one creation command per copy, with the id each will have.
+    ///
+    /// `taken` holds the names in use, so later copies continue the numbering.
+    ///
+    /// # Errors
+    ///
+    /// A display message when a field is missing or out of range.
+    pub fn commands(
+        &self,
+        seat: Seat<'_>,
+        taken: &[String],
+    ) -> Result<Vec<(EntityId, CommandDto)>, String> {
+        let base = document_name(&self.name)?;
+        let ac = number(&self.ac, "AC", 0, 99)?;
+        let hp = number(&self.max_hp, "max hp", 1, 100_000)?;
+        let count = self
+            .count
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|count| (1..=MAX_COPIES).contains(count))
+            .ok_or_else(|| format!("the count must be between 1 and {MAX_COPIES}"))?;
+        let cr = match self.cr {
+            Some(cr) => cr,
+            None => ChallengeRating::from_eighths(0).map_err(|error| error.to_string())?,
+        };
+        let kind = if self.npc {
+            EntityKind::Npc
+        } else {
+            EntityKind::Monster
+        };
+        let mut builder = StatblockBuilder::creature(cr);
+        builder.abilities(self.abilities).hp(hp, hp);
+        builder.override_stat(stat_key("ac")?, OverrideValue::Int(ac));
+        builder.notes(self.text.clone());
+        let body = build(builder)?;
+        copy_names(base, count, taken)
+            .iter()
+            .map(|name| {
+                let id = EntityId::new();
+                create(body.clone(), kind, name, seat, id).map(|command| (id, command))
+            })
+            .collect()
+    }
+}
+
+/// Names for `count` copies of `base` that do not repeat one in `taken`.
+///
+/// A single creature keeps the plain name while it is free.
+#[must_use]
+pub fn copy_names(base: &str, count: usize, taken: &[String]) -> Vec<String> {
+    if count == 1 && !taken.iter().any(|name| name == base) {
+        return vec![base.to_owned()];
+    }
+    (1usize..)
+        .map(|number| format!("{base} {number}"))
+        .filter(|name| !taken.contains(name))
+        .take(count)
+        .collect()
+}
+
+/// The note form.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NoteDraft {
+    /// Note title.
+    pub name: String,
+    /// Note text.
+    pub text: String,
+}
+
+impl NoteDraft {
+    /// Builds the creation command.
+    ///
+    /// # Errors
+    ///
+    /// A display message when the title or text is empty.
+    pub fn command(&self, seat: Seat<'_>) -> Result<CommandDto, String> {
+        let name = document_name(&self.name)?;
+        let text = self.text.trim();
+        if text.is_empty() {
+            return Err("the note is empty".to_owned());
+        }
+        let body = NoteBody {
+            text: text.to_owned(),
+        };
+        create(body, EntityKind::Note, name, seat, EntityId::new())
+    }
+}
+
+fn build(builder: StatblockBuilder) -> Result<StatblockBody, String> {
+    builder
+        .build()
+        .map_err(|error| format!("could not build the sheet: {error}"))
+}
+
+/// Wraps a body in a new document owned by the acting player.
+fn create<B>(
+    body: B,
+    kind: EntityKind,
+    name: &str,
+    seat: Seat<'_>,
+    id: EntityId,
+) -> Result<CommandDto, String>
+where
+    B: Body,
+    AnyEntity: From<Entity<B>>,
+{
+    let mut entity = Entity::builder(kind, id, name, seat.actor, body)
+        .build()
+        .map_err(|error| format!("could not build {name}: {error}"))?;
+    entity.ruleset = seat.ruleset.clone();
+    Ok(CommandDto::CreateEntity {
+        entity: Box::new(AnyEntity::from(entity)),
+    })
+}
+
+fn document_name(raw: &str) -> Result<&str, String> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err("name is required".to_owned());
+    }
+    if name.chars().count() > 110 {
+        return Err("name must be at most 110 characters".to_owned());
+    }
+    Ok(name)
+}
+
+fn number(raw: &str, label: &str, min: i32, max: i32) -> Result<i32, String> {
+    raw.trim()
+        .parse::<i32>()
+        .ok()
+        .filter(|value| (min..=max).contains(value))
+        .ok_or_else(|| format!("{label} must be between {min} and {max}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use localtt_core::types::RestKind;
+
+    use super::*;
+
+    const NOW: i64 = 600;
+
+    fn at(seconds: i64) -> CampaignTime {
+        CampaignTime::from_seconds(seconds)
+    }
+
+    fn status(kind: StatusKind, duration: StatusDuration) -> Status {
+        Status {
+            id: StatusId::new(),
+            kind,
+            name: "Bless".to_owned(),
+            reference: None,
+            text: None,
+            started_at: at(0),
+            duration,
+            source: None,
+            modifiers: Vec::new(),
+        }
+    }
+
+    fn timed(seconds: i64) -> StatusDuration {
+        StatusDuration::Timed {
+            expires_at: at(NOW + seconds),
+        }
+    }
+
+    fn ruleset() -> RulesetId {
+        RulesetId::parse(RulesetId::DND5E_2014).expect("the ruleset parses")
+    }
+
+    fn created(command: &CommandDto) -> &Entity<StatblockBody> {
+        match command {
+            CommandDto::CreateEntity { entity } => match entity.as_ref() {
+                AnyEntity::Statblock(entity) => entity,
+                other => panic!("expected a statblock, got {other:?}"),
+            },
+            other => panic!("expected a creation, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn marks_count_the_rounds_that_are_left() {
+        let left = |duration| {
+            status_marks(&[status(StatusKind::Effect, duration)], at(NOW))[0]
+                .left
+                .clone()
+        };
+
+        assert_eq!(left(timed(18)).as_deref(), Some("3 rd"));
+        assert_eq!(left(timed(13)).as_deref(), Some("3 rd"));
+        assert_eq!(left(timed(3_600)).as_deref(), Some("60 min"));
+        assert_eq!(left(timed(28_800)).as_deref(), Some("8 h"));
+        assert_eq!(left(timed(0)).as_deref(), Some("ended"));
+        assert_eq!(left(StatusDuration::Indefinite), None);
+        assert_eq!(
+            left(StatusDuration::UntilRest {
+                rest: RestKind::Short
+            })
+            .as_deref(),
+            Some("until rest")
+        );
+    }
+
+    #[test]
+    fn an_expired_concentration_no_longer_counts() {
+        let running = status(StatusKind::Concentration, timed(6));
+        let over = status(StatusKind::Concentration, timed(0));
+
+        assert!(is_concentrating(&[running], at(NOW)));
+        assert!(!is_concentrating(std::slice::from_ref(&over), at(NOW)));
+        assert!(status_marks(&[over], at(NOW))[0].ended);
+    }
+
+    #[test]
+    fn the_concentration_dc_is_half_the_damage_but_at_least_ten() {
+        assert_eq!(concentration_dc(3), 10);
+        assert_eq!(concentration_dc(21), 10);
+        assert_eq!(concentration_dc(22), 11);
+    }
+
+    #[test]
+    fn the_hp_box_reads_damage_and_healing() {
+        let id = EntityId::new();
+        let damage = CommandDto::ApplyDamage {
+            entity: id,
+            amount: 8,
+            expected_rev: None,
+        };
+
+        assert_eq!(hp_entry_command(id, " 8 "), Ok(damage.clone()));
+        assert_eq!(hp_entry_command(id, "-8"), Ok(damage));
+        assert_eq!(
+            hp_entry_command(id, "+5"),
+            Ok(CommandDto::Heal {
+                entity: id,
+                amount: 5,
+                expected_rev: None,
+            })
+        );
+        assert!(hp_entry_command(id, "").is_err());
+        assert!(hp_entry_command(id, "+-5").is_err());
+    }
+
+    #[test]
+    fn a_save_halves_damage_and_nothing_else() {
+        let id = EntityId::new();
+        let amount = |command| match command {
+            CommandDto::ApplyDamage { amount, .. } | CommandDto::Heal { amount, .. } => amount,
+            other => panic!("unexpected command {other:?}"),
+        };
+
+        assert_eq!(amount(HpChange::Damage.command(id, 27, true)), 13);
+        assert_eq!(amount(HpChange::Damage.command(id, 27, false)), 27);
+        assert_eq!(amount(HpChange::Heal.command(id, 27, true)), 27);
+    }
+
+    #[test]
+    fn a_status_lasts_the_entered_rounds() {
+        let draft = StatusDraft {
+            name: " prone ".to_owned(),
+            rounds: "2".to_owned(),
+            concentration: false,
+        };
+
+        let command = draft
+            .command(EntityId::new(), at(NOW))
+            .expect("the draft is valid");
+
+        let CommandDto::AddStatus { status, .. } = command else {
+            panic!("expected a plain status");
+        };
+        assert_eq!(status.kind, StatusKind::Condition);
+        assert_eq!(status.name, "prone");
+        assert_eq!(status.duration, timed(12));
+    }
+
+    #[test]
+    fn a_concentration_status_replaces_the_old_one() {
+        let draft = StatusDraft {
+            name: "Hold Person".to_owned(),
+            rounds: String::new(),
+            concentration: true,
+        };
+
+        let command = draft
+            .command(EntityId::new(), at(NOW))
+            .expect("the draft is valid");
+
+        let CommandDto::BeginConcentration { status, .. } = command else {
+            panic!("expected concentration");
+        };
+        assert_eq!(status.kind, StatusKind::Concentration);
+        assert_eq!(status.duration, StatusDuration::Indefinite);
+    }
+
+    #[test]
+    fn a_status_needs_a_name_and_sane_rounds() {
+        let draft = |name: &str, rounds: &str| StatusDraft {
+            name: name.to_owned(),
+            rounds: rounds.to_owned(),
+            concentration: false,
+        };
+
+        assert!(draft(" ", "1").command(EntityId::new(), at(NOW)).is_err());
+        assert!(
+            draft("Prone", "0")
+                .command(EntityId::new(), at(NOW))
+                .is_err()
+        );
+        assert!(
+            draft("Prone", "soon")
+                .command(EntityId::new(), at(NOW))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn death_save_boxes_fill_and_empty() {
+        let none = DeathSaves::default();
+
+        let two = toggle_death_save(none, false, 1);
+        assert_eq!((two.successes, two.failures), (0, 2));
+        assert_eq!(toggle_death_save(two, false, 1).failures, 1);
+        assert_eq!(toggle_death_save(two, true, 0).successes, 1);
+    }
+
+    #[test]
+    fn copies_continue_the_numbering() {
+        let taken = ["Goblin".to_owned(), "Goblin 2".to_owned()];
+
+        assert_eq!(copy_names("Goblin", 1, &[]), ["Goblin"]);
+        assert_eq!(copy_names("Goblin", 1, &taken), ["Goblin 1"]);
+        assert_eq!(copy_names("Goblin", 2, &taken), ["Goblin 1", "Goblin 3"]);
+    }
+
+    #[test]
+    fn a_quick_player_carries_the_paper_values() {
+        let draft = QuickPlayerDraft {
+            name: "Borin".to_owned(),
+            ac: "18".to_owned(),
+            max_hp: "31".to_owned(),
+            passive: "13".to_owned(),
+        };
+        let ruleset = ruleset();
+        let actor = PlayerId::new();
+
+        let command = draft
+            .command(Seat {
+                actor,
+                ruleset: &ruleset,
+            })
+            .expect("the draft is valid");
+
+        let entity = created(&command);
+        assert_eq!(entity.kind(), EntityKind::Pc);
+        assert_eq!(entity.owner, actor);
+        assert_eq!(entity.body.hp.current, 31);
+        let value = |key| {
+            entity
+                .body
+                .overrides
+                .get(&stat_key(key).expect("the key parses"))
+        };
+        assert_eq!(value("ac"), Some(&OverrideValue::Int(18)));
+        assert_eq!(value("passive.perception"), Some(&OverrideValue::Int(13)));
+    }
+
+    #[test]
+    fn creature_copies_get_their_own_ids_and_names() {
+        let ruleset = ruleset();
+        let seat = Seat {
+            actor: PlayerId::new(),
+            ruleset: &ruleset,
+        };
+        let draft = CreatureDraft {
+            name: "Goblin".to_owned(),
+            ac: "15".to_owned(),
+            max_hp: "7".to_owned(),
+            count: "3".to_owned(),
+            ..CreatureDraft::default()
+        };
+
+        let commands = draft.commands(seat, &[]).expect("the draft is valid");
+
+        assert_eq!(commands.len(), 3);
+        for (index, (id, command)) in commands.iter().enumerate() {
+            let entity = created(command);
+            assert_eq!(entity.id, *id);
+            assert_eq!(entity.name, format!("Goblin {}", index + 1));
+            assert_eq!(entity.kind(), EntityKind::Monster);
+        }
+        assert_ne!(commands[0].0, commands[1].0);
+
+        let too_many = CreatureDraft {
+            count: "21".to_owned(),
+            ..draft
+        };
+        assert!(too_many.commands(seat, &[]).is_err());
+    }
+}

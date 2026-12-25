@@ -1,6 +1,7 @@
 //! Dice, clock, feed and reference panels.
 
 use leptos::prelude::*;
+use localtt_core::types::Audience;
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
@@ -17,9 +18,25 @@ pub(super) fn CommandPanel(state: RwSignal<AppState>) -> impl IntoView {
     let expression = RwSignal::new("1d20".to_owned());
     let clock_amount = RwSignal::new("10".to_owned());
     let clock_unit = RwSignal::new(ClockUnit::Minutes);
+    let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
+    let in_the_open = RwSignal::new(false);
+    // Players follow the campaign default; the DM decides roll by roll.
+    let audience = move || {
+        is_dm.get_untracked().then(|| {
+            if in_the_open.get_untracked() {
+                Audience::Public
+            } else {
+                Audience::RollerAndDm
+            }
+        })
+    };
     let roll = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
-        match commands::roll_command(&expression.get(), state.with(|state| state.selected)) {
+        match commands::roll_command(
+            &expression.get(),
+            state.with(|state| state.selected),
+            audience(),
+        ) {
             Ok(command) => execute_command(state, command),
             Err(message) => state.update(|state| state.fail(message)),
         }
@@ -54,6 +71,23 @@ pub(super) fn CommandPanel(state: RwSignal<AppState>) -> impl IntoView {
                     />
                 </label>
                 <p class="muted">{move || format!("for {}", target())}</p>
+                {move || {
+                    is_dm
+                        .get()
+                        .then(|| {
+                            view! {
+                                <label class="check">
+                                    <input
+                                        type="checkbox"
+                                        data-testid="roll-public"
+                                        prop:checked=move || in_the_open.get()
+                                        on:change=move |event| in_the_open.set(event_target_checked(&event))
+                                    />
+                                    <span>"Show players the result"</span>
+                                </label>
+                            }
+                        })
+                }}
                 <button type="submit" data-testid="roll-button" disabled=move || state.with(|state| state.busy)>
                     "Roll dice"
                 </button>
@@ -104,7 +138,16 @@ pub(super) fn FeedPanel(state: RwSignal<AppState>) -> impl IntoView {
                 .feed
                 .iter()
                 .rev()
-                .map(|entry| (entry.id, format::feed_line(entry, roster)))
+                .map(|entry| {
+                    let subject = entry
+                        .entity
+                        .and_then(|id| state.entity(id))
+                        .map(format::entity_name);
+                    (
+                        entry.id,
+                        format::feed_line(entry, roster, subject.as_deref()),
+                    )
+                })
                 .collect::<Vec<_>>()
         })
     });
@@ -119,7 +162,7 @@ pub(super) fn FeedPanel(state: RwSignal<AppState>) -> impl IntoView {
             }}
             <For
                 each=move || lines.get()
-                key=|(id, _)| *id
+                key=|line| line.clone()
                 children=move |(id, line)| {
                     view! { <p class="feed-line" data-feed-id=id.get().to_string()>{line}</p> }
                 }
