@@ -80,6 +80,16 @@ async fn browser_edits_and_deletes_documents() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_simple_view_is_enough_to_play() {
+    let mut journey = Journey::start("browser-simple", "Browser Simple")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = simple_view(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_reconnects_and_resyncs() {
     let mut journey = Journey::start("browser-resync", "Browser Resync")
         .await
@@ -596,6 +606,110 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_count("[data-testid='entity-row']", 2)
         .await
         .context("the living goblin and the note stay")?;
+    Ok(())
+}
+
+async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
+    let browser = journey.browser();
+    browser
+        .enter_simple_campaign(journey.server().token())
+        .await?;
+    browser
+        .wait_attr("[data-testid='shell']", "data-detail", "simple")
+        .await
+        .context("a new browser starts with the simple view")?;
+
+    // A whole battle without the expanded view.
+    flows::add_paper_player(browser, "Borin", "18", "30", "13").await?;
+    let borin = card_id(browser, "Borin").await?;
+    browser
+        .click("[data-testid='battle-setup'] summary")
+        .await?;
+    browser
+        .fill("[data-testid='initiative-add-value']", "40")
+        .await?;
+    browser.click("[data-testid='initiative-add']").await?;
+    flows::add_goblins_to_battle(browser, "1").await?;
+    browser
+        .wait_count("[data-testid='initiative-row']", 2)
+        .await?;
+    let goblin = card_id(browser, "Goblin").await?;
+    browser.click("[data-testid='initiative-advance']").await?;
+    browser
+        .wait_for(&row(&borin, "initiative-current"))
+        .await
+        .context("the row shows whose turn it is")?;
+    browser
+        .fill(&row(&goblin, "initiative-hp"), &format!("3{ENTER}"))
+        .await?;
+    browser
+        .wait_text(&row(&goblin, "overview-hp"), "4/7")
+        .await?;
+    for hidden in [
+        "initiative-select",
+        "turn-card",
+        "clock-form",
+        "character-create",
+    ] {
+        ensure!(
+            browser.count(&format!("[data-testid='{hidden}']")).await? == 0,
+            "the simple view shows {hidden}"
+        );
+    }
+
+    // Being down is a fact, so it shows; the boxes to tick do not.
+    browser
+        .fill(&row(&borin, "initiative-hp"), &format!("30{ENTER}"))
+        .await?;
+    browser
+        .wait_text(&row(&borin, "life-state"), "dying")
+        .await
+        .context("the simple view says that a player is down")?;
+    ensure!(
+        browser.count(&row(&borin, "death-saves")).await? == 0,
+        "the simple view shows death save boxes"
+    );
+
+    // Switching keeps the battle, and a status set there stays visible.
+    browser.show_detail("expanded").await?;
+    browser.click(&row(&goblin, "initiative-select")).await?;
+    browser.fill("[data-testid='status-name']", "Prone").await?;
+    browser.click("[data-testid='status-add']").await?;
+    browser
+        .wait_text(&row(&goblin, "status-chip"), "Prone")
+        .await?;
+    browser.wait_idle().await?;
+    browser.show_detail("simple").await?;
+    browser
+        .wait_text(&row(&goblin, "status-chip"), "Prone")
+        .await
+        .context("a status in effect shows in the simple view")?;
+    ensure!(
+        browser.local_storage("localtt.detail").await?.as_deref() == Some("simple"),
+        "the browser remembers the view"
+    );
+
+    browser.click(&row(&borin, "initiative-open")).await?;
+    browser
+        .wait_text("[data-testid='entity-name']", "Borin")
+        .await?;
+    browser
+        .wait_for("[data-testid='edit-button']")
+        .await
+        .context("a sheet can be edited in the simple view")?;
+    ensure!(
+        browser.count("details.derived").await? == 0,
+        "the simple view shows the derived values"
+    );
+
+    // The row is narrow now; its damage box must still be on the page.
+    let inside = browser
+        .fits_inside(
+            &row(&goblin, "initiative-hp"),
+            "[data-testid='initiative-panel']",
+        )
+        .await?;
+    ensure!(inside, "the damage box leaves the narrow battle panel");
     Ok(())
 }
 

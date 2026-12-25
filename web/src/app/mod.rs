@@ -5,6 +5,7 @@ mod battle;
 mod create;
 mod debug;
 mod desk;
+mod detail;
 mod edit;
 mod entities;
 mod initiative;
@@ -39,7 +40,10 @@ pub fn start() {
 
 #[component]
 fn App() -> impl IntoView {
-    let state = RwSignal::new(AppState::default());
+    let state = RwSignal::new(AppState {
+        detail: detail::Detail::stored(),
+        ..AppState::default()
+    });
     let token_input = RwSignal::new(String::new());
 
     // A join link replaces the login input only when this browser has no
@@ -521,6 +525,10 @@ mod tests {
         assert!(state.is_concentrating(id));
 
         state.prompt_concentration(id, 8);
+        assert!(state.concentration.is_empty(), "the simple view never asks");
+
+        state.set_detail(detail::Detail::Expanded);
+        state.prompt_concentration(id, 8);
         state.prompt_concentration(id, 30);
 
         assert_eq!(state.concentration.len(), 1);
@@ -544,6 +552,7 @@ mod tests {
         let root: web_sys::HtmlElement = root.unchecked_into();
         let state = RwSignal::new(AppState {
             session: Session::Ready,
+            detail: detail::Detail::Expanded,
             ..state_for(Role::Dm)
         });
         let _shell = mount_to(root.clone(), move || {

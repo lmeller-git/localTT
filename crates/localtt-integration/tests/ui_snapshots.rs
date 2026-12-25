@@ -249,6 +249,22 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
     browser.scroll_top().await?;
     scenario.capture(browser, "sheet-edit", DESKTOP).await?;
     browser.click("[data-testid='edit-cancel']").await?;
+    browser.wait_idle().await?;
+
+    browser.show_detail("simple").await?;
+    browser.scroll_top().await?;
+    scenario.capture(browser, "simple-sheet", DESKTOP).await?;
+    browser.click("[data-testid='detail-close']").await?;
+    browser.scroll_top().await?;
+    scenario.capture(browser, "simple-battle", DESKTOP).await?;
+    scenario.capture(browser, "simple-battle", MOBILE).await?;
+    browser
+        .set_window_size(DESKTOP.width(), DESKTOP.height())
+        .await?;
+    browser.show_detail("expanded").await?;
+    browser
+        .click_text("[data-testid='initiative-open']", "Aria Vale")
+        .await?;
     browser.wait_idle().await
 }
 

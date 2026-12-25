@@ -63,7 +63,7 @@ DM browser stays open.
 
 ## Journeys
 
-`just e2e` runs seventeen journeys, each against its own fresh campaign:
+`just e2e` runs eighteen journeys, each against its own fresh campaign:
 
 | Test | Covers |
 |---|---|
@@ -73,6 +73,7 @@ DM browser stays open.
 | `browser_initiative_queue` | adding a participant, starting the encounter without a clock tick, advancing through the first turn, wrapping into the next round, and clearing the order |
 | `browser_dm_runs_a_battle` | a quick player from a paper sheet, typed initiative, two goblins from the reference rolled in, damage and healing from a row, one amount on several rows with half for a save, a timed status running out after a round, the concentration save prompt, a player going from dying to stable and back, and a sheet opening beside the tracker |
 | `browser_edits_and_deletes_documents` | unsaved note text surviving a switch to another document, a renamed and rewritten note, a changed AC and maximum on a sheet, deletion asking first, and clearing fallen monsters once they are out of the battle |
+| `browser_simple_view_is_enough_to_play` | a new browser starting in the simple view, a battle run in it without any expanded control, facts such as dying and a status still showing, switching both ways mid-battle, and the remembered choice |
 | `browser_reconnects_and_resyncs` | a server restart on the same origin, a command applied while no client is subscribed, and the reconnect resyncing the sheet over REST |
 | `browser_restart_keeps_the_campaign` | save, restart on the same data directory, page reload with the stored token, and the campaign, character and hit points intact |
 | `browser_rejects_a_wrong_token` | an empty submission, a rejected token explained on the login form with no shell and nothing stored, then the correct token loading the campaign |
@@ -136,6 +137,9 @@ The browser UI exposes stable hooks for tests:
 - `data-state="ready"` on the top bar once the campaign view has loaded.
 - `data-view` on the top bar: `dm` or `play`, matching the `/dm` or `/play`
   address the client moves to after sign-in.
+- `data-detail` on the top bar: `simple` or `expanded`; `detail-button` switches.
+  `Browser::enter_campaign` turns the expanded view on, `enter_simple_campaign`
+  does not.
 - `theme-button` toggles `data-theme` on `<html>` between `daylight` and
   `candlelight`.
 - `data-busy` on the top bar while a command or save is in flight.

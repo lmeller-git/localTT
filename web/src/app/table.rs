@@ -6,6 +6,7 @@ use wasm_bindgen_futures::spawn_local;
 
 use super::{
     api::{execute_command, open_content, search_content},
+    detail::ExpandedOnly,
     state::AppState,
 };
 use crate::{
@@ -92,6 +93,7 @@ pub(super) fn CommandPanel(state: RwSignal<AppState>) -> impl IntoView {
                     "Roll dice"
                 </button>
             </form>
+            <ExpandedOnly state>
             <form class="command-form" data-testid="clock-form" on:submit=advance_clock>
                 <span class="label">"Advance clock"</span>
                 <div class="field-row">
@@ -122,6 +124,7 @@ pub(super) fn CommandPanel(state: RwSignal<AppState>) -> impl IntoView {
                     </button>
                 </div>
             </form>
+            </ExpandedOnly>
         </section>
     }
 }
