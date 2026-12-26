@@ -22,6 +22,7 @@
 ├── .github/workflows/      # check, test, safety, scheduled CI
 ├── .cargo/config.toml
 ├── .opencode/skills/       # spec, skeleton, implement, test, optimize, review skills
+├── fixtures/campaigns/     # one export bundle per schema version; README.md has the rules
 ├── web/                    # nested Leptos CSR workspace; builds web/dist for --web-dir
 └── crates/
     ├── localtt-core/       # domain: types/ (serde data model) + builders/ + dice/ (parser); DESIGN.md
@@ -34,7 +35,7 @@
 
 Dependency direction: `server` -> `protocol`, `engine`, `adapter`, `core`; `web` -> `protocol`, `core`; `protocol` -> `core` (and `engine`, only behind its `engine` feature, for the conversions); `adapter` -> `engine`, `core`; `engine` -> `core`. The engine owns its ports; `core` stays I/O-free. `localtt-integration` consumes `core` and, as dev-dependencies, `engine`/`adapter`.
 
-The `fixtures/campaigns/` tree is not present yet (see `TODO.md`). The TUI is frozen: keep it compiling, add no features (`ARCH-41`).
+The TUI is frozen: keep it compiling, add no features (`ARCH-41`).
 
 ## Overview
 

@@ -132,6 +132,10 @@ as a real session would (fixtures -> store -> executor with the shipped
 multi-actor authorization matrix over command-generated feed entries, and the
 failure atomicity of refused commands.
 
+`tests/campaign_fixtures.rs` pins the stored format: the bundle committed for the
+current schema version equals what this build writes, and every older one loads
+(see [`fixtures/campaigns/README.md`](../../fixtures/campaigns/README.md)).
+
 `tests/browser_e2e.rs` and `tests/ui_snapshots.rs` are the ignored browser
 layers. Both run the real server in-process with `web/dist` and headless
 Firefox; the harness lives in `tests/support/`. See
@@ -147,8 +151,3 @@ The three-pass review (API, performance, test critique) is closed. Its outcomes
 are folded into the code, the builder contract in
 [`crates/localtt-core/DESIGN.md`](../localtt-core/DESIGN.md), and the decision
 log.
-
-## 8. Deferred work
-
-- **Fixed-string determinism pin:** a `party()` serialization asserted against the
-  committed fixture campaign; see [`TODO.md`](../../TODO.md).

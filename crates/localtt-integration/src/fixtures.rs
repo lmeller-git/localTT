@@ -178,7 +178,8 @@ pub fn golden_wizard(owner: PlayerId) -> StatblockEntity {
                 content_ref("srd2014:race/high-elf", "High Elf").expect("a literal race ref"),
             )),
             background: Some(RefOrText::Ref(
-                content_ref("srd2014:background/sage", "Sage").expect("a literal background ref"),
+                content_ref("srd2014:background/acolyte", "Acolyte")
+                    .expect("a literal background ref"),
             )),
             alignment: "Neutral Good".to_owned(),
         })
