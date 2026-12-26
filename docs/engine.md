@@ -230,7 +230,10 @@ level. Wizard and Cleric levels sum; Warlock levels do not. Pact slots come from
 the Pact Magic table at warlock level. Levels above 20 clamp to the table end.
 
 Hit-dice pools sum class levels by die: Wizard 1d6, Cleric 1d8, Fighter 1d10,
-Warlock 1d8. A class name outside those four warns `UnmodeledClass` and
+Warlock 1d8. When `EditStatblock` changes the class lines, a stored slot or
+hit-die tracker whose constant maximum equals what the old lines granted moves to
+what the new lines grant, and what was spent stays spent. A maximum set by hand,
+and a tracker of a kind the new lines no longer grant, stay as they are. A class name outside those four warns `UnmodeledClass` and
 contributes no slots or hit dice, but its levels still count toward total level
 and proficiency bonus. Half/third casters, subclasses, unarmored defense and a
 content-driven ruleset bundle are deferred.

@@ -96,7 +96,7 @@ async fn run_scenario(
         "equipped",
     )
     .await?;
-    add_slot_tracker(browser).await?;
+    spend_slot(browser).await?;
     add_spell_from_search(
         browser,
         "fire",
@@ -384,16 +384,16 @@ async fn add_item_from_search(
     Ok(())
 }
 
-async fn add_slot_tracker(browser: &Browser) -> anyhow::Result<()> {
+async fn spend_slot(browser: &Browser) -> anyhow::Result<()> {
     browser
-        .click("[data-testid='slot-add-tracker']")
+        .click("[data-testid='slot-entry'][data-kind='spell-1'] [data-testid='box-spend']")
         .await
-        .context("the derived capacity offers a tracker")?;
+        .context("a slot box can be ticked")?;
     browser.wait_idle().await?;
     browser
-        .wait_count("[data-testid='slot-row']", 1)
+        .wait_count("[data-testid='spell-panel'] [data-testid='box-restore']", 1)
         .await
-        .context("the slot tracker is added")?;
+        .context("the slot is spent")?;
     Ok(())
 }
 

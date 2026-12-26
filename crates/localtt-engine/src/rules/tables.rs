@@ -7,8 +7,10 @@ use localtt_core::types::{
     Ability,
     ChallengeRating,
     EntityId,
+    Formula,
     Profile,
     RefOrText,
+    ResourceKind,
     Skill,
     StatblockEntity,
 };
@@ -128,6 +130,44 @@ pub(super) fn class_tables(classes: &[(String, i32)], entity: EntityId) -> Class
         pact: pact_slots(warlock_level),
         hit_dice,
         warnings,
+    }
+}
+
+impl ClassTables {
+    /// How many of `kind` the classes grant; `None` when they grant none.
+    fn capacity(&self, kind: ResourceKind) -> Option<i32> {
+        match kind {
+            ResourceKind::SpellSlot { level } => {
+                self.spell.get(&u8::try_from(level).ok()?).copied()
+            }
+            ResourceKind::PactSlot => self.pact.map(|pact| pact.count),
+            ResourceKind::HitDie { sides } => {
+                self.hit_dice.get(&u8::try_from(sides).ok()?).copied()
+            }
+            ResourceKind::Feature | ResourceKind::Item | ResourceKind::Other => None,
+        }
+    }
+}
+
+/// Moves slot and hit-die trackers along when the class lines change.
+///
+/// Only a tracker whose maximum equals what `before` granted follows, so a
+/// maximum set by hand stays. What was spent stays spent.
+pub(crate) fn follow_class_lines(before: &StatblockEntity, after: &mut StatblockEntity) {
+    let old = class_tables(&class_snapshots(before), before.id);
+    let new = class_tables(&class_snapshots(after), after.id);
+    for resource in &mut after.body.resources {
+        let Formula::Const(max) = resource.max else {
+            continue;
+        };
+        if old.capacity(resource.kind) != Some(max) {
+            continue;
+        }
+        if let Some(granted) = new.capacity(resource.kind) {
+            let spent = max.saturating_sub(resource.current);
+            resource.max = Formula::Const(granted);
+            resource.current = granted.saturating_sub(spent).max(0);
+        }
     }
 }
 

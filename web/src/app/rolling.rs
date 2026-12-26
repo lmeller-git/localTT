@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use localtt_core::types::{Audience, EntityId, StatKey};
-use localtt_protocol::CommandDto;
+use localtt_protocol::{CommandDto, FeedEntryViewDto};
 
 use super::{api::run_task, state::AppState};
 use crate::{combat, format};
@@ -21,12 +21,17 @@ pub(super) fn audience(state: &AppState) -> Option<Audience> {
 pub(super) fn roll(state: RwSignal<AppState>, label: String, command: CommandDto) {
     run_task(state, move |sender| async move {
         let applied = sender.send(&command).await?;
-        if let Some(roll) = combat::first_roll(&applied.feed) {
-            let slip = format::roll_slip(label, roll);
-            state.update(|state| state.last_roll = Some(slip));
-        }
+        show(state, label, &applied.feed);
         Ok(())
     });
+}
+
+/// Shows the roll in a command's feed entries under `label`.
+pub(super) fn show(state: RwSignal<AppState>, label: String, feed: &[FeedEntryViewDto]) {
+    if let Some(roll) = combat::first_roll(feed) {
+        let slip = format::roll_slip(label, roll);
+        state.update(|state| state.last_roll = Some(slip));
+    }
 }
 
 /// Rolls `1d20` with everything the sheet adds to `stat`.

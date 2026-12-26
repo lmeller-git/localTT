@@ -1016,16 +1016,6 @@ small {
   background: var(--ink);
 }
 
-.slot-actions {
-  display: inline-flex;
-  gap: 0.25rem;
-  margin-left: auto;
-}
-
-.slot-actions button {
-  padding: 0.05rem 0.45rem;
-}
-
 .slot-entry {
   border-bottom: 1px solid var(--rule-soft);
 }
@@ -1883,7 +1873,7 @@ button.danger {
   font-size: 0.8rem;
 }
 
-.death-saves .pip {
+button.pip {
   width: 1.1rem;
   height: 1.1rem;
   min-height: 0;
@@ -1891,7 +1881,7 @@ button.danger {
   background: var(--field);
 }
 
-.death-saves .pip.filled {
+button.pip.filled {
   background: var(--ink);
 }
 
@@ -2495,6 +2485,26 @@ button.check-row.roll .check-label,
 button.ability.roll small {
   text-decoration: underline dotted 1px;
   text-underline-offset: 0.2em;
+}
+
+/* A box on a sheet the person may only read is no less of a fact. */
+button.pip:disabled {
+  opacity: 1;
+}
+
+.slot-row .pips {
+  flex-wrap: wrap;
+}
+
+[data-testid="hit-dice"] .slot-name {
+  min-width: 2rem;
+}
+
+.hit-die-roll {
+  margin-left: auto;
+  white-space: nowrap;
+  padding: 0.05rem 0.45rem;
+  font-size: 0.85rem;
 }
 
 /* The slip with the last roll, on top of the page. */

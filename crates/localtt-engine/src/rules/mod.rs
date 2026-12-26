@@ -36,6 +36,7 @@ use localtt_core::types::{
     StatblockEntity,
     StatusId,
 };
+pub(crate) use tables::follow_class_lines;
 pub use weapons::{DerivedAttack, WeaponAttackKind};
 
 use crate::{

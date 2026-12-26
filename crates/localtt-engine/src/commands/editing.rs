@@ -27,7 +27,7 @@ use super::{
     one_upsert,
     stamp,
 };
-use crate::{error::EngineError, state::WorkingSet};
+use crate::{error::EngineError, rules, state::WorkingSet};
 
 /// The longest entity name, in characters after trimming.
 const MAX_ENTITY_NAME: usize = 200;
@@ -133,9 +133,12 @@ pub(super) fn edit_statblock_command(
     let mut statblock = load_statblock(state, entity, expected_rev)?;
     validate_edit(edit)?;
     validate_creature_fields(statblock.body.profile, edit)?;
-    let before = statblock.body.clone();
+    let before = statblock.clone();
     apply_edit(&mut statblock.body, edit);
-    if statblock.body == before {
+    if edit.levels.is_some() {
+        rules::follow_class_lines(&before, &mut statblock);
+    }
+    if statblock.body == before.body {
         return Ok(Transition::empty());
     }
     let mut document = AnyEntity::from(statblock);
@@ -432,6 +435,8 @@ mod tests {
             Biography,
             Campaign,
             ChallengeRating,
+            ClassLevel,
+            ClassLevelId,
             Coins,
             DiceResult,
             Entity,
@@ -440,13 +445,18 @@ mod tests {
             FeatureCategory,
             FeatureEntry,
             FeatureEntryId,
+            Formula,
             HandoutBody,
             Identity,
             InlineItem,
             ItemKind,
             NoteBody,
             PlayerId,
+            Recharge,
             RefOrText,
+            Resource,
+            ResourceId,
+            ResourceKind,
             Size,
             StatGroup,
             StatblockEntity,
@@ -806,6 +816,62 @@ mod tests {
         assert_eq!(body.proficiencies.languages, "Elvish");
         assert_eq!(body.coins, coins);
         assert_eq!(body.biography, biography);
+    }
+
+    #[test]
+    fn a_new_level_moves_trackers_that_follow_the_class() {
+        let (campaign, dm) = campaign();
+        let mut target = creature(dm, "Aria");
+        let line = ClassLevel {
+            id: ClassLevelId::new(),
+            class: RefOrText::Text("Wizard".to_owned()),
+            level: 3,
+            subclass: None,
+        };
+        target.body.levels = vec![line.clone()];
+        let tracker = |kind, max, current| Resource {
+            id: ResourceId::new(),
+            name: "tracker".to_owned(),
+            kind,
+            max: Formula::Const(max),
+            current,
+            recharge: Recharge::Long,
+        };
+        target.body.resources = vec![
+            tracker(ResourceKind::SpellSlot { level: 2 }, 2, 1),
+            tracker(ResourceKind::HitDie { sides: 6 }, 3, 3),
+            tracker(ResourceKind::SpellSlot { level: 1 }, 7, 2),
+        ];
+        let id = target.id;
+        let state = state_with(campaign, vec![target.into()]);
+
+        let transition = run(
+            &state,
+            &Command::EditStatblock {
+                entity: id,
+                edit: Box::new(StatblockEdit {
+                    levels: Some(vec![ClassLevel { level: 4, ..line }]),
+                    ..StatblockEdit::default()
+                }),
+                expected_rev: None,
+            },
+        )
+        .expect("the level is valid");
+
+        let counts = edited(&transition)
+            .resources
+            .iter()
+            .map(|resource| (resource.max.clone(), resource.current))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            counts,
+            [
+                (Formula::Const(3), 2),
+                (Formula::Const(4), 4),
+                (Formula::Const(7), 2),
+            ],
+            "one spent slot stays spent, and a maximum set by hand stays"
+        );
     }
 
     #[test]

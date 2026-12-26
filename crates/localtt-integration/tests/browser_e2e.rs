@@ -717,7 +717,10 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the form closes once it is saved")?;
 
+    // The paper sheet needs no expanded control.
+    browser.show_detail("simple").await?;
     fill_paper_boxes(browser).await?;
+    browser.show_detail("expanded").await?;
 
     // Deleting asks first.
     browser.click("[data-testid='delete-button']").await?;
@@ -801,6 +804,33 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
             .await
             .with_context(|| format!("the sheet shows {text}"))?;
     }
+
+    // The class brings its hit dice, and a level more brings one more.
+    let dice = "[data-testid='slot-entry'][data-kind='hit-10']";
+    browser.wait_text(dice, "3/3").await?;
+    browser.click("[data-testid='hit-die-roll']").await?;
+    browser
+        .wait_text("[data-testid='roll-slip']", "Hit die d10")
+        .await
+        .context("a hit die is rolled")?;
+    browser
+        .wait_text(dice, "2/3")
+        .await
+        .context("the rolled die is spent")?;
+    browser.wait_idle().await?;
+    browser
+        .click(&format!("{dice} [data-testid='box-spend']"))
+        .await?;
+    browser.wait_text(dice, "1/3").await?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='edit-button']").await?;
+    browser.fill("[data-testid='edit-level']", "4").await?;
+    browser.click("[data-testid='edit-save']").await?;
+    browser
+        .wait_text(dice, "2/4")
+        .await
+        .context("a new level adds a hit die and keeps the spent ones spent")?;
+    browser.wait_idle().await?;
 
     // Every number of a check rolls it.
     for (button, slip) in [
@@ -923,7 +953,7 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         );
     }
 
-    // Being down is a fact, so it shows; the boxes to tick do not.
+    // Death saves are on the paper sheet, so their boxes are here too.
     browser
         .fill(&row(&borin, "initiative-hp"), &format!("30{ENTER}"))
         .await?;
@@ -931,10 +961,12 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text(&row(&borin, "life-state"), "dying")
         .await
         .context("the simple view says that a player is down")?;
-    ensure!(
-        browser.count(&row(&borin, "death-saves")).await? == 0,
-        "the simple view shows death save boxes"
-    );
+    browser.click(&row(&borin, "death-failure")).await?;
+    browser
+        .wait_attr(&row(&borin, "death-failure"), "aria-pressed", "true")
+        .await
+        .context("a death save can be ticked in the simple view")?;
+    browser.wait_idle().await?;
 
     // Switching keeps the battle, and a status set there stays visible.
     browser.show_detail("expanded").await?;
@@ -990,6 +1022,10 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
             .await
             .with_context(|| format!("the simple view shows {paper}"))?;
     }
+    browser
+        .wait_for("[data-testid='detail-panel'] [data-testid='death-saves']")
+        .await
+        .context("the sheet shows the death saves")?;
     ensure!(
         browser.count("details.derived").await? == 0,
         "the simple view shows the derived values"
@@ -1860,37 +1896,40 @@ async fn spell_list(journey: &mut Journey) -> anyhow::Result<()> {
     )
     .await?;
 
+    // The class fills in the slots, and ticking them needs no setup.
+    browser.show_detail("simple").await?;
+    let slots = "[data-testid='spell-panel'] [data-testid='slot-row']";
+    let first = "[data-testid='slot-entry'][data-kind='spell-1']";
     browser
-        .wait_count("[data-testid='slot-capacity']", 3)
+        .wait_count(slots, 3)
         .await
-        .context("a level-5 wizard derives slots for levels 1 to 3")?;
-
+        .context("a level-5 wizard has slots for levels 1 to 3")?;
+    browser.wait_text(first, "4/4").await?;
     browser
-        .click("[data-testid='slot-add-tracker']")
-        .await
-        .context("the first capacity line offers a tracker")?;
+        .click(&format!("{first} [data-testid='box-spend']"))
+        .await?;
     browser.wait_idle().await?;
     browser
-        .wait_count("[data-testid='slot-row']", 1)
+        .wait_text(first, "3/4")
         .await
-        .context("the tracker is created")?;
+        .context("a filled box spends a slot")?;
     browser
-        .wait_text("[data-testid='slot-row']", "4/4")
-        .await
-        .context("the tracker starts full")?;
-
-    browser.click("[data-testid='slot-spend']").await?;
+        .click(&format!("{first} [data-testid='box-restore']"))
+        .await?;
     browser.wait_idle().await?;
     browser
-        .wait_text("[data-testid='slot-row']", "3/4")
+        .wait_text(first, "4/4")
         .await
-        .context("spending a slot lowers the count")?;
-    browser.click("[data-testid='slot-restore']").await?;
-    browser.wait_idle().await?;
+        .context("an empty box gives the slot back")?;
     browser
-        .wait_text("[data-testid='slot-row']", "4/4")
+        .wait_count(slots, 3)
         .await
-        .context("restoring a slot raises the count")?;
+        .context("a tracker takes the place of its row")?;
+    ensure!(
+        browser.count("[data-testid='slot-edit']").await? == 0,
+        "the simple view offers to change a tracker"
+    );
+    browser.show_detail("expanded").await?;
 
     browser
         .click("[data-testid='spell-add'] summary")
@@ -2084,7 +2123,7 @@ async fn spell_list(journey: &mut Journey) -> anyhow::Result<()> {
         .context("the pact tracker is submitted")?;
     browser.wait_idle().await?;
     browser
-        .wait_count("[data-testid='slot-row']", 2)
+        .wait_count(slots, 4)
         .await
         .context("the pact tracker is added next to the spell slots")?;
     browser
@@ -2127,7 +2166,7 @@ async fn spell_list(journey: &mut Journey) -> anyhow::Result<()> {
         .context("the pact tracker is removed")?;
     browser.wait_idle().await?;
     browser
-        .wait_count("[data-testid='slot-row']", 1)
+        .wait_count(slots, 3)
         .await
         .context("removing the pact tracker leaves the spell slots")?;
 

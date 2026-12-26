@@ -26,9 +26,9 @@ use localtt_protocol::{
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
-    api::{execute_command, execute_command_then, open_content},
+    api::{execute_command, execute_command_then, open_content, run_task},
     detail::ExpandedOnly,
-    rolling::{RollValue, roll_check},
+    rolling::{self, RollValue, roll_check},
     session::{active, handle_error},
     state::AppState,
 };
@@ -36,52 +36,13 @@ use crate::{
     commands::{self, SlotDraft, SlotKind, SpellDraft},
     format,
     http::{self},
+    trackers::{self, TrackerLine},
 };
 
 /// Folds a form away once its command was applied.
 fn close_details(details: NodeRef<html::Details>) {
     if let Some(details) = details.get_untracked() {
         details.set_open(false);
-    }
-}
-
-/// The spell slots a sheet tracks, in level order with pact magic last.
-fn slot_resources(resources: &[Resource]) -> Vec<Resource> {
-    let mut slots = resources
-        .iter()
-        .filter_map(|resource| match resource.kind {
-            ResourceKind::SpellSlot { level } => Some(((0, level), resource.clone())),
-            ResourceKind::PactSlot => Some(((1, 0), resource.clone())),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    slots.sort_by_key(|(rank, _)| *rank);
-    slots.into_iter().map(|(_, resource)| resource).collect()
-}
-
-/// The button that starts tracking a slot capacity the class tables grant.
-fn tracker_button(
-    state: RwSignal<AppState>,
-    entity_id: EntityId,
-    kind: SlotKind,
-    count: i32,
-) -> impl IntoView {
-    let testid = match kind {
-        SlotKind::PactSlot => "pact-add-tracker",
-        SlotKind::SpellSlot { .. } => "slot-add-tracker",
-    };
-    view! {
-        <button
-            type="button"
-            data-testid=testid
-            disabled=move || state.with(|state| state.busy)
-            on:click=move |_| execute_command(
-                state,
-                commands::add_slot_tracker_command(entity_id, kind, count),
-            )
-        >
-            "Add tracker"
-        </button>
     }
 }
 
@@ -94,45 +55,12 @@ pub(super) fn SpellPanel(
     resources: Memo<Vec<Resource>>,
     sheet: Memo<Option<SheetViewDto>>,
 ) -> impl IntoView {
-    let slots = Memo::new(move |_| resources.with(|resources| slot_resources(resources)));
-    let missing_levels = Memo::new(move |_| {
-        let tracked = slots.with(|slots| {
-            slots
-                .iter()
-                .map(|resource| resource.kind)
-                .collect::<Vec<_>>()
-        });
-        sheet.with(|sheet| {
-            sheet.as_ref().map_or_else(Vec::new, |sheet| {
-                sheet
-                    .sheet
-                    .slots
-                    .spell
-                    .iter()
-                    .map(|(level, count)| (i32::from(*level), *count))
-                    .filter(|(level, _)| {
-                        !tracked.contains(&ResourceKind::SpellSlot { level: *level })
-                    })
-                    .collect()
-            })
-        })
-    });
-    let missing_pact = Memo::new(move |_| {
-        let tracked = slots.with(|slots| {
-            slots
-                .iter()
-                .any(|resource| resource.kind == ResourceKind::PactSlot)
-        });
-        sheet
-            .with(|sheet| sheet.as_ref().and_then(|sheet| sheet.sheet.slots.pact))
-            .filter(|_| !tracked)
+    let slots = Memo::new(move |_| {
+        resources
+            .with(|resources| sheet.with(|sheet| trackers::slot_lines(resources, sheet.as_ref())))
     });
     let shown = Memo::new(move |_| {
-        writable
-            || !spellcasting.with(Vec::is_empty)
-            || !slots.with(Vec::is_empty)
-            || !missing_levels.with(Vec::is_empty)
-            || missing_pact.with(Option::is_some)
+        writable || !spellcasting.with(Vec::is_empty) || !slots.with(Vec::is_empty)
     });
     let block_options = Memo::new(move |_| {
         spellcasting.with(|blocks| {
@@ -182,57 +110,6 @@ pub(super) fn SpellPanel(
             </div>
         })
     };
-    let slot_rows = move || {
-        view! {
-            <For
-                each=move || slots.get()
-                key=|resource| resource.id
-                children=move |resource| {
-                    let id = resource.id;
-                    let row = Memo::new(move |_| {
-                        let resource = slots
-                            .with(|slots| slots.iter().find(|slot| slot.id == id).cloned())?;
-                        let maximum = sheet.with(|sheet| resource_max(&resource, sheet.as_ref()));
-                        Some((resource, maximum))
-                    });
-                    move || {
-                        row.get()
-                            .map(|(resource, maximum)| {
-                                view! { <SlotRow state entity_id writable resource maximum /> }
-                            })
-                    }
-                }
-            />
-        }
-    };
-    let capacities = move || {
-        missing_levels
-            .get()
-            .into_iter()
-            .map(|(level, count)| {
-                view! {
-                    <div class="line muted" data-testid="slot-capacity">
-                        <span>{format!("Level {level}")}</span>
-                        <small>{format!("capacity {count}")}</small>
-                        {writable
-                            .then(|| tracker_button(state, entity_id, SlotKind::SpellSlot { level }, count))}
-                    </div>
-                }
-            })
-            .collect_view()
-    };
-    let pact_capacity = move || {
-        missing_pact.get().map(|pact| {
-            view! {
-                <div class="line muted" data-testid="pact-capacity">
-                    <span>"Pact magic"</span>
-                    <small>{format!("capacity {} at level {}", pact.count, pact.level)}</small>
-                    {writable
-                        .then(|| tracker_button(state, entity_id, SlotKind::PactSlot, pact.count))}
-                </div>
-            }
-        })
-    };
     let blocks = move || {
         view! {
             <For
@@ -277,12 +154,8 @@ pub(super) fn SpellPanel(
                 <section class="spell-panel" data-testid="spell-panel">
                     <h3>"Spells"</h3>
                     {header}
-                    <ExpandedOnly state>
-                        {slot_rows}
-                        {capacities}
-                        {pact_capacity}
-                        {add_tracker}
-                    </ExpandedOnly>
+                    <TrackerRows state entity_id writable lines=slots />
+                    <ExpandedOnly state>{add_tracker}</ExpandedOnly>
                     {blocks}
                     {writable
                         .then(|| view! { <SpellAddForm state entity_id blocks=block_options /> })}
@@ -351,20 +224,164 @@ fn SpellGroups(
     }
 }
 
+/// Rows of boxes for slots or hit dice.
 #[component]
-pub(super) fn SlotRow(
+pub(super) fn TrackerRows(
     state: RwSignal<AppState>,
     entity_id: EntityId,
     writable: bool,
+    lines: Memo<Vec<TrackerLine>>,
+) -> impl IntoView {
+    view! {
+        <For
+            each=move || lines.get()
+            key=|line| line.key
+            children=move |line| {
+                let key = line.key;
+                let row = Memo::new(move |_| {
+                    lines.with(|lines| lines.iter().find(|line| line.key == key).cloned())
+                });
+                move || {
+                    row.get().map(|line| view! { <TrackerRow state entity_id writable line /> })
+                }
+            }
+        />
+    }
+}
+
+/// One row: its boxes, and the count. A click on a filled box spends one, on
+/// an empty box it gives one back.
+#[component]
+fn TrackerRow(
+    state: RwSignal<AppState>,
+    entity_id: EntityId,
+    writable: bool,
+    line: TrackerLine,
+) -> impl IntoView {
+    let label = line.label();
+    let current = line.current();
+    let count = line.maximum.map_or_else(
+        || format!("{current}/?"),
+        |maximum| format!("{current}/{maximum}"),
+    );
+    let boxes = line
+        .boxes()
+        .into_iter()
+        .map(|filled| {
+            if !writable {
+                return view! { <span class="pip" class:filled=filled></span> }.into_any();
+            }
+            let command = line.tick(entity_id, filled);
+            let title = if filled {
+                format!("{label}: spend 1")
+            } else {
+                format!("{label}: give 1 back")
+            };
+            view! {
+                <button
+                    type="button"
+                    class="pip"
+                    class:filled=filled
+                    data-testid=if filled { "box-spend" } else { "box-restore" }
+                    title=title.clone()
+                    aria-label=title
+                    disabled=move || state.with(|state| state.busy)
+                    on:click=move |_| execute_command(state, command.clone())
+                ></button>
+            }
+            .into_any()
+        })
+        .collect_view();
+    let roll = match line.kind {
+        ResourceKind::HitDie { .. } if writable => {
+            Some(view! { <HitDieRoll state entity_id line=line.clone() /> })
+        }
+        _ => None,
+    };
+    let details = line.tracker.clone().filter(|_| writable).map(|resource| {
+        let maximum = line.maximum;
+        view! {
+            <ExpandedOnly state>
+                <TrackerEdit state entity_id resource=resource.clone() maximum />
+            </ExpandedOnly>
+        }
+    });
+    view! {
+        <div class="slot-entry" data-testid="slot-entry" data-kind=line.slug()>
+            <div class="slot-row" data-testid="slot-row">
+                <span class="slot-name">{line.label()}</span>
+                <span class="pips" data-testid="slot-pips">{boxes}</span>
+                <small>{count}</small>
+                {roll}
+            </div>
+            {details}
+        </div>
+    }
+}
+
+/// Spends one hit die, rolls it and heals by the result.
+#[component]
+fn HitDieRoll(state: RwSignal<AppState>, entity_id: EntityId, line: TrackerLine) -> impl IntoView {
+    let kind = line.kind;
+    let label = format!("Hit die {}", line.label());
+    let empty = line.current() <= 0;
+    let spend = move |_| {
+        let start = line
+            .tracker
+            .is_none()
+            .then(|| line.start(entity_id, line.current()));
+        let label = label.clone();
+        run_task(state, move |sender| async move {
+            if let Some(start) = start {
+                sender.send(&start).await?;
+            }
+            let resource = state.with_untracked(|state| {
+                state
+                    .statblock(entity_id)?
+                    .resources
+                    .as_ref()?
+                    .iter()
+                    .find(|resource| resource.kind == kind)
+                    .map(|resource| resource.id)
+            });
+            let Some(resource) = resource else {
+                state.update(|state| state.fail("the hit dice are not tracked"));
+                return Ok(());
+            };
+            let applied = sender
+                .send(&CommandDto::SpendHitDie {
+                    entity: entity_id,
+                    resource,
+                    expected_rev: None,
+                })
+                .await?;
+            rolling::show(state, label, &applied.feed);
+            Ok(())
+        });
+    };
+    view! {
+        <button
+            type="button"
+            class="hit-die-roll"
+            data-testid="hit-die-roll"
+            title="Spends one hit die and heals by the roll plus Constitution"
+            disabled=move || empty || state.with(|state| state.busy)
+            on:click=spend
+        >
+            "Roll and heal"
+        </button>
+    }
+}
+
+/// Changes or removes a stored tracker.
+#[component]
+fn TrackerEdit(
+    state: RwSignal<AppState>,
+    entity_id: EntityId,
     resource: Resource,
     maximum: Option<i32>,
 ) -> impl IntoView {
     let resource_id = resource.id;
-    let (label, kind) = match resource.kind {
-        ResourceKind::SpellSlot { level } => (format!("Level {level}"), format!("spell-{level}")),
-        ResourceKind::PactSlot => ("Pact magic".to_owned(), "pact".to_owned()),
-        _ => (resource.name.clone(), "other".to_owned()),
-    };
     let current = resource.current;
     let recharge = resource.recharge;
     let max_is_expression = matches!(resource.max, Formula::Expr(_));
@@ -372,161 +389,96 @@ pub(super) fn SlotRow(
         Formula::Const(max) => Some(*max),
         Formula::Expr(_) => None,
     };
-    let pip_count = maximum.unwrap_or(current.max(0)).clamp(0, 20);
-    let filled = current.clamp(0, pip_count);
-    let pips = (0..pip_count)
-        .map(|index| {
-            let is_filled = index < filled;
-            view! { <span class="pip" class:filled=is_filled></span> }
-        })
-        .collect_view();
-    let at_max = maximum.is_some_and(|maximum| current >= maximum);
-    let can_spend = writable && current > 0;
-    let can_restore = writable && !at_max;
-    let count = maximum.map_or_else(
-        || format!("{current}/?"),
-        |maximum| format!("{current}/{maximum}"),
-    );
-    let edit = writable.then(|| {
-        let initial_max = maximum.or(stored_max).unwrap_or(current.max(0)).to_string();
-        let initial_current = current.to_string();
-        let max_input = RwSignal::new(initial_max);
-        let current_input = RwSignal::new(initial_current.clone());
-        let recharge_input = RwSignal::new(recharge);
-        let save = move |_| {
-            let max = (!max_is_expression).then(|| max_input.get());
-            let current = (current_input.get() != initial_current).then(|| current_input.get());
-            let command = match commands::edit_slot_command(
-                entity_id,
-                resource_id,
-                max.as_deref(),
-                current.as_deref(),
-                recharge_input.get(),
-            ) {
-                Ok(command) => command,
-                Err(message) => {
-                    state.update(|state| state.fail(message));
-                    return;
-                }
-            };
-            execute_command(state, command);
+    let initial_max = maximum.or(stored_max).unwrap_or(current.max(0)).to_string();
+    let initial_current = current.to_string();
+    let max_input = RwSignal::new(initial_max);
+    let current_input = RwSignal::new(initial_current.clone());
+    let recharge_input = RwSignal::new(recharge);
+    let save = move |_| {
+        let max = (!max_is_expression).then(|| max_input.get());
+        let current = (current_input.get() != initial_current).then(|| current_input.get());
+        let command = match commands::edit_slot_command(
+            entity_id,
+            resource_id,
+            max.as_deref(),
+            current.as_deref(),
+            recharge_input.get(),
+        ) {
+            Ok(command) => command,
+            Err(message) => {
+                state.update(|state| state.fail(message));
+                return;
+            }
         };
-        let remove = move |_| {
-            execute_command(state, commands::remove_resource_command(entity_id, resource_id));
-        };
-        view! {
-            <details class="row-edit" data-testid="slot-edit">
-                <summary>"Edit"</summary>
-                <div class="command-form slot-edit">
-                    <label class="narrow">
-                        <span>{if max_is_expression { "Max (derived)" } else { "Max" }}</span>
-                        <input
-                            type="number"
-                            name="max"
-                            data-testid="slot-edit-max"
-                            min="0"
-                            disabled=max_is_expression
-                            prop:value=move || max_input.get()
-                            on:input=move |event| max_input.set(event_target_value(&event))
-                        />
-                    </label>
-                    <label class="narrow">
-                        <span>"Current"</span>
-                        <input
-                            type="number"
-                            name="current"
-                            data-testid="slot-edit-current"
-                            min="0"
-                            prop:value=move || current_input.get()
-                            on:input=move |event| current_input.set(event_target_value(&event))
-                        />
-                    </label>
-                    <label>
-                        <span>"Recharge"</span>
-                        <select
-                            name="recharge"
-                            data-testid="slot-edit-recharge"
-                            prop:value=move || recharge_value(recharge_input.get())
-                            on:change=move |event| {
-                                if let Some(parsed) = commands::parse_recharge(&event_target_value(&event)) {
-                                    recharge_input.set(parsed);
-                                }
-                            }
-                        >
-                            {recharge_options()}
-                        </select>
-                    </label>
-                    <button
-                        type="button"
-                        data-testid="slot-edit-apply"
-                        disabled=move || state.with(|state| state.busy)
-                        on:click=save
-                    >
-                        "Apply"
-                    </button>
-                    <button
-                        type="button"
-                        class="danger"
-                        data-testid="slot-edit-remove"
-                        disabled=move || state.with(|state| state.busy)
-                        on:click=remove
-                    >
-                        "Remove"
-                    </button>
-                </div>
-            </details>
-        }
-    });
+        execute_command(state, command);
+    };
+    let remove = move |_| {
+        execute_command(
+            state,
+            commands::remove_resource_command(entity_id, resource_id),
+        );
+    };
     view! {
-        <div class="slot-entry" data-testid="slot-entry" data-kind=kind>
-            <div class="slot-row" data-testid="slot-row" data-resource-id=resource_id.to_string()>
-                <span class="slot-name">{label}</span>
-                <span class="pips" data-testid="slot-pips">{pips}</span>
-                <small>{count}</small>
-                {if writable {
-                    view! {
-                        <span class="slot-actions">
-                            <button
-                                type="button"
-                                data-testid="slot-spend"
-                                disabled=move || state.with(|state| state.busy) || !can_spend
-                                on:click=move |_| execute_command(
-                                    state,
-                                    CommandDto::SpendResource {
-                                        entity: entity_id,
-                                        resource: resource_id,
-                                        amount: 1,
-                                        expected_rev: None,
-                                    },
-                                )
-                            >
-                                "-"
-                            </button>
-                            <button
-                                type="button"
-                                data-testid="slot-restore"
-                                disabled=move || state.with(|state| state.busy) || !can_restore
-                                on:click=move |_| execute_command(
-                                    state,
-                                    CommandDto::RestoreResource {
-                                        entity: entity_id,
-                                        resource: resource_id,
-                                        amount: 1,
-                                        expected_rev: None,
-                                    },
-                                )
-                            >
-                                "+"
-                            </button>
-                        </span>
-                    }
-                    .into_any()
-                } else {
-                    view! { <span></span> }.into_any()
-                }}
+        <details class="row-edit" data-testid="slot-edit">
+            <summary>"Edit"</summary>
+            <div class="command-form slot-edit">
+                <label class="narrow">
+                    <span>{if max_is_expression { "Max (derived)" } else { "Max" }}</span>
+                    <input
+                        type="number"
+                        name="max"
+                        data-testid="slot-edit-max"
+                        min="0"
+                        disabled=max_is_expression
+                        prop:value=move || max_input.get()
+                        on:input=move |event| max_input.set(event_target_value(&event))
+                    />
+                </label>
+                <label class="narrow">
+                    <span>"Current"</span>
+                    <input
+                        type="number"
+                        name="current"
+                        data-testid="slot-edit-current"
+                        min="0"
+                        prop:value=move || current_input.get()
+                        on:input=move |event| current_input.set(event_target_value(&event))
+                    />
+                </label>
+                <label>
+                    <span>"Recharge"</span>
+                    <select
+                        name="recharge"
+                        data-testid="slot-edit-recharge"
+                        prop:value=move || recharge_value(recharge_input.get())
+                        on:change=move |event| {
+                            if let Some(parsed) = commands::parse_recharge(&event_target_value(&event)) {
+                                recharge_input.set(parsed);
+                            }
+                        }
+                    >
+                        {recharge_options()}
+                    </select>
+                </label>
+                <button
+                    type="button"
+                    data-testid="slot-edit-apply"
+                    disabled=move || state.with(|state| state.busy)
+                    on:click=save
+                >
+                    "Apply"
+                </button>
+                <button
+                    type="button"
+                    class="danger"
+                    data-testid="slot-edit-remove"
+                    disabled=move || state.with(|state| state.busy)
+                    on:click=remove
+                >
+                    "Remove"
+                </button>
             </div>
-            {edit}
-        </div>
+        </details>
     }
 }
 
@@ -1136,14 +1088,4 @@ pub(super) fn prefill_spell(
         }
         prefilling.set(false);
     });
-}
-
-pub(super) fn resource_max(resource: &Resource, sheet: Option<&SheetViewDto>) -> Option<i32> {
-    sheet
-        .and_then(|sheet| sheet.sheet.resources.get(&resource.id))
-        .and_then(|derived| derived.max)
-        .or(match &resource.max {
-            Formula::Const(max) => Some(*max),
-            Formula::Expr(_) => None,
-        })
 }

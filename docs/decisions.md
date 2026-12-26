@@ -1338,6 +1338,12 @@ Design and rationale: the approved content design; the as-built pipeline is in
   expanded one. The sheet should convert to and from the printed form one day, so every
   box of that form gets its own field instead of sharing the notes. The rule is in
   `AGENTS.md` and a browser journey checks it. -- Accepted (2026-12-26).
+- **ENG-70: trackers follow the class lines, and are stored on first use.** --
+  The sheet draws slots and hit dice from the class table; a resource is stored when the
+  first box is spent. Storing them when a class is written would have needed a rule for
+  every way a class line changes, and a sheet that never spends a slot would carry
+  them. A stored maximum is a constant, so changing the class lines moves it, unless the
+  person set another number. -- Accepted (2026-12-26).
 - **DATA-15: schema `1.3` gives every box of the printed sheet its own field.** --
   Experience joins `Identity`, armor and weapon proficiencies join `Proficiencies`, and
   `Biography` holds the personality, appearance and story boxes. All are additive and
