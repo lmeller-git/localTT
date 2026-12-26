@@ -158,7 +158,13 @@ pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
                                 .then(|| {
                                     view! {
                                         <p class="muted" data-testid="initiative-visible">
-                                            "Players can read every name in this order."
+                                            {move || {
+                                                if order.with(|order| order.entries.iter().any(|entry| entry.hidden)) {
+                                                    "Players see this order without the hidden rows."
+                                                } else {
+                                                    "Players can read every name in this order."
+                                                }
+                                            }}
                                         </p>
                                     }
                                 })
@@ -651,6 +657,20 @@ fn BattleRow(
         })
     });
     let is_current = Memo::new(move |_| order.with(|order| order.current == Some(id)));
+    let hidden =
+        Memo::new(move |_| entry.with(|entry| entry.as_ref().is_some_and(|entry| entry.hidden)));
+    let toggle_hidden = move |_| {
+        if let Some(entry) = entry.get_untracked() {
+            execute_command(
+                state,
+                CommandDto::SetInitiative {
+                    entity: id,
+                    value: entry.value,
+                    hidden: Some(!entry.hidden),
+                },
+            );
+        }
+    };
     let selected = Memo::new(move |_| selection.with(|rows| rows.contains_key(&id)));
     let name = move || {
         vitals
@@ -676,7 +696,7 @@ fn BattleRow(
     let new_value = RwSignal::new(String::new());
     let change_value = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
-        match commands::set_initiative_command(id, &new_value.get_untracked()) {
+        match commands::set_initiative_command(id, &new_value.get_untracked(), None) {
             Ok(command) => {
                 execute_command_then(state, command, move || new_value.set(String::new()));
             }
@@ -727,6 +747,11 @@ fn BattleRow(
                     is_current
                         .get()
                         .then(|| view! { <span class="badge" data-testid="initiative-current">"current"</span> })
+                }}
+                {move || {
+                    hidden
+                        .get()
+                        .then(|| view! { <span class="badge" data-testid="initiative-hidden">"hidden"</span> })
                 }}
                 {move || {
                     selected
@@ -806,6 +831,14 @@ fn BattleRow(
                     </button>
                     <button
                         type="button"
+                        data-testid="initiative-hide"
+                        disabled=move || state.with(|state| state.busy)
+                        on:click=toggle_hidden
+                    >
+                        {move || if hidden.get() { "Show to players" } else { "Hide from players" }}
+                    </button>
+                    <button
+                        type="button"
                         data-testid="initiative-remove"
                         disabled=move || state.with(|state| state.busy)
                         on:click=move |_| execute_command(state, commands::remove_initiative_command(id))
@@ -823,6 +856,9 @@ fn BattleRow(
 fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> impl IntoView {
     // A picked creature maps to its typed initiative; empty means "roll it".
     let picked = RwSignal::new(BTreeMap::<EntityId, String>::new());
+    // It stays on after adding: a row left hidden can be shown, a name the
+    // players have read cannot be taken back.
+    let hide = RwSignal::new(false);
     let candidates = Memo::new(move |_| {
         let queued = order.with(|order| {
             order
@@ -871,13 +907,15 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
             state.update(|state| state.fail("pick who joins the battle"));
             return;
         }
+        let hidden = hide.get_untracked();
         let typed = rows
             .into_iter()
             .map(|(id, raw)| {
                 if raw.trim().is_empty() {
                     Ok((id, None))
                 } else {
-                    commands::set_initiative_command(id, &raw).map(|command| (id, Some(command)))
+                    commands::set_initiative_command(id, &raw, Some(hidden))
+                        .map(|command| (id, Some(command)))
                 }
             })
             .collect::<Result<Vec<_>, _>>();
@@ -888,7 +926,7 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
                         Some(command) => {
                             sender.send(&command).await?;
                         }
-                        None => join_battle(state, &sender, &[id]).await?,
+                        None => join_battle(state, &sender, &[id], hidden).await?,
                     }
                     picked.update(|picked| {
                         picked.remove(&id);
@@ -903,6 +941,15 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
     view! {
         <details class="battle-setup" data-testid="battle-setup">
             <summary>"Add combatants"</summary>
+            <label class="check">
+                <input
+                    type="checkbox"
+                    data-testid="battle-hide"
+                    prop:checked=move || hide.get()
+                    on:change=move |event| hide.set(event_target_checked(&event))
+                />
+                <span>"Hide from players until I show them"</span>
+            </label>
             {move || {
                 some.get()
                     .then(|| {
@@ -936,7 +983,7 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
                     })
             }}
             <h3>"New creatures"</h3>
-            <CreatureForm state joins=true />
+            <CreatureForm state joins=hide />
         </details>
     }
 }
@@ -986,22 +1033,18 @@ fn Candidate(
     }
 }
 
-/// Rolls once for `group` and queues all of it at that place.
+/// Rolls once for `group` and queues all of it at that place. Players see
+/// neither the roll nor the rows of a `hidden` group.
 pub(super) async fn join_battle(
     state: RwSignal<AppState>,
     sender: &Sender,
     group: &[EntityId],
+    hidden: bool,
 ) -> Result<(), Stop> {
     let Some(first) = group.first().copied() else {
         return Ok(());
     };
-    let roll = match combat::roll_initiative_command(first) {
-        Ok(roll) => roll,
-        Err(message) => {
-            state.update(|state| state.fail(message));
-            return Ok(());
-        }
-    };
+    let roll = combat::roll_initiative_command(first, hidden);
     let applied = sender.send(&roll).await?;
     let Some(value) = combat::roll_total(&applied.feed, first) else {
         state.update(|state| state.fail("the initiative roll came back empty"));
@@ -1012,6 +1055,7 @@ pub(super) async fn join_battle(
             .send(&CommandDto::SetInitiative {
                 entity: *entity,
                 value,
+                hidden: Some(hidden),
             })
             .await?;
     }

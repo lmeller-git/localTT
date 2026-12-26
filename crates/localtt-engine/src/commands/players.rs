@@ -605,12 +605,14 @@ mod tests {
             name: "Owned".to_owned(),
             owner: player,
             value: 12,
+            hidden: false,
         });
         campaign.initiative.entries.push(InitiativeEntry {
             entity: untouched,
             name: "Untouched".to_owned(),
             owner: dm,
             value: 10,
+            hidden: false,
         });
         let state = state(
             campaign,

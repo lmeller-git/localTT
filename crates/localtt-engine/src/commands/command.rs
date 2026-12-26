@@ -80,6 +80,9 @@ pub enum Command {
         entity: EntityId,
         /// The rolled or entered initiative value.
         value: i32,
+        /// Whether the entry is hidden from the players; a DM choice. Absent
+        /// keeps the entry as it is, and a new entry is shown.
+        hidden: Option<bool>,
     },
     /// Removes one participant from the initiative order; a DM command.
     RemoveInitiative {

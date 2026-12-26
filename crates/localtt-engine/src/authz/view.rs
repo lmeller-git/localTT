@@ -26,6 +26,7 @@ use localtt_core::types::{
     HandoutContent,
     Hp,
     Identity,
+    InitiativeEntry,
     InventoryEntry,
     OverrideValue,
     PlayerId,
@@ -274,9 +275,14 @@ pub struct InitiativeEntryView {
     pub owner: PlayerId,
     /// The rolled or entered initiative value.
     pub value: i32,
+    /// Whether the other players do not see this entry.
+    pub hidden: bool,
 }
 
-/// The shared initiative order, current turn and round.
+/// The initiative order as the viewer may know it.
+///
+/// While a hidden entry has its turn, players see the order as it stood at the
+/// last turn they could see.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InitiativeView {
     /// Participants in turn order.
@@ -334,21 +340,7 @@ pub(super) fn view_of_campaign(
             feed_capacity: campaign.settings.feed_capacity,
             dawn_hour: campaign.settings.dawn_hour,
         },
-        initiative: InitiativeView {
-            entries: campaign
-                .initiative
-                .entries
-                .iter()
-                .map(|entry| InitiativeEntryView {
-                    entity: entry.entity,
-                    name: entry.name.clone(),
-                    owner: entry.owner,
-                    value: entry.value,
-                })
-                .collect(),
-            current: campaign.initiative.current,
-            round: campaign.initiative.round,
-        },
+        initiative: initiative_of(campaign, viewer),
         roster: campaign
             .players
             .iter()
@@ -359,6 +351,61 @@ pub(super) fn view_of_campaign(
             })
             .collect(),
     })
+}
+
+/// The initiative order without the entries hidden from `viewer`.
+///
+/// A turn marker on nobody, or a round that ticks before anyone visible acts,
+/// would announce a hidden creature. So the turn stays with the last entry the
+/// viewer can see, in the round that entry acted in.
+fn initiative_of(campaign: &Campaign, viewer: PlayerId) -> InitiativeView {
+    let initiative = &campaign.initiative;
+    let is_dm = access::dm(campaign, viewer);
+    let shown = |entry: &InitiativeEntry| is_dm || !entry.hidden || entry.owner == viewer;
+    let turn = initiative.current.and_then(|current| {
+        initiative
+            .entries
+            .iter()
+            .position(|entry| entry.entity == current)
+    });
+    let (current, round) = match turn {
+        None => (None, initiative.round),
+        Some(turn) => {
+            let (gone, ahead) = initiative.entries.split_at(turn + 1);
+            let last = |entries: &[InitiativeEntry]| {
+                entries
+                    .iter()
+                    .rfind(|entry| shown(entry))
+                    .map(|entry| entry.entity)
+            };
+            let before = initiative.round.saturating_sub(1);
+            if let Some(entity) = last(gone) {
+                (Some(entity), initiative.round)
+            } else if before > 0
+                && let Some(entity) = last(ahead)
+            {
+                (Some(entity), before)
+            } else {
+                (None, 0)
+            }
+        }
+    };
+    InitiativeView {
+        entries: initiative
+            .entries
+            .iter()
+            .filter(|entry| shown(entry))
+            .map(|entry| InitiativeEntryView {
+                entity: entry.entity,
+                name: entry.name.clone(),
+                owner: entry.owner,
+                value: entry.value,
+                hidden: entry.hidden,
+            })
+            .collect(),
+        current,
+        round,
+    }
 }
 
 /// The viewer's mirror of one entity (see `docs/engine.md` section 5): mirrored
@@ -855,6 +902,82 @@ mod tests {
                 entity: None
             }) if actor == outsider
         ));
+    }
+
+    #[test]
+    fn a_hidden_entry_leaves_no_trace_in_a_players_order() {
+        // Arrange: an ambusher first, a visible pair, a sniper last.
+        let mut builder = CampaignBuilder::new("Curse of the Vault");
+        let dm = builder.dm("Dungeon Master");
+        let player = builder.player("Aria");
+        let other = builder.player("Borin");
+        let mut campaign = builder.build();
+        let entry = |name: &str, owner, value, hidden| InitiativeEntry {
+            entity: EntityId::new(),
+            name: name.to_owned(),
+            owner,
+            value,
+            hidden,
+        };
+        campaign.initiative.entries = vec![
+            entry("Ambusher", dm, 20, true),
+            entry("Aria", player, 15, false),
+            entry("Goblin", dm, 10, false),
+            entry("Sniper", dm, 5, true),
+        ];
+        let ids = campaign
+            .initiative
+            .entries
+            .iter()
+            .map(|entry| entry.entity)
+            .collect::<Vec<_>>();
+        let seen = |campaign: &Campaign, viewer| {
+            view_of_campaign(campaign, viewer)
+                .expect("a member reads the campaign")
+                .initiative
+        };
+
+        // Act and assert: the marker and the round follow the visible turns.
+        for (turn, round, expected) in [
+            (0, 1, (None, 0)),
+            (1, 1, (Some(ids[1]), 1)),
+            (2, 1, (Some(ids[2]), 1)),
+            (3, 1, (Some(ids[2]), 1)),
+            (0, 2, (Some(ids[2]), 1)),
+            (1, 2, (Some(ids[1]), 2)),
+        ] {
+            campaign.initiative.current = Some(ids[turn]);
+            campaign.initiative.round = round;
+            let view = seen(&campaign, player);
+            assert_eq!(
+                (view.current, view.round),
+                expected,
+                "turn {turn} of {round}"
+            );
+            let names = view
+                .entries
+                .iter()
+                .map(|entry| entry.name.as_str())
+                .collect::<Vec<_>>();
+            assert_eq!(names, ["Aria", "Goblin"]);
+
+            let full = seen(&campaign, dm);
+            assert_eq!((full.current, full.round), (Some(ids[turn]), round));
+            assert_eq!(full.entries.len(), 4);
+            assert!(full.entries[0].hidden);
+        }
+
+        // A hidden row stays visible to the player who owns it.
+        campaign.initiative.entries[0].owner = other;
+        assert_eq!(seen(&campaign, other).entries.len(), 3);
+        assert_eq!(seen(&campaign, player).entries.len(), 2);
+
+        // With nobody left to see, the battle looks as if it never started.
+        for entry in &mut campaign.initiative.entries {
+            entry.hidden = true;
+        }
+        campaign.initiative.entries[1].owner = dm;
+        assert_eq!(seen(&campaign, player), InitiativeView::default());
     }
 
     #[test]

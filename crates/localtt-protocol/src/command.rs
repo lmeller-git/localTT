@@ -187,6 +187,10 @@ pub enum CommandDto {
         entity: EntityId,
         /// The rolled or entered initiative value.
         value: i32,
+        /// Whether the entry is hidden from the players; a DM choice. Absent
+        /// keeps the entry as it is, and a new entry is shown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hidden: Option<bool>,
     },
     /// Removes one participant; a DM command.
     RemoveInitiative {

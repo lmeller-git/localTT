@@ -123,9 +123,15 @@ impl TryFrom<CommandDto> for Command {
         match dto {
             CommandDto::AdvanceClock { by_seconds } => Ok(Self::AdvanceClock { by_seconds }),
             CommandDto::SetClock { to } => Ok(Self::SetClock { to }),
-            CommandDto::SetInitiative { entity, value } => {
-                Ok(Self::SetInitiative { entity, value })
-            }
+            CommandDto::SetInitiative {
+                entity,
+                value,
+                hidden,
+            } => Ok(Self::SetInitiative {
+                entity,
+                value,
+                hidden,
+            }),
             CommandDto::RemoveInitiative { entity } => Ok(Self::RemoveInitiative { entity }),
             CommandDto::ClearInitiative => Ok(Self::ClearInitiative),
             CommandDto::AdvanceInitiative => Ok(Self::AdvanceInitiative),

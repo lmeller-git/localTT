@@ -60,6 +60,16 @@ async fn browser_shares_a_handout() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_hides_an_ambush() {
+    let mut journey = Journey::start("browser-ambush", "Browser Ambush")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = ambush(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_initiative_queue() {
     let mut journey = Journey::start("browser-initiative", "Browser Initiative")
         .await
@@ -406,9 +416,8 @@ async fn handout_give(journey: &mut Journey) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn handout_sharing(journey: &mut Journey) -> anyhow::Result<()> {
-    let dm = journey.browser();
-    dm.enter_simple_campaign(journey.server().token()).await?;
+/// Creates a seat for Bea and returns its join link.
+async fn invite_bea(dm: &Browser) -> anyhow::Result<String> {
     dm.click_menu("roster-button").await?;
     dm.fill("[data-testid='roster-name']", "Bea").await?;
     dm.click("[data-testid='roster-create']").await?;
@@ -417,6 +426,96 @@ async fn handout_sharing(journey: &mut Journey) -> anyhow::Result<()> {
     dm.click_menu("roster-button")
         .await
         .context("the roster panel closes")?;
+    Ok(invite_url)
+}
+
+/// The DM hides goblins in the order; a player in a second browser sees none of
+/// it until they are shown.
+async fn ambush(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
+    let mut player = Browser::launch(journey.server().base_url()).await?;
+    let result = spring_ambush(dm, &player, &invite_url).await;
+    if result.is_err() {
+        player.capture_failure("browser-ambush-player").await;
+    }
+    let shutdown = player.shutdown().await;
+    result?;
+    shutdown
+}
+
+async fn spring_ambush(dm: &Browser, player: &Browser, invite_url: &str) -> anyhow::Result<()> {
+    let rows = "[data-testid='initiative-row']";
+    let round = "[data-testid='initiative-round']";
+    flows::add_paper_player(dm, "Borin", "18", "30", "13").await?;
+    player.open(invite_url).await?;
+    player
+        .wait_attr("[data-testid='shell']", "data-state", "ready")
+        .await?;
+
+    // Borin acts first, the goblin after him.
+    dm.click("[data-testid='battle-setup'] summary").await?;
+    dm.fill("[data-testid='initiative-add-value']", "40")
+        .await?;
+    dm.click("[data-testid='initiative-add']").await?;
+    dm.wait_count(rows, 1).await?;
+    dm.click("[data-testid='battle-hide']").await?;
+    flows::add_goblins_to_battle(dm, "1").await?;
+    dm.wait_count(rows, 2).await?;
+    dm.wait_text("[data-testid='initiative-hidden']", "hidden")
+        .await
+        .context("the DM sees which row is hidden")?;
+    let goblin = card_id(dm, "Goblin").await?;
+
+    // Reaching Borin's turn proves that the earlier changes arrived.
+    dm.click("[data-testid='initiative-advance']").await?;
+    dm.wait_idle().await?;
+    player
+        .wait_text(round, "Round 1")
+        .await
+        .context("the player follows the battle")?;
+    let unseen = async |when: &str| -> anyhow::Result<()> {
+        ensure!(player.count(rows).await? == 1, "a hidden row shows {when}");
+        let source = player.text("body").await?;
+        ensure!(!source.contains("Goblin"), "the name shows {when}");
+        Ok(())
+    };
+    unseen("at the start").await?;
+
+    // On the goblin's turn the marker stays with Borin.
+    dm.click("[data-testid='initiative-advance']").await?;
+    dm.wait_for(&row(&goblin, "initiative-current")).await?;
+    dm.wait_idle().await?;
+    player.click_menu("refresh-button").await?;
+    player.wait_idle().await?;
+    player
+        .wait_text(rows, "current")
+        .await
+        .context("the turn does not point at a gap")?;
+    player.wait_text(round, "Round 1").await?;
+    unseen("on its turn").await?;
+
+    dm.click(&format!("{} summary", row(&goblin, "initiative-more")))
+        .await?;
+    dm.click(&row(&goblin, "initiative-hide")).await?;
+    player
+        .wait_count(rows, 2)
+        .await
+        .context("the ambush springs without a reload")?;
+    player
+        .wait_text(&format!("{rows}[data-entity-id='{goblin}']"), "current")
+        .await
+        .context("it is the goblin's turn")?;
+    dm.wait_count("[data-testid='initiative-hidden']", 0)
+        .await?;
+    Ok(())
+}
+
+async fn handout_sharing(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
 
     create_handout(dm, "item", "Healing Draught", "Potion of Healing").await?;
     create_handout(dm, "text", "Sealed Letter", "Meet me at the old mill.").await?;

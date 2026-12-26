@@ -84,7 +84,8 @@ UUID v7, so ids keep their time order.
 
 Clock, roster, handout and initiative-order commands are DM-only, except
 `SetInitiative`: the DM may add or update any statblock, while a player may only
-update a queued row whose statblock they already own. Advancing the initiative
+update a queued row whose statblock they already own. Its optional `hidden` is for the
+DM alone; without it a row keeps its state. Advancing the initiative
 queue selects the next participant who can act (section 4.7) without moving the clock; wrapping from the
 last participant back to the first moves the clock by one round
 (`SECONDS_PER_ROUND`, 6 seconds), reusing the clock transition path so status
@@ -516,9 +517,12 @@ view, each carrier is present only when its field is visible. `exhaustion` and
 `inspiration` are always present when the body exists.
 
 `view_of_campaign` requires membership and returns the campaign header, the
-shared initiative order and the roster. Every member sees the same initiative
-order (entity, name snapshot, owner snapshot, value, current turn and round) and
-the same roster (id, display name, role). The join-token hash and last-seen
+shared initiative order and the roster. The order lists entity, name
+snapshot, owner snapshot, value, current turn and round. An entry marked `hidden`
+reaches only the DM and its owner. While it has its turn, everyone else sees the
+order as it stood at the last turn they could see, in that turn's round; before any
+such turn the battle reads as not started. Only the campaign clock, which moves when
+the round wraps, runs ahead. Every member sees the same roster (id, display name, role). The join-token hash and last-seen
 stamp never enter the view.
 
 ### 5.3 Deny and serialization
@@ -592,7 +596,5 @@ The read services take `&dyn WorkingSet`, not the store or the executor.
 ## 7. Deferred engine work
 
 Next steps and deferred work are in [`TODO.md`](../TODO.md). For the engine they
-are the remaining sheet edits and manual attacks, hidden initiative
-entries, the other class tables, non-constant resource maxima, and weapon
-proficiency with magic-weapon bonuses. Dropped ideas are in the decision log
+are the other class tables, non-constant resource maxima, and weapon proficiency with magic-weapon bonuses. Dropped ideas are in the decision log
 (`PROC-8`).

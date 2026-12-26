@@ -118,7 +118,8 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   lives on the campaign document.
 - `Initiative { entries: Vec<InitiativeEntry>, current: Option<EntityId>, round }`
   is the plain DM-run order. An entry snapshots the participating entity, its
-  name and owner, plus the entered value; `round` is `0` before the encounter
+  name and owner, plus the entered value
+  and whether it is `hidden` from the players (schema `1.4`, absent = shown); `round` is `0` before the encounter
   starts. `SECONDS_PER_ROUND` (6) is the clock step used by the engine when the
   order wraps back to the first entry. The queue carries no automation. The
   field was added in schema `1.1`; older `1.0` documents load with an empty

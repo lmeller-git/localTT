@@ -8,13 +8,10 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Hidden initiative entries**
-   - A DM-only flag on an entry, filtered in the campaign view. Today every member
-     reads every queued name, so an ambush gives itself away.
-2. **Give items and coins**
+1. **Give items and coins**
    - A browser form over `TransferItems` and `TransferCoins`. The engine and wire
      commands exist, but no client sends them.
-3. **All twelve classes**
+2. **All twelve classes**
    - Extend the static class table (four classes today) with the other casters'
      slots and hit dice; no subclasses.
 

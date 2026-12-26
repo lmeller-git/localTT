@@ -1,0 +1,413 @@
+{
+  "format": "localtt.campaign",
+  "format_version": 1,
+  "exported_at": 1750000000,
+  "campaign": {
+    "id": "00000000-0000-7000-8000-000000000001",
+    "name": "Curse of the Vault",
+    "schema_version": {
+      "major": 1,
+      "minor": 4
+    },
+    "default_ruleset": "5e-2014",
+    "clock": {
+      "now_s": 0
+    },
+    "settings": {
+      "player_roll_audience_default": "roller_and_dm",
+      "feed_capacity": 200,
+      "dawn_hour": 6
+    },
+    "initiative": {
+      "entries": [],
+      "round": 0
+    },
+    "players": [
+      {
+        "id": "00000000-0000-7000-8000-000000000002",
+        "display_name": "Dungeon Master",
+        "role": "dm",
+        "created_at": 1750000000
+      },
+      {
+        "id": "00000000-0000-7000-8000-000000000003",
+        "display_name": "Alex",
+        "role": "player",
+        "created_at": 1750000000
+      }
+    ],
+    "ext": {}
+  },
+  "entities": [
+    {
+      "kind": "pc",
+      "id": "00000000-0000-7000-8000-00000000000a",
+      "ruleset": "5e-2014",
+      "name": "Aria",
+      "owner": "00000000-0000-7000-8000-000000000003",
+      "acl": [],
+      "rev": 0,
+      "schema_version": {
+        "major": 1,
+        "minor": 4
+      },
+      "ext": {},
+      "created_at": 1750000000,
+      "updated_at": 1750000000,
+      "body": {
+        "profile": "character",
+        "identity": {
+          "race": {
+            "id": "srd2014:race/high-elf",
+            "name": "High Elf"
+          },
+          "background": {
+            "id": "srd2014:background/acolyte",
+            "name": "Acolyte"
+          },
+          "alignment": "Neutral Good",
+          "experience": 6500
+        },
+        "abilities": {
+          "str": 8,
+          "dex": 14,
+          "con": 14,
+          "int": 18,
+          "wis": 12,
+          "cha": 10
+        },
+        "levels": [
+          {
+            "id": "00000000-0000-7000-8000-000000002710",
+            "class": {
+              "id": "srd2014:class/wizard",
+              "name": "Wizard"
+            },
+            "level": 5,
+            "subclass": "Evocation"
+          }
+        ],
+        "size": "medium",
+        "senses": "",
+        "proficiencies": {
+          "saves": [
+            "int",
+            "wis"
+          ],
+          "skills": {
+            "arcana": "expertise",
+            "investigation": "proficient"
+          },
+          "armor": "None",
+          "weapons": "Daggers, darts, slings, quarterstaffs, light crossbows",
+          "tools": "Dice set",
+          "languages": "Common, Elvish"
+        },
+        "hp": {
+          "max": 32,
+          "current": 32,
+          "temp": 0
+        },
+        "speed": {
+          "walk_ft": 30,
+          "hover": false
+        },
+        "death_saves": {
+          "successes": 0,
+          "failures": 0
+        },
+        "exhaustion": 0,
+        "inspiration": false,
+        "coins": {
+          "cp": 0,
+          "sp": 0,
+          "ep": 0,
+          "gp": 0,
+          "pp": 0
+        },
+        "overrides": {},
+        "resources": [
+          {
+            "id": "00000000-0000-7000-8000-000000002711",
+            "name": "Spell Slots (3rd)",
+            "kind": {
+              "type": "spell_slot",
+              "level": 3
+            },
+            "max": 2,
+            "current": 2,
+            "recharge": "long"
+          }
+        ],
+        "spellcasting": [
+          {
+            "id": "00000000-0000-7000-8000-000000002712",
+            "source": "Wizard",
+            "ability": "int",
+            "spells": [
+              {
+                "id": "00000000-0000-7000-8000-000000002713",
+                "name": "Fireball",
+                "reference": "srd2014:spell/fireball",
+                "level": 3,
+                "prepared": true
+              },
+              {
+                "id": "00000000-0000-7000-8000-000000002714",
+                "name": "Shield",
+                "reference": "srd2014:spell/shield",
+                "level": 1,
+                "prepared": true
+              }
+            ]
+          }
+        ],
+        "inventory": [],
+        "attacks": [],
+        "features": [],
+        "statuses": [],
+        "notes": "Aria, the party's evoker.",
+        "biography": {
+          "personality": "Quotes sacred texts in almost every situation.",
+          "ideals": "Knowledge should be shared.",
+          "bonds": "Owes the temple of her home town everything.",
+          "flaws": "Trusts books more than people.",
+          "age": "124",
+          "hair": "Silver",
+          "backstory": "Raised in a temple library."
+        }
+      }
+    },
+    {
+      "kind": "companion",
+      "id": "00000000-0000-7000-8000-000000000014",
+      "ruleset": "5e-2014",
+      "name": "Fang",
+      "owner": "00000000-0000-7000-8000-000000000003",
+      "parent": "00000000-0000-7000-8000-00000000000a",
+      "acl": [],
+      "rev": 0,
+      "schema_version": {
+        "major": 1,
+        "minor": 4
+      },
+      "ext": {},
+      "created_at": 1750000000,
+      "updated_at": 1750000000,
+      "body": {
+        "profile": "creature",
+        "identity": {
+          "alignment": ""
+        },
+        "abilities": {
+          "str": 12,
+          "dex": 15,
+          "con": 12,
+          "int": 3,
+          "wis": 12,
+          "cha": 6
+        },
+        "levels": [],
+        "cr": "1/4",
+        "creature_type": "beast",
+        "size": "medium",
+        "senses": "passive Perception 13",
+        "proficiencies": {
+          "saves": [],
+          "skills": {},
+          "armor": "",
+          "weapons": "",
+          "tools": "",
+          "languages": ""
+        },
+        "hp": {
+          "max": 11,
+          "current": 11,
+          "temp": 0
+        },
+        "speed": {
+          "walk_ft": 30,
+          "hover": false
+        },
+        "death_saves": {
+          "successes": 0,
+          "failures": 0
+        },
+        "exhaustion": 0,
+        "inspiration": false,
+        "coins": {
+          "cp": 0,
+          "sp": 0,
+          "ep": 0,
+          "gp": 0,
+          "pp": 0
+        },
+        "overrides": {},
+        "resources": [],
+        "spellcasting": [],
+        "inventory": [],
+        "attacks": [],
+        "features": [
+          {
+            "id": "00000000-0000-7000-8000-000000004e20",
+            "category": "trait",
+            "name": "Pack Tactics",
+            "text": "Advantage when an ally is within 5 feet of the target.",
+            "modifiers": [],
+            "ext": {}
+          }
+        ],
+        "statuses": [],
+        "notes": "",
+        "biography": {}
+      }
+    },
+    {
+      "kind": "familiar",
+      "id": "00000000-0000-7000-8000-000000000015",
+      "ruleset": "5e-2014",
+      "name": "Talon",
+      "owner": "00000000-0000-7000-8000-000000000003",
+      "parent": "00000000-0000-7000-8000-00000000000a",
+      "acl": [],
+      "rev": 0,
+      "schema_version": {
+        "major": 1,
+        "minor": 4
+      },
+      "ext": {},
+      "created_at": 1750000000,
+      "updated_at": 1750000000,
+      "body": {
+        "profile": "creature",
+        "identity": {
+          "alignment": ""
+        },
+        "abilities": {
+          "str": 3,
+          "dex": 13,
+          "con": 8,
+          "int": 2,
+          "wis": 12,
+          "cha": 7
+        },
+        "levels": [],
+        "cr": "0",
+        "creature_type": "beast",
+        "size": "tiny",
+        "senses": "darkvision 120 ft., passive Perception 13",
+        "proficiencies": {
+          "saves": [],
+          "skills": {},
+          "armor": "",
+          "weapons": "",
+          "tools": "",
+          "languages": ""
+        },
+        "hp": {
+          "max": 1,
+          "current": 1,
+          "temp": 0
+        },
+        "speed": {
+          "walk_ft": 30,
+          "hover": false
+        },
+        "death_saves": {
+          "successes": 0,
+          "failures": 0
+        },
+        "exhaustion": 0,
+        "inspiration": false,
+        "coins": {
+          "cp": 0,
+          "sp": 0,
+          "ep": 0,
+          "gp": 0,
+          "pp": 0
+        },
+        "overrides": {},
+        "resources": [],
+        "spellcasting": [],
+        "inventory": [],
+        "attacks": [],
+        "features": [
+          {
+            "id": "00000000-0000-7000-8000-000000005208",
+            "category": "trait",
+            "name": "Flyby",
+            "text": "Does not provoke opportunity attacks when it flies out of reach.",
+            "modifiers": [],
+            "ext": {}
+          }
+        ],
+        "statuses": [],
+        "notes": "",
+        "biography": {}
+      }
+    },
+    {
+      "kind": "note",
+      "id": "00000000-0000-7000-8000-000000000016",
+      "ruleset": "5e-2014",
+      "name": "Session 4",
+      "owner": "00000000-0000-7000-8000-000000000002",
+      "parent": "00000000-0000-7000-8000-00000000000a",
+      "acl": [],
+      "rev": 0,
+      "schema_version": {
+        "major": 1,
+        "minor": 4
+      },
+      "ext": {},
+      "created_at": 1750000000,
+      "updated_at": 1750000000,
+      "body": {
+        "text": "# Session 4\n\nThe party opened the vault."
+      }
+    },
+    {
+      "kind": "handout",
+      "id": "00000000-0000-7000-8000-000000000017",
+      "ruleset": "5e-2014",
+      "name": "Vault Key",
+      "owner": "00000000-0000-7000-8000-000000000002",
+      "acl": [],
+      "rev": 0,
+      "schema_version": {
+        "major": 1,
+        "minor": 4
+      },
+      "ext": {},
+      "created_at": 1750000000,
+      "updated_at": 1750000000,
+      "body": {
+        "content": {
+          "type": "item",
+          "item": {
+            "name": "Vault Key",
+            "description": "Opens the vault beneath the chapel.",
+            "kind": "other",
+            "requires_attunement": false,
+            "weight_oz": 1,
+            "modifiers": [],
+            "ext": {}
+          }
+        }
+      }
+    }
+  ],
+  "feed": [
+    {
+      "id": 1,
+      "ts": 1750000000,
+      "clock_s": 0,
+      "actor": "00000000-0000-7000-8000-000000000002",
+      "audience": "public",
+      "payload": {
+        "type": "hint",
+        "text": "The party enters the vault."
+      }
+    }
+  ]
+}

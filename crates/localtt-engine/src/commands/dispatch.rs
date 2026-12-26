@@ -57,9 +57,11 @@ pub(crate) fn apply_as(
             clock::advance_clock_command(state, *by_seconds, env)
         }
         Command::SetClock { to } => clock::set_clock_command(state, *to, env),
-        Command::SetInitiative { entity, value } => {
-            initiative::set_initiative_command(state, *entity, *value, actor)
-        }
+        Command::SetInitiative {
+            entity,
+            value,
+            hidden,
+        } => initiative::set_initiative_command(state, *entity, *value, *hidden, actor),
         Command::RemoveInitiative { entity } => {
             initiative::remove_initiative_command(state, *entity)
         }

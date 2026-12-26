@@ -150,13 +150,14 @@ pub fn concentration_save_command(entity: EntityId, dc: i32) -> Result<CommandDt
     check_command(entity, "save.con", Some(dc))
 }
 
-/// Builds the roll that decides a creature's place in the order.
-///
-/// # Errors
-///
-/// A display message when the stat key is not accepted by the core model.
-pub fn roll_initiative_command(entity: EntityId) -> Result<CommandDto, String> {
-    check_command(entity, "initiative", None)
+/// Builds an initiative roll; only the DM reads the roll of a `hidden` creature.
+#[must_use]
+pub fn roll_initiative_command(entity: EntityId, hidden: bool) -> CommandDto {
+    check(
+        entity,
+        StatKey::Known(KnownStat::Initiative),
+        hidden.then_some(Audience::RollerAndDm),
+    )
 }
 
 fn check_command(

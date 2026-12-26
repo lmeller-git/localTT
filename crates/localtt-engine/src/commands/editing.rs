@@ -536,7 +536,15 @@ mod tests {
     }
 
     fn queue(state: &mut LoadedCampaign, entity: EntityId, value: i32) {
-        let queued = run(state, &Command::SetInitiative { entity, value }).expect("it is queued");
+        let queued = run(
+            state,
+            &Command::SetInitiative {
+                entity,
+                value,
+                hidden: None,
+            },
+        )
+        .expect("it is queued");
         crate::state::WorkingSetMut::apply(state, &queued.patch());
     }
 
