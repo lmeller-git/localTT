@@ -26,6 +26,7 @@ use localtt_core::{
         InventoryItem,
         ItemKind,
         ItemLook,
+        ItemProperties,
         ItemState,
         PlayerId,
         Recharge,
@@ -40,6 +41,7 @@ use localtt_core::{
 };
 use localtt_protocol::{
     CommandDto,
+    ContentDataDto,
     ContentEntryDto,
     ContentSummaryDto,
     NewSpellDto,
@@ -233,34 +235,46 @@ impl Default for HandoutDraft {
 }
 
 impl HandoutDraft {
-    /// Builds a handout creation command.
+    /// Builds a handout creation command; `item` is what an item handout gives.
+    /// Its title may stay empty: it is then named after what players see.
     ///
     /// # Errors
     ///
     /// A display message when a field is empty or the core builder rejects the
     /// document.
-    pub fn command(&self, actor: PlayerId, ruleset: &RulesetId) -> Result<CommandDto, String> {
-        let name = self.name.trim();
-        let content = self.content.trim();
+    pub fn command(
+        &self,
+        item: &ItemDraft,
+        actor: PlayerId,
+        ruleset: &RulesetId,
+    ) -> Result<CommandDto, String> {
+        let content = match self.kind {
+            HandoutKind::Text => HandoutContent::Text {
+                text: self.content.trim().to_owned(),
+            },
+            HandoutKind::Item => item.loot()?,
+        };
+        let name = match (&content, self.name.trim()) {
+            (
+                HandoutContent::Loot {
+                    item, unidentified, ..
+                },
+                "",
+            ) => unidentified
+                .as_ref()
+                .map_or_else(|| crate::format::item_name(item), |look| look.name.clone()),
+            (_, name) => name.to_owned(),
+        };
         if name.is_empty() {
             return Err("the handout name must not be empty".to_owned());
         }
         if name.chars().count() > 120 {
             return Err("the handout name must be at most 120 characters".to_owned());
         }
-        if content.is_empty() {
+        if matches!(&content, HandoutContent::Text { text } if text.is_empty()) {
             return Err("the handout content must not be empty".to_owned());
         }
-        let body = HandoutBody {
-            content: match self.kind {
-                HandoutKind::Text => HandoutContent::Text {
-                    text: content.to_owned(),
-                },
-                HandoutKind::Item => HandoutContent::Item {
-                    item: inline_item(content),
-                },
-            },
-        };
+        let body = HandoutBody { content };
         let mut entity = Entity::builder(EntityKind::Handout, EntityId::new(), name, actor, body)
             .build()
             .map_err(|error| format!("could not build handout: {error}"))?;
@@ -274,6 +288,8 @@ impl HandoutDraft {
 /// The inventory add form.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemDraft {
+    /// The search text.
+    pub query: String,
     /// Item name.
     pub name: String,
     /// Quantity as entered.
@@ -286,6 +302,12 @@ pub struct ItemDraft {
     pub unidentified: bool,
     /// What players see of an unidentified item.
     pub look: ItemLook,
+    /// What an item written by hand is or does.
+    pub text: String,
+    /// The magic bonus as picked, `"0"` for none.
+    pub plus: String,
+    /// The picked weapon, armor or shield, which a magic bonus can improve.
+    pub base: Option<InlineItem>,
 }
 
 impl Default for ItemDraft {
@@ -301,22 +323,48 @@ impl Default for ItemDraft {
                 name: String::new(),
                 text: String::new(),
             },
+            query: String::new(),
+            text: String::new(),
+            plus: "0".to_owned(),
+            base: None,
         }
     }
 }
 
 impl ItemDraft {
-    /// Picks a search hit. The look written for another item goes.
+    /// Picks a search hit. What was written for another item goes.
     pub fn pick(&mut self, id: RefId, name: String) {
+        let fresh = Self::default();
         self.name = name;
         self.reference = Some(id);
-        self.look = ItemDraft::default().look;
+        self.look = fresh.look;
+        self.plus = fresh.plus;
+        self.base = None;
     }
 
-    /// Fills an untouched look from what the pack of the picked `id` suggests.
-    pub fn suggest_look(&mut self, id: &RefId, entry: &ContentEntryDto) {
-        if self.reference.as_ref() == Some(id)
-            && self.look == ItemDraft::default().look
+    /// Drops the link and keeps the name as an item written by hand.
+    pub fn unlink(&mut self) {
+        self.reference = None;
+        self.base = None;
+        self.plus = Self::default().plus;
+    }
+
+    /// Takes over what the entry of the picked `id` says: a base for a magic
+    /// bonus, and a look for an untouched one.
+    pub fn load(&mut self, id: &RefId, entry: &ContentEntryDto) {
+        if self.reference.as_ref() != Some(id) {
+            return;
+        }
+        if let ContentDataDto::Item(item) = &entry.data
+            && item.properties.is_some()
+        {
+            let mut base = item.clone();
+            if base.description.is_empty() {
+                base.description.clone_from(&entry.description);
+            }
+            self.base = Some(base);
+        }
+        if self.look == Self::default().look
             && let Some(look) = pack_look(&entry.ext)
         {
             self.look = look;
@@ -341,12 +389,8 @@ impl ItemDraft {
         }))
     }
 
-    /// Builds an add-inventory command for `entity`.
-    ///
-    /// # Errors
-    ///
-    /// A display message when the name is empty or the quantity is invalid.
-    pub fn add_command(&self, entity: EntityId) -> Result<CommandDto, String> {
+    /// The item: a link, a copy with a magic bonus, or one written by hand.
+    fn item(&self) -> Result<InventoryItem, String> {
         let name = self.name.trim();
         if name.is_empty() {
             return Err("item name is required".to_owned());
@@ -354,11 +398,41 @@ impl ItemDraft {
         if name.chars().count() > 120 {
             return Err("item name must be at most 120 characters".to_owned());
         }
+        let plus = self
+            .plus
+            .parse::<i32>()
+            .map_err(|_| "the magic bonus must be a number".to_owned())?;
+        match (&self.reference, &self.base) {
+            (_, Some(base)) if plus != 0 => Ok(InventoryItem::Inline(improved(base, name, plus))),
+            (Some(reference), _) => Ok(referenced_item(name, reference)),
+            (None, _) => Ok(InventoryItem::Inline(InlineItem {
+                description: self.text.trim().to_owned(),
+                ..inline_item(name)
+            })),
+        }
+    }
+
+    /// The content of an item handout.
+    fn loot(&self) -> Result<HandoutContent, String> {
         let qty = parse_quantity(&self.qty)?;
-        let item = match &self.reference {
-            Some(reference) => referenced_item(name, reference),
-            None => InventoryItem::Inline(inline_item(name)),
-        };
+        if qty == 0 {
+            return Err("give at least one".to_owned());
+        }
+        Ok(HandoutContent::Loot {
+            item: self.item()?,
+            qty,
+            unidentified: self.hidden_look()?,
+        })
+    }
+
+    /// Builds an add-inventory command for `entity`.
+    ///
+    /// # Errors
+    ///
+    /// A display message when the name is empty or the quantity is invalid.
+    pub fn add_command(&self, entity: EntityId) -> Result<CommandDto, String> {
+        let item = self.item()?;
+        let qty = parse_quantity(&self.qty)?;
         Ok(CommandDto::AddInventoryItem {
             entity,
             item: Box::new(item),
@@ -370,6 +444,23 @@ impl ItemDraft {
             expected_rev: None,
         })
     }
+}
+
+/// A copy of `base` with a magic bonus, named after it.
+fn improved(base: &InlineItem, name: &str, plus: i32) -> InlineItem {
+    let mut item = base.clone();
+    item.name = if name.contains('+') {
+        name.to_owned()
+    } else {
+        format!("{name} +{plus}")
+    };
+    match &mut item.properties {
+        Some(ItemProperties::Weapon(weapon)) => weapon.bonus += plus,
+        Some(ItemProperties::Armor(armor)) => armor.base_ac += plus,
+        Some(ItemProperties::Shield(shield)) => shield.ac_bonus += plus,
+        None => {}
+    }
+    item
 }
 
 /// The look a pack suggests for an item, from the entry's extra facts.
@@ -1004,7 +1095,7 @@ fn parse_abilities(raw: &str) -> Result<Abilities, String> {
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::{Namespace, RulesetId};
+    use localtt_core::types::{Namespace, RulesetId, WeaponProperties};
 
     use super::*;
 
@@ -1128,45 +1219,92 @@ mod tests {
     #[test]
     fn a_handout_carries_text_or_an_item() {
         let (actor, ruleset) = ids();
+        let content_of = |draft: &HandoutDraft, item: &ItemDraft| {
+            let command = draft.command(item, actor, &ruleset).expect("it builds");
+            let CommandDto::CreateEntity { entity } = command else {
+                panic!("a handout is a create command");
+            };
+            let name = entity.name().to_owned();
+            let AnyEntity::Handout(handout) = *entity else {
+                panic!("a handout has a handout body");
+            };
+            (name, handout.body.content)
+        };
         let text = HandoutDraft {
             kind: HandoutKind::Text,
             name: "A note".to_owned(),
             content: "Meet at dusk.".to_owned(),
         };
-        let CommandDto::CreateEntity { entity } =
-            text.command(actor, &ruleset).expect("text builds")
-        else {
-            panic!("a handout is a create command");
-        };
-        assert_eq!(entity.kind(), EntityKind::Handout);
-        let AnyEntity::Handout(handout) = entity.as_ref() else {
-            panic!("a handout has a handout body");
-        };
         assert_eq!(
-            handout.body.content,
-            HandoutContent::Text {
-                text: "Meet at dusk.".to_owned()
-            }
+            content_of(&text, &ItemDraft::default()),
+            (
+                "A note".to_owned(),
+                HandoutContent::Text {
+                    text: "Meet at dusk.".to_owned()
+                }
+            )
         );
 
-        let item = HandoutDraft {
+        let untitled = HandoutDraft {
             kind: HandoutKind::Item,
-            name: "Potion".to_owned(),
-            content: "Potion of Healing".to_owned(),
+            ..HandoutDraft::default()
         };
-        let CommandDto::CreateEntity { entity } =
-            item.command(actor, &ruleset).expect("item builds")
-        else {
-            panic!("a handout is a create command");
+        let mut ring = ItemDraft::default();
+        let id = RefId::parse("srd2014:item/ring-of-protection").expect("a literal id");
+        ring.pick(id.clone(), "Ring of Protection".to_owned());
+        ring.qty = "2".to_owned();
+        let (name, content) = content_of(&untitled, &ring);
+        assert_eq!(name, "Ring of Protection");
+        let HandoutContent::Loot { item, qty, .. } = content else {
+            panic!("an item handout holds loot");
         };
-        let AnyEntity::Handout(handout) = entity.as_ref() else {
-            panic!("a handout has a handout body");
+        assert_eq!((item, qty), (referenced_item("Ring of Protection", &id), 2));
+
+        ring.unidentified = true;
+        ring.look.name = "Plain ring".to_owned();
+        let (name, _) = content_of(&untitled, &ring);
+        assert_eq!(name, "Plain ring", "the title must not give it away");
+
+        ring.qty = "0".to_owned();
+        assert!(untitled.command(&ring, actor, &ruleset).is_err());
+    }
+
+    #[test]
+    fn a_magic_bonus_copies_the_picked_item() {
+        let blade = |bonus| InlineItem {
+            properties: Some(ItemProperties::Weapon(WeaponProperties {
+                damage: None,
+                damage_type: None,
+                range_ft: None,
+                versatile_damage: None,
+                tags: Vec::new(),
+                bonus,
+            })),
+            ..inline_item("Blade")
         };
-        let HandoutContent::Item { item } = &handout.body.content else {
-            panic!("the item handout carries an item");
+        let mut draft = ItemDraft::default();
+        draft.pick(
+            RefId::parse("srd2014:item/blade").expect("a literal id"),
+            "Blade".to_owned(),
+        );
+        draft.base = Some(blade(0));
+        assert!(matches!(draft.item(), Ok(InventoryItem::Ref(_))));
+
+        draft.plus = "2".to_owned();
+        assert_eq!(
+            draft.item(),
+            Ok(InventoryItem::Inline(InlineItem {
+                name: "Blade +2".to_owned(),
+                ..blade(2)
+            }))
+        );
+
+        draft.unlink();
+        draft.text = " Sharp. ".to_owned();
+        let Ok(InventoryItem::Inline(own)) = draft.item() else {
+            panic!("an item written by hand");
         };
-        assert_eq!(item.name, "Potion of Healing");
-        assert_eq!(item.kind, ItemKind::Gear);
+        assert_eq!((own.description.as_str(), own.properties), ("Sharp.", None));
     }
 
     #[test]

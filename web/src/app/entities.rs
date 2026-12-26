@@ -7,6 +7,7 @@ use localtt_protocol::{CommandDto, EntityViewBodyDto};
 use super::{
     api::{execute_command, select_entity},
     edit::{DeleteButton, EditForm, PageDrafts},
+    inventory::ItemName,
     share::SharePanel,
     sheet::StatblockPanel,
     state::AppState,
@@ -183,6 +184,28 @@ fn EntityPage(
                     }
                     .into_any(),
                 ),
+                HandoutContent::Loot { item, qty, unidentified } => {
+                    let name = view! { <ItemName state item=item.clone() /> };
+                    let text = format::item_text(&item).map(|text| {
+                        view! { <div class="content-text">{typed_text(state, &text)}</div> }
+                    });
+                    let look = unidentified.map(|look| {
+                        view! {
+                            <p class="muted" data-testid="loot-look">
+                                {format!("Players see: {}", look.name)}
+                            </p>
+                        }
+                    });
+                    Some(
+                        view! {
+                            <p data-testid="loot">{name} " x" {qty}</p>
+                            {look}
+                            {text}
+                            {is_dm.get().then(|| view! { <GiveHandoutForm state handout=entity_id /> })}
+                        }
+                        .into_any(),
+                    )
+                }
             })
             .into_any()
         }

@@ -47,14 +47,19 @@ use localtt_core::{
     builders::{CampaignBuilder, StatblockBuilder},
     types::{
         Abilities,
+        AclEntry,
+        AclLevel,
         AnyEntity,
         Audience,
         Campaign,
         ClassLevel,
         ClassLevelId,
         ContentRef,
+        Entity,
         EntityId,
         EntityKind,
+        HandoutBody,
+        HandoutContent,
         InventoryItem,
         ItemLook,
         ItemState,
@@ -778,6 +783,88 @@ async fn all_a_player_sees(fixture: &Fixture) -> String {
         seen.push_str(&body.to_string());
     }
     seen
+}
+
+#[tokio::test]
+async fn shared_loot_shows_a_player_only_what_they_know() {
+    let data = tempfile::tempdir().expect("a temporary directory");
+    let pack = data.path().join("pack.home");
+    fs::create_dir_all(pack.join("items")).expect("the pack folders");
+    fs::write(pack.join("pack.toml"), "name = \"Home\"").expect("the manifest");
+    fs::write(
+        pack.join("items/zorn.md"),
+        "+++\nname = \"Ring of Zorn\"\ndm_only = true\n+++\nZorn made it.",
+    )
+    .expect("the entry");
+    let layered = IndexedSources::layered(&data.path().join("none"), data.path());
+    let fixture = fixture_with(Arc::new(layered.source));
+    let share = async |unidentified| {
+        let content = HandoutContent::Loot {
+            item: InventoryItem::Ref(ContentRef {
+                id: RefId::parse("pack.home:item/zorn").expect("a literal id"),
+                name: "Ring of Zorn".to_owned(),
+            }),
+            qty: 1,
+            unidentified,
+        };
+        let mut handout = Entity::builder(
+            EntityKind::Handout,
+            EntityId::new(),
+            "From the chest",
+            fixture.actor,
+            HandoutBody { content },
+        )
+        .build()
+        .expect("a handout kind pairs with a handout body");
+        handout.acl = vec![AclEntry {
+            player: fixture.owner,
+            level: AclLevel::Read,
+            field_mask: None,
+        }];
+        let command = Command::CreateEntity {
+            entity: Box::new(AnyEntity::from(handout)),
+        };
+        fixture
+            .app
+            .execute(fixture.actor, command)
+            .await
+            .expect("the DM prepares the loot");
+    };
+    let page = || {
+        let uri = "/api/v1/reference/pack.home:item/zorn";
+        player_request(Method::GET, uri, PLAYER_TOKEN)
+    };
+
+    let transfer = Command::TransferEntity {
+        entity: fixture.entity,
+        recipient: fixture.owner,
+        expected_rev: None,
+    };
+    fixture
+        .app
+        .execute(fixture.actor, transfer)
+        .await
+        .expect("the player gets a sheet");
+
+    share(Some(ItemLook {
+        name: "Plain ring".to_owned(),
+        text: "It feels warm.".to_owned(),
+    }))
+    .await;
+    let seen = all_a_player_sees(&fixture).await;
+    assert!(seen.contains("Plain ring") && seen.contains("It feels warm."));
+    for secret in ["Zorn", "zorn", "unidentified"] {
+        assert!(!seen.contains(secret), "{secret} in {seen}");
+    }
+    let (status, _) = send(&fixture.router, page()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    share(None).await;
+    assert!(all_a_player_sees(&fixture).await.contains("Ring of Zorn"));
+    let (status, _) = send(&fixture.router, page()).await;
+    assert_eq!(status, StatusCode::OK, "a shared handout opens its link");
+
+    fixture.app.shutdown().await.expect("the actor stops");
 }
 
 #[tokio::test]

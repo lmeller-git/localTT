@@ -884,7 +884,9 @@ fn giving_a_handout_copies_the_item_into_the_inventory() {
     // T12: the copy is the handout's own item definition.
     let source = match &handout.body.content {
         HandoutContent::Item { item } => item,
-        HandoutContent::Text { .. } => panic!("the fixture handout is an item"),
+        HandoutContent::Text { .. } | HandoutContent::Loot { .. } => {
+            panic!("the fixture handout is an item")
+        }
     };
     let InventoryItem::Inline(copy) = &added.item else {
         panic!("the handout lands as an inline copy");

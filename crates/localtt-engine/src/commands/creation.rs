@@ -6,7 +6,13 @@
 
 use localtt_core::types::{AnyEntity, PlayerId, SchemaVersion, UnixTime};
 
-use super::{Transition, editing::validate_name, one_upsert, sharing::validate_grantees};
+use super::{
+    Transition,
+    editing::validate_name,
+    inventory,
+    one_upsert,
+    sharing::validate_grantees,
+};
 use crate::{authz, error::EngineError, state::WorkingSet};
 
 /// Creates one entity from a draft document.
@@ -48,6 +54,9 @@ pub(super) fn create_entity_command(
         });
     }
     validate_name(entity.name())?;
+    if let AnyEntity::Handout(handout) = &entity {
+        inventory::validate_loot(&handout.body.content)?;
+    }
 
     let owner = entity.owner();
     if !campaign.players.iter().any(|player| player.id == owner) {

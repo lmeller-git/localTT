@@ -88,7 +88,7 @@ fn stored_page(view: &EntityViewDto) -> Option<PageDraft> {
         EntityViewBodyDto::Note(note) => Some(note.text.clone()),
         EntityViewBodyDto::Handout(handout) => match &handout.content {
             HandoutContent::Text { text } => Some(text.clone()),
-            HandoutContent::Item { .. } => None,
+            HandoutContent::Item { .. } | HandoutContent::Loot { .. } => None,
         },
         EntityViewBodyDto::Statblock(_) => return None,
     };

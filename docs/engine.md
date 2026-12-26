@@ -300,7 +300,8 @@ against `attack.melee` or `attack.ranged`, so matching modifiers and the
 contributions become the line's hint. The generic attack keys and their
 overrides do not feed a weapon line: a per-weapon key is out of scope. The
 damage bonus is the same ability modifier; versatile dice, damage type and
-range are copied from the weapon for display.
+range are copied from the weapon for display. A weapon's own `bonus` counts for the attack
+and damage of that weapon alone (`ENG-76`).
 
 `IdentifyItem`, and adding an entry with an `unidentified` look, are for the DM.
 

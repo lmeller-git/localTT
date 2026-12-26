@@ -1398,6 +1398,14 @@ Design and rationale: the approved content design; the as-built pipeline is in
   the modifier notes of such an item. Setting a look and `IdentifyItem` are for the DM.
   Trading keeps the look. An older client's edits only touch quantity, state, attunement
   and notes, so they cannot overwrite the hidden item. -- Accepted (2026-12-26).
+- **ENG-76: a handout can hold prepared treasure, and a weapon its own bonus (schema `1.8`).**
+  -- `HandoutContent::Loot` holds what an inventory entry holds: a linked or written item,
+  a quantity and a look. `Item` stays for older campaigns; new handouts use `Loot`. It is
+  checked when created, so giving it cannot fail at the table. A shared handout opens the
+  entry it links to, because the DM showed it on purpose; a shared sheet still does not. A
+  modifier on `attack` counts for every attack and never for damage, so a +1 sword needs a
+  bonus on the weapon itself. The browser makes a quick +1 item by copying the picked
+  weapon, armor or shield; anything richer belongs in a pack. -- Accepted (2026-12-26).
 - **ENG-74: a bonus can combine conditions with all, any and not (schema `1.6`).** --
   A ring worn and attuned needs both, and two modifiers cannot stand in for "or"
   because their bonuses would add up. A `Custom` condition stays unknown inside a

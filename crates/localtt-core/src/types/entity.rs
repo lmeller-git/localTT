@@ -17,6 +17,8 @@ use crate::types::{
     EntityId,
     Ext,
     InlineItem,
+    InventoryItem,
+    ItemLook,
     PlayerId,
     RulesetId,
     SchemaVersion,
@@ -727,13 +729,9 @@ impl Body for HandoutBody {
     const BODY_KIND: BodyKind = BodyKind::Handout;
 }
 
-/// A handout is either free text or an item definition ("give").
+/// A handout is either free text or an item to give.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "document-shaped payload enum (core DESIGN.md section 3.6); boxing the item variant is an API decision deferred to a later pass"
-)]
 pub enum HandoutContent {
     /// Free text shown to the recipient.
     Text {
@@ -744,5 +742,16 @@ pub enum HandoutContent {
     Item {
         /// The item definition.
         item: InlineItem,
+    },
+    /// Treasure prepared for the party: an item, linked or written out, that
+    /// lands in the recipient's inventory as their own copy.
+    Loot {
+        /// The item.
+        item: InventoryItem,
+        /// How many one recipient gets.
+        qty: i32,
+        /// What players see instead of the item, until the DM identifies it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unidentified: Option<ItemLook>,
     },
 }

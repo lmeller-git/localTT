@@ -153,6 +153,17 @@ pub struct WeaponProperties {
     pub versatile_damage: Option<DiceExpr>,
     /// Weapon tags.
     pub tags: Vec<WeaponTag>,
+    /// Magic bonus to this weapon's own attack and damage rolls, e.g. `1`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bonus: i32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde calls the skip test with a reference"
+)]
+fn is_zero(value: &i32) -> bool {
+    *value == 0
 }
 
 /// Armor properties.

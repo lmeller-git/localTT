@@ -69,7 +69,7 @@ DM browser stays open.
 |---|---|
 | `browser_login_create_and_save` | login, empty roster, character creation, campaign save, diagnostics panel, debug ring and a rejected roll |
 | `browser_hp_temp_and_long_rest` | damage, temporary hit points absorbing damage first, healing and a long rest restoring the maximum |
-| `browser_handout_give` | item handout creation, giving it to the only statblock and the recipient inventory |
+| `browser_handout_give` | an item handout with a searched weapon, a magic bonus and a look, giving it to the only statblock and the recipient inventory |
 | `browser_gives_items_and_coins` | the DM making a player the owner of a sheet, giving part of an item line and some coins to it, and that player taking the rest from a shared sheet in a second browser |
 | `browser_picks_and_writes_a_class` | a typed class name counting on its own, picking a class for its hit dice and slots, and a homebrew class with both set by hand, in the simple view |
 | `browser_hides_an_ambush` | a goblin hidden as it joins, a player in a second browser seeing neither its row, its name nor its turn, and both appearing without a reload once it is shown |
@@ -106,7 +106,8 @@ runs one scenario against a fresh campaign:
 5. capture the narrow layout from the top and again with the detail pane
    scrolled into view;
 6. capture the attack panel at desktop and narrow widths;
-7. create a text handout, open a reference entry and capture both on desktop;
+7. create a text handout, open a reference entry and capture both on desktop, then prepare
+   an unidentified magic item and capture the form and its page;
 8. open the debug panel and capture the diagnostics snapshot on desktop;
 9. add two quick players and capture the DM desk;
 10. run a battle with four goblins and capture the tracker, then with a sheet

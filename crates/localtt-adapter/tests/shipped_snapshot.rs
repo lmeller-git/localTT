@@ -76,6 +76,7 @@ fn the_shipped_longsword_carries_weapon_properties() {
                 keep: None,
             }),
             tags: vec![WeaponTag::Versatile],
+            bonus: 0,
         }))
     );
 }

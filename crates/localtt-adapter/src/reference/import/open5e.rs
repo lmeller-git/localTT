@@ -661,6 +661,7 @@ fn weapon_properties(record: &Value, notes: &mut Vec<String>) -> ItemProperties 
         range_ft,
         versatile_damage,
         tags,
+        bonus: 0,
     })
 }
 
@@ -1668,6 +1669,7 @@ mod tests {
                 range_ft: None,
                 versatile_damage: Some(dice("1d10")),
                 tags: vec![WeaponTag::Versatile],
+                bonus: 0,
             }
         );
 

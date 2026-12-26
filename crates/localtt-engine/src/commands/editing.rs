@@ -106,7 +106,7 @@ pub(super) fn edit_text_command(
         AnyEntity::Note(document) => &mut document.body.text,
         AnyEntity::Handout(document) => match &mut document.body.content {
             HandoutContent::Text { text } => text,
-            HandoutContent::Item { .. } => {
+            HandoutContent::Item { .. } | HandoutContent::Loot { .. } => {
                 return Err(malformed(format!(
                     "handout {entity} holds an item, not text"
                 )));
