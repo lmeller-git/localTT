@@ -13,6 +13,7 @@ mod inventory;
 mod login;
 mod roster;
 mod session;
+mod share;
 mod sheet;
 mod shell;
 mod spells;
@@ -423,6 +424,7 @@ mod tests {
             parent: None,
             rev,
             writable: true,
+            acl: Some(Vec::new()),
             hidden: BTreeSet::new(),
             name: Some("Clues".to_owned()),
             ext: None,

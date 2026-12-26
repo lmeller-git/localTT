@@ -6,7 +6,7 @@
 
 use localtt_core::types::{AnyEntity, PlayerId, SchemaVersion, UnixTime};
 
-use super::{Transition, editing::validate_name, one_upsert};
+use super::{Transition, editing::validate_name, one_upsert, sharing::validate_grantees};
 use crate::{authz, error::EngineError, state::WorkingSet};
 
 /// Creates one entity from a draft document.
@@ -68,17 +68,7 @@ pub(super) fn create_entity_command(
             entity: Some(id),
         });
     }
-    for grant in entity.acl() {
-        if !campaign
-            .players
-            .iter()
-            .any(|player| player.id == grant.player)
-        {
-            return Err(EngineError::Malformed {
-                reason: format!("ACL grantee {} is not on the campaign roster", grant.player),
-            });
-        }
-    }
+    validate_grantees(campaign, entity.acl())?;
     if let Some(parent) = entity.parent() {
         if parent == id {
             return Err(EngineError::Malformed {

@@ -953,6 +953,7 @@ mod tests {
         types::{
             Abilities,
             AclEntry,
+            AclLevel,
             AnyEntity,
             Audience,
             Campaign,
@@ -1588,6 +1589,63 @@ mod tests {
             })) if actor == outsider
         ));
         app.shutdown().await.expect("the actor stops");
+    }
+
+    #[tokio::test]
+    async fn sharing_reaches_the_grantee_and_unsharing_takes_it_back() {
+        let fixture = fixture(Vec::new());
+        let (app, _) = start_app(&fixture);
+        let mut stream = app
+            .subscribe(fixture.other)
+            .await
+            .expect("a member subscribes");
+        let share = |level: Option<AclLevel>| Command::SetAcl {
+            entity: fixture.entity_id,
+            acl: level
+                .map(|level| AclEntry {
+                    player: fixture.other,
+                    level,
+                    field_mask: None,
+                })
+                .into_iter()
+                .collect(),
+            expected_rev: None,
+        };
+
+        app.execute(fixture.owner, share(Some(AclLevel::Write)))
+            .await
+            .expect("the owner shares");
+        assert_eq!(
+            next_event(&mut stream).await,
+            Some(StreamEvent::EntityChanged(fixture.entity_id))
+        );
+        let view = app
+            .get_entity(fixture.other, fixture.entity_id)
+            .await
+            .expect("the grantee reads it");
+        assert!(view.writable);
+        assert_eq!(view.acl, None, "a grantee does not see the grants");
+
+        assert!(
+            matches!(
+                app.execute(fixture.other, share(None)).await,
+                Err(AppError::Engine(EngineError::Unauthorized { .. }))
+            ),
+            "write access does not include sharing"
+        );
+
+        app.execute(fixture.dm, share(None))
+            .await
+            .expect("the DM withdraws the grant");
+        assert_eq!(
+            next_event(&mut stream).await,
+            Some(StreamEvent::Forgotten(fixture.entity_id))
+        );
+        assert!(
+            app.get_entity(fixture.other, fixture.entity_id)
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]

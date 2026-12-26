@@ -8,26 +8,21 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Sharing**
-   - A `SetAcl` command for the owner or the DM, and a "Share with..." control on
-     notes, handouts and sheets: read or write, no field masks. Today the browser
-     creates every document without grants and nothing edits them, so a player
-     cannot see a DM's text handout.
-2. **Finish the paper sheet**
+1. **Finish the paper sheet**
    - Edit coins, languages, tools, identity, size, creature type, challenge rating
      and features, and add or remove a class line. Editing coins is also how the DM
      corrects a purse.
    - Add, edit and remove manual `AttackEntry` lines, shown with the derived ones.
-3. **Roll from an attack line**
+2. **Roll from an attack line**
    - Roll to hit and roll damage through the existing roll command. No targets, no
      applied damage, no spells.
-4. **Hidden initiative entries**
+3. **Hidden initiative entries**
    - A DM-only flag on an entry, filtered in the campaign view. Today every member
      reads every queued name, so an ambush gives itself away.
-5. **Give items and coins**
+4. **Give items and coins**
    - A browser form over `TransferItems` and `TransferCoins`. The engine and wire
      commands exist, but no client sends them.
-6. **All twelve classes**
+5. **All twelve classes**
    - Extend the static class table (four classes today) with the other casters'
      slots and hit dice; no subclasses.
    - A "fill slots from class" button that creates the spell-slot resources.

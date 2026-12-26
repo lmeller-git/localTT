@@ -9,6 +9,8 @@ use localtt_core::{
     types::{
         Abilities,
         Ability,
+        AclEntry,
+        AclLevel,
         AnyEntity,
         Audience,
         ContentRef,
@@ -36,6 +38,29 @@ use localtt_core::{
     },
 };
 use localtt_protocol::{CommandDto, NewSpellDto, RollSpecDto, SpellPlacementDto, parse_dice};
+
+/// The strongest access `acl` gives `player`.
+#[must_use]
+pub fn shared_level(acl: &[AclEntry], player: PlayerId) -> Option<AclLevel> {
+    acl.iter()
+        .filter(|grant| grant.player == player)
+        .map(|grant| grant.level)
+        .max()
+}
+
+/// `acl` with `player`'s access replaced; everyone else keeps theirs.
+#[must_use]
+pub fn share_with(acl: &[AclEntry], player: PlayerId, level: Option<AclLevel>) -> Vec<AclEntry> {
+    acl.iter()
+        .filter(|grant| grant.player != player)
+        .cloned()
+        .chain(level.map(|level| AclEntry {
+            player,
+            level,
+            field_mask: None,
+        }))
+        .collect()
+}
 
 /// The small character-creation form.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -879,6 +904,22 @@ mod tests {
             PlayerId::new(),
             RulesetId::parse("5e-2014").expect("a valid ruleset"),
         )
+    }
+
+    #[test]
+    fn sharing_changes_one_player_and_keeps_the_rest() {
+        let (alex, bea) = (PlayerId::new(), PlayerId::new());
+
+        let one = share_with(&[], alex, Some(AclLevel::Read));
+        let both = share_with(&one, bea, Some(AclLevel::Write));
+        let raised = share_with(&both, alex, Some(AclLevel::Write));
+        let withdrawn = share_with(&raised, bea, None);
+
+        assert_eq!(shared_level(&both, alex), Some(AclLevel::Read));
+        assert_eq!(shared_level(&both, bea), Some(AclLevel::Write));
+        assert_eq!(raised.len(), 2);
+        assert_eq!(shared_level(&withdrawn, alex), Some(AclLevel::Write));
+        assert_eq!(shared_level(&withdrawn, bea), None);
     }
 
     #[test]

@@ -347,9 +347,9 @@ fn classify(command: &Command) -> Requirement {
         Command::GiveHandout { .. } => Requirement::Dm,
         Command::TransferItems { source, .. } => Requirement::Write(*source),
         Command::TransferCoins { source, .. } => Requirement::Write(*source),
-        Command::TransferEntity { entity, .. } | Command::DeleteEntity { entity, .. } => {
-            Requirement::Owner(*entity)
-        }
+        Command::TransferEntity { entity, .. }
+        | Command::SetAcl { entity, .. }
+        | Command::DeleteEntity { entity, .. } => Requirement::Owner(*entity),
         Command::Roll {
             entity: Some(id), ..
         } => Requirement::Read(*id),
@@ -1174,6 +1174,14 @@ mod tests {
                 Requirement::Write(id),
             ),
             (
+                Command::SetAcl {
+                    entity: id,
+                    acl: Vec::new(),
+                    expected_rev: None,
+                },
+                Requirement::Owner(id),
+            ),
+            (
                 Command::DeleteEntity {
                     entity: id,
                     expected_rev: None,
@@ -1492,7 +1500,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            47,
+            48,
             "one case per variant, plus the two Roll spellings"
         );
 

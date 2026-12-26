@@ -149,6 +149,15 @@ impl TryFrom<CommandDto> for Command {
                 value,
                 expected_rev,
             }),
+            CommandDto::SetAcl {
+                entity,
+                acl,
+                expected_rev,
+            } => Ok(Self::SetAcl {
+                entity,
+                acl,
+                expected_rev,
+            }),
             CommandDto::DeleteEntity {
                 entity,
                 expected_rev,

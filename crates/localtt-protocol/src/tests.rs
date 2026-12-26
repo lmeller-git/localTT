@@ -7,6 +7,8 @@ use localtt_core::{
     types::{
         Abilities,
         Ability,
+        AclEntry,
+        AclLevel,
         AnyEntity,
         Audience,
         CampaignId,
@@ -494,6 +496,23 @@ fn command_golden_json_covers_every_variant() {
             expected_rev: None,
         },
         json!({"type": "set_override", "entity": entity, "stat": "ac"}),
+    );
+    assert_command_json(
+        CommandDto::SetAcl {
+            entity,
+            acl: vec![AclEntry {
+                player: player_id(),
+                level: AclLevel::Read,
+                field_mask: None,
+            }],
+            expected_rev: Some(3),
+        },
+        json!({
+            "type": "set_acl",
+            "entity": entity,
+            "acl": [{"player": player_id(), "level": "read"}],
+            "expected_rev": 3
+        }),
     );
     assert_command_json(
         CommandDto::DeleteEntity {
@@ -1123,6 +1142,18 @@ fn every_known_command_maps_to_its_engine_variant() {
             stat: StatKey::Known(KnownStat::Ac),
             value: Some(OverrideValue::Int(17)),
             expected_rev: None,
+        }
+    );
+    maps!(
+        CommandDto::SetAcl {
+            entity,
+            acl: Vec::new(),
+            expected_rev: Some(7),
+        },
+        Command::SetAcl {
+            entity,
+            acl: Vec::new(),
+            expected_rev: Some(7),
         }
     );
     maps!(
@@ -2095,6 +2126,7 @@ fn view_golden_json_is_per_viewer() {
         parent: None,
         rev: 1,
         writable: true,
+        acl: None,
         hidden: BTreeSet::new(),
         name: Some("Session note".to_owned()),
         ext: None,

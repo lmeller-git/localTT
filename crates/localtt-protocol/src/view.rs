@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use localtt_core::types::{
     Abilities,
     Ability,
+    AclEntry,
     AttackEntry,
     Audience,
     CampaignId,
@@ -64,6 +65,9 @@ pub struct EntityViewDto {
     pub rev: u64,
     /// Whether this viewer may write.
     pub writable: bool,
+    /// Who the document is shared with; present only for its owner and the DM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acl: Option<Vec<AclEntry>>,
     /// Every section this viewer may not see.
     pub hidden: BTreeSet<ViewField>,
     /// Visible name; absent when `Name` is hidden.

@@ -438,6 +438,17 @@ otherwise `Dying`; every other kind is `Dead`.
 - `AdvanceInitiative` passes over `Stable` and `Dead` participants. When nobody can
   act it moves on by one. `SetInitiativeTurn` still accepts anyone.
 
+### 4.8 Sharing
+
+`SetAcl` replaces a document's whole grant list, so sharing and withdrawing are the
+same command. Every grantee must be on the roster, as for `CreateEntity`; anyone
+else is `Malformed`. Only the owner or the DM may send it: a write grant does not
+include sharing further. Grants survive a `TransferEntity`. The same list again is an
+empty transition.
+
+A subscriber who gains access receives `EntityChanged`, and one who loses it
+`Forgotten`.
+
 ## 5. Authorization and views
 
 ### 5.1 Access algebra
@@ -462,7 +473,8 @@ For one entity and one member viewer:
 ### 5.2 View construction
 
 `view_of` mirrors the headers (`id`, `kind`, `owner`, `parent`, `rev`) and
-materializes sections from `V`:
+materializes sections from `V`. `acl` is present only when the viewer is the DM or
+the owner; a grantee does not learn who else has access.
 
 | `ViewField` | Carrier |
 |---|---|
@@ -547,7 +559,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 | `Roll { entity: None, .. }` | `Member` | `entity: None` |
 | `Roll { entity: Some(id), .. }` | `Read(id)` | `entity: Some(id)` |
 | `TransferItems`, `TransferCoins` | `Write(source)` | `entity: Some(source)` |
-| `TransferEntity`, `DeleteEntity` | `Owner(id)` | `entity: Some(id)` |
+| `TransferEntity`, `SetAcl`, `DeleteEntity` | `Owner(id)` | `entity: Some(id)` |
 | every other entity command | `Write(entity)` | `entity: Some(id)` |
 
 ## 6. Read services
@@ -570,7 +582,7 @@ The read services take `&dyn WorkingSet`, not the store or the executor.
 ## 7. Deferred engine work
 
 Next steps and deferred work are in [`TODO.md`](../TODO.md). For the engine they
-are ACL commands, the remaining sheet edits and manual attacks, hidden initiative
+are the remaining sheet edits and manual attacks, hidden initiative
 entries, the other class tables, non-constant resource maxima, and weapon
 proficiency with magic-weapon bonuses. Dropped ideas are in the decision log
 (`PROC-8`).

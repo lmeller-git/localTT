@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use localtt_core::types::{
     Abilities,
     Ability,
+    AclEntry,
     AnyEntity,
     Audience,
     CampaignTime,
@@ -144,6 +145,18 @@ pub enum Command {
         stat: StatKey,
         /// The override, or `None` to go back to the computed value.
         value: Option<OverrideValue>,
+        /// Optional compare-and-swap on the entity's revision.
+        expected_rev: Option<u64>,
+    },
+    /// Replaces who a document is shared with; its owner or the DM may do so.
+    ///
+    /// Every grantee must be on the roster. A write grant does not allow
+    /// sharing further.
+    SetAcl {
+        /// The document to share.
+        entity: EntityId,
+        /// The complete new grant list; empty shares with nobody.
+        acl: Vec<AclEntry>,
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
     },

@@ -50,6 +50,16 @@ async fn browser_handout_give() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_shares_a_handout() {
+    let mut journey = Journey::start("browser-sharing", "Browser Sharing")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = handout_sharing(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_initiative_queue() {
     let mut journey = Journey::start("browser-initiative", "Browser Initiative")
         .await
@@ -393,6 +403,151 @@ async fn handout_give(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_attr("[data-testid='shell']", "data-error", "false")
         .await
         .context("the handout journey reports no errors")?;
+    Ok(())
+}
+
+async fn handout_sharing(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    dm.click_menu("roster-button").await?;
+    dm.fill("[data-testid='roster-name']", "Bea").await?;
+    dm.click("[data-testid='roster-create']").await?;
+    dm.wait_for("[data-testid='invite-url']").await?;
+    let invite_url = dm.input_value("[data-testid='invite-url']").await?;
+    dm.click_menu("roster-button")
+        .await
+        .context("the roster panel closes")?;
+
+    create_handout(dm, "item", "Healing Draught", "Potion of Healing").await?;
+    create_handout(dm, "text", "Sealed Letter", "Meet me at the old mill.").await?;
+
+    let mut player = Browser::launch(journey.server().base_url()).await?;
+    let result = share_and_withdraw(dm, &player, &invite_url).await;
+    if result.is_err() {
+        player.capture_failure("browser-sharing-player").await;
+    }
+    let shutdown = player.shutdown().await;
+    result?;
+    shutdown
+}
+
+/// Creates a handout and waits until it is open.
+async fn create_handout(
+    browser: &Browser,
+    kind: &str,
+    name: &str,
+    content: &str,
+) -> anyhow::Result<()> {
+    if browser
+        .optional_attr("[data-testid='handout-create']", "open")
+        .await?
+        .is_none()
+    {
+        browser
+            .click("[data-testid='handout-create'] summary")
+            .await?;
+    }
+    browser
+        .select_value("[data-testid='handout-kind']", kind)
+        .await?;
+    browser.fill("[data-testid='handout-name']", name).await?;
+    browser
+        .fill("[data-testid='handout-content']", content)
+        .await?;
+    browser
+        .click("[data-testid='create-handout-button']")
+        .await?;
+    browser.wait_idle().await?;
+    browser
+        .wait_text("[data-testid='entity-name']", name)
+        .await
+        .with_context(|| format!("{name} is open"))?;
+    Ok(())
+}
+
+async fn share_and_withdraw(
+    dm: &Browser,
+    player: &Browser,
+    invite_url: &str,
+) -> anyhow::Result<()> {
+    player.open(invite_url).await?;
+    player
+        .wait_attr("[data-testid='shell']", "data-state", "ready")
+        .await?;
+    ensure!(
+        player.count("[data-testid='entity-row']").await? == 0,
+        "nothing is shared yet"
+    );
+
+    // Reading: the letter arrives on its own, without the DM's controls.
+    dm.click("[data-testid='share-summary']").await?;
+    dm.click("[data-testid='share-read']").await?;
+    dm.wait_text("[data-testid='share-summary']", "Shared with Bea")
+        .await
+        .context("the DM sees who has the letter")?;
+    player
+        .click_text("[data-testid='entity-row']", "Sealed Letter")
+        .await
+        .context("the letter reaches the player without a reload")?;
+    player
+        .wait_text("[data-testid='entity-detail']", "Meet me at the old mill.")
+        .await?;
+    player
+        .wait_attr("[data-testid='entity-detail']", "data-writable", "false")
+        .await?;
+    ensure!(
+        player.count("[data-testid='share']").await? == 0,
+        "a reader cannot share further"
+    );
+
+    // Editing: the open page becomes writable, still without sharing.
+    dm.click("[data-testid='share-write']").await?;
+    dm.wait_attr("[data-testid='share-write']", "aria-pressed", "true")
+        .await?;
+    player
+        .wait_attr("[data-testid='entity-detail']", "data-writable", "true")
+        .await
+        .context("the open letter becomes editable")?;
+    ensure!(
+        player.count("[data-testid='share']").await? == 0,
+        "an editor cannot share further"
+    );
+
+    // Withdrawing: the letter leaves the player's screen.
+    dm.click("[data-testid='share-none']").await?;
+    dm.wait_text("[data-testid='share-summary']", "Share with...")
+        .await?;
+    player
+        .wait_count("[data-testid='entity-row']", 0)
+        .await
+        .context("the letter leaves the player's list")?;
+    player.wait_for("[data-testid='detail-empty']").await?;
+
+    // An item handout can be shown without offering the DM's give form.
+    dm.click_text("[data-testid='entity-row']", "Healing Draught")
+        .await?;
+    dm.wait_text("[data-testid='entity-name']", "Healing Draught")
+        .await?;
+    dm.wait_for("[data-testid='give-panel']").await?;
+    dm.click("[data-testid='share-summary']").await?;
+    dm.click("[data-testid='share-read']").await?;
+    player
+        .click_text("[data-testid='entity-row']", "Healing Draught")
+        .await?;
+    player
+        .wait_text("[data-testid='entity-detail']", "Potion of Healing")
+        .await?;
+    ensure!(
+        player.count("[data-testid='give-panel']").await? == 0,
+        "only the DM gives items"
+    );
+
+    for browser in [dm, player] {
+        browser
+            .wait_attr("[data-testid='shell']", "data-error", "false")
+            .await
+            .context("the sharing journey reports no errors")?;
+    }
     Ok(())
 }
 

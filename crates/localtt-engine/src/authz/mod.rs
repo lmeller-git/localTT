@@ -229,6 +229,26 @@ mod tests {
     }
 
     #[test]
+    fn only_the_owner_and_the_dm_see_the_grants() {
+        let (campaign, dm, owner, other) = campaign();
+        for level in [AclLevel::Read, AclLevel::Write] {
+            let acl = vec![AclEntry {
+                player: other,
+                level,
+                field_mask: None,
+            }];
+            let entity = wizard(EntityId::new(), owner, acl.clone());
+
+            assert_eq!(view_of(&campaign, &entity, dm).acl, Some(acl.clone()));
+            assert_eq!(view_of(&campaign, &entity, owner).acl, Some(acl));
+            assert_eq!(view_of(&campaign, &entity, other).acl, None);
+        }
+        let outsider = PlayerId::new();
+        let stray = wizard(EntityId::new(), outsider, Vec::new());
+        assert_eq!(view_of(&campaign, &stray, outsider).acl, None);
+    }
+
+    #[test]
     fn read_masks_union_and_an_empty_mask_denies() {
         let (campaign, _dm, owner, other) = campaign();
         let id = EntityId::new();

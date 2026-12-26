@@ -210,8 +210,8 @@ written with the captures completed so far and a run-error section.
 ## Scope
 
 The E2E journeys cover login, campaign load, character creation, campaign save,
-hit points with temporary hit points and rests, item handouts, the initiative
-queue, the DM battle tracker, the spell list (grouped spells, source links, the prepared toggle,
+hit points with temporary hit points and rests, item handouts, sharing with a second
+browser signed in as a player, the initiative queue, the DM battle tracker, the spell list (grouped spells, source links, the prepared toggle,
 add/edit/remove forms and slot trackers), item search and content links with
 derived weapon attacks, reconnect resync, restart persistence,
 wrong-token rejection, an expired session, a rejected form, an outage and
