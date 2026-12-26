@@ -15,7 +15,7 @@
 │   ├── decisions.md        # decision log (DATA/VER/ENG/STORE/CONTENT/ARCH/BLD/PROC)
 │   ├── ui-style.md         # browser client look and interaction rules
 │   └── testing.md          # native, WASM, browser E2E and UI snapshot layers
-├── TODO.md                 # consolidated deferred-work backlog
+├── TODO.md                 # ordered next steps and deferred work
 ├── README.md               # usage: TUI, server, browser, Docker
 ├── justfile                # test/lint/check/bench recipes (invoke these, not cargo directly)
 ├── rustfmt.toml
@@ -34,7 +34,7 @@
 
 Dependency direction: `server` -> `protocol`, `engine`, `adapter`, `core`; `web` -> `protocol`, `core`; `protocol` -> `core` (and `engine`, only behind its `engine` feature, for the conversions); `adapter` -> `engine`, `core`; `engine` -> `core`. The engine owns its ports; `core` stays I/O-free. `localtt-integration` consumes `core` and, as dev-dependencies, `engine`/`adapter`.
 
-The `fixtures/campaigns/` tree and a possible split of `adapter` by concern are not present yet (see `TODO.md`).
+The `fixtures/campaigns/` tree is not present yet (see `TODO.md`). The TUI is frozen: keep it compiling, add no features (`ARCH-41`).
 
 ## Overview
 
@@ -214,7 +214,7 @@ The `fixtures/campaigns/` tree and a possible split of `adapter` by concern are 
 - As-built architecture: [`docs/architecture.md`](docs/architecture.md).
 - Engine contract (commands, rules, dice, authorization, reads): [`docs/engine.md`](docs/engine.md).
 - Decision rationale and history: [`docs/decisions.md`](docs/decisions.md).
-- Consolidated deferred-work backlog: [`TODO.md`](TODO.md).
+- Next steps and deferred work: [`TODO.md`](TODO.md). Dropped ideas: `PROC-8` in the decision log.
 - Browser client style (read before touching `web/` UI): [`docs/ui-style.md`](docs/ui-style.md).
 - Test layers and browser harness: [`docs/testing.md`](docs/testing.md).
 - Core data model, serde contract, version policy and builders: [`crates/localtt-core/DESIGN.md`](crates/localtt-core/DESIGN.md).

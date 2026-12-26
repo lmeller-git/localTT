@@ -146,18 +146,9 @@ DC, slots); those live in `tests/rules_target.rs` and the engine unit tests.
 The three-pass review (API, performance, test critique) is closed. Its outcomes
 are folded into the code, the builder contract in
 [`crates/localtt-core/DESIGN.md`](../localtt-core/DESIGN.md), and the decision
-log. Two items remain deliberately deferred: `AnyEntity` /
-`InventoryItem::Inline` boxing, and the core `Entity::validate` split. Both are
-tracked in [`TODO.md`](../../TODO.md).
+log.
 
 ## 8. Deferred work
 
-- **Snapshot tests:** exact path asserts today (no new dependency); add `insta`
-  once snapshots are worth diffing.
-- **`localtt-testkit`:** extract only when a second consumer appears.
-- **Fixed-string determinism pin:** a `party()` serialization asserted against a
-  literal, once the fixture bytes are considered frozen.
-- **`Party` reuse:** `Party::entities()` deep-clones the party; memoize if it ever
-  lands in a loop.
-- **Cross-entity derivation** (for example companion proficiency sharing): see
-  [`TODO.md`](../../TODO.md).
+- **Fixed-string determinism pin:** a `party()` serialization asserted against the
+  committed fixture campaign; see [`TODO.md`](../../TODO.md).

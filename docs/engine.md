@@ -569,8 +569,8 @@ The read services take `&dyn WorkingSet`, not the store or the executor.
 
 ## 7. Deferred engine work
 
-The consolidated backlog is [`TODO.md`](../TODO.md). The main deferred areas
-are ACL commands, campaign-level CAS, derived values inside views,
-a header-only entity list, reverse feed paging, the packs loader and
-`FreezeReference`, content-driven class progression, weapon proficiency and
-magic-weapon bonuses, and a cached/incremental derivation path.
+Next steps and deferred work are in [`TODO.md`](../TODO.md). For the engine they
+are ACL commands, the remaining sheet edits and manual attacks, hidden initiative
+entries, the other class tables, non-constant resource maxima, and weapon
+proficiency with magic-weapon bonuses. Dropped ideas are in the decision log
+(`PROC-8`).
