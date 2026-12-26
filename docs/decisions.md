@@ -1374,6 +1374,11 @@ Design and rationale: the approved content design; the as-built pipeline is in
   the class", so a corrected class entry still reaches every sheet. The form offers
   matching classes while typing but never requires one: a known name counts either way.
   -- Accepted (2026-12-26).
+- **ENG-74: a bonus can combine conditions with all, any and not (schema `1.6`).** --
+  A ring worn and attuned needs both, and two modifiers cannot stand in for "or"
+  because their bonuses would add up. A `Custom` condition stays unknown inside a
+  combination and only warns when the other parts leave the answer open. The snapshot
+  version stays at 2: no converter writes these. -- Accepted (2026-12-26).
 - **ENG-72: a gift between players goes to a character the recipient owns, and the DM can
   make a player the owner.** -- Players cannot see each other's sheets, so they pick a
   player and the engine picks the character (`ENG-36`). A sheet the DM made and shared

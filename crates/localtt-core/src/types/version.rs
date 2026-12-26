@@ -20,8 +20,8 @@ impl SchemaVersion {
     /// spell-entry level snapshot. `1.3` adds the remaining boxes of the printed
     /// sheet: experience, armor and weapon proficiencies, and the biography. `1.4` adds
     /// the hidden flag of an initiative entry. `1.5` adds a class line's own hit die and
-    /// slot progression.
-    pub const CURRENT: Self = Self { major: 1, minor: 5 };
+    /// slot progression. `1.6` adds conditions made of others: all, any and not.
+    pub const CURRENT: Self = Self { major: 1, minor: 6 };
 
     /// True when this build may load `file`: same or older major.
     #[must_use]

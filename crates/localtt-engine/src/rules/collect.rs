@@ -233,6 +233,7 @@ enum SourceState {
 }
 
 /// How a condition gate resolved (see `docs/engine.md` section 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ConditionOutcome {
     /// The modifier applies.
     Applies,
@@ -242,37 +243,80 @@ enum ConditionOutcome {
     Unmodeled,
 }
 
-/// Evaluates a condition gate for one source.
+impl From<bool> for ConditionOutcome {
+    fn from(holds: bool) -> Self {
+        if holds { Self::Applies } else { Self::Skipped }
+    }
+}
+
+/// Evaluates a condition gate for one source; no condition always applies.
 fn condition_outcome(
     when: &Option<Condition>,
     state: SourceState,
     entity: &StatblockEntity,
     now: CampaignTime,
 ) -> ConditionOutcome {
-    match when {
-        None => ConditionOutcome::Applies,
-        Some(Condition::Equipped) => match state {
-            SourceState::Item { equipped: true, .. } => ConditionOutcome::Applies,
-            SourceState::Item {
-                equipped: false, ..
-            }
-            | SourceState::Inert => ConditionOutcome::Skipped,
-        },
-        Some(Condition::Attuned) => match state {
-            SourceState::Item { attuned: true, .. } => ConditionOutcome::Applies,
-            SourceState::Item { attuned: false, .. } | SourceState::Inert => {
-                ConditionOutcome::Skipped
-            }
-        },
-        Some(Condition::StatusActive { name }) => {
-            if has_active_status(entity, name, now) {
-                ConditionOutcome::Applies
-            } else {
-                ConditionOutcome::Skipped
-            }
+    when.as_ref()
+        .map_or(ConditionOutcome::Applies, |condition| {
+            evaluate(condition, state, entity, now)
+        })
+}
+
+/// Evaluates one condition. An unmodeled part only matters while the others
+/// leave the answer open.
+fn evaluate(
+    condition: &Condition,
+    state: SourceState,
+    entity: &StatblockEntity,
+    now: CampaignTime,
+) -> ConditionOutcome {
+    let part = |condition: &Condition| evaluate(condition, state, entity, now);
+    match condition {
+        Condition::Equipped => {
+            ConditionOutcome::from(matches!(state, SourceState::Item { equipped: true, .. }))
         }
-        Some(Condition::Custom { .. }) => ConditionOutcome::Unmodeled,
+        Condition::Attuned => {
+            ConditionOutcome::from(matches!(state, SourceState::Item { attuned: true, .. }))
+        }
+        Condition::StatusActive { name } => {
+            ConditionOutcome::from(has_active_status(entity, name, now))
+        }
+        Condition::Custom { .. } => ConditionOutcome::Unmodeled,
+        Condition::All { of } => decide(
+            of.iter().map(part),
+            ConditionOutcome::Skipped,
+            ConditionOutcome::Applies,
+        ),
+        Condition::Any { of } => decide(
+            of.iter().map(part),
+            ConditionOutcome::Applies,
+            ConditionOutcome::Skipped,
+        ),
+        Condition::Not { of } => match part(of) {
+            ConditionOutcome::Applies => ConditionOutcome::Skipped,
+            ConditionOutcome::Skipped => ConditionOutcome::Applies,
+            ConditionOutcome::Unmodeled => ConditionOutcome::Unmodeled,
+        },
     }
+}
+
+/// Combines the parts of a condition: one `deciding` part settles it, else an
+/// unmodeled one leaves it unmodeled, else it is `otherwise`.
+fn decide(
+    parts: impl Iterator<Item = ConditionOutcome>,
+    deciding: ConditionOutcome,
+    otherwise: ConditionOutcome,
+) -> ConditionOutcome {
+    let mut outcome = otherwise;
+    for part in parts {
+        if part == deciding {
+            return deciding;
+        }
+        if part == ConditionOutcome::Unmodeled {
+            outcome = part;
+        }
+    }
+    outcome
 }
 
 /// Whether an unexpired status matches `name` case-insensitively.
@@ -642,6 +686,58 @@ mod tests {
             content: &content,
         };
         assert!(collect(&entity, &after).pendings.is_empty());
+    }
+
+    #[test]
+    fn combined_conditions_follow_their_parts() {
+        let all = |of: &[Condition]| Condition::All { of: of.to_vec() };
+        let any = |of: &[Condition]| Condition::Any { of: of.to_vec() };
+        let not = |of: Condition| Condition::Not { of: Box::new(of) };
+        let custom = Condition::Custom {
+            name: "in moonlight".to_owned(),
+        };
+        let (yes, no) = (Condition::Equipped, Condition::Attuned);
+        let state = SourceState::Item {
+            equipped: true,
+            attuned: false,
+        };
+        let entity = hero();
+        let cases = [
+            (all(&[yes.clone(), no.clone()]), ConditionOutcome::Skipped),
+            (all(&[yes.clone(), yes.clone()]), ConditionOutcome::Applies),
+            (any(&[no.clone(), yes.clone()]), ConditionOutcome::Applies),
+            (any(&[no.clone(), no.clone()]), ConditionOutcome::Skipped),
+            (not(yes.clone()), ConditionOutcome::Skipped),
+            (not(no.clone()), ConditionOutcome::Applies),
+            (all(&[]), ConditionOutcome::Applies),
+            (any(&[]), ConditionOutcome::Skipped),
+            (
+                all(&[yes.clone(), not(any(&[no.clone(), not(yes.clone())]))]),
+                ConditionOutcome::Applies,
+            ),
+            (
+                all(&[custom.clone(), no.clone()]),
+                ConditionOutcome::Skipped,
+            ),
+            (
+                all(&[custom.clone(), yes.clone()]),
+                ConditionOutcome::Unmodeled,
+            ),
+            (
+                any(&[custom.clone(), yes.clone()]),
+                ConditionOutcome::Applies,
+            ),
+            (any(&[custom.clone(), no]), ConditionOutcome::Unmodeled),
+            (not(custom), ConditionOutcome::Unmodeled),
+        ];
+
+        for (condition, expected) in cases {
+            assert_eq!(
+                evaluate(&condition, state, &entity, CampaignTime::from_seconds(0)),
+                expected,
+                "{condition:?}"
+            );
+        }
     }
 
     #[test]

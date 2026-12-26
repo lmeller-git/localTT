@@ -490,7 +490,7 @@ fn pc_round_trips_and_pins_the_json_shape() {
     // Header.
     assert_eq!(value["kind"], json!("pc"));
     assert_eq!(value["rev"], json!(3));
-    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 5}));
+    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 6}));
     assert_eq!(
         value["ext"]["com.example.tracker"]["quest"],
         json!("open the vault")
@@ -763,8 +763,38 @@ fn ref_id_parses_and_rejects() {
 }
 
 #[test]
+fn combined_conditions_pin_their_json_shape() {
+    let condition = Condition::All {
+        of: vec![
+            Condition::Attuned,
+            Condition::Not {
+                of: Box::new(Condition::Any {
+                    of: vec![Condition::Equipped],
+                }),
+            },
+        ],
+    };
+    let value = json!({
+        "type": "all",
+        "of": [
+            {"type": "attuned"},
+            {"type": "not", "of": {"type": "any", "of": [{"type": "equipped"}]}},
+        ],
+    });
+
+    assert_eq!(
+        serde_json::to_value(&condition).expect("the condition serializes"),
+        value
+    );
+    assert_eq!(
+        serde_json::from_value::<Condition>(value).expect("the condition parses"),
+        condition
+    );
+}
+
+#[test]
 fn schema_version_gate_is_major_only() {
-    assert_eq!(SchemaVersion::CURRENT, SchemaVersion { major: 1, minor: 5 });
+    assert_eq!(SchemaVersion::CURRENT, SchemaVersion { major: 1, minor: 6 });
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 1, minor: 7 }));
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 0, minor: 9 }));
     assert!(!SchemaVersion::CURRENT.accepts(SchemaVersion { major: 2, minor: 0 }));
