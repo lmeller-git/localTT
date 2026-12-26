@@ -12,10 +12,12 @@ use localtt_core::types::{
     AttackEntry,
     AttackEntryId,
     Biography,
+    CasterProgression,
     ChallengeRating,
     ClassLevel,
     ClassLevelId,
     Coins,
+    ContentRef,
     EntityId,
     Ext,
     FeatureCategory,
@@ -33,7 +35,34 @@ use localtt_core::types::{
 };
 use localtt_protocol::{CommandDto, ProficienciesViewDto, StatblockEditDto, StatblockViewDto};
 
-use crate::format::ref_text;
+use crate::{commands::linked_or_text, format::ref_text};
+
+/// The hit dice a class can have, by sides.
+pub const HIT_DICE: [u8; 5] = [6, 8, 10, 12, 20];
+
+/// The ways of gaining spell slots with their form values and labels.
+pub const CASTERS: [(CasterProgression, &str, &str); 4] = [
+    (
+        CasterProgression::Full,
+        "full",
+        "Every level, like a wizard",
+    ),
+    (
+        CasterProgression::Half,
+        "half",
+        "Half the levels, like a paladin",
+    ),
+    (
+        CasterProgression::Third,
+        "third",
+        "A third of the levels, like an Eldritch Knight",
+    ),
+    (
+        CasterProgression::Pact,
+        "pact",
+        "Pact slots, like a warlock",
+    ),
+];
 
 /// The six abilities with their sheet labels, in sheet order.
 pub const ABILITIES: [(Ability, &str); 6] = [
@@ -91,6 +120,13 @@ pub struct LevelDraft {
     pub subclass: String,
     /// The level as entered.
     pub level: String,
+    /// The class last picked from the reference; it counts while the name
+    /// still matches.
+    pub link: Option<ContentRef>,
+    /// Hit-die sides set by hand; `None` takes them from the class.
+    pub hit_die: Option<u8>,
+    /// Slot progression set by hand; `None` takes it from the class.
+    pub caster: Option<CasterProgression>,
     /// The stored line, unless it is new.
     stored: Option<ClassLevel>,
 }
@@ -104,6 +140,9 @@ impl LevelDraft {
             class: String::new(),
             subclass: String::new(),
             level: "1".to_owned(),
+            link: None,
+            hit_die: None,
+            caster: None,
             stored: None,
         }
     }
@@ -114,6 +153,12 @@ impl LevelDraft {
             class: ref_text(&stored.class).to_owned(),
             subclass: entered(stored.subclass.as_ref()),
             level: stored.level.to_string(),
+            link: match &stored.class {
+                RefOrText::Ref(class) => Some(class.clone()),
+                RefOrText::Text(_) => None,
+            },
+            hit_die: stored.hit_die,
+            caster: stored.caster,
             stored: Some(stored.clone()),
         }
     }
@@ -122,14 +167,31 @@ impl LevelDraft {
         let stored = self.stored.as_ref();
         Ok(ClassLevel {
             id: self.id,
-            class: reference_or_text(&self.class, stored.map(|line| &line.class))
-                .ok_or("a class line needs a class")?,
+            class: self.class().ok_or("a class line needs a class")?,
             level: number(&self.level, "a class level", 1, 20)?,
             subclass: reference_or_text(
                 &self.subclass,
                 stored.and_then(|line| line.subclass.as_ref()),
             ),
+            hit_die: self.hit_die,
+            caster: self.caster,
         })
+    }
+
+    fn class(&self) -> Option<RefOrText> {
+        (!self.class.trim().is_empty()).then(|| linked_or_text(&self.class, self.link.as_ref()))
+    }
+
+    /// Whether the class is a picked one.
+    #[must_use]
+    pub fn linked(&self) -> bool {
+        matches!(self.class(), Some(RefOrText::Ref(_)))
+    }
+
+    /// Links a class picked from the reference.
+    pub fn pick(&mut self, class: ContentRef) {
+        self.class.clone_from(&class.name);
+        self.link = Some(class);
     }
 }
 
@@ -847,6 +909,36 @@ mod tests {
         assert_eq!((speed.walk_ft, speed.fly_ft), (25, Some(60)));
         assert_eq!(edit.abilities, None);
         assert_eq!(edit.saves, None);
+    }
+
+    #[test]
+    fn a_class_line_carries_its_link_and_what_was_set_by_hand() {
+        let original = draft();
+        let mut changed = original.clone();
+        let paladin = ContentRef {
+            id: localtt_core::types::RefId::parse("srd2014:class/paladin")
+                .expect("a literal reference"),
+            name: "Paladin".to_owned(),
+        };
+        changed.levels[0].pick(paladin.clone());
+        let mut homebrew = LevelDraft::blank();
+        homebrew.class = "Gunslinger".to_owned();
+        homebrew.hit_die = Some(12);
+        homebrew.caster = Some(CasterProgression::Third);
+        changed.levels.push(homebrew);
+
+        let edit = only_edit(
+            changed
+                .commands(&original, EntityId::new())
+                .expect("the draft is valid"),
+        );
+
+        let levels = edit.levels.expect("the levels changed");
+        assert_eq!(levels[0].class, RefOrText::Ref(paladin));
+        assert_eq!(levels[0].hit_die, None);
+        assert_eq!(levels[1].class, RefOrText::Text("Gunslinger".to_owned()));
+        assert_eq!(levels[1].hit_die, Some(12));
+        assert_eq!(levels[1].caster, Some(CasterProgression::Third));
     }
 
     #[test]

@@ -8,13 +8,10 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Class picker** (`CONTENT-17`)
-   - Link a class line to its entry; set hit die and slot progression by hand for a
-     homebrew class or a casting subclass.
-2. **Layered sources**
+1. **Layered sources**
    - Load packs beside the shipped SRD instead of replacing it; one broken pack must
      not take the rest down.
-3. **Homebrew packs** (`CONTENT-8`)
+2. **Homebrew packs** (`CONTENT-8`)
    - Settle the file format first. Classes and items, replacing an SRD entry (the Ring
      of Protection with its bonus), and entries only the DM can see.
 

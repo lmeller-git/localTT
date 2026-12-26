@@ -150,6 +150,8 @@ fn sample_statblock() -> StatblockBody {
             }),
             level: 5,
             subclass: Some(RefOrText::Text("School of Evocation".to_owned())),
+            hit_die: None,
+            caster: None,
         }],
         cr: None,
         creature_type: None,
@@ -488,7 +490,7 @@ fn pc_round_trips_and_pins_the_json_shape() {
     // Header.
     assert_eq!(value["kind"], json!("pc"));
     assert_eq!(value["rev"], json!(3));
-    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 4}));
+    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 5}));
     assert_eq!(
         value["ext"]["com.example.tracker"]["quest"],
         json!("open the vault")
@@ -762,7 +764,7 @@ fn ref_id_parses_and_rejects() {
 
 #[test]
 fn schema_version_gate_is_major_only() {
-    assert_eq!(SchemaVersion::CURRENT, SchemaVersion { major: 1, minor: 4 });
+    assert_eq!(SchemaVersion::CURRENT, SchemaVersion { major: 1, minor: 5 });
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 1, minor: 7 }));
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 0, minor: 9 }));
     assert!(!SchemaVersion::CURRENT.accepts(SchemaVersion { major: 2, minor: 0 }));

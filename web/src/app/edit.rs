@@ -8,11 +8,23 @@ use localtt_protocol::{CommandDto, EntityViewBodyDto, EntityViewDto};
 
 use super::{
     api::{delete_entities, execute_command, run_task},
+    classes::ClassField,
     create::DraftField,
     state::AppState,
 };
 use crate::{
-    editing::{self, ABILITIES, COINS, LevelDraft, PageDraft, SIZES, SKILLS, SheetDraft},
+    editing::{
+        self,
+        ABILITIES,
+        CASTERS,
+        COINS,
+        HIT_DICE,
+        LevelDraft,
+        PageDraft,
+        SIZES,
+        SKILLS,
+        SheetDraft,
+    },
     format,
 };
 
@@ -328,7 +340,7 @@ fn SheetForm(
                 />
             </div>
             <div class="field-row">{ability_fields}</div>
-            <LevelFields draft />
+            <LevelFields state draft />
             <IdentityFields draft />
             <div class="field-row">
                 <DraftField
@@ -411,14 +423,25 @@ fn DraftText(
 
 /// The class lines, which can be added and removed.
 #[component]
-fn LevelFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
+fn LevelFields(state: RwSignal<AppState>, draft: RwSignal<SheetDraft>) -> impl IntoView {
     let ids = Memo::new(move |_| {
         draft.with(|draft| draft.levels.iter().map(|line| line.id).collect::<Vec<_>>())
     });
     view! {
         <For each=move || ids.get() key=|id| *id let:id>
             <div class="field-row" data-testid="edit-class-line">
-                <LevelField draft id label="Class" testid="edit-class" read=|l| &l.class write=|l| &mut l.class />
+                <ClassField
+                    state
+                    testid="edit-class"
+                    value=Signal::derive(move || level_line(draft, id, |line| line.class.clone()))
+                    linked=Signal::derive(move || level_line(draft, id, LevelDraft::linked))
+                    on_type=Callback::new(move |text| {
+                        update_level(draft, id, |line| line.class = text);
+                    })
+                    on_pick=Callback::new(move |class| {
+                        update_level(draft, id, |line| line.pick(class));
+                    })
+                />
                 <LevelField draft id label="Subclass" testid="edit-subclass" read=|l| &l.subclass write=|l| &mut l.subclass />
                 <LevelField draft id label="Level" testid="edit-level" kind="number" read=|l| &l.level write=|l| &mut l.level />
                 <button
@@ -428,6 +451,7 @@ fn LevelFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
                 >
                     "Remove"
                 </button>
+                <OwnClassFields draft id />
             </div>
         </For>
         <div>
@@ -442,6 +466,101 @@ fn LevelFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
     }
 }
 
+/// Reads the class line with the given id; the default once it is removed.
+fn level_line<T: Default>(
+    draft: RwSignal<SheetDraft>,
+    id: ClassLevelId,
+    read: impl FnOnce(&LevelDraft) -> T,
+) -> T {
+    draft.with(|draft| {
+        draft
+            .levels
+            .iter()
+            .find(|line| line.id == id)
+            .map(read)
+            .unwrap_or_default()
+    })
+}
+
+/// Changes the class line with the given id.
+fn update_level(
+    draft: RwSignal<SheetDraft>,
+    id: ClassLevelId,
+    change: impl FnOnce(&mut LevelDraft),
+) {
+    draft.update(|draft| {
+        if let Some(line) = draft.levels.iter_mut().find(|line| line.id == id) {
+            change(line);
+        }
+    });
+}
+
+/// Hit die and spell slots of a class line set by hand: a homebrew class has no
+/// entry to take them from, and some subclasses add slots.
+#[component]
+fn OwnClassFields(draft: RwSignal<SheetDraft>, id: ClassLevelId) -> impl IntoView {
+    let hit_die = move || level_line(draft, id, |line| line.hit_die);
+    let caster = move || level_line(draft, id, |line| line.caster);
+    let set = untrack(|| hit_die().is_some() || caster().is_some());
+    let dice = HIT_DICE
+        .map(|sides| {
+            view! {
+                <option value=sides.to_string() selected=move || hit_die() == Some(sides)>
+                    {format!("d{sides}")}
+                </option>
+            }
+        })
+        .collect_view();
+    let casters = CASTERS
+        .map(|(progression, value, label)| {
+            view! {
+                <option value=value selected=move || caster() == Some(progression)>
+                    {label}
+                </option>
+            }
+        })
+        .collect_view();
+    view! {
+        <details class="class-own" data-testid="edit-class-own" open=set>
+            <summary>"Homebrew class or casting subclass"</summary>
+            <div class="field-row">
+                <label>
+                    <span>"Hit die"</span>
+                    <select
+                        name="edit-hit-die"
+                        data-testid="edit-hit-die"
+                        on:change=move |event| {
+                            let sides = event_target_value(&event).parse().ok();
+                            update_level(draft, id, |line| line.hit_die = sides);
+                        }
+                    >
+                        <option value="" selected=move || hit_die().is_none()>"From the class"</option>
+                        {dice}
+                    </select>
+                </label>
+                <label>
+                    <span>"Spell slots"</span>
+                    <select
+                        name="edit-caster"
+                        data-testid="edit-caster"
+                        on:change=move |event| {
+                            let chosen = event_target_value(&event);
+                            let progression = CASTERS
+                                .iter()
+                                .find(|(_, value, _)| *value == chosen)
+                                .map(|(progression, ..)| *progression);
+                            update_level(draft, id, |line| line.caster = progression);
+                        }
+                    >
+                        <option value="" selected=move || caster().is_none()>"From the class"</option>
+                        {casters}
+                    </select>
+                </label>
+            </div>
+        </details>
+    }
+}
+
 /// One field of the class line with the given id.
 #[component]
 fn LevelField(
@@ -453,16 +572,7 @@ fn LevelField(
     read: fn(&LevelDraft) -> &String,
     write: fn(&mut LevelDraft) -> &mut String,
 ) -> impl IntoView {
-    let value = move || {
-        draft.with(|draft| {
-            draft
-                .levels
-                .iter()
-                .find(|line| line.id == id)
-                .map(|line| read(line).clone())
-                .unwrap_or_default()
-        })
-    };
+    let value = move || level_line(draft, id, |line| read(line).clone());
     view! {
         <label>
             <span>{label}</span>
@@ -472,12 +582,8 @@ fn LevelField(
                 data-testid=testid
                 prop:value=value
                 on:input=move |event| {
-                    draft
-                        .update(|draft| {
-                            if let Some(line) = draft.levels.iter_mut().find(|line| line.id == id) {
-                                *write(line) = event_target_value(&event);
-                            }
-                        });
+                    let text = event_target_value(&event);
+                    update_level(draft, id, |line| *write(line) = text);
                 }
             />
         </label>
