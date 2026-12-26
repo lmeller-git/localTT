@@ -438,5 +438,5 @@ loads one or more source directories at startup; the repository fixture under
 - [`docs/decisions.md`](decisions.md) - the decision log.
 - [`docs/testing.md`](testing.md) - native, WASM, browser E2E and UI snapshot
   layers, selectors and artifacts.
-- [`TODO.md`](../TODO.md) - the consolidated deferred-work backlog.
+- [`TODO.md`](../TODO.md) - next steps and deferred work.
 - [`AGENTS.md`](../AGENTS.md) - workflow, style and the commands to run.

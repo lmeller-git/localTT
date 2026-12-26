@@ -294,7 +294,7 @@ Candidate command catalogue (v1 shape, not exhaustive):
 - HP: apply damage, heal, set temp HP, death save marks.
 - Resources: spend, restore, set, spend hit die (rolls via the dice system, heals).
 - Casting: cast spell (spends a slot, optional upcast, proposes concentration if the spell has the flag).
-- Rests: short rest, long rest (resets resources by recharge type, clears rest-typed statuses). Whether they auto-advance the clock is deferred (§9).
+- Rests: short rest, long rest (resets resources by recharge type, clears rest-typed statuses). They advance the clock only when asked (§9).
 - Inventory: add/remove item, equip/unequip, attune/unattune.
 - Statuses: add, remove, dismiss, edit duration.
 - Concentration: begin (replaces any existing), end.
@@ -322,7 +322,7 @@ Commands never fail for rules reasons. They fail only for authorization, malform
 - Turn-relative effects ("until the end of the target's next turn") depend on initiative position, not elapsed time. The initiative queue tracks position, but without a turn engine the effect still expires by elapsed rounds; treat as "1 round" and leave exact timing to the table.
 - The clock is global. A split party shares one clock.
 
-**Implemented:** soft expiry (`L2`): an expired status stays on the sheet and stops contributing. **Deferred:** whether rests advance the clock by default (short 1h, long 8h, DM-confirmed).
+**Implemented:** soft expiry (`L2`): an expired status stays on the sheet and stops contributing. A rest advances the clock only when asked (`PROC-9`).
 
 ### 5.4 Concentration
 
@@ -364,7 +364,7 @@ Internally audiences are sets, so "DM reveals to one player" is a later addition
 - Roles: one `Dm`, many `Player`s.
 - DM: rw on every entity, note and roll; can reassign ownership.
 - Player: rw on entities they own; read (optionally field-masked) or write on entities shared via ACL; sees only feed entries whose audience includes them.
-- Players MAY create entities of owner-style kinds (companion, summon, familiar, notes). Whether the DM can restrict this is open.
+- Players MAY create entities of owner-style kinds (companion, summon, familiar, notes). The DM does not approve or restrict this (`PROC-9`).
 
 **The biggest implementation risk is leaking data at an egress point.** Therefore:
 
@@ -500,19 +500,15 @@ The layers, commands and browsers harness are documented in
 
 | # | Question | Recommended default |
 |---|---|---|
-| L1 | Do rests auto-advance the clock? | Prompt the DM with 1h (short) / 8h (long); skippable. |
+| L1 | Do rests auto-advance the clock? | Decided (`PROC-9`): only when asked. |
 | L2 | Soft or hard expiry of statuses? | Soft: hidden from active bar, recoverable until dismissed or next long rest. |
 
 ### 9.3 Open
 
-The consolidated backlog is [`TODO.md`](TODO.md). Open product questions that
-remain here:
-
-1. **Crate layout:** does `adapter` split by concern? Does `types` get its own crate now or later? Ports live in `engine` and the binary is `server`'s `[[bin]]` (decided).
-2. **Player-created entities:** can the DM restrict or approve?
-3. **Co-DM / spectator roles:** needed? (Currently no.)
-4. **Entity ruleset vs campaign ruleset:** is mixing allowed? (Default: campaign default, entity field present.)
-5. **HP max:** how much to compute vs. input (rolled vs average hit points)?
+Next steps and deferred work are in [`TODO.md`](TODO.md). No product question is
+open. The last ones were settled on 2026-12-26 (`PROC-8`, `PROC-9`): no adapter
+split or separate `types` crate, no DM approval for player-created entities, no
+co-DM or spectator roles, no mixed rulesets, and hit point maxima are typed in.
 
 Closed by implementation and recorded in the decision log: reference vendoring
 (`CONTENT-4`), DM identity persistence (M5 DM key), the default roll audience
