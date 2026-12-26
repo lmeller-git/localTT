@@ -5,12 +5,78 @@ use localtt_protocol::InitiativeEntryViewDto;
 
 use super::{api::execute_command, state::AppState};
 use crate::{
+    combat,
     commands::{self},
     format,
+    url::Screen,
 };
 
+/// Whose turn it is, on every screen that does not show the battle itself.
+///
+/// A player opens the line to see the whole order and set their own initiative.
 #[component]
-pub(super) fn InitiativePanel(state: RwSignal<AppState>) -> impl IntoView {
+pub(super) fn TurnLine(state: RwSignal<AppState>) -> impl IntoView {
+    let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
+    let line = Memo::new(move |_| {
+        state.with(|state| {
+            let campaign = state.campaign.as_ref()?;
+            let order = &campaign.initiative;
+            let shows =
+                !order.entries.is_empty() && !(state.is_dm() && state.screen == Screen::Home);
+            let me = (!state.is_dm()).then_some(campaign.viewer);
+            shows.then(|| (order.round, combat::turn_line(order, me)))
+        })
+    });
+    let shown = Memo::new(move |_| line.with(Option::is_some));
+    let text = move || {
+        line.get().map(|(round, line)| {
+            view! {
+                {(round > 0).then(|| view! { <span class="muted">{format!("Round {round}")}</span> })}
+                <strong data-testid="turn-text">{line}</strong>
+            }
+        })
+    };
+    view! {
+        <Show when=move || shown.get()>
+            <Show
+                when=move || is_dm.get()
+                fallback=move || {
+                    view! {
+                        <details class="panel turn" data-testid="turn-line">
+                            <summary>{text}</summary>
+                            <InitiativePanel state />
+                        </details>
+                    }
+                }
+            >
+                <div class="panel turn" data-testid="turn-line">
+                    {text}
+                    <button
+                        type="button"
+                        data-testid="turn-next"
+                        title="Shortcut: N"
+                        disabled=move || state.with(|state| state.busy)
+                        on:click=move |_| execute_command(
+                            state,
+                            commands::advance_initiative_command(),
+                        )
+                    >
+                        {move || {
+                            if line.with(|line| line.as_ref().is_some_and(|(round, _)| *round > 0)) {
+                                "Next turn"
+                            } else {
+                                "Start battle"
+                            }
+                        }}
+                    </button>
+                </div>
+            </Show>
+        </Show>
+    }
+}
+
+#[component]
+fn InitiativePanel(state: RwSignal<AppState>) -> impl IntoView {
     let entries = move || {
         state.with(|state| {
             state
@@ -70,10 +136,7 @@ pub(super) fn InitiativePanel(state: RwSignal<AppState>) -> impl IntoView {
 }
 
 #[component]
-pub(super) fn InitiativeRow(
-    state: RwSignal<AppState>,
-    entry: InitiativeEntryViewDto,
-) -> impl IntoView {
+fn InitiativeRow(state: RwSignal<AppState>, entry: InitiativeEntryViewDto) -> impl IntoView {
     let id = entry.entity;
     let owner = entry.owner;
     let name = entry.name;

@@ -148,14 +148,9 @@ async fn run_scenario(
         .set_window_size(DESKTOP.width(), DESKTOP.height())
         .await?;
     browser.scroll_top().await?;
-    open_handout(browser).await?;
+    open_handout(browser, scenario).await?;
     scenario
-        .capture_scrolled(
-            browser,
-            "handout",
-            DESKTOP,
-            "[data-testid='reference-panel'] .entry",
-        )
+        .capture_scrolled(browser, "handout", DESKTOP, "[data-testid='entity-detail']")
         .await?;
     prepare_loot(browser, scenario).await?;
     browser
@@ -315,19 +310,10 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
 
 /// Prepares a magic item nobody has identified: the filled form, then the page.
 async fn prepare_loot(browser: &Browser, scenario: &mut Scenario) -> anyhow::Result<()> {
-    let form = |field: &str| format!("[data-testid='handout-form'] [data-testid='{field}']");
-    if browser
-        .optional_attr("[data-testid='handout-create']", "open")
-        .await?
-        .is_none()
-    {
-        browser
-            .click("[data-testid='handout-create'] summary")
-            .await?;
-    }
-    browser
-        .select_value("[data-testid='handout-kind']", "item")
-        .await?;
+    let form = |field: &str| format!("[data-testid='item-form'] [data-testid='{field}']");
+    browser.click_menu("menu-new-button").await?;
+    scenario.capture(browser, "new", DESKTOP).await?;
+    browser.click("[data-testid='new-item']").await?;
     browser.fill(&form("item-search"), "longsword").await?;
     browser.click(&form("item-search-button")).await?;
     browser
@@ -343,16 +329,9 @@ async fn prepare_loot(browser: &Browser, scenario: &mut Scenario) -> anyhow::Res
         .fill(&form("inventory-look-name"), "Old sword")
         .await?;
     scenario
-        .capture_scrolled(
-            browser,
-            "loot-form",
-            DESKTOP,
-            "[data-testid='handout-form']",
-        )
+        .capture_scrolled(browser, "loot-form", DESKTOP, "[data-testid='item-form']")
         .await?;
-    browser
-        .click("[data-testid='create-handout-button']")
-        .await?;
+    browser.click("[data-testid='create-item-button']").await?;
     browser.wait_idle().await?;
     browser
         .wait_text("[data-testid='entity-name']", "Old sword")
@@ -360,11 +339,20 @@ async fn prepare_loot(browser: &Browser, scenario: &mut Scenario) -> anyhow::Res
         .context("an untitled item is named after what players see")?;
     scenario
         .capture_scrolled(browser, "loot", DESKTOP, "[data-testid='entity-detail']")
+        .await?;
+    browser.click("[data-testid='screen-papers']").await?;
+    browser
+        .wait_for("[data-testid='papers-panel']")
         .await
+        .context("the tab goes back to the list")?;
+    scenario.capture(browser, "papers", DESKTOP).await?;
+    flows::show_screen(browser, "log").await?;
+    scenario.capture(browser, "log", DESKTOP).await?;
+    flows::show_screen(browser, "home").await
 }
 
-/// Creates a text handout and opens a reference entry beside it.
-async fn open_handout(browser: &Browser) -> anyhow::Result<()> {
+/// Follows a link into the reference, then writes a letter.
+async fn open_handout(browser: &Browser, scenario: &mut Scenario) -> anyhow::Result<()> {
     browser
         .click("[data-testid='attack-name']")
         .await
@@ -373,28 +361,19 @@ async fn open_handout(browser: &Browser) -> anyhow::Result<()> {
         .wait_text("[data-testid='reference-panel'] .entry", "Longsword")
         .await
         .context("the reference entry opens")?;
+    for size in [DESKTOP, MOBILE] {
+        scenario.capture(browser, "reference", size).await?;
+    }
     browser
-        .click("[data-testid='handout-create'] summary")
-        .await
-        .context("the handout form opens")?;
-    browser
-        .fill("[data-testid='handout-name']", "A sealed letter")
+        .set_window_size(DESKTOP.width(), DESKTOP.height())
         .await?;
-    browser
-        .fill(
-            "[data-testid='handout-content']",
-            "The vault opens only at dawn. Bring the silver key and come alone.",
-        )
-        .await?;
-    browser
-        .click("[data-testid='create-handout-button']")
-        .await
-        .context("the handout is submitted")?;
-    browser.wait_idle().await?;
-    browser
-        .wait_text("[data-testid='entity-name']", "A sealed letter")
-        .await
-        .context("the handout is selected")?;
+    flows::create_page(
+        browser,
+        "A sealed letter",
+        "The vault opens only at dawn. Bring the silver key and come alone.",
+        true,
+    )
+    .await?;
     Ok(())
 }
 
@@ -515,19 +494,21 @@ async fn add_spell_from_search(
 }
 
 async fn roll(browser: &Browser) -> anyhow::Result<()> {
+    browser.click("[data-testid='dice-button']").await?;
     browser
         .fill("[data-testid='roll-expression']", "1d20+5")
         .await?;
     browser.click("[data-testid='roll-button']").await?;
     browser.wait_idle().await?;
     browser
-        .wait_text("[data-testid='feed-panel']", "rolled")
+        .wait_text("[data-testid='roll-slip']", "1d20+5")
         .await
-        .context("the dice result reaches the feed")?;
+        .context("the dice result shows")?;
     Ok(())
 }
 
 async fn advance_clock(browser: &Browser) -> anyhow::Result<()> {
+    browser.click("[data-testid='clock']").await?;
     browser.fill("[data-testid='clock-amount']", "1").await?;
     browser
         .select_value("[data-testid='clock-unit']", "hours")

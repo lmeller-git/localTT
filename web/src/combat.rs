@@ -21,7 +21,6 @@ use localtt_core::{
         EntityKind,
         FeedPayload,
         KnownStat,
-        NoteBody,
         OverrideValue,
         PlayerId,
         Roll,
@@ -40,6 +39,8 @@ use localtt_protocol::{
     ContentDataDto,
     ContentEntryDto,
     FeedEntryViewDto,
+    InitiativeEntryViewDto,
+    InitiativeViewDto,
     RollSpecDto,
     StatusSpecDto,
     parse_dice,
@@ -609,31 +610,31 @@ pub fn copy_names(base: &str, count: usize, taken: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The note form.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct NoteDraft {
-    /// Note title.
-    pub name: String,
-    /// Note text.
-    pub text: String,
-}
-
-impl NoteDraft {
-    /// Builds the creation command.
-    ///
-    /// # Errors
-    ///
-    /// A display message when the title or text is empty.
-    pub fn command(&self, seat: Seat<'_>) -> Result<CommandDto, String> {
-        let name = document_name(&self.name)?;
-        let text = self.text.trim();
-        if text.is_empty() {
-            return Err("the note is empty".to_owned());
-        }
-        let body = NoteBody {
-            text: text.to_owned(),
-        };
-        create(body, EntityKind::Note, name, seat, EntityId::new())
+/// Whose turn it is, as one line. `me` is the player reading it, if any.
+#[must_use]
+pub fn turn_line(order: &InitiativeViewDto, me: Option<PlayerId>) -> String {
+    if order.round == 0 {
+        return "The battle is about to start".to_owned();
+    }
+    let place = order
+        .entries
+        .iter()
+        .position(|entry| Some(entry.entity) == order.current);
+    let Some(place) = place else {
+        return "Between turns".to_owned();
+    };
+    let now = &order.entries[place];
+    let mine = |entry: &InitiativeEntryViewDto| Some(entry.owner) == me;
+    if mine(now) {
+        return format!("Your turn: {}", now.name);
+    }
+    let next = &order.entries[(place + 1) % order.entries.len()];
+    if next.entity == now.entity {
+        format!("{}'s turn", now.name)
+    } else if mine(next) {
+        format!("{}'s turn, you are next", now.name)
+    } else {
+        format!("{}'s turn, then {}", now.name, next.name)
     }
 }
 
@@ -727,6 +728,41 @@ mod tests {
             },
             other => panic!("expected a creation, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn the_turn_line_names_who_acts_and_warns_the_next_player() {
+        let me = PlayerId::new();
+        let entry = |name: &str, owner| InitiativeEntryViewDto {
+            entity: EntityId::new(),
+            name: name.to_owned(),
+            owner,
+            value: 10,
+            hidden: false,
+        };
+        let mut order = InitiativeViewDto {
+            entries: vec![
+                entry("Goblin", PlayerId::new()),
+                entry("Orc", PlayerId::new()),
+                entry("Aria", me),
+            ],
+            current: None,
+            round: 0,
+        };
+        assert_eq!(turn_line(&order, Some(me)), "The battle is about to start");
+        order.round = 1;
+        assert_eq!(turn_line(&order, Some(me)), "Between turns");
+        for (current, line) in [
+            (0, "Goblin's turn, then Orc"),
+            (1, "Orc's turn, you are next"),
+            (2, "Your turn: Aria"),
+        ] {
+            order.current = Some(order.entries[current].entity);
+            assert_eq!(turn_line(&order, Some(me)), line);
+        }
+        assert_eq!(turn_line(&order, None), "Aria's turn, then Goblin");
+        order.entries.drain(..2);
+        assert_eq!(turn_line(&order, None), "Aria's turn");
     }
 
     #[test]

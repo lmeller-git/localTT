@@ -1,12 +1,12 @@
-//! The DM's desk: everyone and everything in the campaign at a glance.
+//! The DM's overview: everyone in the campaign at a glance.
 
 use leptos::prelude::*;
 use localtt_core::types::{EntityId, EntityKind};
 
 use super::{
     api::select_entity,
-    create::DmCreatePanel,
     edit::ClearFallen,
+    popover::NewButton,
     state::AppState,
     vitals::{HpBar, LifeBadge, StatusChips, vitals},
 };
@@ -17,40 +17,49 @@ use crate::format;
 enum Pile {
     Party,
     Cast,
-    Papers,
 }
 
-impl From<EntityKind> for Pile {
-    fn from(kind: EntityKind) -> Self {
+impl Pile {
+    /// The pile of a creature. Papers have their own screen.
+    const fn of(kind: EntityKind) -> Option<Self> {
         match kind {
             EntityKind::Pc | EntityKind::Companion | EntityKind::Familiar | EntityKind::Summon => {
-                Self::Party
+                Some(Self::Party)
             }
-            EntityKind::Npc | EntityKind::Monster => Self::Cast,
-            EntityKind::Note | EntityKind::Handout => Self::Papers,
+            EntityKind::Npc | EntityKind::Monster => Some(Self::Cast),
+            EntityKind::Note | EntityKind::Handout => None,
         }
     }
 }
 
 #[component]
 pub(super) fn Desk(state: RwSignal<AppState>) -> impl IntoView {
-    let empty = Memo::new(move |_| state.with(|state| state.entities.is_empty()));
+    let empty = Memo::new(move |_| {
+        state.with(|state| {
+            !state
+                .entities
+                .iter()
+                .any(|entity| Pile::of(entity.kind).is_some())
+        })
+    });
     view! {
         <section class="panel desk" data-testid="entities-panel">
+            <header class="screen-head">
+                <h2>"Overview"</h2>
+                <NewButton state />
+            </header>
             {move || {
                 empty.get()
                     .then(|| {
                         view! {
                             <p class="muted" data-testid="entities-empty">
-                                "No visible entities. Add your party below to begin."
+                                "Nobody is here yet. Press New... to add your party."
                             </p>
                         }
                     })
             }}
             <DeskPile state pile=Pile::Party title="Party" />
             <DeskPile state pile=Pile::Cast title="Monsters and NPCs" />
-            <DeskPile state pile=Pile::Papers title="Notes and handouts" />
-            <DmCreatePanel state />
         </section>
     }
 }
@@ -62,7 +71,7 @@ fn DeskPile(state: RwSignal<AppState>, pile: Pile, title: &'static str) -> impl 
             state
                 .entities
                 .iter()
-                .filter(|entity| Pile::from(entity.kind) == pile)
+                .filter(|entity| Pile::of(entity.kind) == Some(pile))
                 .map(|entity| entity.id)
                 .collect::<Vec<_>>()
         })
@@ -107,7 +116,7 @@ fn DeskCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
     };
     let down =
         move || vitals.with(|vitals| vitals.as_ref().is_some_and(super::vitals::Vitals::is_down));
-    let selected = move || state.with(|state| state.selected) == Some(id);
+    let selected = move || state.with(AppState::sheet_id) == Some(id);
     view! {
         <button
             type="button"

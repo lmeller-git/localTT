@@ -15,8 +15,12 @@ mod initiative;
 mod inventory;
 mod login;
 mod paper;
+mod papers;
+mod popover;
+mod reference;
 mod rolling;
 mod roster;
+mod screens;
 mod session;
 mod share;
 mod sheet;
@@ -163,6 +167,7 @@ mod tests {
         state::DEBUG_LIMIT,
         *,
     };
+    use crate::url::Screen;
 
     fn roster_entry(name: &str) -> RosterAdminEntryDto {
         RosterAdminEntryDto {
@@ -460,12 +465,52 @@ mod tests {
             ..AppState::default()
         };
         state.upsert_entity(note(id, 1));
-        assert!(state.selected_view().is_some());
-
         state.forget_entity(id);
 
         assert!(state.selected.is_none());
         assert!(state.entities.is_empty());
+    }
+
+    #[wasm_bindgen_test]
+    fn the_open_sheet_waits_behind_the_papers() {
+        let mut state = AppState::default();
+        let (sheet, paper) = (EntityId::new(), EntityId::new());
+        state.upsert_entity(note(paper, 1));
+        state.selected = Some(sheet);
+
+        state.open(paper);
+        assert_eq!(
+            (state.screen, state.selected, state.sheet_id()),
+            (Screen::Papers, Some(paper), Some(sheet))
+        );
+        assert!(state.is_open(sheet) && state.is_open(paper));
+
+        state.close();
+        assert_eq!(state.selected, None);
+        state.go(Screen::Reference);
+        assert_eq!(state.selected, Some(sheet), "the sheet is back");
+        assert_eq!(state.place().path(true), "/dm/reference");
+
+        state.go(Screen::Papers);
+        state.forget_entity(sheet);
+        state.go(Screen::Home);
+        assert_eq!(state.selected, None, "a deleted sheet does not come back");
+    }
+
+    #[wasm_bindgen_test]
+    fn a_shared_paper_is_unread_until_it_is_opened() {
+        let mut state = state_for(Role::Player);
+        let id = EntityId::new();
+        let shared = note(id, 1);
+        assert!(state.is_unread(&shared));
+
+        let mut own = note(EntityId::new(), 1);
+        own.owner = state.campaign.as_ref().expect("a campaign").viewer;
+        assert!(!state.is_unread(&own));
+
+        state.seen.insert(id);
+        assert!(!state.is_unread(&shared));
+        assert!(!state_for(Role::Dm).is_unread(&note(EntityId::new(), 1)));
     }
 
     /// A creature concentrating on a spell that runs out at `expires_at`.

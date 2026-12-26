@@ -8,6 +8,7 @@ use localtt_core::types::{
     EntityKind,
     FeedEntryId,
     PlayerId,
+    RefId,
     Role,
     StatusDuration,
 };
@@ -27,8 +28,13 @@ use localtt_protocol::{
     StatblockViewDto,
 };
 
-use super::detail::Detail;
-use crate::{combat, format, format::RollSlipText};
+use super::{detail::Detail, popover::Popover};
+use crate::{
+    combat,
+    format,
+    format::RollSlipText,
+    url::{Place, Screen},
+};
 
 pub(super) const DEBUG_LIMIT: usize = 24;
 
@@ -82,7 +88,17 @@ pub(super) struct AppState {
     pub(super) health: Option<HealthDto>,
     pub(super) campaign: Option<CampaignViewDto>,
     pub(super) entities: Vec<EntityViewDto>,
+    pub(super) screen: Screen,
+    /// The open document: a paper on the papers screen, a sheet elsewhere.
     pub(super) selected: Option<EntityId>,
+    /// The sheet to come back to while the papers screen shows.
+    pub(super) parked: Option<EntityId>,
+    /// The reference entry that is open, before and after it is loaded.
+    pub(super) reading: Option<RefId>,
+    /// The one form or list open on top of the screen.
+    pub(super) popover: Option<Popover>,
+    /// The papers this browser has opened.
+    pub(super) seen: BTreeSet<EntityId>,
     /// Derived sheets by entity; a stale one stays until its reload lands.
     pub(super) sheets: BTreeMap<EntityId, SheetViewDto>,
     /// Sheets a clock move may have changed without a new revision.
@@ -120,6 +136,11 @@ pub(super) struct AppState {
     pub(super) detail: Detail,
 }
 
+/// Whether documents of this kind live on the papers screen.
+pub(super) const fn is_paper(kind: EntityKind) -> bool {
+    matches!(kind, EntityKind::Note | EntityKind::Handout)
+}
+
 impl AppState {
     /// Drops everything owned by the current credential.
     ///
@@ -131,7 +152,11 @@ impl AppState {
         self.health = None;
         self.campaign = None;
         self.entities.clear();
+        self.screen = Screen::Home;
         self.selected = None;
+        self.parked = None;
+        self.reading = None;
+        self.popover = None;
         self.sheets.clear();
         self.stale_sheets.clear();
         self.sheets_loading = false;
@@ -158,14 +183,86 @@ impl AppState {
         self.show_debug = false;
     }
 
+    /// Switches the screen. The open sheet waits while papers show.
+    pub(super) fn go(&mut self, screen: Screen) {
+        let papers = |screen| screen == Screen::Papers;
+        match (papers(self.screen), papers(screen)) {
+            (false, true) => self.parked = self.selected.take(),
+            (true, false) => self.selected = self.parked.take(),
+            (true, true) | (false, false) => {}
+        }
+        self.screen = screen;
+    }
+
+    /// Opens a document on the screen it belongs to.
+    pub(super) fn open(&mut self, id: EntityId) {
+        let paper = self.entity(id).is_some_and(|entity| is_paper(entity.kind));
+        self.go(if paper { Screen::Papers } else { Screen::Home });
+        self.selected = Some(id);
+    }
+
+    /// Closes what is open on this screen. A player's sheet stays.
+    pub(super) fn close(&mut self) {
+        match self.screen {
+            Screen::Reference => {
+                self.reading = None;
+                self.content = None;
+            }
+            Screen::Home if !self.is_dm() => {}
+            Screen::Home | Screen::Papers => self.selected = None,
+            Screen::Log => {}
+        }
+    }
+
+    /// The open sheet, also while papers show.
+    pub(super) fn sheet_id(&self) -> Option<EntityId> {
+        if self.screen == Screen::Papers {
+            self.parked
+        } else {
+            self.selected
+        }
+    }
+
+    /// Whether the document is open, on this screen or waiting behind it.
+    pub(super) fn is_open(&self, id: EntityId) -> bool {
+        self.selected == Some(id) || self.parked == Some(id)
+    }
+
+    /// The sheet a player starts on: their own, else one they may read.
+    pub(super) fn first_sheet(&self) -> Option<EntityId> {
+        let sheets = || self.entities.iter().filter(|entity| !is_paper(entity.kind));
+        sheets()
+            .find(|entity| entity.writable)
+            .or_else(|| sheets().next())
+            .map(|entity| entity.id)
+    }
+
+    /// What the address bar should say.
+    pub(super) fn place(&self) -> Place {
+        Place {
+            screen: self.screen,
+            open: match self.screen {
+                Screen::Home | Screen::Papers => self.selected.map(|id| id.to_string()),
+                Screen::Reference => self.reading.as_ref().map(ToString::to_string),
+                Screen::Log => None,
+            },
+        }
+    }
+
+    /// Whether someone else's paper reached this player and is still unread.
+    pub(super) fn is_unread(&self, entity: &EntityViewDto) -> bool {
+        is_paper(entity.kind)
+            && !self.is_dm()
+            && !self.seen.contains(&entity.id)
+            && self
+                .campaign
+                .as_ref()
+                .is_some_and(|campaign| campaign.viewer != entity.owner)
+    }
+
     /// The visible view of one entity.
     pub(super) fn entity(&self, id: EntityId) -> Option<&EntityViewDto> {
         self.entities.iter().find(|entity| entity.id == id)
-    }
-
-    /// The view of the selected entity.
-    pub(super) fn selected_view(&self) -> Option<&EntityViewDto> {
-        self.selected.and_then(|id| self.entity(id))
     }
 
     /// The visible statblock of one entity.
@@ -294,8 +391,8 @@ impl AppState {
                 .iter()
                 .any(|entity| entity.id == *id && sheet.rev <= entity.rev)
         });
-        if self.selected.is_some() && self.selected_view().is_none() {
-            self.selected = None;
+        for open in [&mut self.selected, &mut self.parked] {
+            open.take_if(|id| !entities.iter().any(|entity| entity.id == *id));
         }
     }
 
@@ -305,8 +402,8 @@ impl AppState {
         self.sheets.remove(&id);
         self.stale_sheets.remove(&id);
         self.concentration.retain(|prompt| prompt.entity != id);
-        if self.selected == Some(id) {
-            self.selected = None;
+        for open in [&mut self.selected, &mut self.parked] {
+            open.take_if(|open| *open == id);
         }
     }
 

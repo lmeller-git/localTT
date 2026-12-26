@@ -4,7 +4,6 @@ use futures_util::StreamExt;
 use gloo_net::websocket::{Message, futures::WebSocket};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
-use localtt_core::types::Role;
 use localtt_protocol::{
     StreamEventDto,
     endpoint::{self, Endpoint as _},
@@ -15,6 +14,7 @@ use web_sys::window;
 use super::{
     api::{load_detail, refresh_campaign, refresh_entities, refresh_feed, refresh_sheets},
     roster::load_roster,
+    screens,
     state::{AppState, DebugLevel, Session},
 };
 use crate::{
@@ -33,20 +33,6 @@ pub(super) fn strip_fragment(window: &web_sys::Window) {
     let stripped = href.split_once('#').map_or(href.as_str(), |(head, _)| head);
     if let Ok(history) = window.history() {
         let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(stripped));
-    }
-}
-
-/// Points the address bar at the viewer's own view without adding history.
-fn sync_route(is_dm: bool) {
-    let path = url::view_path(is_dm);
-    let Some(window) = window() else {
-        return;
-    };
-    if window.location().pathname().as_deref() == Ok(path) {
-        return;
-    }
-    if let Ok(history) = window.history() {
-        let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(path));
     }
 }
 
@@ -188,15 +174,7 @@ pub(super) async fn load_initial(state: RwSignal<AppState>, token: String) -> bo
             if !active(state, &token) {
                 return false;
             }
-            // The DM starts at the desk; a player starts on their first sheet.
-            let is_dm = campaign
-                .roster
-                .iter()
-                .any(|seat| seat.id == campaign.viewer && seat.role == Role::Dm);
-            let previous = state.with(|state| state.selected);
-            let selected = previous
-                .filter(|id| entities.iter().any(|entity| entity.id == *id))
-                .or_else(|| entities.first().filter(|_| !is_dm).map(|entity| entity.id));
+            let first = state.with(|state| state.campaign.is_none());
             let campaign_name = health.campaign_name.clone();
             let notice = format::protocol_notice(health.protocol_version);
             store_token(&token);
@@ -207,7 +185,6 @@ pub(super) async fn load_initial(state: RwSignal<AppState>, token: String) -> bo
                 state.replace_entities(entities);
                 state.feed = feed.entries;
                 state.feed_trimmed_before = feed.trimmed_before;
-                state.selected = selected;
                 state.status = "ready".to_owned();
                 state.error = None;
                 state.note(format!("campaign loaded: {campaign_name}"));
@@ -215,9 +192,13 @@ pub(super) async fn load_initial(state: RwSignal<AppState>, token: String) -> bo
                     state.fail(notice);
                 }
             });
-            sync_route(is_dm);
-            if let Some(id) = selected {
-                load_detail(state, token.clone(), id).await;
+            if first {
+                screens::visit_address(state);
+            } else {
+                screens::keep_a_sheet(state);
+                if let Some(id) = state.with(|state| state.selected) {
+                    load_detail(state, token.clone(), id).await;
+                }
             }
             spawn_local(refresh_sheets(state, token.clone()));
             if let Ok(sources) =
@@ -257,7 +238,7 @@ pub(super) fn handle_stream_event(state: RwSignal<AppState>, token: String, even
     match event {
         StreamEventDto::EntityChanged { id } => {
             spawn_local(refresh_entities(state, token.clone()));
-            if state.with(|state| state.selected) == Some(id) {
+            if state.with(|state| state.is_open(id)) {
                 spawn_local(load_detail(state, token, id));
             }
         }

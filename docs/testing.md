@@ -63,13 +63,14 @@ DM browser stays open.
 
 ## Journeys
 
-`just e2e` runs eighteen journeys, each against its own fresh campaign:
+`just e2e` runs twenty-five journeys, each against its own fresh campaign:
 
 | Test | Covers |
 |---|---|
 | `browser_login_create_and_save` | login, empty roster, character creation, campaign save, diagnostics panel, debug ring and a rejected roll |
 | `browser_hp_temp_and_long_rest` | damage, temporary hit points absorbing damage first, healing and a long rest restoring the maximum |
-| `browser_handout_give` | an item handout with a searched weapon, a magic bonus and a look, giving it to the only statblock and the recipient inventory |
+| `browser_screens_follow_the_address` | an address for every screen, sheet and entry, a reload opening the same entry, Back returning to a sheet with half-typed text still in it, and the "New..." list |
+| `browser_handout_give` | an item prepared from a searched weapon, a magic bonus and a look, giving it to the only statblock and the recipient inventory |
 | `browser_gives_items_and_coins` | the DM making a player the owner of a sheet, giving part of an item line and some coins to it, and that player taking the rest from a shared sheet in a second browser |
 | `browser_picks_and_writes_a_class` | a typed class name counting on its own, picking a class for its hit dice and slots, and a homebrew class with both set by hand, in the simple view |
 | `browser_hides_an_ambush` | a goblin hidden as it joins, a player in a second browser seeing neither its row, its name nor its turn, and both appearing without a reload once it is shown |
@@ -101,15 +102,15 @@ runs one scenario against a fresh campaign:
 1. capture the login screen at desktop and narrow widths;
 2. log in, create a character and select it;
 3. add three inventory items, including a linked longsword, roll dice and
-   advance the clock;
+   advance the clock from their popovers;
 4. capture the populated desktop sheet;
 5. capture the narrow layout from the top and again with the detail pane
    scrolled into view;
 6. capture the attack panel at desktop and narrow widths;
-7. create a text handout, open a reference entry and capture both on desktop, then prepare
-   an unidentified magic item and capture the form and its page;
+7. follow a link into the reference, write a letter, prepare an unidentified magic item
+   and capture each with the "New..." list, the papers and the log;
 8. open the debug panel and capture the diagnostics snapshot on desktop;
-9. add two quick players and capture the DM desk;
+9. add two quick players and capture the DM overview;
 10. run a battle with four goblins and capture the tracker, then with a sheet
    open beside it at desktop and narrow widths;
 11. capture the battle in the candlelight theme.
@@ -139,6 +140,7 @@ The browser UI exposes stable hooks for tests:
 
 - `data-testid` on panels, forms, inputs, buttons, feed lines and inventory rows.
 - `data-state="ready"` on the top bar once the campaign view has loaded.
+- `data-screen` on the top bar: `home`, `reference`, `papers` or `log`.
 - `data-view` on the top bar: `dm` or `play`, matching the `/dm` or `/play`
   address the client moves to after sign-in.
 - `data-detail` on the top bar: `simple` or `expanded`; `detail-button` switches.

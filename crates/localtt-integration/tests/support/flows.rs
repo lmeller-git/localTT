@@ -55,15 +55,58 @@ impl<'a> Character<'a> {
     }
 }
 
+/// Switches the screen. On the current screen this closes what is open.
+pub(crate) async fn show_screen(browser: &Browser, screen: &str) -> anyhow::Result<()> {
+    browser
+        .click(&format!("[data-testid='screen-{screen}']"))
+        .await?;
+    browser
+        .wait_attr("[data-testid='shell']", "data-screen", screen)
+        .await
+        .with_context(|| format!("the {screen} screen shows"))?;
+    Ok(())
+}
+
+/// Opens one form of the "New..." list, from any screen.
+pub(crate) async fn open_new(browser: &Browser, form: &str) -> anyhow::Result<()> {
+    browser.click_menu("menu-new-button").await?;
+    browser
+        .click(&format!("[data-testid='{form}']"))
+        .await
+        .with_context(|| format!("the list offers {form}"))
+}
+
+/// Creates a page and waits until it is open.
+pub(crate) async fn create_page(
+    browser: &Browser,
+    name: &str,
+    text: &str,
+    letter: bool,
+) -> anyhow::Result<()> {
+    open_new(browser, "new-page").await?;
+    browser.fill("[data-testid='page-name']", name).await?;
+    browser.fill("[data-testid='page-text']", text).await?;
+    if letter {
+        browser.click("[data-testid='page-letter']").await?;
+    }
+    browser
+        .click("[data-testid='create-page-button']")
+        .await
+        .context("the page is submitted")?;
+    browser.wait_idle().await?;
+    browser
+        .wait_text("[data-testid='entity-name']", name)
+        .await
+        .with_context(|| format!("{name} is open"))?;
+    Ok(())
+}
+
 /// Creates a character and waits for its sheet to become the selection.
 pub(crate) async fn create_character(
     browser: &Browser,
     character: &Character<'_>,
 ) -> anyhow::Result<()> {
-    browser
-        .click("[data-testid='character-create'] summary")
-        .await
-        .context("the character form opens")?;
+    open_new(browser, "new-character").await?;
     browser
         .fill("[data-testid='character-name']", character.name)
         .await?;
@@ -116,16 +159,7 @@ pub(crate) async fn add_paper_player(
     max_hp: &str,
     passive: &str,
 ) -> anyhow::Result<()> {
-    if browser
-        .optional_attr("[data-testid='player-create']", "open")
-        .await?
-        .is_none()
-    {
-        browser
-            .click("[data-testid='player-create'] summary")
-            .await
-            .context("the quick player form opens")?;
-    }
+    open_new(browser, "new-player").await?;
     for (field, value) in [
         ("player-name", name),
         ("player-ac", ac),
@@ -140,11 +174,22 @@ pub(crate) async fn add_paper_player(
         .click("[data-testid='create-player-button']")
         .await
         .context("the player is submitted")?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='popover-close']").await?;
+    let shell = "[data-testid='shell']";
+    if browser
+        .optional_attr(shell, "data-screen")
+        .await?
+        .as_deref()
+        != Some("home")
+    {
+        show_screen(browser, "home").await?;
+    }
     browser
         .wait_text("[data-testid='entity-row']", name)
         .await
-        .with_context(|| format!("{name} is on the desk"))?;
-    browser.wait_idle().await
+        .with_context(|| format!("{name} is on the overview"))?;
+    Ok(())
 }
 
 /// Finds the goblin in the reference and rolls copies of it into the battle.
