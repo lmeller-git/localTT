@@ -91,14 +91,31 @@ When the DM gives an item, they can mark it "not identified". The form starts fr
 `dm_only` is separate: it keeps an entry out of players' searches. Once an identified item
 is on their sheet, they can read it.
 
+## Replacing entries
+
+`replaces` points links to one entry at another. A sheet that links to the SRD ring then
+uses the pack's ring, and searches show that one. Removing the pack brings the SRD's back,
+because the sheet itself never changes. Entries are swapped whole, never merged.
+
+When several entries replace the same one:
+
+- **In different packs:** the pack listed first in `<data>/reference/order.toml` wins:
+  `order = ["pack.home", "pack.tome"]`. Packs that are not listed come after, by folder
+  name. An overlap the list does not settle is reported at startup, naming both packs and
+  the winner.
+- **In one pack:** that is a mistake. It is reported, and neither replaces anything.
+- **One after the other:** if `pack.tome` replaces the SRD ring and `pack.home` replaces
+  `pack.tome`'s, the last one counts. A circle is reported, and none of it applies.
+
+The entries that lose stay usable under their own id: searches show them with the name of
+their pack, and a sheet that links to one directly keeps it.
+
 ## Decided
 
 - One file per entry.
 - A player can read a `dm_only` item they own, once it is identified.
+- Only the DM identifies an item, with one click.
 
-## Open questions
+## Open question
 
-1. **What does `replaces` do to existing sheets?** Proposed: a sheet that links to the SRD
-   ring uses the pack's version, and searches show only that one. Removing the pack brings
-   the SRD's back.
-2. **Who can identify an item?** Proposed: only the DM, with one click on the item.
+- Are the rules for several replacements right?
