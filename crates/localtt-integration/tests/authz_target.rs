@@ -488,6 +488,7 @@ fn marked_creature(owner: PlayerId) -> StatblockEntity {
             race: Some(RefOrText::Text("RACE-MARK".to_owned())),
             background: Some(RefOrText::Text("BG-MARK".to_owned())),
             alignment: "IDENTITY-MARK".to_owned(),
+            experience: None,
         })
         .class_level_with_id(
             ClassLevelId::new(),

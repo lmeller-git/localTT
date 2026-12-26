@@ -2338,6 +2338,7 @@ input[type="checkbox"] {
   margin: 0;
   font-size: 1.1rem;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .sheet-side > .paper-lines {
@@ -2428,4 +2429,18 @@ input[type="checkbox"] {
 
 .feature-row .written {
   font-size: 1.1rem;
+}
+
+.edit-form details[open] {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.edit-form details[open] > summary {
+  margin-bottom: 0.3rem;
+}
+
+.edit-form details > label,
+.edit-form details > .field-row {
+  margin-top: 0.55rem;
 }

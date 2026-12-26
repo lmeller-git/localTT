@@ -9,15 +9,25 @@ use std::collections::{BTreeMap, BTreeSet};
 use localtt_core::types::{
     Abilities,
     Ability,
+    Biography,
+    ChallengeRating,
     ClassLevel,
+    ClassLevelId,
+    Coins,
     EntityId,
+    Identity,
     OverrideValue,
+    Profile,
+    RefOrText,
+    Size,
     Skill,
     SkillProficiency,
     Speed,
     StatKey,
 };
-use localtt_protocol::{CommandDto, StatblockEditDto, StatblockViewDto};
+use localtt_protocol::{CommandDto, ProficienciesViewDto, StatblockEditDto, StatblockViewDto};
+
+use crate::format::ref_text;
 
 /// The six abilities with their sheet labels, in sheet order.
 pub const ABILITIES: [(Ability, &str); 6] = [
@@ -51,13 +61,117 @@ pub const SKILLS: [(Skill, &str); 18] = [
     (Skill::Survival, "Survival"),
 ];
 
+/// The coin boxes with their sheet labels, in sheet order.
+pub const COINS: [&str; 5] = ["CP", "SP", "EP", "GP", "PP"];
+
+/// The sizes in ascending order.
+pub const SIZES: [Size; 6] = [
+    Size::Tiny,
+    Size::Small,
+    Size::Medium,
+    Size::Large,
+    Size::Huge,
+    Size::Gargantuan,
+];
+
 /// One class line of the sheet form.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LevelDraft {
-    /// The stored class line.
-    pub stored: ClassLevel,
+    /// The id of the line.
+    pub id: ClassLevelId,
+    /// The class as entered.
+    pub class: String,
+    /// The subclass as entered; empty means none.
+    pub subclass: String,
     /// The level as entered.
     pub level: String,
+    /// The stored line, unless it is new.
+    stored: Option<ClassLevel>,
+}
+
+impl LevelDraft {
+    /// An empty line at level 1.
+    #[must_use]
+    pub fn blank() -> Self {
+        Self {
+            id: ClassLevelId::new(),
+            class: String::new(),
+            subclass: String::new(),
+            level: "1".to_owned(),
+            stored: None,
+        }
+    }
+
+    fn read(stored: &ClassLevel) -> Self {
+        Self {
+            id: stored.id,
+            class: ref_text(&stored.class).to_owned(),
+            subclass: entered(stored.subclass.as_ref()),
+            level: stored.level.to_string(),
+            stored: Some(stored.clone()),
+        }
+    }
+
+    fn line(&self) -> Result<ClassLevel, String> {
+        let stored = self.stored.as_ref();
+        Ok(ClassLevel {
+            id: self.id,
+            class: reference_or_text(&self.class, stored.map(|line| &line.class))
+                .ok_or("a class line needs a class")?,
+            level: number(&self.level, "a class level", 1, 20)?,
+            subclass: reference_or_text(
+                &self.subclass,
+                stored.and_then(|line| line.subclass.as_ref()),
+            ),
+        })
+    }
+}
+
+/// The movement speeds; an empty one besides walking means there is none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SpeedDraft {
+    /// Walking speed in feet as entered.
+    pub walk: String,
+    /// Flying speed in feet as entered.
+    pub fly: String,
+    /// Swimming speed in feet as entered.
+    pub swim: String,
+    /// Climbing speed in feet as entered.
+    pub climb: String,
+    /// Burrowing speed in feet as entered.
+    pub burrow: String,
+    /// Whether the creature hovers while flying.
+    pub hover: bool,
+}
+
+impl SpeedDraft {
+    fn read(speed: &Speed) -> Self {
+        let feet = |value: Option<i32>| value.map(|feet| feet.to_string()).unwrap_or_default();
+        Self {
+            walk: speed.walk_ft.to_string(),
+            fly: feet(speed.fly_ft),
+            swim: feet(speed.swim_ft),
+            climb: feet(speed.climb_ft),
+            burrow: feet(speed.burrow_ft),
+            hover: speed.hover,
+        }
+    }
+
+    fn speed(&self) -> Result<Speed, String> {
+        let feet = |raw: &str| {
+            (!raw.trim().is_empty())
+                .then(|| number(raw, "speed", 0, 10_000))
+                .transpose()
+        };
+        Ok(Speed {
+            walk_ft: number(&self.walk, "speed", 0, 10_000)?,
+            fly_ft: feet(&self.fly)?,
+            swim_ft: feet(&self.swim)?,
+            climb_ft: feet(&self.climb)?,
+            burrow_ft: feet(&self.burrow)?,
+            hover: self.hover,
+        })
+    }
 }
 
 /// The sheet form.
@@ -71,8 +185,36 @@ pub struct SheetDraft {
     pub passive: String,
     /// Maximum hit points as entered.
     pub max_hp: String,
-    /// Walking speed in feet as entered.
-    pub walk: String,
+    /// Whether the sheet is a creature's, with a type and a challenge rating.
+    pub creature: bool,
+    /// Race as entered.
+    pub race: String,
+    /// Background as entered.
+    pub background: String,
+    /// Alignment, free text.
+    pub alignment: String,
+    /// Experience points as entered; empty means not counted.
+    pub experience: String,
+    /// Creature type, free text.
+    pub creature_type: String,
+    /// Challenge rating as entered.
+    pub cr: String,
+    /// Size category; `None` while it is hidden.
+    pub size: Option<Size>,
+    /// Movement speeds.
+    pub speed: SpeedDraft,
+    /// Coins as entered, in [`COINS`] order.
+    pub coins: [String; 5],
+    /// Armor proficiencies, free text.
+    pub armor: String,
+    /// Weapon proficiencies, free text.
+    pub weapons: String,
+    /// Tool proficiencies, free text.
+    pub tools: String,
+    /// Languages, free text.
+    pub languages: String,
+    /// Personality, appearance and story boxes.
+    pub biography: Biography,
     /// Ability scores as entered, in [`ABILITIES`] order.
     pub abilities: [String; 6],
     /// One line per class.
@@ -89,8 +231,8 @@ pub struct SheetDraft {
     pub senses: String,
     /// Session notes.
     pub notes: String,
-    /// The stored speeds; the form only changes the walking speed.
-    speed: Speed,
+    /// The stored identity, which keeps the links of unchanged boxes.
+    identity: Identity,
 }
 
 impl SheetDraft {
@@ -106,15 +248,45 @@ impl SheetDraft {
             }
         };
         let proficiencies = stats.proficiencies.as_ref();
+        let text = |read: fn(&ProficienciesViewDto) -> &Option<String>| {
+            proficiencies
+                .and_then(|proficiencies| read(proficiencies).clone())
+                .unwrap_or_default()
+        };
+        let identity = stats.identity.clone().unwrap_or_default();
         Self {
             name: name.to_owned(),
             ac: written("ac").unwrap_or_default(),
             passive: written("passive.perception").unwrap_or_default(),
             max_hp: stats.hp.map(|hp| hp.max.to_string()).unwrap_or_default(),
-            walk: stats
-                .speed
-                .map(|speed| speed.walk_ft.to_string())
+            creature: stats.profile == Some(Profile::Creature),
+            race: entered(identity.race.as_ref()),
+            background: entered(identity.background.as_ref()),
+            alignment: identity.alignment.clone(),
+            experience: identity
+                .experience
+                .map(|points| points.to_string())
                 .unwrap_or_default(),
+            creature_type: stats.creature_type.clone().unwrap_or_default(),
+            cr: stats.cr.map(|cr| cr.to_string()).unwrap_or_default(),
+            size: stats.size,
+            speed: stats
+                .speed
+                .as_ref()
+                .map(SpeedDraft::read)
+                .unwrap_or_default(),
+            coins: stats
+                .coins
+                .map(|coins| {
+                    [coins.cp, coins.sp, coins.ep, coins.gp, coins.pp]
+                        .map(|amount| amount.to_string())
+                })
+                .unwrap_or_default(),
+            armor: text(|proficiencies| &proficiencies.armor),
+            weapons: text(|proficiencies| &proficiencies.weapons),
+            tools: text(|proficiencies| &proficiencies.tools),
+            languages: text(|proficiencies| &proficiencies.languages),
+            biography: stats.biography.clone().unwrap_or_default(),
             abilities: stats
                 .abilities
                 .map(|scores| ABILITIES.map(|(ability, _)| score(&scores, ability).to_string()))
@@ -123,10 +295,7 @@ impl SheetDraft {
                 .levels
                 .iter()
                 .flatten()
-                .map(|stored| LevelDraft {
-                    level: stored.level.to_string(),
-                    stored: stored.clone(),
-                })
+                .map(LevelDraft::read)
                 .collect(),
             saves: proficiencies
                 .and_then(|proficiencies| proficiencies.saves.clone())
@@ -138,7 +307,7 @@ impl SheetDraft {
             inspiration: stats.inspiration,
             senses: stats.senses.clone().unwrap_or_default(),
             notes: stats.notes.clone().unwrap_or_default(),
-            speed: stats.speed.unwrap_or_default(),
+            identity,
         }
     }
 
@@ -187,19 +356,11 @@ impl SheetDraft {
         if self.max_hp != original.max_hp {
             edit.hp_max = Some(number(&self.max_hp, "max HP", 1, 100_000)?);
         }
-        if self.walk != original.walk {
-            edit.speed = Some(Speed {
-                walk_ft: number(&self.walk, "speed", 0, 10_000)?,
-                ..self.speed
-            });
+        if self.speed != original.speed {
+            edit.speed = Some(self.speed.speed()?);
         }
         if self.levels != original.levels {
-            let levels = self.levels.iter().map(|line| {
-                Ok::<_, String>(ClassLevel {
-                    level: number(&line.level, "a class level", 1, 20)?,
-                    ..line.stored.clone()
-                })
-            });
+            let levels = self.levels.iter().map(LevelDraft::line);
             edit.levels = Some(levels.collect::<Result<_, _>>()?);
         }
         if self.saves != original.saves {
@@ -218,7 +379,69 @@ impl SheetDraft {
         if self.senses != original.senses {
             edit.senses = Some(self.senses.clone());
         }
+        self.edit_paper_boxes(original, &mut edit)?;
         Ok(edit)
+    }
+
+    fn edit_paper_boxes(&self, original: &Self, edit: &mut StatblockEditDto) -> Result<(), String> {
+        let changed =
+            |read: fn(&Self) -> &String| (read(self) != read(original)).then(|| read(self).clone());
+        edit.armor = changed(|draft| &draft.armor);
+        edit.weapons = changed(|draft| &draft.weapons);
+        edit.tools = changed(|draft| &draft.tools);
+        edit.languages = changed(|draft| &draft.languages);
+        edit.creature_type = changed(|draft| &draft.creature_type);
+        if self.cr != original.cr {
+            let cr = ChallengeRating::parse(self.cr.trim())
+                .map_err(|_| "the challenge rating is 0, 1/8, 1/4, 1/2 or 1 to 30".to_owned())?;
+            edit.cr = Some(cr);
+        }
+        if self.size != original.size {
+            edit.size = self.size;
+        }
+        if self.coins != original.coins {
+            edit.coins = Some(self.purse()?);
+        }
+        if self.biography != original.biography {
+            edit.biography = Some(self.biography.clone());
+        }
+        let identity = self.identity()?;
+        if identity != original.identity {
+            edit.identity = Some(identity);
+        }
+        Ok(())
+    }
+
+    fn identity(&self) -> Result<Identity, String> {
+        let points = self.experience.trim();
+        let experience = (!points.is_empty())
+            .then(|| points.parse::<u32>())
+            .transpose()
+            .map_err(|_| "experience must be a whole number".to_owned())?;
+        Ok(Identity {
+            race: reference_or_text(&self.race, self.identity.race.as_ref()),
+            background: reference_or_text(&self.background, self.identity.background.as_ref()),
+            alignment: self.alignment.clone(),
+            experience,
+        })
+    }
+
+    fn purse(&self) -> Result<Coins, String> {
+        let [cp, sp, ep, gp, pp] = &self.coins;
+        let read = |raw: &str, label: &str| {
+            if raw.trim().is_empty() {
+                Ok(0)
+            } else {
+                number(raw, label, 0, i32::MAX)
+            }
+        };
+        Ok(Coins {
+            cp: read(cp, "CP")?,
+            sp: read(sp, "SP")?,
+            ep: read(ep, "EP")?,
+            gp: read(gp, "GP")?,
+            pp: read(pp, "PP")?,
+        })
     }
 
     fn scores(&self) -> Result<Abilities, String> {
@@ -317,6 +540,24 @@ fn rename(entity: EntityId, name: &str) -> Result<CommandDto, String> {
     })
 }
 
+/// The text of an optional box.
+fn entered(value: Option<&RefOrText>) -> String {
+    value.map(ref_text).unwrap_or_default().to_owned()
+}
+
+/// Reads a box that may link to the reference. Unchanged text keeps its link;
+/// anything else is plain text, and an empty box is `None`.
+fn reference_or_text(raw: &str, stored: Option<&RefOrText>) -> Option<RefOrText> {
+    let text = raw.trim();
+    if text.is_empty() {
+        return None;
+    }
+    stored
+        .filter(|stored| ref_text(stored) == text)
+        .cloned()
+        .or_else(|| Some(RefOrText::Text(text.to_owned())))
+}
+
 fn score(scores: &Abilities, ability: Ability) -> i32 {
     match ability {
         Ability::Strength => scores.strength,
@@ -391,7 +632,7 @@ mod tests {
         let mut changed = original.clone();
         changed.max_hp = "33".to_owned();
         changed.levels[0].level = "6".to_owned();
-        changed.walk = "25".to_owned();
+        changed.speed.walk = "25".to_owned();
 
         let edit = only_edit(
             changed
@@ -405,6 +646,65 @@ mod tests {
         assert_eq!((speed.walk_ft, speed.fly_ft), (25, Some(60)));
         assert_eq!(edit.abilities, None);
         assert_eq!(edit.saves, None);
+    }
+
+    #[test]
+    fn the_paper_boxes_become_one_edit() {
+        let original = draft();
+        let mut changed = original.clone();
+        changed.race = "High Elf".to_owned();
+        changed.experience = "6500".to_owned();
+        changed.coins[3] = "12".to_owned();
+        changed.languages = "Elvish".to_owned();
+        changed.biography.bonds = "The library".to_owned();
+        changed.speed.fly.clear();
+        let mut fighter = LevelDraft::blank();
+        fighter.class = "Fighter".to_owned();
+        changed.levels.push(fighter);
+
+        let edit = only_edit(
+            changed
+                .commands(&original, EntityId::new())
+                .expect("the draft is valid"),
+        );
+
+        let identity = edit.identity.expect("the identity changed");
+        assert_eq!(identity.race, Some(RefOrText::Text("High Elf".to_owned())));
+        assert_eq!(identity.experience, Some(6_500));
+        assert_eq!(
+            edit.coins,
+            Some(Coins {
+                gp: 12,
+                ..Coins::default()
+            })
+        );
+        assert_eq!(edit.languages.as_deref(), Some("Elvish"));
+        assert_eq!(edit.tools, None);
+        assert_eq!(edit.speed.and_then(|speed| speed.fly_ft), None);
+        assert_eq!(edit.levels.map(|levels| levels.len()), Some(2));
+        assert_eq!(
+            edit.biography.map(|biography| biography.bonds).as_deref(),
+            Some("The library")
+        );
+    }
+
+    #[test]
+    fn an_unchanged_box_keeps_its_link() {
+        let stored: RefOrText = serde_json::from_value(serde_json::json!({
+            "id": "srd2014:race/high-elf",
+            "name": "High Elf",
+        }))
+        .expect("the reference parses");
+
+        assert_eq!(
+            reference_or_text("High Elf ", Some(&stored)),
+            Some(stored.clone())
+        );
+        assert_eq!(
+            reference_or_text("Drow", Some(&stored)),
+            Some(RefOrText::Text("Drow".to_owned()))
+        );
+        assert_eq!(reference_or_text(" ", Some(&stored)), None);
     }
 
     #[test]
@@ -442,6 +742,10 @@ mod tests {
             (|draft| draft.exhaustion = "7".to_owned(), "exhaustion"),
             (|draft| draft.name = " ".to_owned(), "name"),
             (|draft| draft.ac = "high".to_owned(), "ac"),
+            (|draft| draft.coins[3] = "-1".to_owned(), "GP"),
+            (|draft| draft.levels[0].class.clear(), "class"),
+            (|draft| draft.cr = "3/7".to_owned(), "challenge"),
+            (|draft| draft.experience = "lots".to_owned(), "experience"),
         ] {
             let mut changed = original.clone();
             change(&mut changed);

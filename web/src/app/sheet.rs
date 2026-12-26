@@ -113,6 +113,15 @@ pub(super) fn StatblockPanel(
     let traits = Memo::new(move |_| {
         stats.with(|stats| stats.as_ref().map(format::trait_lines).unwrap_or_default())
     });
+    let story = Memo::new(move |_| {
+        stats.with(|stats| {
+            stats
+                .as_ref()
+                .and_then(|stats| stats.biography.as_ref())
+                .map(format::story_lines)
+                .unwrap_or_default()
+        })
+    });
     let coins =
         Memo::new(move |_| stats.with(|stats| stats.as_ref().and_then(|stats| stats.coins)));
     let abilities =
@@ -285,6 +294,7 @@ pub(super) fn StatblockPanel(
                 <ExpandedOnly state>
                     <section><h3>"Resources"</h3>{resource_lines}</section>
                 </ExpandedOnly>
+                <PaperLines testid="story" lines=story />
                 {move || {
                     notes
                         .get()

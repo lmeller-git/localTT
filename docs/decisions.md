@@ -1338,3 +1338,9 @@ Design and rationale: the approved content design; the as-built pipeline is in
   expanded one. The sheet should convert to and from the printed form one day, so every
   box of that form gets its own field instead of sharing the notes. The rule is in
   `AGENTS.md` and a browser journey checks it. -- Accepted (2026-12-26).
+- **DATA-15: schema `1.3` gives every box of the printed sheet its own field.** --
+  Experience joins `Identity`, armor and weapon proficiencies join `Proficiencies`, and
+  `Biography` holds the personality, appearance and story boxes. All are additive and
+  default to empty, so older campaigns load without a migration. The biography shares
+  the `Notes` view field: a viewer who may not read the notes may not read a backstory
+  either, and existing field masks keep their meaning. -- Accepted (2026-12-26).

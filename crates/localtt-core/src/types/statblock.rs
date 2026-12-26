@@ -48,7 +48,7 @@ pub struct StatblockBody {
     pub size: Size,
     /// Senses, free text, display only.
     pub senses: String,
-    /// Save and skill proficiencies, tools and languages.
+    /// Save, skill, armor, weapon and tool proficiencies, and languages.
     pub proficiencies: Proficiencies,
     /// Hit points.
     pub hp: Hp,
@@ -78,6 +78,9 @@ pub struct StatblockBody {
     pub statuses: Vec<Status>,
     /// Free-text session notes; markdown, opaque to core.
     pub notes: String,
+    /// The personality, appearance and story boxes.
+    #[serde(default)]
+    pub biography: Biography,
 }
 
 impl sealed::Sealed for StatblockBody {}
@@ -100,6 +103,64 @@ pub struct Identity {
     pub background: Option<RefOrText>,
     /// Alignment, free text.
     pub alignment: String,
+    /// Experience points; `None` for a sheet that does not count them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub experience: Option<u32>,
+}
+
+/// The free-text boxes about who the character is, one field per box of the
+/// printed sheet.
+///
+/// `Default` is every box empty (docs/decisions.md DATA-10); an empty box is
+/// not serialized.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Biography {
+    /// Personality traits.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub personality: String,
+    /// Ideals.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub ideals: String,
+    /// Bonds.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub bonds: String,
+    /// Flaws.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub flaws: String,
+    /// Age.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub age: String,
+    /// Height.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub height: String,
+    /// Weight.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub weight: String,
+    /// Eyes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub eyes: String,
+    /// Skin.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub skin: String,
+    /// Hair.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hair: String,
+    /// Appearance.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub appearance: String,
+    /// Backstory.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub backstory: String,
+    /// Allies and organizations.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub allies: String,
+    /// Name of the faction whose symbol the sheet shows.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub faction: String,
+    /// Treasure.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub treasure: String,
 }
 
 /// The six ability scores.
@@ -263,7 +324,7 @@ fn gcd(mut a: u32, mut b: u32) -> u32 {
     a
 }
 
-/// Save and skill proficiencies, tools and languages.
+/// Save, skill, armor, weapon and tool proficiencies, and languages.
 ///
 /// `Default` is the empty set (docs/decisions.md DATA-10).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -272,6 +333,12 @@ pub struct Proficiencies {
     pub saves: BTreeSet<Ability>,
     /// Sparse skill proficiency map; absent means none.
     pub skills: BTreeMap<Skill, SkillProficiency>,
+    /// Armor proficiencies, free-text lines.
+    #[serde(default)]
+    pub armor: String,
+    /// Weapon proficiencies, free-text lines.
+    #[serde(default)]
+    pub weapons: String,
     /// Tool proficiencies, free-text lines.
     pub tools: String,
     /// Languages, free-text lines.

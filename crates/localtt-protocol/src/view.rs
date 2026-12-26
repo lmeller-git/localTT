@@ -16,6 +16,7 @@ use localtt_core::types::{
     AclEntry,
     AttackEntry,
     Audience,
+    Biography,
     CampaignId,
     CampaignTime,
     ChallengeRating,
@@ -163,13 +164,16 @@ pub struct StatblockViewDto {
     /// Notes; gated by `ViewField::Notes`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    /// Personality, appearance and story boxes; gated by `ViewField::Notes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub biography: Option<Biography>,
     /// Exhaustion level; an always-visible rider.
     pub exhaustion: u8,
     /// Inspiration flag; an always-visible rider.
     pub inspiration: bool,
 }
 
-/// The four maskable parts of a statblock's proficiencies.
+/// The maskable parts of a statblock's proficiencies.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProficienciesViewDto {
     /// Save proficiencies; gated by `ViewField::Saves`.
@@ -178,6 +182,12 @@ pub struct ProficienciesViewDto {
     /// Skill proficiencies; gated by `ViewField::Skills`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skills: Option<BTreeMap<Skill, SkillProficiency>>,
+    /// Armor lines; gated by `ViewField::Proficiencies`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub armor: Option<String>,
+    /// Weapon lines; gated by `ViewField::Proficiencies`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weapons: Option<String>,
     /// Tool lines; gated by `ViewField::Proficiencies`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tools: Option<String>,

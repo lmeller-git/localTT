@@ -27,6 +27,7 @@ use crate::types::{
     AttackEntry,
     AttackEntryId,
     Audience,
+    Biography,
     Campaign,
     CampaignId,
     CampaignSettings,
@@ -409,6 +410,7 @@ impl StatblockBuilder {
             features: Vec::new(),
             statuses: Vec::new(),
             notes: String::new(),
+            biography: Biography::default(),
         }
     }
 
@@ -436,7 +438,28 @@ impl StatblockBuilder {
         self
     }
 
-    /// Sets the whole identity box (race, background, alignment).
+    /// Sets the personality, appearance and story boxes.
+    #[inline]
+    pub fn biography(&mut self, biography: Biography) -> &mut Self {
+        self.body.biography = biography;
+        self
+    }
+
+    /// Sets the armor proficiencies box.
+    #[inline]
+    pub fn armor(&mut self, text: impl Into<String>) -> &mut Self {
+        self.body.proficiencies.armor = text.into();
+        self
+    }
+
+    /// Sets the weapon proficiencies box.
+    #[inline]
+    pub fn weapons(&mut self, text: impl Into<String>) -> &mut Self {
+        self.body.proficiencies.weapons = text.into();
+        self
+    }
+
+    /// Sets the whole identity box (race, background, alignment, experience).
     #[inline]
     pub fn identity(&mut self, identity: Identity) -> &mut Self {
         self.body.identity = identity;

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use localtt_core::types::{
+    Biography,
     CampaignTime,
     ClassLevel,
     DamageType,
@@ -188,17 +189,56 @@ pub fn identity_lines(stats: &StatblockViewDto) -> Vec<(&'static str, String)> {
             "Alignment",
             identity.map(|identity| identity.alignment.clone()),
         ),
+        (
+            "Experience",
+            identity
+                .and_then(|identity| identity.experience)
+                .map(|points| points.to_string()),
+        ),
         ("Type", stats.creature_type.clone()),
         ("Size", stats.size.map(|size| size_label(size).to_owned())),
         ("Challenge", stats.cr.map(|cr| cr.to_string())),
     ])
 }
 
-/// Tools, languages, senses and special movement, without the empty ones.
+/// Personality, appearance and story, without the empty boxes.
+#[must_use]
+pub fn story_lines(biography: &Biography) -> Vec<(&'static str, String)> {
+    filled(
+        [
+            ("Personality traits", &biography.personality),
+            ("Ideals", &biography.ideals),
+            ("Bonds", &biography.bonds),
+            ("Flaws", &biography.flaws),
+            ("Age", &biography.age),
+            ("Height", &biography.height),
+            ("Weight", &biography.weight),
+            ("Eyes", &biography.eyes),
+            ("Skin", &biography.skin),
+            ("Hair", &biography.hair),
+            ("Appearance", &biography.appearance),
+            ("Backstory", &biography.backstory),
+            ("Allies and organizations", &biography.allies),
+            ("Faction", &biography.faction),
+            ("Treasure", &biography.treasure),
+        ]
+        .map(|(label, text)| (label, Some(text.clone()))),
+    )
+}
+
+/// Proficiencies, languages, senses and special movement, without the empty ones.
 #[must_use]
 pub fn trait_lines(stats: &StatblockViewDto) -> Vec<(&'static str, String)> {
     let proficiencies = stats.proficiencies.as_ref();
     filled([
+        (
+            "Armor",
+            proficiencies.and_then(|proficiencies| proficiencies.armor.clone()),
+        ),
+        (
+            "Weapons",
+            proficiencies.and_then(|proficiencies| proficiencies.weapons.clone()),
+        ),
         (
             "Tools",
             proficiencies.and_then(|proficiencies| proficiencies.tools.clone()),
@@ -864,6 +904,22 @@ mod tests {
             [
                 ("Languages", "Common, Elvish".to_owned()),
                 ("Other speeds", "fly 60 ft (hover), swim 20 ft".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_story_leaves_out_empty_boxes() {
+        let biography = Biography {
+            bonds: "The library".to_owned(),
+            eyes: "Green".to_owned(),
+            ..Biography::default()
+        };
+        assert_eq!(
+            story_lines(&biography),
+            [
+                ("Bonds", "The library".to_owned()),
+                ("Eyes", "Green".to_owned()),
             ]
         );
     }

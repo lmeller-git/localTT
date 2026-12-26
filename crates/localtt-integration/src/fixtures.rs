@@ -16,6 +16,7 @@ use localtt_core::{
         Ability,
         AnyEntity,
         Audience,
+        Biography,
         Campaign,
         CampaignSettings,
         CampaignTime,
@@ -182,6 +183,19 @@ pub fn golden_wizard(owner: PlayerId) -> StatblockEntity {
                     .expect("a literal background ref"),
             )),
             alignment: "Neutral Good".to_owned(),
+            experience: Some(6_500),
+        })
+        .armor("None")
+        .weapons("Daggers, darts, slings, quarterstaffs, light crossbows")
+        .biography(Biography {
+            personality: "Quotes sacred texts in almost every situation.".to_owned(),
+            ideals: "Knowledge should be shared.".to_owned(),
+            bonds: "Owes the temple of her home town everything.".to_owned(),
+            flaws: "Trusts books more than people.".to_owned(),
+            age: "124".to_owned(),
+            hair: "Silver".to_owned(),
+            backstory: "Raised in a temple library.".to_owned(),
+            ..Biography::default()
         })
         .class_level_with_id(
             element_id(WIZARD_SEED, 0),
@@ -237,6 +251,7 @@ pub fn golden_fighter(owner: PlayerId) -> StatblockEntity {
             race: Some(RefOrText::Text("Human".to_owned())),
             background: Some(RefOrText::Text("Soldier".to_owned())),
             alignment: "Lawful Good".to_owned(),
+            experience: None,
         })
         .class_level_with_id(
             element_id(FIGHTER_SEED, 0),
@@ -291,6 +306,7 @@ pub fn golden_warlock(owner: PlayerId) -> StatblockEntity {
             race: Some(RefOrText::Text("Tiefling".to_owned())),
             background: Some(RefOrText::Text("Charlatan".to_owned())),
             alignment: "Chaotic Neutral".to_owned(),
+            experience: None,
         })
         .class_level_with_id(
             element_id(WARLOCK_SEED, 0),
@@ -346,6 +362,7 @@ pub fn golden_multiclass(owner: PlayerId) -> StatblockEntity {
             race: Some(RefOrText::Text("Human".to_owned())),
             background: Some(RefOrText::Text("Acolyte".to_owned())),
             alignment: "Neutral".to_owned(),
+            experience: None,
         })
         .class_level_with_id(
             element_id(MULTICLASS_SEED, 0),

@@ -164,10 +164,10 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   `levels`, `cr`, `creature_type`, `size`, `senses`, `proficiencies`, `hp`,
   `speed`, `death_saves`, `exhaustion`, `inspiration`, `coins`, `overrides`,
   `resources`, `spellcasting`, `inventory`, `attacks`, `features`, `statuses`,
-  `notes`. Character-only and creature-only sections are optional data, not
+  `notes`, `biography`. Character-only and creature-only sections are optional data, not
   separate types.
 - `Abilities` has named `i32` fields serialized as `str`/`dex`/... and no
-  `Default` (section 9); `Identity { race, background, alignment }` (class
+  `Default` (section 9); `Identity { race, background, alignment, experience }` (class
   identity lives in `levels`); `ClassLevel { id, class: RefOrText, level,
   subclass }`; `Profile`, `Size`.
 - `ChallengeRating` is stored in eighths (`i32`) so every official value is exact
@@ -175,7 +175,12 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   Both `parse` and `from_eighths` accept only 5e ratings, so the string form
   always re-parses to an equal value.
 - `Proficiencies`: `saves: BTreeSet<Ability>`, `skills: BTreeMap<Skill,
-  SkillProficiency>` (sparse: absent = none), free-text `tools` and `languages`.
+  SkillProficiency>` (sparse: absent = none), free-text `armor`, `weapons`, `tools` and `languages`.
+- `Biography`: one free-text field per personality, appearance and story box of
+  the printed sheet, so a sheet can be converted to and from it. Empty boxes are
+  not serialized. `biography`, `experience`, `armor` and `weapons` were added in
+  schema `1.3`; older documents load with them empty. Views gate the biography
+  with `ViewField::Notes`.
 - `Hp { max, current, temp }` (all inputs, `current` may go negative);
   `Speed { walk_ft, fly_ft, ..., hover }`; `DeathSaves { successes, failures }`;
   `Coins { cp, sp, ep, gp, pp }`; `OverrideValue::{Int, Bool, Text}` (untagged).

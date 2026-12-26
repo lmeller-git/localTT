@@ -87,6 +87,7 @@ impl From<StatblockView> for StatblockViewDto {
             features: view.features,
             statuses: view.statuses,
             notes: view.notes,
+            biography: view.biography,
             exhaustion: view.exhaustion,
             inspiration: view.inspiration,
         }
@@ -99,6 +100,8 @@ impl From<ProficienciesView> for ProficienciesViewDto {
         Self {
             saves: view.saves,
             skills: view.skills,
+            armor: view.armor,
+            weapons: view.weapons,
             tools: view.tools,
             languages: view.languages,
         }

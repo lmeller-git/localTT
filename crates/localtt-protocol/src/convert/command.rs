@@ -66,6 +66,16 @@ impl From<StatblockEditDto> for StatblockEdit {
             senses: dto.senses,
             exhaustion: dto.exhaustion,
             inspiration: dto.inspiration,
+            identity: dto.identity,
+            size: dto.size,
+            creature_type: dto.creature_type,
+            cr: dto.cr,
+            armor: dto.armor,
+            weapons: dto.weapons,
+            tools: dto.tools,
+            languages: dto.languages,
+            coins: dto.coins,
+            biography: dto.biography,
         }
     }
 }

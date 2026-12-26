@@ -9,12 +9,6 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 ## Next, in order
 
 1. **Finish the paper sheet** (`PROC-10`), in this order:
-   - Edit coins, languages, tools, identity, size, creature type, challenge rating and
-     speeds, and add or remove a class line. Editing coins is also how the DM corrects
-     a purse.
-   - Add the printed boxes that have no field yet: experience, armor and weapon
-     proficiencies, personality, ideals, bonds, flaws, appearance, backstory, allies,
-     treasure. One field per box, for a later PDF conversion. Schema `1.3`.
    - Add, edit and remove features and manual `AttackEntry` lines.
    - Spell slots from the class table, hit dice and death saves as boxes to tick in the
      simple view.

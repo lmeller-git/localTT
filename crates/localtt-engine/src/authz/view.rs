@@ -9,6 +9,7 @@ use localtt_core::types::{
     AnyEntity,
     AttackEntry,
     Audience,
+    Biography,
     Campaign,
     CampaignId,
     CampaignTime,
@@ -143,19 +144,25 @@ pub struct StatblockView {
     pub statuses: Option<Vec<Status>>,
     /// Notes; gated by `ViewField::Notes`.
     pub notes: Option<String>,
+    /// Personality, appearance and story boxes; gated by `ViewField::Notes`.
+    pub biography: Option<Biography>,
     /// Exhaustion level; an always-visible rider (section 9, OQ-1).
     pub exhaustion: u8,
     /// Inspiration flag; an always-visible rider (section 9, OQ-1).
     pub inspiration: bool,
 }
 
-/// The four maskable parts of a statblock's proficiencies.
+/// The maskable parts of a statblock's proficiencies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProficienciesView {
     /// Save proficiencies; gated by `ViewField::Saves`.
     pub saves: Option<BTreeSet<Ability>>,
     /// Skill proficiencies; gated by `ViewField::Skills`.
     pub skills: Option<BTreeMap<Skill, SkillProficiency>>,
+    /// Armor lines; gated by `ViewField::Proficiencies`.
+    pub armor: Option<String>,
+    /// Weapon lines; gated by `ViewField::Proficiencies`.
+    pub weapons: Option<String>,
     /// Tool lines; gated by `ViewField::Proficiencies`.
     pub tools: Option<String>,
     /// Language lines; gated by `ViewField::Proficiencies`.
@@ -454,6 +461,8 @@ fn statblock_view(body: &StatblockBody, visible: &BTreeSet<ViewField>) -> Statbl
         proficiencies: (saves || skills || proficiencies).then(|| ProficienciesView {
             saves: saves.then(|| body.proficiencies.saves.clone()),
             skills: skills.then(|| body.proficiencies.skills.clone()),
+            armor: proficiencies.then(|| body.proficiencies.armor.clone()),
+            weapons: proficiencies.then(|| body.proficiencies.weapons.clone()),
             tools: proficiencies.then(|| body.proficiencies.tools.clone()),
             languages: proficiencies.then(|| body.proficiencies.languages.clone()),
         }),
@@ -487,6 +496,9 @@ fn statblock_view(body: &StatblockBody, visible: &BTreeSet<ViewField>) -> Statbl
         notes: visible
             .contains(&ViewField::Notes)
             .then(|| body.notes.clone()),
+        biography: visible
+            .contains(&ViewField::Notes)
+            .then(|| body.biography.clone()),
         exhaustion: body.exhaustion,
         inspiration: body.inspiration,
     }
@@ -663,6 +675,7 @@ mod tests {
                 race: Some(RefOrText::Text("RACE".to_owned())),
                 background: Some(RefOrText::Text("BG".to_owned())),
                 alignment: "ALIGNMENT".to_owned(),
+                experience: None,
             })
             .class_level_with_id(
                 ClassLevelId::new(),

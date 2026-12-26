@@ -10,6 +10,8 @@ use localtt_core::types::{
     HandoutContent,
     KnownStat,
     OverrideValue,
+    Proficiencies,
+    Profile,
     StatKey,
     StatblockBody,
 };
@@ -130,6 +132,7 @@ pub(super) fn edit_statblock_command(
 ) -> Result<Transition, EngineError> {
     let mut statblock = load_statblock(state, entity, expected_rev)?;
     validate_edit(edit)?;
+    validate_creature_fields(statblock.body.profile, edit)?;
     let before = statblock.body.clone();
     apply_edit(&mut statblock.body, edit);
     if statblock.body == before {
@@ -191,6 +194,24 @@ fn validate_edit(edit: &StatblockEdit) -> Result<(), EngineError> {
             return Err(malformed("class level ids must be unique"));
         }
     }
+    if let Some(coins) = &edit.coins
+        && [coins.cp, coins.sp, coins.ep, coins.gp, coins.pp]
+            .into_iter()
+            .any(|amount| amount < 0)
+    {
+        return Err(malformed("a coin amount must not be negative"));
+    }
+    Ok(())
+}
+
+/// Challenge rating and creature type have no box on a character sheet.
+fn validate_creature_fields(profile: Profile, edit: &StatblockEdit) -> Result<(), EngineError> {
+    let creature_only = edit.cr.is_some() || edit.creature_type.is_some();
+    if creature_only && profile == Profile::Character {
+        return Err(malformed(
+            "only creatures have a challenge rating or a creature type",
+        ));
+    }
     Ok(())
 }
 
@@ -239,6 +260,43 @@ fn apply_edit(body: &mut StatblockBody, edit: &StatblockEdit) {
     }
     if let Some(inspiration) = edit.inspiration {
         body.inspiration = inspiration;
+    }
+    if let Some(coins) = edit.coins {
+        body.coins = coins;
+    }
+    if let Some(biography) = &edit.biography {
+        body.biography.clone_from(biography);
+    }
+    apply_identity(body, edit);
+    apply_proficiency_text(&mut body.proficiencies, edit);
+}
+
+fn apply_identity(body: &mut StatblockBody, edit: &StatblockEdit) {
+    if let Some(identity) = &edit.identity {
+        body.identity.clone_from(identity);
+    }
+    if let Some(size) = edit.size {
+        body.size = size;
+    }
+    if let Some(kind) = &edit.creature_type {
+        let kind = kind.trim();
+        body.creature_type = (!kind.is_empty()).then(|| kind.to_owned());
+    }
+    if let Some(cr) = edit.cr {
+        body.cr = Some(cr);
+    }
+}
+
+fn apply_proficiency_text(proficiencies: &mut Proficiencies, edit: &StatblockEdit) {
+    for (text, field) in [
+        (&edit.armor, &mut proficiencies.armor),
+        (&edit.weapons, &mut proficiencies.weapons),
+        (&edit.tools, &mut proficiencies.tools),
+        (&edit.languages, &mut proficiencies.languages),
+    ] {
+        if let Some(text) = text {
+            field.clone_from(text);
+        }
     }
 }
 
@@ -339,16 +397,22 @@ mod tests {
     use localtt_core::{
         builders::{CampaignBuilder, StatblockBuilder},
         types::{
+            Biography,
             Campaign,
+            ChallengeRating,
+            Coins,
             DiceResult,
             Entity,
             EntityKind,
             Ext,
             HandoutBody,
+            Identity,
             InlineItem,
             ItemKind,
             NoteBody,
             PlayerId,
+            RefOrText,
+            Size,
             StatGroup,
             StatblockEntity,
             UnixTime,
@@ -654,6 +718,91 @@ mod tests {
     }
 
     #[test]
+    fn every_paper_box_is_editable() {
+        let (campaign, dm) = campaign();
+        let mut target = creature(dm, "Aria");
+        target.body.profile = Profile::Creature;
+        let id = target.id;
+        let state = state_with(campaign, vec![target.into()]);
+        let identity = Identity {
+            race: Some(RefOrText::Text("High Elf".to_owned())),
+            experience: Some(6_500),
+            ..Identity::default()
+        };
+        let coins = Coins {
+            gp: 12,
+            ..Coins::default()
+        };
+        let biography = Biography {
+            bonds: "The temple library".to_owned(),
+            ..Biography::default()
+        };
+
+        let transition = run(
+            &state,
+            &Command::EditStatblock {
+                entity: id,
+                edit: Box::new(StatblockEdit {
+                    identity: Some(identity.clone()),
+                    size: Some(Size::Small),
+                    creature_type: Some(" fey ".to_owned()),
+                    cr: Some(ChallengeRating::from_eighths(2).expect("a quarter")),
+                    armor: Some("Light".to_owned()),
+                    weapons: Some("Daggers".to_owned()),
+                    tools: Some("Dice set".to_owned()),
+                    languages: Some("Elvish".to_owned()),
+                    coins: Some(coins),
+                    biography: Some(biography.clone()),
+                    ..StatblockEdit::default()
+                }),
+                expected_rev: None,
+            },
+        )
+        .expect("the edit is valid");
+
+        let body = edited(&transition);
+        assert_eq!(body.identity, identity);
+        assert_eq!(body.size, Size::Small);
+        assert_eq!(body.creature_type.as_deref(), Some("fey"));
+        assert_eq!(body.cr.map(|cr| cr.to_string()).as_deref(), Some("1/4"));
+        assert_eq!(body.proficiencies.armor, "Light");
+        assert_eq!(body.proficiencies.weapons, "Daggers");
+        assert_eq!(body.proficiencies.tools, "Dice set");
+        assert_eq!(body.proficiencies.languages, "Elvish");
+        assert_eq!(body.coins, coins);
+        assert_eq!(body.biography, biography);
+    }
+
+    #[test]
+    fn a_character_sheet_has_no_creature_boxes() {
+        let (campaign, dm) = campaign();
+        let target = creature(dm, "Aria");
+        let id = target.id;
+        let state = state_with(campaign, vec![target.into()]);
+
+        for edit in [
+            StatblockEdit {
+                cr: Some(ChallengeRating::from_eighths(8).expect("one")),
+                ..StatblockEdit::default()
+            },
+            StatblockEdit {
+                creature_type: Some("fey".to_owned()),
+                ..StatblockEdit::default()
+            },
+        ] {
+            let command = Command::EditStatblock {
+                entity: id,
+                edit: Box::new(edit),
+                expected_rev: None,
+            };
+            assert!(matches!(
+                run(&state, &command),
+                Err(EngineError::Malformed { .. })
+            ));
+        }
+    }
+
+    #[test]
     fn edits_outside_the_rules_are_malformed() {
         let (campaign, dm) = campaign();
         let target = creature(dm, "Aria");
@@ -678,6 +827,13 @@ mod tests {
             },
             StatblockEdit {
                 exhaustion: Some(7),
+                ..StatblockEdit::default()
+            },
+            StatblockEdit {
+                coins: Some(Coins {
+                    gp: -1,
+                    ..Coins::default()
+                }),
                 ..StatblockEdit::default()
             },
         ];
