@@ -2,9 +2,12 @@
 //! the backend's own snapshot mechanism, and durability flushing (see
 //! `docs/architecture.md` section 7; STORE-7, STORE-12).
 
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 use std::{
     ffi::{OsStr, OsString},
     fs,
+    io,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -80,20 +83,61 @@ pub(crate) fn startup_backup(connection: &Connection, campaign: &Path) -> Result
 
 /// Captures the store through SQLite's online backup API: a consistent copy
 /// written to a temporary name, then renamed into place (never a copy of the
-/// live files, S9).
+/// live files, S9). On Unix the copy is owner-only while it is written and
+/// ends with the campaign file's own mode.
 fn write_backup(connection: &Connection, to: &Path) -> Result<(), StoreFault> {
     let temporary = temporary_path(to);
     let _ = fs::remove_file(&temporary);
-    if let Err(error) = connection.backup(MAIN_DB, &temporary, None) {
+    let written = fill_backup(connection, &temporary).and_then(|()| {
+        fs::rename(&temporary, to)
+            .map_err(|error| unavailable("renaming the backup into place", &error))
+    });
+    if written.is_err() {
         let _ = fs::remove_file(&temporary);
-        return Err(fault("writing a backup", error));
     }
-    fs::rename(&temporary, to).map_err(|error| {
-        let _ = fs::remove_file(&temporary);
-        StoreFault::Unavailable {
-            message: format!("renaming the backup into place: {error}"),
-        }
-    })
+    written
+}
+
+/// Writes the copy to `temporary` and gives it its final mode.
+fn fill_backup(connection: &Connection, temporary: &Path) -> Result<(), StoreFault> {
+    #[cfg(unix)]
+    create_private(temporary).map_err(|error| unavailable("creating a backup", &error))?;
+    connection
+        .backup(MAIN_DB, temporary, None)
+        .map_err(|error| fault("writing a backup", error))?;
+    #[cfg(unix)]
+    copy_mode(connection, temporary)
+        .map_err(|error| unavailable("setting the backup's permissions", &error))?;
+    Ok(())
+}
+
+/// Creates an empty owner-only file for SQLite to fill; left to itself it
+/// creates one that other users can read.
+#[cfg(unix)]
+fn create_private(path: &Path) -> io::Result<()> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .map(drop)
+}
+
+/// Copies the campaign file's mode onto `backup`. A connection that cannot
+/// name its file leaves the backup owner-only.
+#[cfg(unix)]
+fn copy_mode(connection: &Connection, backup: &Path) -> io::Result<()> {
+    match connection.path().filter(|path| !path.is_empty()) {
+        Some(campaign) => fs::set_permissions(backup, fs::metadata(campaign)?.permissions()),
+        None => Ok(()),
+    }
+}
+
+/// A file-system failure around a backup.
+fn unavailable(action: &str, error: &io::Error) -> StoreFault {
+    StoreFault::Unavailable {
+        message: format!("{action}: {error}"),
+    }
 }
 
 /// Keeps the [`KEEP_BACKUPS`] newest complete startup backups of `campaign`.
@@ -252,6 +296,52 @@ mod tests {
         assert!(!temporary_path(&target).exists());
         let copy = SqliteStore::open(&target).expect("the copy opens as a store");
         assert!(matches!(copy.load(), Err(StoreFault::NoCampaign)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_backup_keeps_the_campaign_files_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        for mode in [0o600, 0o640, 0o644] {
+            let (dir, campaign) = scenario();
+            drop(SqliteStore::open(&campaign).expect("a fresh store opens"));
+            fs::set_permissions(&campaign, fs::Permissions::from_mode(mode))
+                .expect("the mode is settable");
+
+            let _store = SqliteStore::open_with(
+                &campaign,
+                SqliteOptions {
+                    startup_backup: true,
+                },
+            )
+            .expect("the store reopens");
+
+            let stamps = complete_backups(dir.path());
+            assert_eq!(stamps.len(), 1, "one startup backup: {stamps:?}");
+            let copied = fs::metadata(backup_path(&campaign, stamps[0]))
+                .expect("the backup is readable")
+                .permissions()
+                .mode();
+            assert_eq!(copied & 0o777, mode, "the backup of a {mode:o} campaign");
+        }
+    }
+
+    #[test]
+    fn a_failed_backup_leaves_no_temporary_file() {
+        let (dir, campaign) = scenario();
+        let store = SqliteStore::open(&campaign).expect("a fresh store opens");
+        let target = dir.path().join("occupied");
+        fs::create_dir_all(&target).expect("the obstacle directory is creatable");
+
+        let refused = write_backup(store.connection(), &target)
+            .expect_err("a file cannot replace a directory");
+
+        assert!(
+            matches!(refused, StoreFault::Unavailable { .. }),
+            "a failed rename is Unavailable, got {refused:?}"
+        );
+        assert!(!temporary_path(&target).exists());
     }
 
     #[test]

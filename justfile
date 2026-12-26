@@ -31,6 +31,10 @@ e2e: web-build
 ui-shot: web-build
     cargo test --locked -p localtt-integration --test ui_snapshots -- --ignored --nocapture --test-threads=1
 
+# Write the golden party bundle for the current schema version.
+campaign-fixture:
+    cargo test --locked -p localtt-integration --test campaign_fixtures -- --ignored
+
 lint-rs:
     cargo +nightly fmt --all -- --check
     cd web && cargo +nightly fmt --all -- --check

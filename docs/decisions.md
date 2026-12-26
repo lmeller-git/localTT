@@ -1098,6 +1098,14 @@ model is in [`docs/architecture.md`](architecture.md) section 7.
   serializing writes. `--no-backup` opts out, and a failed startup backup aborts the
   open rather than risking an unmigrated file. -- Accepted (server RFC review,
   2026-10-20).
+- **STORE-16: one campaign bundle per schema version is committed, starting at
+  `1.2`.** -- The current one must match what the build writes byte for byte, so the
+  stored shape cannot change unnoticed; older ones are never rewritten and must keep
+  loading. `1.0` and `1.1` have none: their writers are gone, and a bundle made now
+  would not be evidence. Closes the open clause of STORE-2. -- Accepted (2026-12-26).
+- **STORE-17: a backup has the campaign file's mode.** -- SQLite creates files other
+  users can read, so backing up a private campaign exposed it. The copy is owner-only
+  while it is written. Unix only. -- Accepted (2026-12-26).
 
 ## Content and reference data
 

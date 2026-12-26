@@ -244,8 +244,8 @@ fn unknown_reference_is_none_not_a_fault() {
             .expect("a lookup")
             .is_none()
     );
-    // The golden cast references this background, but SRD 5.1 contains only
-    // Acolyte: an unknown ref is an empty answer, not an error.
+    // SRD 5.1 contains only the Acolyte background: an unknown ref is an empty
+    // answer, not an error.
     assert!(
         source
             .get(&ref_id("srd2014:background/sage"))

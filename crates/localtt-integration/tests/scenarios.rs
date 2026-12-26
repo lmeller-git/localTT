@@ -399,9 +399,7 @@ fn fixtures_are_deterministic_byte_for_byte() {
         to_json(&a.handout).expect("serializes"),
         to_json(&b.handout).expect("serializes")
     );
-    // Pinning a fixed expected string (a byte-for-byte snapshot of the fixture
-    // bytes) is deferred until the fixture bytes are considered frozen
-    // (`crates/localtt-integration/DESIGN.md` section 8, Deferred work).
+    // `tests/campaign_fixtures.rs` pins the bytes themselves.
 }
 
 #[test]
