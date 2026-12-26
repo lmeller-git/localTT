@@ -171,6 +171,16 @@ async fn session_smoke(journey: &mut Journey) -> anyhow::Result<()> {
         .enter_campaign_with_join_link(journey.server().base_url(), journey.server().token())
         .await?;
 
+    browser
+        .wait_attr("[data-testid='shell']", "data-view", "dm")
+        .await
+        .context("the DM gets the DM view")?;
+    let address = browser.current_url().await?;
+    ensure!(
+        address.ends_with("/dm"),
+        "the DM view has its own address, got {address:?}"
+    );
+
     let campaign = browser.text("[data-testid='campaign-name']").await?;
     ensure!(
         campaign.trim() == "Browser E2E",
@@ -1018,6 +1028,15 @@ async fn join_then_revoke(dm: &Browser, player: &Browser, invite_url: &str) -> a
     ensure!(
         !player.current_url().await?.contains("#token="),
         "the invite fragment is stripped after it is consumed"
+    );
+    player
+        .wait_attr("[data-testid='shell']", "data-view", "play")
+        .await
+        .context("a player gets the player view")?;
+    let address = player.current_url().await?;
+    ensure!(
+        address.ends_with("/play"),
+        "the player view has its own address, got {address:?}"
     );
     ensure!(
         player

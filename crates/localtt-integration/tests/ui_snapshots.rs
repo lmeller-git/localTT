@@ -142,6 +142,15 @@ async fn run_scenario(
         .set_window_size(DESKTOP.width(), DESKTOP.height())
         .await?;
     browser.scroll_top().await?;
+    open_handout(browser).await?;
+    scenario
+        .capture_scrolled(
+            browser,
+            "handout",
+            DESKTOP,
+            "[data-testid='reference-panel'] .entry",
+        )
+        .await?;
     browser
         .click("[data-testid='debug-button']")
         .await
@@ -151,6 +160,54 @@ async fn run_scenario(
         .await
         .context("the diagnostics endpoint answers")?;
     scenario.capture(browser, "debug", DESKTOP).await?;
+    browser
+        .click("[data-testid='debug-button']")
+        .await
+        .context("the debug panel closes")?;
+    browser
+        .click("[data-testid='theme-button']")
+        .await
+        .context("the page switches to candlelight")?;
+    browser
+        .wait_attr("html", "data-theme", "candlelight")
+        .await
+        .context("the document carries the theme")?;
+    scenario.capture(browser, "candlelight", DESKTOP).await?;
+    Ok(())
+}
+
+/// Creates a text handout and opens a reference entry beside it.
+async fn open_handout(browser: &Browser) -> anyhow::Result<()> {
+    browser
+        .click("[data-testid='attack-name']")
+        .await
+        .context("the attack links to its reference entry")?;
+    browser
+        .wait_text("[data-testid='reference-panel'] .entry", "Longsword")
+        .await
+        .context("the reference entry opens")?;
+    browser
+        .click("[data-testid='handout-create'] summary")
+        .await
+        .context("the handout form opens")?;
+    browser
+        .fill("[data-testid='handout-name']", "A sealed letter")
+        .await?;
+    browser
+        .fill(
+            "[data-testid='handout-content']",
+            "The vault opens only at dawn. Bring the silver key and come alone.",
+        )
+        .await?;
+    browser
+        .click("[data-testid='create-handout-button']")
+        .await
+        .context("the handout is submitted")?;
+    browser.wait_idle().await?;
+    browser
+        .wait_text("[data-testid='entity-name']", "A sealed letter")
+        .await
+        .context("the handout is selected")?;
     Ok(())
 }
 

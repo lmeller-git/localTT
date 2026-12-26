@@ -1,0 +1,54 @@
+# Browser client style: a page from the rulebook
+
+The browser client looks like a 5e rulebook: grained pages, small-cap headings, stat blocks, torn note boxes. What a player fills in is still handwritten. This document is the reference for every new panel. The tokens live at the top of [`web/style.css`](../web/style.css).
+
+## Who made this mark?
+
+The typeface tells the reader where a value came from. Pick the class by origin, not by looks.
+
+| Mark | Class | Face | Use for |
+|---|---|---|---|
+| Printed | none | Mr Eaves (headings, entity titles), Scaly Sans (labels, tables, controls), Bookinsanity (running text) | labels, boxes, buttons, page titles, anything the app itself says |
+| Written | `.written` | Patrick Hand, pen blue | what a person entered: ability scores, items, spells, notes, overrides |
+| Pencilled | `.pencil` | Scaly Sans, grey | what the rules engine computed |
+
+An override is written beside its struck-through pencilled value. Never show an override without the computed value next to it.
+
+## Colour
+
+- Use the tokens (`--paper`, `--ink`, `--pen`, ...); no literal colours outside the two theme blocks and `web/art/`.
+- **Bright red (`--red`) means damage, danger or the current turn.** Never use it for links, hover or focus. The dark `--title` colour is for headings, rules and button hover.
+- Amber is for warnings that do not block.
+- Both themes, `daylight` and `candlelight`, define every token. Text tokens keep at least 4.5:1 contrast on `--paper`, `--paper-2`, `--field`, `--block` and `--note`, including under the grain and the `--row` shading.
+- Colour is never the only signal; pair it with text, weight or a border.
+
+## Page elements
+
+| Element | Class | Looks like | Use for |
+|---|---|---|---|
+| Page | `.panel`, `.topbar`, `.login`, `.roster`, `.debug` | grained paper, stained towards the edges | every top-level area |
+| Stat block | `.stat-block` | paler card between two gold bars | combat values and the actions on them |
+| Note box | `.note-box`; `.warnings`, `.notice` and `.invite` share the look | green scrap with torn edges | reference entries, notes, asides, notices |
+| Read-aloud box | `.paper-letter` | pale box, dark side lines, pinned corners | handout text |
+| Ruled lines | `.paper-note` | writing on lines; combine with `.note-box` | notes a person wrote |
+| Form box | `.ability` | double frame | one filled-in value on the character sheet |
+| Table | rows such as `.line`, `.inventory-row`, `.initiative-row` | every other row shaded | any list; do not box single rows |
+
+- A section heading has a gold rule under it. A page or stat block header ends in a tapered rule.
+- A stat block or note box sits on a page. Do not nest either in another one.
+- **Trackers** (slots, death saves, hit dice) are square boxes that fill with ink.
+- `web/art/` holds the grain and the torn edge, one file per theme. They were drawn for this project; never copy art from a published book. The torn edge cannot read CSS tokens, so update its fill when `--note` changes.
+
+## Limits
+
+- Combat numbers (HP, AC, initiative) are printed, large and in tabular lining figures. Never handwriting.
+- Handwriting is never smaller than 1.1rem and never used on a control.
+- The grain is the only texture behind text. Keep it faint: check contrast against its darkest and lightest spots when it changes.
+- Digits come from a cut-down Alegreya Sans, because the old-style zero of Scaly Sans reads as an "o". Mr Eaves has old-style figures too, so do not set values in it.
+- Fonts are bundled in `web/fonts/`; [its README](../web/fonts/README.md) lists sources and licences. They are local because the CSP allows `font-src 'self'` only. It also blocks inline `style` attributes, so set dynamic sizes through Leptos `style:` bindings.
+
+## Behaviour
+
+- A command must not rebuild a form. Read state through a `Memo` of the slice a panel shows, and key lists by id with a `Memo` per row.
+- A form keeps its input while a command runs and after a refusal; it resets in `execute_command_then` once the server accepts.
+- Feedback must not move the layout: the status line sits in the top bar.
