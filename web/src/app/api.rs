@@ -347,17 +347,18 @@ pub(super) async fn search_content(state: RwSignal<AppState>, token: String, que
     }
 }
 
-/// Searches creatures only, without touching the shared reference results.
-pub(super) fn search_creatures(
+/// Searches one kind of entry, without touching the shared reference results.
+pub(super) fn search_kind(
     state: RwSignal<AppState>,
     query: String,
+    kind: ContentKindDto,
     on_results: impl FnOnce(Vec<ContentSummaryDto>) + 'static,
 ) {
     let Some(token) = state.with(|state| state.token.clone()) else {
         return;
     };
     spawn_local(async move {
-        let path = endpoint::ReferenceSearch::path(&query, Some(ContentKindDto::Monster), 12);
+        let path = endpoint::ReferenceSearch::path(&query, Some(kind), 12);
         match http::get::<endpoint::ReferenceSearch>(&path, &token).await {
             Ok(results) if active(state, &token) => on_results(results),
             Ok(_) => {}

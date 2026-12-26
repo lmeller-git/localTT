@@ -70,6 +70,16 @@ async fn browser_gives_items_and_coins() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_picks_and_writes_a_class() {
+    let mut journey = Journey::start("browser-class", "Browser Class")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = classes(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_hides_an_ambush() {
     let mut journey = Journey::start("browser-ambush", "Browser Ambush")
         .await
@@ -2103,6 +2113,73 @@ async fn join_then_revoke(dm: &Browser, player: &Browser, invite_url: &str) -> a
     )
     .await
     .context("the roster reports the revoked invite")?;
+    Ok(())
+}
+
+/// Picks a class from the reference, then writes a homebrew one over it.
+async fn classes(journey: &mut Journey) -> anyhow::Result<()> {
+    let browser = journey.browser();
+    browser.enter_campaign(journey.server().token()).await?;
+    flows::create_character(browser, &Character::new("Tess").level(5)).await?;
+    browser.show_detail("simple").await?;
+    browser
+        .wait_text("[data-testid='slot-entry'][data-kind='hit-10']", "5/5")
+        .await
+        .context("a typed class counts without being picked")?;
+
+    browser.click("[data-testid='edit-button']").await?;
+    browser.fill("[data-testid='edit-class']", "wiz").await?;
+    browser
+        .click_text("[data-testid='class-hit']", "Wizard")
+        .await
+        .context("typing offers the matching class")?;
+    browser
+        .wait_for("[data-testid='class-linked']")
+        .await
+        .context("the form says the class is known")?;
+    browser.click("[data-testid='edit-save']").await?;
+    browser
+        .wait_text("[data-testid='identity']", "Wizard 5")
+        .await?;
+    browser
+        .wait_text("[data-testid='slot-entry'][data-kind='hit-6']", "5/5")
+        .await
+        .context("the picked class brings its hit dice")?;
+    browser
+        .wait_text("[data-testid='slot-entry'][data-kind='spell-3']", "2/2")
+        .await
+        .context("the picked class brings its slots")?;
+    browser.wait_idle().await?;
+
+    browser.click("[data-testid='edit-button']").await?;
+    browser
+        .fill("[data-testid='edit-class']", "Gunslinger")
+        .await?;
+    browser
+        .click("[data-testid='edit-class-own'] summary")
+        .await?;
+    browser
+        .select_value("[data-testid='edit-hit-die']", "12")
+        .await?;
+    browser
+        .select_value("[data-testid='edit-caster']", "half")
+        .await?;
+    browser.click("[data-testid='edit-save']").await?;
+    browser
+        .wait_text("[data-testid='identity']", "Gunslinger 5")
+        .await?;
+    browser
+        .wait_text("[data-testid='slot-entry'][data-kind='hit-12']", "5/5")
+        .await
+        .context("a homebrew class uses the hit die set by hand")?;
+    browser
+        .wait_text("[data-testid='slot-entry'][data-kind='spell-2']", "2/2")
+        .await
+        .context("a half caster has 2nd-level slots at level 5")?;
+    browser
+        .wait_count("[data-testid='slot-entry'][data-kind='spell-3']", 0)
+        .await
+        .context("the wizard's slots are gone")?;
     Ok(())
 }
 

@@ -13,6 +13,7 @@ use crate::types::{
     AttackEntry,
     Body,
     BodyKind,
+    CasterProgression,
     ChallengeRatingError,
     ClassLevelId,
     EntityKind,
@@ -198,6 +199,13 @@ pub struct ClassLevel {
     /// Subclass, referenced or inline.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subclass: Option<RefOrText>,
+    /// Hit-die sides set by hand; `None` takes them from the class.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hit_die: Option<u8>,
+    /// Slot progression set by hand, for a homebrew class or a subclass that
+    /// casts; `None` takes it from the class.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caster: Option<CasterProgression>,
 }
 
 /// Character or creature profile.

@@ -194,6 +194,15 @@ fn validate_edit(edit: &StatblockEdit) -> Result<(), EngineError> {
                 "class levels go from 1 to 20, got {level}"
             )));
         }
+        if let Some(sides) = levels
+            .iter()
+            .filter_map(|level| level.hit_die)
+            .find(|sides| !(2..=20).contains(sides))
+        {
+            return Err(malformed(format!(
+                "a hit die has 2 to 20 sides, got {sides}"
+            )));
+        }
         let ids = levels.iter().map(|level| level.id).collect::<BTreeSet<_>>();
         if ids.len() != levels.len() {
             return Err(malformed("class level ids must be unique"));
@@ -837,6 +846,8 @@ mod tests {
             class: RefOrText::Text("Wizard".to_owned()),
             level: 3,
             subclass: None,
+            hit_die: None,
+            caster: None,
         };
         target.body.levels = vec![line.clone()];
         let tracker = |kind, max, current| Resource {
@@ -882,6 +893,40 @@ mod tests {
             ],
             "one spent slot stays spent, and a maximum set by hand stays"
         );
+    }
+
+    #[test]
+    fn a_hit_die_set_by_hand_needs_a_real_die() {
+        let (campaign, dm) = campaign();
+        let target = creature(dm, "Aria");
+        let id = target.id;
+        let state = state_with(campaign, vec![target.into()]);
+        let edit = |hit_die| Command::EditStatblock {
+            entity: id,
+            edit: Box::new(StatblockEdit {
+                levels: Some(vec![ClassLevel {
+                    id: ClassLevelId::new(),
+                    class: RefOrText::Text("Gunslinger".to_owned()),
+                    level: 1,
+                    subclass: None,
+                    hit_die: Some(hit_die),
+                    caster: None,
+                }]),
+                ..StatblockEdit::default()
+            }),
+            expected_rev: None,
+        };
+
+        assert!(run(&state, &edit(10)).is_ok());
+        for sides in [0, 1, 21] {
+            assert!(
+                matches!(
+                    run(&state, &edit(sides)),
+                    Err(EngineError::Malformed { .. })
+                ),
+                "d{sides}"
+            );
+        }
     }
 
     #[test]

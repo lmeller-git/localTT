@@ -37,7 +37,14 @@ use localtt_core::{
         SpellcastingBlockId,
     },
 };
-use localtt_protocol::{CommandDto, NewSpellDto, RollSpecDto, SpellPlacementDto, parse_dice};
+use localtt_protocol::{
+    CommandDto,
+    ContentSummaryDto,
+    NewSpellDto,
+    RollSpecDto,
+    SpellPlacementDto,
+    parse_dice,
+};
 
 /// The strongest access `acl` gives `player`.
 #[must_use]
@@ -62,6 +69,33 @@ pub fn share_with(acl: &[AclEntry], player: PlayerId, level: Option<AclLevel>) -
         .collect()
 }
 
+/// A name with its link while the name still matches, else plain text.
+#[must_use]
+pub fn linked_or_text(raw: &str, link: Option<&ContentRef>) -> RefOrText {
+    let text = raw.trim();
+    link.filter(|link| link.name == text).map_or_else(
+        || RefOrText::Text(text.to_owned()),
+        |link| RefOrText::Ref(link.clone()),
+    )
+}
+
+/// The hits whose name contains `text`, ignoring case.
+///
+/// The search also reads descriptions, and half the classes mention wizards.
+#[must_use]
+pub fn class_matches(text: &str, hits: Vec<ContentSummaryDto>) -> Vec<ContentSummaryDto> {
+    let text = text.trim().to_lowercase();
+    hits.into_iter()
+        .filter(|hit| hit.name.to_lowercase().contains(&text))
+        .collect()
+}
+
+/// Whether two hits have the same name, so a list must say where each is from.
+#[must_use]
+pub fn same_class(left: &ContentSummaryDto, right: &ContentSummaryDto) -> bool {
+    left.name.eq_ignore_ascii_case(&right.name)
+}
+
 /// The small character-creation form.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CharacterDraft {
@@ -69,6 +103,9 @@ pub struct CharacterDraft {
     pub name: String,
     /// Class name.
     pub class: String,
+    /// The class last picked from the reference; it counts while the name
+    /// still matches.
+    pub class_link: Option<ContentRef>,
     /// Level as entered.
     pub level: String,
     /// Maximum (and starting) hit points as entered.
@@ -83,6 +120,7 @@ impl Default for CharacterDraft {
         Self {
             name: String::new(),
             class: "Fighter".to_owned(),
+            class_link: None,
             level: "1".to_owned(),
             max_hp: "10".to_owned(),
             abilities: "standard".to_owned(),
@@ -91,6 +129,15 @@ impl Default for CharacterDraft {
 }
 
 impl CharacterDraft {
+    /// Whether the class is a picked one.
+    #[must_use]
+    pub fn linked(&self) -> bool {
+        matches!(
+            linked_or_text(&self.class, self.class_link.as_ref()),
+            RefOrText::Ref(_)
+        )
+    }
+
     /// Builds a player-character creation command.
     ///
     /// # Errors
@@ -118,7 +165,7 @@ impl CharacterDraft {
 
         let mut builder = StatblockBuilder::character();
         builder.abilities(abilities).hp(hp, hp);
-        builder.class_level(RefOrText::Text(class.to_owned()), level, None);
+        builder.class_level(linked_or_text(class, self.class_link.as_ref()), level, None);
         let mut entity = builder
             .build_entity(EntityKind::Pc, EntityId::new(), name, actor)
             .map_err(|error| format!("could not build character: {error}"))?;
@@ -923,6 +970,7 @@ mod tests {
         let draft = CharacterDraft {
             name: "Aria".to_owned(),
             class: "Ranger".to_owned(),
+            class_link: None,
             level: "3".to_owned(),
             max_hp: "24".to_owned(),
             abilities: "12,14,13,10,15,8".to_owned(),
@@ -1016,6 +1064,57 @@ mod tests {
         };
         assert_eq!(item.name, "Potion of Healing");
         assert_eq!(item.kind, ItemKind::Gear);
+    }
+
+    #[test]
+    fn a_picked_class_stays_linked_while_its_name_does() {
+        let (actor, ruleset) = ids();
+        let link = ContentRef {
+            id: RefId::parse("srd2014:class/paladin").expect("a literal reference"),
+            name: "Paladin".to_owned(),
+        };
+        let class_of = |class: &str| {
+            let draft = CharacterDraft {
+                name: "Tess".to_owned(),
+                class: class.to_owned(),
+                class_link: Some(link.clone()),
+                ..CharacterDraft::default()
+            };
+            let linked = draft.linked();
+            let Ok(CommandDto::CreateEntity { entity }) = draft.command(actor, &ruleset) else {
+                panic!("the draft creates a character");
+            };
+            let AnyEntity::Statblock(statblock) = *entity else {
+                panic!("a character is a statblock");
+            };
+            (linked, statblock.body.levels[0].class.clone())
+        };
+
+        assert_eq!(class_of(" Paladin "), (true, RefOrText::Ref(link.clone())));
+        assert_eq!(
+            class_of("Gunslinger"),
+            (false, RefOrText::Text("Gunslinger".to_owned()))
+        );
+    }
+
+    #[test]
+    fn class_matches_look_at_names_only() {
+        let hit = |namespace: &str, name: &str| ContentSummaryDto {
+            id: RefId::parse(&format!("{namespace}:class/{}", name.to_lowercase()))
+                .expect("a literal reference"),
+            kind: localtt_protocol::ContentKindDto::Class,
+            name: name.to_owned(),
+        };
+        let hits = vec![
+            hit("srd2014", "Wizard"),
+            hit("srd2014", "Fighter"),
+            hit("pack.home", "wizard"),
+        ];
+
+        let found = class_matches(" WIZ", hits);
+
+        assert_eq!(found.len(), 2);
+        assert!(same_class(&found[0], &found[1]));
     }
 
     #[test]

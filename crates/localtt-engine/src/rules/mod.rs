@@ -1381,6 +1381,8 @@ mod tests {
             class: RefOrText::Text("Fighter".to_owned()),
             level: 5,
             subclass: None,
+            hit_die: None,
+            caster: None,
         });
         let content = BTreeMap::new();
 
@@ -1596,6 +1598,8 @@ mod tests {
             class: RefOrText::Text("Wizard".to_owned()),
             level: 4,
             subclass: None,
+            hit_die: None,
+            caster: None,
         });
 
         let sheet = derive(&entity, &context(&BTreeMap::new()));

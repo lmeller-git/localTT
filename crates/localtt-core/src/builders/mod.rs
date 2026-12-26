@@ -545,6 +545,8 @@ impl StatblockBuilder {
             class,
             level,
             subclass,
+            hit_die: None,
+            caster: None,
         });
         self
     }

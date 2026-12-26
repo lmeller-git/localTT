@@ -104,9 +104,10 @@ pub(super) struct ClassTables {
 /// Applies the class data in `content` to the entity's class lines (see
 /// `docs/engine.md` section 3).
 ///
-/// A line without class data warns (element-less) and contributes no slots and
-/// no hit dice; its levels still count toward the total level and the
-/// proficiency bonus.
+/// A hit die or progression set by hand on the line wins over the class. A line
+/// with neither a class nor a hit die warns (element-less) and contributes no
+/// hit dice; its levels still count toward the total level and the proficiency
+/// bonus.
 pub(super) fn class_tables(
     entity: &StatblockEntity,
     content: &BTreeMap<RefId, ContentEntry>,
@@ -115,22 +116,33 @@ pub(super) fn class_tables(
     let mut hit_dice: BTreeMap<u8, i32> = BTreeMap::new();
     let mut warnings = Vec::new();
     for line in &entity.body.levels {
-        let (id, class) = match class_data(&line.class, content) {
-            Ok(found) => found,
-            Err((code, message)) => {
-                warnings.push(Warning {
-                    code,
-                    message,
-                    entity: Some(entity.id),
-                    element: None,
-                });
-                continue;
-            }
-        };
-        let dice = hit_dice.entry(class.hit_die).or_insert(0);
-        *dice = dice.saturating_add(line.level);
-        if let Some(spellcasting) = class.spellcasting {
-            casters.add(id, spellcasting.progression, line.level);
+        let found = class_data(&line.class, content);
+        // A typed class with a hit die set by hand is complete; a lost link
+        // still deserves its warning.
+        if let Err((code, message)) = &found
+            && (line.hit_die.is_none() || *code != WarningCode::UnmodeledClass)
+        {
+            warnings.push(Warning {
+                code: *code,
+                message: message.clone(),
+                entity: Some(entity.id),
+                element: None,
+            });
+        }
+        let found = found.ok();
+        if let Some(sides) = line.hit_die.or(found.map(|(_, class)| class.hit_die)) {
+            let dice = hit_dice.entry(sides).or_insert(0);
+            *dice = dice.saturating_add(line.level);
+        }
+        let from_class = found
+            .and_then(|(_, class)| class.spellcasting)
+            .map(|spellcasting| spellcasting.progression);
+        if let Some(progression) = line.caster.or(from_class) {
+            let class = found.map_or_else(
+                || class_name(&line.class).trim().to_lowercase(),
+                |(id, _)| id.to_string(),
+            );
+            casters.add(class, progression, line.level);
         }
     }
     ClassTables {
@@ -169,27 +181,30 @@ fn class_data<'a>(
     }
     Err((
         WarningCode::UnmodeledClass,
-        format!("`{}` has no class data", class_name(class)),
+        format!(
+            "`{}` is not a known class: set its hit die and slots by hand",
+            class_name(class)
+        ),
     ))
 }
 
 /// Levels in classes that grant spell slots.
 #[derive(Default)]
-struct CasterLevels<'a> {
-    /// Levels per class on the shared slot table.
-    shared: BTreeMap<&'a RefId, (CasterProgression, i32)>,
+struct CasterLevels {
+    /// Levels per class and progression on the shared slot table.
+    shared: BTreeMap<(String, CasterProgression), i32>,
     /// Levels in pact classes.
     pact: i32,
 }
 
-impl<'a> CasterLevels<'a> {
+impl CasterLevels {
     /// Counts one class line.
-    fn add(&mut self, class: &'a RefId, progression: CasterProgression, level: i32) {
+    fn add(&mut self, class: String, progression: CasterProgression, level: i32) {
         if progression == CasterProgression::Pact {
             self.pact = self.pact.saturating_add(level);
             return;
         }
-        let (_, levels) = self.shared.entry(class).or_insert((progression, 0));
+        let levels = self.shared.entry((class, progression)).or_insert(0);
         *levels = levels.saturating_add(level);
     }
 
@@ -201,8 +216,8 @@ impl<'a> CasterLevels<'a> {
     fn combined(&self) -> i32 {
         let casting: Vec<_> = self
             .shared
-            .values()
-            .copied()
+            .iter()
+            .map(|((_, progression), level)| (*progression, *level))
             .filter(|&(progression, level)| level >= divisor(progression))
             .collect();
         if let [(progression, level)] = casting[..] {
@@ -553,5 +568,39 @@ mod tests {
         let lost = class_tables(&hero, &entries);
         assert!(lost.hit_dice.is_empty());
         assert_eq!(lost.warnings[0].code, WarningCode::UnresolvedReference);
+    }
+
+    #[test]
+    fn a_line_set_by_hand_needs_no_class_and_wins_over_one() {
+        let entries = test_classes::entries();
+        let mut hero = character(&[("Gunslinger", 5)]);
+        hero.body.levels[0].hit_die = Some(12);
+        hero.body.levels[0].caster = Some(CasterProgression::Half);
+        let homebrew = class_tables(&hero, &entries);
+        assert!(homebrew.warnings.is_empty());
+        assert_eq!(homebrew.hit_dice, BTreeMap::from([(12, 5)]));
+        assert_eq!(homebrew.spell, spell_slots(3));
+
+        // An Eldritch Knight: the fighter's hit die, and a third of the slots.
+        let mut hero = character(&[("Fighter", 7)]);
+        hero.body.levels[0].caster = Some(CasterProgression::Third);
+        let knight = class_tables(&hero, &entries);
+        assert_eq!(knight.hit_dice, BTreeMap::from([(10, 7)]));
+        assert_eq!(knight.spell, spell_slots(3));
+    }
+
+    #[test]
+    fn a_lost_link_warns_even_with_a_hit_die_set_by_hand() {
+        let mut hero = character(&[("Fighter", 2)]);
+        hero.body.levels[0].hit_die = Some(8);
+        hero.body.levels[0].class = RefOrText::Ref(ContentRef {
+            id: RefId::parse("pack.lost:class/fighter").expect("a literal reference"),
+            name: "Fighter".to_owned(),
+        });
+
+        let tables = class_tables(&hero, &test_classes::entries());
+
+        assert_eq!(tables.hit_dice, BTreeMap::from([(8, 2)]));
+        assert_eq!(tables.warnings[0].code, WarningCode::UnresolvedReference);
     }
 }

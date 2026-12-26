@@ -1359,6 +1359,12 @@ Design and rationale: the approved content design; the as-built pipeline is in
   entry. The browser sends the initiative roll of a hidden creature to the DM only.
   The clock is shared and still moves when the round wraps; delaying it for players
   would show wrong status times. -- Accepted (2026-12-26).
+- **ENG-73: a class line can carry its own hit die and slot progression (schema `1.5`).**
+  -- A homebrew class works without a pack, and an Eldritch Knight is a fighter with a
+  third of the slots. A stored value wins over the class, and an empty one means "from
+  the class", so a corrected class entry still reaches every sheet. The form offers
+  matching classes while typing but never requires one: a known name counts either way.
+  -- Accepted (2026-12-26).
 - **ENG-72: a gift between players goes to a character the recipient owns, and the DM can
   make a player the owner.** -- Players cannot see each other's sheets, so they pick a
   player and the engine picks the character (`ENG-36`). A sheet the DM made and shared
