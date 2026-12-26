@@ -9,12 +9,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use localtt_core::types::{
     Abilities,
     Ability,
+    AttackEntry,
+    AttackEntryId,
     Biography,
     ChallengeRating,
     ClassLevel,
     ClassLevelId,
     Coins,
     EntityId,
+    Ext,
+    FeatureCategory,
+    FeatureEntry,
+    FeatureEntryId,
     Identity,
     OverrideValue,
     Profile,
@@ -465,6 +471,194 @@ impl SheetDraft {
     }
 }
 
+/// The feature categories in sheet order.
+pub const FEATURE_CATEGORIES: [FeatureCategory; 8] = [
+    FeatureCategory::Class,
+    FeatureCategory::Race,
+    FeatureCategory::Feat,
+    FeatureCategory::Trait,
+    FeatureCategory::Action,
+    FeatureCategory::Reaction,
+    FeatureCategory::Legendary,
+    FeatureCategory::Other,
+];
+
+/// The form of one attack line written by hand.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AttackDraft {
+    /// Attack name.
+    pub name: String,
+    /// Attack bonus as entered; empty means none, as for a save-based attack.
+    pub bonus: String,
+    /// Damage line, free text.
+    pub damage: String,
+}
+
+impl AttackDraft {
+    /// Reads the form's starting values from a stored line.
+    #[must_use]
+    pub fn read(attack: &AttackEntry) -> Self {
+        Self {
+            name: attack.name.clone(),
+            bonus: attack
+                .bonus
+                .map(|bonus| bonus.to_string())
+                .unwrap_or_default(),
+            damage: attack.damage_text.clone(),
+        }
+    }
+
+    /// The stored lines with the line `id` changed, or a new one appended.
+    ///
+    /// # Errors
+    ///
+    /// A display message when a field is not valid or the line is gone.
+    pub fn apply(
+        &self,
+        stored: &[AttackEntry],
+        id: Option<AttackEntryId>,
+    ) -> Result<Vec<AttackEntry>, String> {
+        let name = entry_name(&self.name, "an attack")?;
+        let bonus = (!self.bonus.trim().is_empty())
+            .then(|| number(&self.bonus, "the bonus", -99, 99))
+            .transpose()?;
+        let damage_text = self.damage.trim().to_owned();
+        let mut attacks = stored.to_vec();
+        if let Some(id) = id {
+            let attack = attacks
+                .iter_mut()
+                .find(|attack| attack.id == id)
+                .ok_or("this attack was removed in the meantime")?;
+            attack.name = name;
+            attack.bonus = bonus;
+            attack.damage_text = damage_text;
+        } else {
+            attacks.push(AttackEntry {
+                id: AttackEntryId::new(),
+                name,
+                bonus,
+                damage_text,
+                from_inventory: None,
+            });
+        }
+        Ok(attacks)
+    }
+}
+
+/// The form of one feature.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FeatureDraft {
+    /// Feature name.
+    pub name: String,
+    /// Feature category.
+    pub category: FeatureCategory,
+    /// Description, free text.
+    pub text: String,
+}
+
+impl Default for FeatureDraft {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            category: FeatureCategory::Class,
+            text: String::new(),
+        }
+    }
+}
+
+impl FeatureDraft {
+    /// Reads the form's starting values from a stored feature.
+    #[must_use]
+    pub fn read(feature: &FeatureEntry) -> Self {
+        Self {
+            name: feature.name.clone(),
+            category: feature.category,
+            text: feature.text.clone().unwrap_or_default(),
+        }
+    }
+
+    /// The stored features with the feature `id` changed, or a new one
+    /// appended. The parts the form does not show, such as modifiers, stay.
+    ///
+    /// # Errors
+    ///
+    /// A display message when the name is empty or the feature is gone.
+    pub fn apply(
+        &self,
+        stored: &[FeatureEntry],
+        id: Option<FeatureEntryId>,
+    ) -> Result<Vec<FeatureEntry>, String> {
+        let name = entry_name(&self.name, "a feature")?;
+        let text = (!self.text.trim().is_empty()).then(|| self.text.clone());
+        let mut features = stored.to_vec();
+        if let Some(id) = id {
+            let feature = features
+                .iter_mut()
+                .find(|feature| feature.id == id)
+                .ok_or("this feature was removed in the meantime")?;
+            feature.name = name;
+            feature.category = self.category;
+            feature.text = text;
+        } else {
+            features.push(FeatureEntry {
+                id: FeatureEntryId::new(),
+                category: self.category,
+                name,
+                reference: None,
+                text,
+                resource_id: None,
+                modifiers: Vec::new(),
+                ext: Ext::default(),
+            });
+        }
+        Ok(features)
+    }
+}
+
+/// Replaces the attack lines of a sheet, checked against the revision `rev`
+/// the new list was made from.
+#[must_use]
+pub fn attacks_command(
+    entity: EntityId,
+    attacks: Vec<AttackEntry>,
+    rev: Option<u64>,
+) -> CommandDto {
+    CommandDto::EditStatblock {
+        entity,
+        edit: Box::new(StatblockEditDto {
+            attacks: Some(attacks),
+            ..StatblockEditDto::default()
+        }),
+        expected_rev: rev,
+    }
+}
+
+/// Replaces the features of a sheet, checked against the revision `rev` the
+/// new list was made from.
+#[must_use]
+pub fn features_command(
+    entity: EntityId,
+    features: Vec<FeatureEntry>,
+    rev: Option<u64>,
+) -> CommandDto {
+    CommandDto::EditStatblock {
+        entity,
+        edit: Box::new(StatblockEditDto {
+            features: Some(features),
+            ..StatblockEditDto::default()
+        }),
+        expected_rev: rev,
+    }
+}
+
+fn entry_name(raw: &str, what: &str) -> Result<String, String> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err(format!("{what} needs a name"));
+    }
+    Ok(name.to_owned())
+}
+
 /// The form of a note or handout.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageDraft {
@@ -754,6 +948,47 @@ mod tests {
                 .expect_err("the draft is not valid");
             assert!(message.contains(label), "{message}");
         }
+    }
+
+    #[test]
+    fn an_attack_is_added_changed_and_checked() {
+        let mut draft = AttackDraft {
+            name: " Claw ".to_owned(),
+            bonus: "4".to_owned(),
+            damage: "1d6+2 slashing".to_owned(),
+        };
+        let added = draft.apply(&[], None).expect("the draft is valid");
+        assert_eq!((added[0].name.as_str(), added[0].bonus), ("Claw", Some(4)));
+
+        draft.bonus.clear();
+        let id = added[0].id;
+        let changed = draft.apply(&added, Some(id)).expect("the draft is valid");
+        assert_eq!((changed.len(), changed[0].bonus), (1, None));
+
+        assert!(draft.apply(&[], Some(id)).is_err(), "the line is gone");
+        draft.name = " ".to_owned();
+        assert!(draft.apply(&[], None).is_err(), "the name is empty");
+    }
+
+    #[test]
+    fn a_changed_feature_keeps_what_the_form_does_not_show() {
+        let mut stored = FeatureDraft {
+            name: "Sculpt Spells".to_owned(),
+            ..FeatureDraft::default()
+        }
+        .apply(&[], None)
+        .expect("the draft is valid");
+        let resource = localtt_core::types::ResourceId::new();
+        stored[0].resource_id = Some(resource);
+
+        let mut draft = FeatureDraft::read(&stored[0]);
+        draft.text = "Allies are safe.".to_owned();
+        let changed = draft
+            .apply(&stored, Some(stored[0].id))
+            .expect("the draft is valid");
+
+        assert_eq!(changed[0].text.as_deref(), Some("Allies are safe."));
+        assert_eq!(changed[0].resource_id, Some(resource));
     }
 
     #[test]

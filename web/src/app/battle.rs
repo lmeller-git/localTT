@@ -336,6 +336,8 @@ fn TurnCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
                 .unwrap_or_default()
         })
     });
+    let has_attacks =
+        Memo::new(move |_| !attacks.with(Vec::is_empty) || !manual_attacks.with(Vec::is_empty));
     let inventory = Memo::new(move |_| {
         state.with(|state| {
             state
@@ -416,9 +418,10 @@ fn TurnCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
                 <StatusChips state id vitals editable=true />
             </div>
             {move || {
-                (!attacks.with(Vec::is_empty) || !manual_attacks.with(Vec::is_empty))
+                has_attacks
+                    .get()
                     .then(|| {
-                        view! { <AttackPanel state attacks=attacks.get() manual=manual_attacks.get() inventory=inventory.get() /> }
+                        view! { <AttackPanel state entity_id=id writable=false attacks manual=manual_attacks inventory /> }
                     })
             }}
             {move || {

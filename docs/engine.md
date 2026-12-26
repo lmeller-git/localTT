@@ -408,7 +408,8 @@ A handout that holds an item is `Malformed`.
 `EditStatblock` replaces the fields set in `StatblockEdit`: ability scores
 (1 to 30), hit point maximum (at least 1), speeds, class levels (1 to 20, unique
 ids), save and skill proficiencies, armor, weapon, tool and language text, senses,
-size, the identity box with experience, coins (none negative), the biography,
+size, the identity box with experience, coins (none negative), the biography, manual
+attack lines and features (each with a name and a unique id, replaced as a list),
 exhaustion (up to 6) and inspiration. Challenge rating and creature type are for
 creature sheets only; a character sheet refuses them as `Malformed`.
 With a new maximum, a creature at full hit points stays at full, and a wounded one

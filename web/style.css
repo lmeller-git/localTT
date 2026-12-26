@@ -2444,3 +2444,15 @@ input[type="checkbox"] {
 .edit-form details > .field-row {
   margin-top: 0.55rem;
 }
+
+.attack-row > .attack-detail.written {
+  font-size: 1.1rem;
+}
+
+.feature-entry:nth-of-type(odd) {
+  background: var(--row);
+}
+
+.feature-entry > .row-edit {
+  padding: 0 0.4rem;
+}

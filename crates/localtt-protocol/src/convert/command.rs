@@ -76,6 +76,8 @@ impl From<StatblockEditDto> for StatblockEdit {
             languages: dto.languages,
             coins: dto.coins,
             biography: dto.biography,
+            attacks: dto.attacks,
+            features: dto.features,
         }
     }
 }
