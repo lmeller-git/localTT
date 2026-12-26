@@ -11,12 +11,14 @@ use wasm_bindgen_futures::spawn_local;
 
 use super::{
     api::{execute_command, execute_command_then, open_content},
+    giving::GiveItem,
     session::{active, handle_error},
     state::AppState,
 };
 use crate::{
     commands::{self, ItemDraft},
     format,
+    giving::Recipient,
     http::{self},
 };
 
@@ -185,6 +187,7 @@ pub(super) fn InventoryRow(
     state: RwSignal<AppState>,
     entity_id: EntityId,
     writable: bool,
+    recipients: Memo<Vec<Recipient>>,
     entry: InventoryEntry,
 ) -> impl IntoView {
     let entry_id = entry.id;
@@ -259,7 +262,11 @@ pub(super) fn InventoryRow(
                 <small>{format!("x{qty} / {state_label}")}</small>
             </div>
             <details class="row-edit" data-testid="inventory-edit">
-                <summary>"Edit"</summary>
+                <summary>
+                    {move || {
+                        if recipients.with(Vec::is_empty) { "Edit" } else { "Edit or give" }
+                    }}
+                </summary>
                 <div class="command-form inventory-edit">
                     <label class="narrow">
                         <span>"Qty"</span>
@@ -327,6 +334,8 @@ pub(super) fn InventoryRow(
                         "Remove"
                     </button>
                 </div>
+                {(qty > 0)
+                    .then(|| view! { <GiveItem state source=entity_id entry=entry_id recipients /> })}
             </details>
         </div>
     }

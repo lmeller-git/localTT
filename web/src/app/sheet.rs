@@ -29,6 +29,7 @@ use super::{
     detail::ExpandedOnly,
     edit::OverrideForm,
     entries::{Features, ManualAttacks},
+    giving::GiveCoins,
     inventory::{InventoryAddForm, InventoryRow},
     paper::{ChecksPanel, CoinBoxes, PaperLines},
     rolling::{self, RollValue, roll_check},
@@ -41,6 +42,7 @@ use crate::{
     commands::{self},
     editing::{self, ABILITIES},
     format,
+    giving,
     trackers,
 };
 
@@ -200,6 +202,13 @@ pub(super) fn StatblockPanel(
             },
         )
     };
+    let recipients = Memo::new(move |_| {
+        state.with(|state| {
+            state.campaign.as_ref().map_or_else(Vec::new, |campaign| {
+                giving::recipients(campaign, &state.entities, entity_id)
+            })
+        })
+    });
     let roll_initiative = writable.then(|| {
         Callback::new(move |()| {
             roll_check(state, entity_id, StatKey::Known(KnownStat::Initiative));
@@ -315,6 +324,7 @@ pub(super) fn StatblockPanel(
                 <section data-testid="inventory-section">
                     <h3>"Inventory"</h3>
                     <CoinBoxes coins />
+                    {writable.then(|| view! { <GiveCoins state source=entity_id recipients /> })}
                     {writable.then(|| view! { <InventoryAddForm state entity_id /> })}
                     <For
                         each=move || inventory.get()
@@ -327,7 +337,7 @@ pub(super) fn StatblockPanel(
                             });
                             move || {
                                 row.get()
-                                    .map(|entry| view! { <InventoryRow state entity_id writable entry /> })
+                                    .map(|entry| view! { <InventoryRow state entity_id writable recipients entry /> })
                             }
                         }
                     />

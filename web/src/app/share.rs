@@ -5,7 +5,10 @@ use localtt_core::types::{AclLevel, EntityId, PlayerId, Role};
 use localtt_protocol::CommandDto;
 
 use super::{api::execute_command, state::AppState};
-use crate::commands::{share_with, shared_level};
+use crate::{
+    commands::{share_with, shared_level},
+    format,
+};
 
 /// One access choice: its label and the value tests select it by.
 const CHOICES: [(Option<AclLevel>, &str, &str); 3] = [
@@ -63,9 +66,54 @@ pub(super) fn SharePanel(state: RwSignal<AppState>, entity_id: EntityId) -> impl
         }
     };
 
+    // Gifts between players go to a character the player owns, and editing
+    // rights alone do not make it theirs.
+    let give_to = move |player: PlayerId| {
+        execute_command(
+            state,
+            CommandDto::TransferEntity {
+                entity: entity_id,
+                recipient: player,
+                expected_rev: None,
+            },
+        );
+    };
+    let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
+    let is_sheet = Memo::new(move |_| state.with(|state| state.statblock(entity_id).is_some()));
+    let lent = Memo::new(move |_| {
+        state.with(|state| {
+            let campaign = state.campaign.as_ref()?;
+            let owner = state.entity(entity_id)?.owner;
+            (state.is_dm() && owner != campaign.viewer).then(|| {
+                (
+                    campaign.viewer,
+                    format::player_name(owner, &campaign.roster),
+                )
+            })
+        })
+    });
+
     view! {
         <details class="share" data-testid="share">
             <summary data-testid="share-summary">{summary}</summary>
+            {move || {
+                lent.get()
+                    .map(|(viewer, owner)| {
+                        view! {
+                            <div class="share-row" data-testid="share-owner">
+                                <span>{format!("{owner} owns this")}</span>
+                                <button
+                                    type="button"
+                                    data-testid="share-take-back"
+                                    disabled=move || state.with(|state| state.busy)
+                                    on:click=move |_| give_to(viewer)
+                                >
+                                    "Take back"
+                                </button>
+                            </div>
+                        }
+                    })
+            }}
             <For
                 each=move || players.get()
                 key=|player| player.clone()
@@ -93,6 +141,22 @@ pub(super) fn SharePanel(state: RwSignal<AppState>, entity_id: EntityId) -> impl
                                         }
                                     })
                                     .collect_view()}
+                                {move || {
+                                    (is_dm.get() && is_sheet.get())
+                                        .then(|| {
+                                            view! {
+                                                <button
+                                                    type="button"
+                                                    data-testid="share-make-owner"
+                                                    title="The sheet becomes theirs; you keep full access"
+                                                    disabled=move || state.with(|state| state.busy)
+                                                    on:click=move |_| give_to(player)
+                                                >
+                                                    "Make owner"
+                                                </button>
+                                            }
+                                        })
+                                }}
                             </div>
                         </div>
                     }

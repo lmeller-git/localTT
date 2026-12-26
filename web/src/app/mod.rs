@@ -9,6 +9,7 @@ mod detail;
 mod edit;
 mod entities;
 mod entries;
+mod giving;
 mod initiative;
 mod inventory;
 mod login;

@@ -108,7 +108,7 @@ pub(super) fn transfer_items_command(
         "items",
     )?;
 
-    let destination = resolve_destination(state, transfer.recipient, transfer.destination)?;
+    let destination = resolve_destination(state, recipient, transfer.destination)?;
     if destination == transfer.source {
         return Err(EngineError::Malformed {
             reason: "an item transfer needs a different source and destination".to_owned(),
@@ -166,7 +166,7 @@ pub(super) fn transfer_coins_command(
         "coins",
     )?;
 
-    let destination = resolve_destination(state, transfer.recipient, transfer.destination)?;
+    let destination = resolve_destination(state, recipient, transfer.destination)?;
     if destination == transfer.source {
         return Err(EngineError::Malformed {
             reason: "a coin transfer needs a different source and destination".to_owned(),
@@ -349,14 +349,17 @@ fn check_recipient_rules(
 /// primary character.
 fn resolve_destination(
     state: &dyn WorkingSet,
-    recipient: PlayerId,
+    recipient: &Player,
     destination: Option<EntityId>,
 ) -> Result<EntityId, EngineError> {
     if let Some(destination) = destination {
         return Ok(destination);
     }
-    primary_character(state, recipient)?.ok_or_else(|| EngineError::Malformed {
-        reason: format!("player {recipient} has no player character to receive the transfer"),
+    primary_character(state, recipient.id)?.ok_or_else(|| EngineError::Malformed {
+        reason: format!(
+            "{} owns no player character to receive this",
+            recipient.display_name
+        ),
     })
 }
 

@@ -406,7 +406,7 @@ impl SheetDraft {
             edit.size = self.size;
         }
         if self.coins != original.coins {
-            edit.coins = Some(self.purse()?);
+            edit.coins = Some(purse(&self.coins)?);
         }
         if self.biography != original.biography {
             edit.biography = Some(self.biography.clone());
@@ -429,24 +429,6 @@ impl SheetDraft {
             background: reference_or_text(&self.background, self.identity.background.as_ref()),
             alignment: self.alignment.clone(),
             experience,
-        })
-    }
-
-    fn purse(&self) -> Result<Coins, String> {
-        let [cp, sp, ep, gp, pp] = &self.coins;
-        let read = |raw: &str, label: &str| {
-            if raw.trim().is_empty() {
-                Ok(0)
-            } else {
-                number(raw, label, 0, i32::MAX)
-            }
-        };
-        Ok(Coins {
-            cp: read(cp, "CP")?,
-            sp: read(sp, "SP")?,
-            ep: read(ep, "EP")?,
-            gp: read(gp, "GP")?,
-            pp: read(pp, "PP")?,
         })
     }
 
@@ -771,6 +753,29 @@ fn number(raw: &str, label: &str, min: i32, max: i32) -> Result<i32, String> {
         .ok()
         .filter(|value| (min..=max).contains(value))
         .ok_or_else(|| format!("{label} must be a whole number from {min} to {max}"))
+}
+
+/// Reads coins entered in [`COINS`] order; an empty box is none.
+///
+/// # Errors
+///
+/// A display message when an amount is not a non-negative whole number.
+pub fn purse(coins: &[String; 5]) -> Result<Coins, String> {
+    let [cp, sp, ep, gp, pp] = coins;
+    let read = |raw: &str, label: &str| {
+        if raw.trim().is_empty() {
+            Ok(0)
+        } else {
+            number(raw, label, 0, i32::MAX)
+        }
+    };
+    Ok(Coins {
+        cp: read(cp, "CP")?,
+        sp: read(sp, "SP")?,
+        ep: read(ep, "EP")?,
+        gp: read(gp, "GP")?,
+        pp: read(pp, "PP")?,
+    })
 }
 
 #[cfg(test)]

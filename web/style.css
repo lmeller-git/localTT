@@ -2551,3 +2551,21 @@ button.pip:disabled {
 .roll-slip small {
   color: var(--ink-soft);
 }
+
+/* Giving from a sheet: amount, recipient and button in one line. */
+.give-line {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+
+.give-line .narrow {
+  flex: 0 0 4.5rem;
+}
+
+.give-line select {
+  flex: 1 1 8rem;
+  max-width: 16rem;
+}
