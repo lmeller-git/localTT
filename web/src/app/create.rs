@@ -6,6 +6,7 @@ use localtt_protocol::ContentSummaryDto;
 use super::{
     api::{execute_command_then, load_content, run_task, search_creatures, session_context},
     battle::join_battle,
+    detail::ExpandedOnly,
     state::AppState,
 };
 use crate::{
@@ -41,10 +42,12 @@ pub(super) fn DmCreatePanel(state: RwSignal<AppState>) -> impl IntoView {
                 <summary>"Player with a paper sheet"</summary>
                 <QuickPlayerForm state />
             </details>
-            <details data-testid="character-create">
-                <summary>"Full character"</summary>
-                <CharacterForm state />
-            </details>
+            <ExpandedOnly state>
+                <details data-testid="character-create">
+                    <summary>"Full character"</summary>
+                    <CharacterForm state />
+                </details>
+            </ExpandedOnly>
             <details data-testid="creature-create">
                 <summary>"Monster or NPC"</summary>
                 <CreatureForm state joins=false />

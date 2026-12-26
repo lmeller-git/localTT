@@ -18,6 +18,7 @@ use super::{
         select_entity,
     },
     create::CreatureForm,
+    detail::{ExpandedOnly, expanded},
     sheet::AttackPanel,
     spells::resource_max,
     state::{AppState, ConcentrationPrompt},
@@ -59,6 +60,12 @@ pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
         let ids = ids.get();
         if selection.with_untracked(|rows| rows.keys().any(|id| !ids.contains(id))) {
             selection.update(|rows| rows.retain(|id, _| ids.contains(id)));
+        }
+    });
+    let expanded = expanded(state);
+    Effect::new(move |_| {
+        if !expanded.get() {
+            selection.set(BTreeMap::new());
         }
     });
     let round = move || {
@@ -156,9 +163,11 @@ pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
                                     }
                                 })
                         }}
-                        <ConcentrationPrompts state />
-                        {move || current.get().map(|id| view! { <TurnCard state id /> })}
-                        <SelectionBar state selection />
+                        <ExpandedOnly state>
+                            <ConcentrationPrompts state />
+                            {move || current.get().map(|id| view! { <TurnCard state id /> })}
+                            <SelectionBar state selection />
+                        </ExpandedOnly>
                         <ol class="battle-list">
                             <For
                                 each=move || ids.get()
@@ -642,6 +651,7 @@ fn BattleRow(
     let ac =
         move || vitals.with(|vitals| vitals.as_ref().map(|vitals| format!("AC {}", vitals.ac)));
     let down = move || vitals.with(|vitals| vitals.as_ref().is_some_and(Vitals::is_down));
+    let expanded = expanded(state);
     let hp_entry = RwSignal::new(String::new());
     let change_hp = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
@@ -666,13 +676,14 @@ fn BattleRow(
     view! {
         <li
             class="initiative-row battle-row"
+            class:simple=move || !expanded.get()
             class:current=is_current
             class:selected=selected
             class:down=down
             data-testid="initiative-row"
             data-entity-id=id.to_string()
         >
-            <input
+            <ExpandedOnly state><input
                 type="checkbox"
                 class="battle-select"
                 data-testid="initiative-select"
@@ -689,7 +700,7 @@ fn BattleRow(
                             }
                         });
                 }
-            />
+            /></ExpandedOnly>
             <strong class="initiative-value">{value}</strong>
             <div class="battle-who">
                 <button
@@ -751,7 +762,9 @@ fn BattleRow(
             </div>
             <div class="chips">
                 <LifeBadge vitals />
-                <DeathSaveBoxes state id vitals />
+                <ExpandedOnly state>
+                    <DeathSaveBoxes state id vitals />
+                </ExpandedOnly>
                 <StatusChips state id vitals editable=true />
             </div>
             <details class="battle-more" data-testid="initiative-more">

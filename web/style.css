@@ -2264,3 +2264,30 @@ input[type="checkbox"] {
   background: var(--red-wash);
   color: var(--ink);
 }
+
+/* The simple battle row has no selection box. */
+.battle-row.simple {
+  grid-template-columns: 2.2rem minmax(9rem, 1fr) minmax(13rem, 1.1fr) auto;
+}
+
+.battle-row.simple > .chips {
+  grid-column: 2 / -1;
+}
+
+.battle-row.simple > .battle-more:not([open]) {
+  grid-column: 4;
+}
+
+@container table (max-width: 36rem) {
+  .battle-row.simple {
+    grid-template-columns: 1.9rem minmax(0, 1fr) auto;
+  }
+
+  .battle-row.simple > .battle-hp {
+    grid-column: 2 / -1;
+  }
+
+  .battle-row.simple > .battle-more:not([open]) {
+    grid-column: 3;
+  }
+}

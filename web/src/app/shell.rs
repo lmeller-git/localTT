@@ -57,6 +57,12 @@ pub(super) fn Shell(
     let menu_open = RwSignal::new(false);
     let theme = RwSignal::new(Theme::stored());
     Effect::new(move |_| theme.get().apply());
+    let detail = Memo::new(move |_| state.with(|state| state.detail));
+    let toggle_detail = move |_| {
+        let next = detail.get_untracked().other();
+        state.update(|state| state.set_detail(next));
+        next.store();
+    };
     let toggle_theme = move |_| {
         theme.update(|theme| *theme = theme.other());
         theme.get_untracked().store();
@@ -87,6 +93,7 @@ pub(super) fn Shell(
             data-testid="shell"
             data-state=shell_state
             data-view=view_name
+            data-detail=move || detail.get().value()
             data-busy=busy
             data-ws-state=ws_state
             data-error=has_error
@@ -157,6 +164,9 @@ pub(super) fn Shell(
                         }}
                         <button type="button" data-testid="refresh-button" on:click=move |_| refresh.run(())>
                             "Refresh"
+                        </button>
+                        <button type="button" data-testid="detail-button" on:click=toggle_detail>
+                            {move || detail.get().other().label()}
                         </button>
                         <button type="button" data-testid="theme-button" on:click=toggle_theme>
                             {move || theme.get().other().label()}

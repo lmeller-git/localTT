@@ -14,6 +14,7 @@ use localtt_protocol::{
 
 use super::{
     api::{execute_command, open_content},
+    detail::ExpandedOnly,
     edit::OverrideForm,
     inventory::{InventoryAddForm, InventoryRow},
     spells::{SpellPanel, resource_max},
@@ -258,8 +259,10 @@ pub(super) fn StatblockPanel(
             <div class="sheet-side">
                 <section><h3>"Statuses"</h3>{status_lines}</section>
                 <section><h3>"Features"</h3>{feature_lines}</section>
-                <section><h3>"Resources"</h3>{resource_lines}</section>
-                <section><h3>"Hit dice"</h3>{hit_dice}</section>
+                <ExpandedOnly state>
+                    <section><h3>"Resources"</h3>{resource_lines}</section>
+                    <section><h3>"Hit dice"</h3>{hit_dice}</section>
+                </ExpandedOnly>
                 {move || {
                     notes
                         .get()
@@ -278,12 +281,13 @@ pub(super) fn StatblockPanel(
 
         <SpellPanel state entity_id writable spellcasting resources sheet />
 
-        {warnings}
-
-        <details class="derived">
-            <summary>"Derived values"</summary>
-            {values}
-        </details>
+        <ExpandedOnly state>
+            {warnings}
+            <details class="derived">
+                <summary>"Derived values"</summary>
+                {values}
+            </details>
+        </ExpandedOnly>
     }
 }
 

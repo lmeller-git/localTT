@@ -24,6 +24,7 @@ use wasm_bindgen_futures::spawn_local;
 
 use super::{
     api::{execute_command, execute_command_then, open_content},
+    detail::ExpandedOnly,
     session::{active, handle_error},
     state::AppState,
 };
@@ -258,10 +259,12 @@ pub(super) fn SpellPanel(
                 <section class="spell-panel" data-testid="spell-panel">
                     <h3>"Spells"</h3>
                     {header}
-                    {slot_rows}
-                    {capacities}
-                    {pact_capacity}
-                    {add_tracker}
+                    <ExpandedOnly state>
+                        {slot_rows}
+                        {capacities}
+                        {pact_capacity}
+                        {add_tracker}
+                    </ExpandedOnly>
                     {blocks}
                     {writable
                         .then(|| view! { <SpellAddForm state entity_id blocks=block_options /> })}

@@ -34,14 +34,20 @@ What it provides:
 - A **DM/player permission model**: the DM sees and edits everything; players see and edit their own entities and whatever is explicitly shared with them (statblocks, notes, handouts).
 - **Persistence per campaign** in a single local file, restorable on the next session.
 
-### 1.2 Setting and users
+### 1.2 Simple first
+
+The main thing happens on the table. The app **MUST** stay usable as a minimal sheet tracker: editable stat blocks, notes and handouts, and a battle list with initiative and hit points. The browser opens in this **simple** view.
+
+Everything that tracks state during play (selections and timed statuses, concentration and death saves, slot and resource tracking, overrides, the clock) belongs to an **expanded** view that the person turns on. A new feature goes there unless a paper sheet would have it. Both views work on the same campaign, so switching loses nothing. The simple view leaves out controls, never facts: a status or death that already affects play shows in both.
+
+### 1.3 Setting and users
 
 - **One campaign per server run.** The server is started against one campaign file. No lobby, no multi-campaign switching.
 - **Network:** the DM's machine is the single source of truth. Players connect over the LAN (or a VPN such as Tailscale, which should work unchanged) using a browser, likely on phones. No player-side install, no cloud, no accounts.
 - **Users are beginners as well as veterans.** The DM is technical enough to run a binary. Players only need a browser and an invite link.
 - **Content:** the group follows published campaigns, so homebrew is minor now but **will grow later**. It must be possible from the start without redesign.
 
-### 1.3 Non-goals
+### 1.4 Non-goals
 
 - Battlemaps, tokens, fog of war, line of sight (solved by other tools or in person).
 - An automated turn engine: no action/bonus action/movement tokens, no automatic turns or effects. The DM view does have a battle tracker, which shows the initiative queue with hit points, statuses and concentration and rolls initiative on request; every change is still the DM's own command (§5.3).

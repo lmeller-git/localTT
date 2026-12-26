@@ -87,10 +87,29 @@ impl Browser {
         Ok(())
     }
 
-    /// Logs in and waits for the campaign reads and the event stream.
+    /// Logs in, waits for the campaign reads and the event stream, and
+    /// switches to the expanded view, which has every control.
     pub(crate) async fn enter_campaign(&self, token: &str) -> anyhow::Result<()> {
+        self.enter_simple_campaign(token).await?;
+        self.show_detail("expanded").await
+    }
+
+    /// Logs in and stays in the simple view a new browser starts with.
+    pub(crate) async fn enter_simple_campaign(&self, token: &str) -> anyhow::Result<()> {
         self.login(token).await?;
         self.wait_ready().await
+    }
+
+    /// Switches to the `simple` or `expanded` view.
+    pub(crate) async fn show_detail(&self, detail: &str) -> anyhow::Result<()> {
+        let shell = "[data-testid='shell']";
+        if self.optional_attr(shell, "data-detail").await?.as_deref() != Some(detail) {
+            self.click_menu("detail-button").await?;
+        }
+        self.wait_attr(shell, "data-detail", detail)
+            .await
+            .with_context(|| format!("the {detail} view is on"))?;
+        Ok(())
     }
 
     /// Pastes a join URL into the login form instead of a raw token.
@@ -100,7 +119,8 @@ impl Browser {
         token: &str,
     ) -> anyhow::Result<()> {
         self.login(&format!("{base_url}/#token={token}")).await?;
-        self.wait_ready().await
+        self.wait_ready().await?;
+        self.show_detail("expanded").await
     }
 
     async fn wait_ready(&self) -> anyhow::Result<()> {
@@ -282,6 +302,25 @@ impl Browser {
             .await
             .with_context(|| format!("clicking {css} containing {expected:?}"))?;
         Ok(())
+    }
+
+    /// Whether an element lies within the left and right edges of another.
+    pub(crate) async fn fits_inside(&self, css: &str, container: &str) -> anyhow::Result<bool> {
+        self.wait_element(css).await?;
+        let value = self
+            .client()
+            .execute(
+                "const [inner, outer] = Array.from(arguments).map(
+                    (css) => document.querySelector(css).getBoundingClientRect());
+                 return inner.left >= outer.left && inner.right <= outer.right;",
+                vec![
+                    serde_json::Value::String(css.to_owned()),
+                    serde_json::Value::String(container.to_owned()),
+                ],
+            )
+            .await
+            .with_context(|| format!("comparing {css} with {container}"))?;
+        value.as_bool().context("the comparison is a boolean")
     }
 
     /// Reads a `localStorage` value from the page.

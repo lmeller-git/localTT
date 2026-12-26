@@ -27,6 +27,7 @@ use localtt_protocol::{
     StatblockViewDto,
 };
 
+use super::detail::Detail;
 use crate::{combat, format};
 
 pub(super) const DEBUG_LIMIT: usize = 24;
@@ -111,6 +112,8 @@ pub(super) struct AppState {
     pub(super) debug: Vec<DebugEntry>,
     pub(super) debug_seq: u64,
     pub(super) show_debug: bool,
+    /// Belongs to the browser, so it outlives the session.
+    pub(super) detail: Detail,
 }
 
 impl AppState {
@@ -228,8 +231,19 @@ impl AppState {
             .is_some_and(|statuses| combat::is_concentrating(statuses, self.now()))
     }
 
+    /// Switches the view. Open prompts go, because the simple view cannot
+    /// settle them.
+    pub(super) fn set_detail(&mut self, detail: Detail) {
+        self.detail = detail;
+        self.concentration.clear();
+    }
+
     /// Asks for a concentration save, replacing an older one of the creature.
+    /// The simple view leaves saves to the table.
     pub(super) fn prompt_concentration(&mut self, entity: EntityId, damage: i32) {
+        if self.detail == Detail::Simple {
+            return;
+        }
         self.concentration.retain(|prompt| prompt.entity != entity);
         self.concentration.push(ConcentrationPrompt {
             entity,
