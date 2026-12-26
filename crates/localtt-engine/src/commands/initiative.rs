@@ -22,11 +22,12 @@ use super::{CommandEnv, Transition, campaign_change};
 use crate::{error::EngineError, state::WorkingSet};
 
 /// Adds a participant or replaces its value; a player may only update a queued
-/// entity they own, while the DM may add any statblock.
+/// entity they own, while the DM may add any statblock and hide it.
 pub(super) fn set_initiative_command(
     state: &dyn WorkingSet,
     entity: EntityId,
     value: i32,
+    hidden: Option<bool>,
     actor: Option<PlayerId>,
 ) -> Result<Transition, EngineError> {
     let campaign = state.campaign();
@@ -44,7 +45,7 @@ pub(super) fn set_initiative_command(
     };
     if let Some(actor) = actor
         && !is_dm
-        && actor != statblock.owner
+        && (actor != statblock.owner || hidden.is_some())
     {
         return Err(EngineError::Unauthorized {
             actor,
@@ -57,26 +58,22 @@ pub(super) fn set_initiative_command(
         .entries
         .iter()
         .position(|entry| entry.entity == entity);
-    match (is_dm, position) {
-        (true, Some(index)) => {
+    match position {
+        Some(index) => {
             let entry = &mut campaign.initiative.entries[index];
             entry.name = statblock.name.clone();
             entry.owner = statblock.owner;
             entry.value = value;
+            entry.hidden = hidden.unwrap_or(entry.hidden);
         }
-        (true, None) => campaign.initiative.entries.push(InitiativeEntry {
+        None if is_dm => campaign.initiative.entries.push(InitiativeEntry {
             entity,
             name: statblock.name.clone(),
             owner: statblock.owner,
             value,
+            hidden: hidden.unwrap_or_default(),
         }),
-        (false, Some(index)) => {
-            let entry = &mut campaign.initiative.entries[index];
-            entry.name = statblock.name.clone();
-            entry.owner = statblock.owner;
-            entry.value = value;
-        }
-        (false, None) => {
+        None => {
             return Err(EngineError::Malformed {
                 reason: format!("entity {entity} is not in the initiative order"),
             });
@@ -320,7 +317,8 @@ mod tests {
         value: i32,
         actor: Option<PlayerId>,
     ) -> Transition {
-        set_initiative_command(state, entity, value, actor).expect("initiative is bookkeeping")
+        set_initiative_command(state, entity, value, None, actor)
+            .expect("initiative is bookkeeping")
     }
 
     fn advance(state: &LoadedCampaign) -> Transition {
@@ -380,6 +378,37 @@ mod tests {
     }
 
     #[test]
+    fn only_the_dm_hides_an_entry_and_a_new_value_keeps_it_hidden() {
+        let (campaign, dm, player) = party();
+        let id = EntityId::new();
+        let mut state = state_with(campaign, &[statblock(id, "Ambusher", player)]);
+        let hidden = |transition: &Transition| {
+            transition
+                .campaign
+                .as_ref()
+                .expect("the order changed")
+                .initiative
+                .entries[0]
+                .hidden
+        };
+
+        let added = set_initiative_command(&state, id, 12, Some(true), Some(dm))
+            .expect("the DM hides an entry as it joins");
+        assert!(hidden(&added));
+        crate::state::WorkingSetMut::apply(&mut state, &added.patch());
+
+        let moved = set(&state, id, 7, Some(player));
+        assert!(hidden(&moved), "a new value alone does not reveal");
+        assert!(matches!(
+            set_initiative_command(&state, id, 7, Some(false), Some(player)),
+            Err(EngineError::Unauthorized { .. })
+        ));
+        let shown =
+            set_initiative_command(&state, id, 12, Some(false), Some(dm)).expect("the DM shows it");
+        assert!(!hidden(&shown));
+    }
+
+    #[test]
     fn a_player_updates_only_their_own_queued_row() {
         let (campaign, dm, player) = party();
         let other = PlayerId::new();
@@ -414,7 +443,7 @@ mod tests {
             17
         );
 
-        let denied = set_initiative_command(&state, foreign, 20, Some(player));
+        let denied = set_initiative_command(&state, foreign, 20, None, Some(player));
         assert!(matches!(
             denied,
             Err(EngineError::Unauthorized { entity: Some(id), .. }) if id == foreign
@@ -428,7 +457,7 @@ mod tests {
         let entities = vec![statblock(own, "Aria", player)];
         let state = state_with(campaign, &entities);
 
-        let denied = set_initiative_command(&state, own, 15, Some(player));
+        let denied = set_initiative_command(&state, own, 15, None, Some(player));
         assert!(matches!(denied, Err(EngineError::Malformed { .. })));
     }
 
@@ -651,7 +680,7 @@ mod tests {
         let note_id = note.id();
         let state = state_with(campaign, &[note]);
 
-        let result = set_initiative_command(&state, note_id, 12, Some(dm));
+        let result = set_initiative_command(&state, note_id, 12, None, Some(dm));
         assert!(matches!(result, Err(EngineError::Malformed { .. })));
     }
 
@@ -730,7 +759,7 @@ mod tests {
         let state = state_with(campaign, &[]);
         let missing = EntityId::new();
 
-        let result = set_initiative_command(&state, missing, 10, Some(dm));
+        let result = set_initiative_command(&state, missing, 10, None, Some(dm));
         assert!(matches!(result, Err(EngineError::NotFound { .. })));
     }
 

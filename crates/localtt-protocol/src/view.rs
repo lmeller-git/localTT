@@ -279,6 +279,9 @@ pub struct InitiativeEntryViewDto {
     pub owner: PlayerId,
     /// The rolled or entered initiative value.
     pub value: i32,
+    /// Whether the other players do not see this entry.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// The shared initiative order, current turn and round.

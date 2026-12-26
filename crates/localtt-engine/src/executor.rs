@@ -1127,6 +1127,7 @@ mod tests {
                 Command::SetInitiative {
                     entity: id,
                     value: 12,
+                    hidden: None,
                 },
                 Requirement::Owner(id),
             ),

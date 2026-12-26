@@ -50,7 +50,7 @@ pub(super) fn DmCreatePanel(state: RwSignal<AppState>) -> impl IntoView {
             </ExpandedOnly>
             <details data-testid="creature-create">
                 <summary>"Monster or NPC"</summary>
-                <CreatureForm state joins=false />
+                <CreatureForm state />
             </details>
             <details data-testid="note-create">
                 <summary>"Note"</summary>
@@ -152,9 +152,13 @@ fn QuickPlayerForm(state: RwSignal<AppState>) -> impl IntoView {
     }
 }
 
-/// Creates creatures by hand or from the reference; `joins` queues them too.
+/// Creates creatures by hand or from the reference; `joins` queues them too,
+/// hidden from the players while it is set.
 #[component]
-pub(super) fn CreatureForm(state: RwSignal<AppState>, joins: bool) -> impl IntoView {
+pub(super) fn CreatureForm(
+    state: RwSignal<AppState>,
+    #[prop(optional)] joins: Option<RwSignal<bool>>,
+) -> impl IntoView {
     let draft = RwSignal::new(CreatureDraft::default());
     let query = RwSignal::new(String::new());
     let hits = RwSignal::new(Vec::<ContentSummaryDto>::new());
@@ -190,8 +194,8 @@ pub(super) fn CreatureForm(state: RwSignal<AppState>, joins: bool) -> impl IntoV
                 }
                 draft.set(CreatureDraft::default());
                 hits.set(Vec::new());
-                if joins {
-                    join_battle(state, &sender, &group).await?;
+                if let Some(hide) = joins {
+                    join_battle(state, &sender, &group, hide.get_untracked()).await?;
                 }
                 Ok(())
             }),
@@ -289,7 +293,7 @@ pub(super) fn CreatureForm(state: RwSignal<AppState>, joins: bool) -> impl IntoV
                     data-testid="create-creature-button"
                     disabled=move || state.with(|state| state.busy)
                 >
-                    {if joins { "Create and roll into battle" } else { "Create" }}
+                    {if joins.is_some() { "Create and roll into battle" } else { "Create" }}
                 </button>
             </form>
         </div>

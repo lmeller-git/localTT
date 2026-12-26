@@ -640,16 +640,26 @@ pub fn parse_recharge(value: &str) -> Option<Recharge> {
 
 /// Builds an initiative-value command for one participant.
 ///
+/// `hidden` is the DM's choice whether players see the entry; `None` keeps it.
+///
 /// # Errors
 ///
 /// A display message when the value is not a whole number.
 #[inline]
-pub fn set_initiative_command(entity: EntityId, raw: &str) -> Result<CommandDto, String> {
+pub fn set_initiative_command(
+    entity: EntityId,
+    raw: &str,
+    hidden: Option<bool>,
+) -> Result<CommandDto, String> {
     let value = raw
         .trim()
         .parse::<i32>()
         .map_err(|_| "initiative must be a whole number".to_owned())?;
-    Ok(CommandDto::SetInitiative { entity, value })
+    Ok(CommandDto::SetInitiative {
+        entity,
+        value,
+        hidden,
+    })
 }
 
 /// Builds a participant-removal command.
@@ -1135,11 +1145,15 @@ mod tests {
     fn initiative_commands_carry_the_entity_and_value() {
         let entity = EntityId::new();
         assert_eq!(
-            set_initiative_command(entity, " 17 "),
-            Ok(CommandDto::SetInitiative { entity, value: 17 })
+            set_initiative_command(entity, " 17 ", Some(true)),
+            Ok(CommandDto::SetInitiative {
+                entity,
+                value: 17,
+                hidden: Some(true)
+            })
         );
         assert_eq!(
-            set_initiative_command(entity, "high"),
+            set_initiative_command(entity, "high", None),
             Err("initiative must be a whole number".to_owned())
         );
         assert!(matches!(

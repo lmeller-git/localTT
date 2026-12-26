@@ -230,6 +230,18 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
     browser
         .click("[data-testid='initiative-row']:nth-child(2) [data-testid='initiative-select']")
         .await?;
+    let second = "[data-testid='initiative-row']:nth-child(2)";
+    browser
+        .click(&format!("{second} [data-testid='initiative-more'] summary"))
+        .await?;
+    browser
+        .click(&format!("{second} [data-testid='initiative-hide']"))
+        .await?;
+    browser
+        .wait_for("[data-testid='initiative-hidden']")
+        .await
+        .context("a hidden row is marked")?;
+    browser.wait_idle().await?;
     browser.scroll_top().await?;
     scenario.capture(browser, "battle", DESKTOP).await?;
 

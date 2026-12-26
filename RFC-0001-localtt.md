@@ -304,7 +304,7 @@ Candidate command catalogue (v1 shape, not exhaustive):
 - Statuses: add, remove, dismiss, edit duration.
 - Concentration: begin (replaces any existing), end.
 - Clock: advance, set (DM only).
-- Initiative: set a participant's value, remove a participant, clear the order, set the current turn, advance one turn. The DM may add or edit any row; a player may set an already-queued row they own. Each advance moves to the next participant; wrapping back to the first after the encounter starts moves the clock one round (6 seconds).
+- Initiative: set a participant's value, remove a participant, clear the order, set the current turn, advance one turn. The DM may add or edit any row, and hide it from the players until it is shown; a player may set an already-queued row they own. Each advance moves to the next participant; wrapping back to the first after the encounter starts moves the clock one round (6 seconds).
 - Dice: roll with expression, label, audience.
 - Players and invites: create invite, revoke, reissue token.
 - Campaign: export, import.

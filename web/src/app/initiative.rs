@@ -107,7 +107,7 @@ pub(super) fn InitiativeRow(
     };
     let submit = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
-        match commands::set_initiative_command(id, &value.get()) {
+        match commands::set_initiative_command(id, &value.get(), None) {
             Ok(command) => execute_command(state, command),
             Err(message) => state.update(|state| state.fail(message)),
         }

@@ -207,7 +207,11 @@ fn command_golden_json_covers_every_variant() {
         json!({"type": "set_clock", "to": 120}),
     );
     assert_command_json(
-        CommandDto::SetInitiative { entity, value: 18 },
+        CommandDto::SetInitiative {
+            entity,
+            value: 18,
+            hidden: None,
+        },
         json!({"type": "set_initiative", "entity": entity, "value": 18}),
     );
     assert_command_json(
@@ -2187,6 +2191,7 @@ fn view_golden_json_is_per_viewer() {
                 name: "Aria".to_owned(),
                 owner: player_id(),
                 value: 18,
+                hidden: false,
             }],
             current: Some(entity_id()),
             round: 2,

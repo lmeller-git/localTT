@@ -601,6 +601,7 @@ mod tests {
             name: "Aria".to_owned(),
             owner: aria,
             value: 15,
+            hidden: false,
         });
         let state = state_with(campaign, vec![pc]);
 

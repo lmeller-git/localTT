@@ -1344,6 +1344,12 @@ Design and rationale: the approved content design; the as-built pipeline is in
   every way a class line changes, and a sheet that never spends a slot would carry
   them. A stored maximum is a constant, so changing the class lines moves it, unless the
   person set another number. -- Accepted (2026-12-26).
+- **ENG-71: a hidden initiative entry leaves no gap in what players see (schema `1.4`).** --
+  Dropping only the name would still announce an ambush: the turn marker would point at
+  nobody and the round would tick early. So the view keeps the turn on the last visible
+  entry. The browser sends the initiative roll of a hidden creature to the DM only.
+  The clock is shared and still moves when the round wraps; delaying it for players
+  would show wrong status times. -- Accepted (2026-12-26).
 - **DATA-15: schema `1.3` gives every box of the printed sheet its own field.** --
   Experience joins `Identity`, armor and weapon proficiencies join `Proficiencies`, and
   `Biography` holds the personality, appearance and story boxes. All are additive and

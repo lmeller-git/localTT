@@ -180,6 +180,7 @@ impl From<InitiativeEntryView> for InitiativeEntryViewDto {
             name: view.name,
             owner: view.owner,
             value: view.value,
+            hidden: view.hidden,
         }
     }
 }

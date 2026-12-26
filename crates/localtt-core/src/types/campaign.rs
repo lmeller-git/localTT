@@ -150,6 +150,9 @@ pub struct InitiativeEntry {
     pub owner: PlayerId,
     /// The rolled or entered initiative value.
     pub value: i32,
+    /// Whether only the DM and the owner see the entry, such as an ambusher.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// A campaign participant.
