@@ -1,11 +1,8 @@
 # Content snapshot fixture
 
 `srd2014/` is the converted SRD 5.1 snapshot used by the test suite and as the
-workspace default for local runs. It is a development fixture, not product data:
-the server ships and hosts no data of its own -- at startup the operator points
-it at the sources it should use (a converted snapshot directory today, a live
-REST backend later) and reads from them on demand (CONTENT-9 and CONTENT-12 in
-`docs/decisions.md`).
+base every server starts from. Namespaces in `<data>/reference` are layered over it,
+and one named `srd2014` there replaces it (CONTENT-18 in `docs/decisions.md`).
 
 Regenerate it from a pinned Open5e checkout:
 

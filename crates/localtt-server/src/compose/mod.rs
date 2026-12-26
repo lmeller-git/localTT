@@ -257,7 +257,7 @@ pub fn open_session(options: SessionOptions) -> Result<Session, ComposeError> {
         Some(content) => content,
         None => {
             let runtime = content::load(&paths.reference);
-            warnings.extend(runtime.warning);
+            warnings.extend(runtime.warnings);
             runtime.source
         }
     };

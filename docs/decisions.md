@@ -1229,6 +1229,15 @@ Design and rationale: the approved content design; the as-built pipeline is in
   resolves by id only: matching it by name could silently swap a homebrew class for the
   SRD's. A class that is not loaded keeps its spent boxes and warns. -- Accepted
   (2026-12-26).
+- **CONTENT-18: `<data>/reference` is layered over the shipped SRD, and a source that
+  does not load is left out.** -- It used to replace the SRD, so a homebrew pack meant
+  copying the SRD in too, and one bad directory left the table without content. A user
+  namespace still replaces the shipped one of the same name, which is how to re-pin the
+  SRD. Leaving a source out is safe because it is announced and its references warn on
+  the sheets (`CONTENT-4`). User entries are all read at startup: search reads every
+  description, so one damaged body would fail it for all sources. Running without the
+  SRD is no longer possible; nobody asked for it. Amends `CONTENT-14`, which still holds
+  for the strict loader. -- Accepted (2026-12-26).
 
 ## Builders and test ergonomics
 

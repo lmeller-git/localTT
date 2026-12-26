@@ -407,7 +407,7 @@ This beats storing session state on the player's machine: state lives in one pla
 
 ### 5.10 Reference data and hyperlinks
 
-- **Reference data is user-supplied; the server bundles no data of its own.** It loads whatever local directories or live APIs it is pointed at, and a pinned SRD 2014 snapshot is the standard local source (candidate datasets: the community 5e database and Open5e; verify license terms and field names of whichever is used). A local source keeps a LAN game working offline with no live API dependency.
+- **Reference data stays outside the binary.** A pinned SRD 2014 snapshot ships beside the server as the standard local source, and the directories a user adds are layered over it (candidate datasets: the community 5e database and Open5e; verify license terms and field names of whichever is used). A local source keeps a LAN game working offline with no live API dependency.
 - **Do not scrape** third-party sites. It is brittle, legally murky and not redistributable.
 - **Content packs:** TOML/JSON/Markdown-with-frontmatter loaded from a folder, namespaced by pack, layered over the other reference sources. This is how homebrew and non-SRD books the group owns are added. A pack entry is the same shape as an inline item/feature/status.
 - Reference entries carry: id, kind (spell, feature, condition, item, monster, class, race, background, rule), name, markdown description, optional structured fields (spell level, school, concentration flag, duration text and parsed seconds when parseable), and source/attribution.

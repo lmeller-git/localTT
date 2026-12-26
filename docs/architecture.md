@@ -361,9 +361,19 @@ each start. `--lan` is the only way to bind a non-loopback address.
 
 ## 8. Content pipeline
 
-Content is user-supplied runtime data, not embedded in the binary. The server
-loads one or more source directories at startup; the repository fixture under
-`crates/localtt-adapter/data/srd2014/` is the workspace and test default.
+Content is runtime data, not embedded in the binary. At startup the server layers the
+namespaces in `<data>/reference` over the shipped snapshot in
+`crates/localtt-adapter/data/srd2014/` (`CONTENT-18`):
+
+- Namespaces sit side by side. One in `<data>/reference` named like a shipped one takes
+  its place as a whole; the two are not merged.
+- A source that does not load is left out with a warning on the console, and the rest
+  keep working. If it would have replaced a shipped source, the shipped one stays.
+- Every entry in `<data>/reference` is read once at startup, so a damaged one is found
+  then and cannot fail a later search.
+
+The strict loader (`IndexedSources::from_dirs`) refuses the whole set instead; tests use
+it.
 
 - One namespace directory per source: `index.json` (version, provenance,
   name/offset rows), `entries.jsonl` (bodies read lazily by byte offset),
@@ -371,8 +381,9 @@ loads one or more source directories at startup; the repository fixture under
 - `index.json` is written last and acts as the completeness marker. Writes are
   deterministic: sorted entries, temporary file plus rename.
 - A namespace directory name must equal its `provenance.namespace`. Non-namespace
-  names and backup names (`*.bak`, `*.tmp`, `*.old`) are pruned. A missing or
-  invalid `index.json` or `entries.jsonl` is a fatal source error.
+  names and backup names (`*.bak`, `*.tmp`, `*.old`) are pruned; layering reports a
+  misnamed directory. A missing or invalid `index.json` or `entries.jsonl` is a source
+  error.
 - Reads are strict: a body that fails to parse fails lookup and search alike.
   `Ok(None)` means "no such entry"; `Err` means the source is broken.
 - Aliases are namespace-scoped, one-hop and live-first. A foreign-namespace

@@ -24,7 +24,7 @@ mod source;
 
 #[cfg(feature = "testing")]
 pub use fixture::FixtureSource;
-pub use index::IndexedSources;
+pub use index::{IndexedSources, SkippedSource};
 pub use snapshot::{CURRENT_SNAPSHOT_VERSION, ImportReport, SourceSnapshot, write_source};
 pub use source::SnapshotReader;
 

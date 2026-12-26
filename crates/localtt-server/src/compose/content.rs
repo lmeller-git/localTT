@@ -1,87 +1,85 @@
 //! Runtime content-source loading (`docs/architecture.md` section 8).
 //!
-//! The data root's `reference` directory wins when it contains namespaces. A
-//! missing or empty directory falls back to the checkout's shipped `srd2014`
-//! snapshot. A malformed runtime snapshot does not silently fall back: the
-//! process starts with an empty source and a warning, so content-dependent
-//! commands fail closed.
+//! The namespaces in the data root's `reference` directory are layered over the
+//! shipped `srd2014` snapshot. A source that does not load is left out with a
+//! startup warning, and the others keep working.
 
-use std::{fs, path::Path, sync::Arc};
+use std::{path::Path, sync::Arc};
 
-use localtt_adapter::reference::{IndexedSources, SHIPPED_DATA_ROOT};
-use localtt_engine::content::{EmptyReference, ReferenceSource};
+use localtt_adapter::reference::{IndexedSources, SHIPPED_DATA_ROOT, SkippedSource};
+use localtt_engine::content::ReferenceSource;
 
-/// The loaded content source plus an optional startup warning.
+/// The loaded content source plus its startup warnings.
 pub(super) struct RuntimeContent {
     /// The shared source handed to [`super::ServerEnv`].
     pub(super) source: Arc<dyn ReferenceSource>,
-    /// Present when the configured roots could not be loaded.
-    pub(super) warning: Option<String>,
+    /// One line per source that was left out.
+    pub(super) warnings: Vec<String>,
 }
 
 /// Loads the runtime reference source.
 #[must_use]
 #[inline]
 pub(super) fn load(reference_dir: &Path) -> RuntimeContent {
-    if has_namespaces(reference_dir) {
-        return match IndexedSources::from_dirs(&[reference_dir.to_path_buf()]) {
-            Ok(sources) => RuntimeContent {
-                source: Arc::new(sources),
-                warning: None,
-            },
-            Err(error) => RuntimeContent {
-                source: Arc::new(EmptyReference),
-                warning: Some(format!("content unavailable: {error}")),
-            },
-        };
-    }
+    load_over(Path::new(SHIPPED_DATA_ROOT), reference_dir)
+}
 
-    let shipped = Path::new(SHIPPED_DATA_ROOT);
-    match IndexedSources::from_dirs(&[shipped.to_path_buf()]) {
-        Ok(sources) => RuntimeContent {
-            source: Arc::new(sources),
-            warning: None,
-        },
-        Err(error) => RuntimeContent {
-            source: Arc::new(EmptyReference),
-            warning: Some(format!(
-                "content unavailable at {} and {}: {error}",
-                reference_dir.display(),
-                shipped.display()
-            )),
-        },
+/// Layers `reference_dir` over `shipped`.
+fn load_over(shipped: &Path, reference_dir: &Path) -> RuntimeContent {
+    let (source, skipped) = IndexedSources::layered(shipped, reference_dir);
+    RuntimeContent {
+        source: Arc::new(source),
+        warnings: skipped.iter().map(warning).collect(),
     }
 }
 
-fn has_namespaces(dir: &Path) -> bool {
-    fs::read_dir(dir)
-        .ok()
-        .into_iter()
-        .flatten()
-        .flatten()
-        .any(|entry| entry.path().is_dir())
+fn warning(skipped: &SkippedSource) -> String {
+    format!(
+        "content left out: {}: {}",
+        skipped.path.display(),
+        skipped.fault
+    )
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use tempfile::tempdir;
 
-    use super::load;
+    use super::{load, load_over};
 
     #[test]
-    fn an_empty_runtime_root_falls_back_to_the_shipped_snapshot() {
+    fn an_empty_runtime_root_leaves_the_shipped_snapshot() {
         let dir = tempdir().expect("a temporary directory");
         let content = load(dir.path());
-        assert!(content.warning.is_none());
+        assert!(content.warnings.is_empty());
         assert!(!content.source.sources().is_empty());
     }
 
     #[test]
-    fn a_malformed_runtime_root_fails_closed_with_a_warning() {
+    fn a_broken_pack_is_named_and_the_srd_stays() {
         let dir = tempdir().expect("a temporary directory");
-        std::fs::create_dir_all(dir.path().join("broken")).expect("a namespace directory");
+        fs::create_dir_all(dir.path().join("pack.broken")).expect("a namespace directory");
+
         let content = load(dir.path());
-        assert!(content.warning.is_some());
+
+        assert_eq!(content.warnings.len(), 1);
+        assert!(
+            content.warnings[0].contains("pack.broken"),
+            "{:?}",
+            content.warnings
+        );
+        assert_eq!(content.source.sources().len(), 1);
+    }
+
+    #[test]
+    fn no_source_at_all_is_an_empty_source_with_warnings() {
+        let dir = tempdir().expect("a temporary directory");
+
+        let content = load_over(&dir.path().join("gone"), dir.path());
+
+        assert_eq!(content.warnings.len(), 1);
         assert!(content.source.sources().is_empty());
     }
 }
