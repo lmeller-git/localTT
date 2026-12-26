@@ -90,7 +90,6 @@ struct UiState {
     spells: usize,
     spell_groups: usize,
     slots: usize,
-    slot_capacities: usize,
 }
 
 impl UiState {
@@ -133,7 +132,6 @@ impl UiState {
             spells: browser.count("[data-testid='spell-row']").await?,
             spell_groups: browser.count("[data-testid='spell-group']").await?,
             slots: browser.count("[data-testid='slot-row']").await?,
-            slot_capacities: browser.count("[data-testid='slot-capacity']").await?,
         })
     }
 }
@@ -333,12 +331,7 @@ impl Scenario {
             writeln!(report, "- reference hits: {}", capture.state.reference_hits)?;
             writeln!(report, "- spell rows: {}", capture.state.spells)?;
             writeln!(report, "- spell groups: {}", capture.state.spell_groups)?;
-            writeln!(report, "- slot trackers: {}", capture.state.slots)?;
-            writeln!(
-                report,
-                "- slot capacity lines: {}",
-                capture.state.slot_capacities
-            )?;
+            writeln!(report, "- slot and hit-die rows: {}", capture.state.slots)?;
         }
         Ok(report)
     }

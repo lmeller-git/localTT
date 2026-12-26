@@ -159,7 +159,7 @@ pub(super) fn LifeBadge(vitals: Memo<Option<Vitals>>) -> impl IntoView {
     }
 }
 
-/// Three boxes each for successes and failures of a character who is down.
+/// Three boxes each for successes and failures of a character.
 ///
 /// They stay open once the character is stable or dead, so a wrong tick can be
 /// taken back.
@@ -168,12 +168,16 @@ pub(super) fn DeathSaveBoxes(
     state: RwSignal<AppState>,
     id: EntityId,
     vitals: Memo<Option<Vitals>>,
+    /// Shows the boxes of a character who is up, too, as the paper sheet does.
+    #[prop(default = false)]
+    always: bool,
+    #[prop(default = true)] writable: bool,
 ) -> impl IntoView {
     let saves = Memo::new(move |_| {
         vitals.with(|vitals| {
             vitals
                 .as_ref()
-                .filter(|vitals| vitals.is_down() && vitals.kind == EntityKind::Pc)
+                .filter(|vitals| (always || vitals.is_down()) && vitals.kind == EntityKind::Pc)
                 .and_then(|vitals| vitals.death_saves)
         })
     });
@@ -193,7 +197,7 @@ pub(super) fn DeathSaveBoxes(
                         data-testid=format!("death-{word}")
                         aria-label=format!("Death save {word} {}", index + 1)
                         aria-pressed=(index < count).to_string()
-                        disabled=move || state.with(|state| state.busy)
+                        disabled=move || !writable || state.with(|state| state.busy)
                         on:click=move |_| execute_command(
                             state,
                             CommandDto::SetDeathSaves {
@@ -211,7 +215,7 @@ pub(super) fn DeathSaveBoxes(
         saves.get().map(|saves| {
             view! {
                 <span class="death-saves" data-testid="death-saves">
-                    <span class="label">"Saves"</span>
+                    <span class="label">{if always { "Death saves" } else { "Saves" }}</span>
                     {boxes(saves, true)}
                     <span class="label">"Fails"</span>
                     {boxes(saves, false)}

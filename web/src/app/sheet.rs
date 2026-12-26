@@ -7,6 +7,7 @@ use localtt_core::types::{
     DamageType,
     DiceExpr,
     EntityId,
+    EntityKind,
     InventoryEntry,
     KnownStat,
     ResourceKind,
@@ -31,14 +32,16 @@ use super::{
     inventory::{InventoryAddForm, InventoryRow},
     paper::{ChecksPanel, CoinBoxes, PaperLines},
     rolling::{self, RollValue, roll_check},
-    spells::{SpellPanel, resource_max},
+    spells::{SpellPanel, TrackerRows},
     state::AppState,
+    vitals::{DeathSaveBoxes, LifeBadge, vitals},
 };
 use crate::{
     combat,
     commands::{self},
     editing::{self, ABILITIES},
     format,
+    trackers,
 };
 
 /// The paper sheet of one statblock.
@@ -145,6 +148,12 @@ pub(super) fn StatblockPanel(
         stats.with(|stats| stats.as_ref().and_then(|stats| stats.notes.clone()))
     });
 
+    let vitals = vitals(state, entity_id);
+    let is_character = entity.with_untracked(|entity| {
+        entity
+            .as_ref()
+            .is_some_and(|entity| entity.kind == EntityKind::Pc)
+    });
     let ability_boxes = move || {
         abilities.get().map_or_else(
             || view! { <p class="muted">"Abilities are hidden."</p> }.into_any(),
@@ -203,12 +212,14 @@ pub(super) fn StatblockPanel(
             .filter(|resource| {
                 !matches!(
                     resource.kind,
-                    ResourceKind::SpellSlot { .. } | ResourceKind::PactSlot
+                    ResourceKind::SpellSlot { .. }
+                        | ResourceKind::PactSlot
+                        | ResourceKind::HitDie { .. }
                 )
             })
             .map(|resource| {
                 let maximum = sheet
-                    .with(|sheet| resource_max(&resource, sheet.as_ref()))
+                    .with(|sheet| trackers::resource_max(&resource, sheet.as_ref()))
                     .map_or_else(|| "?".to_owned(), |maximum| maximum.to_string());
                 view! {
                     <div class="line">
@@ -226,20 +237,11 @@ pub(super) fn StatblockPanel(
             .map(|status| view! { <div class="line written">{status.name}</div> })
             .collect_view()
     };
-    let hit_dice = move || {
-        sheet
-            .with(|sheet| {
-                sheet
-                    .as_ref()
-                    .map(|sheet| sheet.sheet.hit_dice.clone())
-                    .unwrap_or_default()
-            })
-            .into_iter()
-            .map(|(sides, count)| {
-                view! { <div class="line">{format!("d{sides}")}<small>{count}</small></div> }
-            })
-            .collect_view()
-    };
+    let hit_dice = Memo::new(move |_| {
+        resources.with(|resources| {
+            sheet.with(|sheet| trackers::hit_die_lines(resources, sheet.as_ref()))
+        })
+    });
     let warnings = move || {
         let warnings = sheet.with(|sheet| {
             sheet
@@ -294,6 +296,15 @@ pub(super) fn StatblockPanel(
                         <div class="stat"><span>"Exhaustion"</span><strong>{exhaustion}</strong></div>
                     </div>
 
+                    {is_character
+                        .then(|| {
+                            view! {
+                                <div class="chips">
+                                    <LifeBadge vitals />
+                                    <DeathSaveBoxes state id=entity_id vitals always=true writable />
+                                </div>
+                            }
+                        })}
                     {writable.then(|| view! { <ActionPanel state entity_id /> })}
 
                     <AttackPanel state entity_id writable rollable=writable attacks manual=manual_attacks inventory />
@@ -326,7 +337,7 @@ pub(super) fn StatblockPanel(
                 <PaperLines testid="traits" lines=traits />
                 <section><h3>"Statuses"</h3>{status_lines}</section>
                 <section data-testid="features"><h3>"Features"</h3><Features state entity_id writable features /></section>
-                <section data-testid="hit-dice"><h3>"Hit dice"</h3>{hit_dice}</section>
+                <section data-testid="hit-dice"><h3>"Hit dice"</h3><TrackerRows state entity_id writable lines=hit_dice /></section>
                 <ExpandedOnly state>
                     <section><h3>"Resources"</h3>{resource_lines}</section>
                 </ExpandedOnly>

@@ -548,21 +548,6 @@ impl SlotDraft {
     }
 }
 
-/// Builds an add-resource command for a slot tracker with `count` slots.
-#[must_use]
-#[inline]
-pub fn add_slot_tracker_command(entity: EntityId, kind: SlotKind, count: i32) -> CommandDto {
-    CommandDto::AddResource {
-        entity,
-        name: kind.name(),
-        kind: kind.resource_kind(),
-        max: Formula::Const(count),
-        current: Some(count),
-        recharge: kind.recharge(),
-        expected_rev: None,
-    }
-}
-
 /// Builds an edit-resource command for a slot tracker.
 ///
 /// `None` leaves that field unchanged. The form omits a maximum it cannot
@@ -1335,19 +1320,6 @@ mod tests {
             .add_command(entity),
             Err("spell level must be between 1 and 9".to_owned())
         );
-        assert_eq!(
-            add_slot_tracker_command(entity, SlotKind::PactSlot, 2),
-            CommandDto::AddResource {
-                entity,
-                name: "Pact slots".to_owned(),
-                kind: ResourceKind::PactSlot,
-                max: Formula::Const(2),
-                current: Some(2),
-                recharge: Recharge::Short,
-                expected_rev: None,
-            }
-        );
-
         let resource = ResourceId::new();
         assert_eq!(
             edit_slot_command(entity, resource, Some("3"), Some("2"), Recharge::Short),

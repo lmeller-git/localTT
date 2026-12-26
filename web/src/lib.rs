@@ -9,6 +9,7 @@ pub mod combat;
 pub mod commands;
 pub mod editing;
 pub mod format;
+pub mod trackers;
 pub mod url;
 
 #[cfg(target_arch = "wasm32")]

@@ -20,7 +20,6 @@ use super::{
     create::CreatureForm,
     detail::{ExpandedOnly, expanded},
     sheet::AttackPanel,
-    spells::resource_max,
     state::{AppState, ConcentrationPrompt},
     vitals::{DeathSaveBoxes, HpBar, LifeBadge, StatusChips, Vitals, vitals},
 };
@@ -28,6 +27,7 @@ use crate::{
     combat::{self, CONDITIONS, HpChange, StatusDraft},
     commands,
     format,
+    trackers,
 };
 
 /// The selected rows; the flag marks a creature that saved for half damage.
@@ -380,7 +380,7 @@ fn TurnCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
                 .flatten()
                 .filter(|resource| !matches!(resource.kind, ResourceKind::HitDie { .. }))
                 .map(|resource| {
-                    let max = resource_max(resource, sheet)
+                    let max = trackers::resource_max(resource, sheet)
                         .map_or_else(|| "?".to_owned(), |max| max.to_string());
                     (
                         resource.id,
@@ -773,9 +773,7 @@ fn BattleRow(
             </div>
             <div class="chips">
                 <LifeBadge vitals />
-                <ExpandedOnly state>
-                    <DeathSaveBoxes state id vitals />
-                </ExpandedOnly>
+                <DeathSaveBoxes state id vitals />
                 <StatusChips state id vitals editable=true />
             </div>
             <details class="battle-more" data-testid="initiative-more">
