@@ -975,6 +975,7 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
         "a creature in the battle must not be offered for clearing"
     );
     browser.click("[data-testid='initiative-advance']").await?;
+    browser.wait_idle().await?;
     browser.click("[data-testid='initiative-clear']").await?;
     browser.wait_idle().await?;
     browser
