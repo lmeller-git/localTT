@@ -239,7 +239,8 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   `AbilityMod`, `Level`, `ClassLevel`, `Add`/`Sub`/`Mul`/`Min`/`Max`/`FloorDiv`,
   and a `Dice { expr }` leaf so timed effects like Bless ("+1d4 to saves") are one
   modifier value.
-- `Condition::{Equipped, Attuned, StatusActive { name }, Custom { name }}`.
+- `Condition::{Equipped, Attuned, StatusActive { name }, Custom { name }, All { of },
+  Any { of }, Not { of }}`; the last three nest.
 - Statuses are the carrier for timed effect modifiers. They are scanned when the
   engine composes a value; a target matches either the concrete stat
   (`save.wis`) or a group (`save`, `check`, `attack`). Two evaluation contexts:

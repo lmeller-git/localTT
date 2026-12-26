@@ -215,6 +215,8 @@ entries only and are never satisfied by features or statuses.
 `StatusActive { name }` matches an unexpired status by name, case-insensitively;
 a timed status is expired when `now >= expires_at` but stays on the sheet (soft
 expiry). `Custom` is unmodeled, is skipped, and warns `UnmodeledCondition`.
+`All`, `Any` and `Not` combine conditions and nest. A `Custom` part only makes the
+whole unmodeled while the other parts leave the answer open.
 
 Warning messages are human text, not a contract. Warnings caused by a source's
 contribution carry that source's element; `OverArmored`, `OverAttunement` and

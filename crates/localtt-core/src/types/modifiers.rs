@@ -151,4 +151,19 @@ pub enum Condition {
         /// The condition name.
         name: String,
     },
+    /// Every one of the conditions holds; an empty list holds.
+    All {
+        /// The conditions.
+        of: Vec<Condition>,
+    },
+    /// At least one of the conditions holds; an empty list does not.
+    Any {
+        /// The conditions.
+        of: Vec<Condition>,
+    },
+    /// The condition does not hold.
+    Not {
+        /// The condition.
+        of: Box<Condition>,
+    },
 }
