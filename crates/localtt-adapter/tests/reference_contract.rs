@@ -17,6 +17,7 @@ use localtt_adapter::reference::{
     CURRENT_SNAPSHOT_VERSION,
     FixtureSource,
     IndexedSources,
+    LayeredSources,
     SourceSnapshot,
     import::ImportReport,
     write_source,
@@ -609,7 +610,9 @@ fn a_pack_is_layered_beside_the_shipped_source() {
     let (shipped, user) = layers();
     write_source(user.path(), &other_namespace_snapshot()).expect("the pack writes");
 
-    let (source, skipped) = IndexedSources::layered(shipped.path(), user.path());
+    let LayeredSources {
+        source, skipped, ..
+    } = IndexedSources::layered(shipped.path(), user.path());
 
     assert!(skipped.is_empty(), "{skipped:?}");
     assert_eq!(namespaces(&source), ["fixture", "pack.other"]);
@@ -626,7 +629,9 @@ fn a_user_namespace_replaces_the_shipped_one_unless_it_is_broken() {
     let kept = own.entries[0].id.clone();
     write_source(user.path(), &own).expect("the snapshot writes");
 
-    let (source, skipped) = IndexedSources::layered(shipped.path(), user.path());
+    let LayeredSources {
+        source, skipped, ..
+    } = IndexedSources::layered(shipped.path(), user.path());
     assert!(skipped.is_empty(), "{skipped:?}");
     assert_eq!(namespaces(&source), ["fixture"]);
     assert!(source.get(&kept).expect("a lookup").is_some());
@@ -639,7 +644,9 @@ fn a_user_namespace_replaces_the_shipped_one_unless_it_is_broken() {
     );
 
     fs::write(user.path().join("fixture/index.json"), "{").expect("a broken index");
-    let (source, skipped) = IndexedSources::layered(shipped.path(), user.path());
+    let LayeredSources {
+        source, skipped, ..
+    } = IndexedSources::layered(shipped.path(), user.path());
     assert_eq!(skipped.len(), 1);
     assert!(
         source
@@ -656,7 +663,9 @@ fn a_pack_with_a_damaged_entry_is_left_out_and_search_keeps_working() {
     write_source(user.path(), &other_namespace_snapshot()).expect("the pack writes");
     fs::write(user.path().join("pack.other/entries.jsonl"), "{}\n").expect("a damaged body");
 
-    let (source, skipped) = IndexedSources::layered(shipped.path(), user.path());
+    let LayeredSources {
+        source, skipped, ..
+    } = IndexedSources::layered(shipped.path(), user.path());
 
     assert_eq!(namespaces(&source), ["fixture"]);
     assert_eq!(skipped.len(), 1);
@@ -673,7 +682,9 @@ fn a_misnamed_directory_is_reported_and_backups_are_not() {
     }
     fs::write(user.path().join("notes.txt"), "a file").expect("a file");
 
-    let (source, skipped) = IndexedSources::layered(shipped.path(), user.path());
+    let LayeredSources {
+        source, skipped, ..
+    } = IndexedSources::layered(shipped.path(), user.path());
 
     assert_eq!(namespaces(&source), ["fixture"]);
     assert_eq!(skipped.len(), 1, "{skipped:?}");

@@ -1238,6 +1238,15 @@ Design and rationale: the approved content design; the as-built pipeline is in
   description, so one damaged body would fail it for all sources. Running without the
   SRD is no longer possible; nobody asked for it. Amends `CONTENT-14`, which still holds
   for the strict loader. -- Accepted (2026-12-26).
+- **CONTENT-19: packs are folders of Markdown files with TOML facts, and `replaces` is
+  settled when they load.** -- The layout `CONTENT-8` left open; see
+  [`packs.md`](packs.md). A broken file is left out alone, because one typo should not
+  take a whole pack off the sheets. A replacement redirects the id and never rewrites a
+  sheet, so removing the pack undoes it. Two packs that replace the same entry are ranked
+  by `order.toml`, else by name with a startup warning; entries are never merged.
+  `dm_only` hides an entry from players until one of their sheets links to it. It does
+  not stop a player who guesses the id from adding it; the DM would see that on the
+  sheet. -- Accepted (2026-12-26).
 
 ## Builders and test ergonomics
 

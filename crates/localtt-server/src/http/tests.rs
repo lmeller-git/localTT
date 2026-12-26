@@ -38,16 +38,30 @@ use axum::{
 };
 use futures_util::StreamExt;
 use localtt_adapter::{
-    reference::FixtureSource,
+    reference::{FixtureSource, IndexedSources},
     rng::ChaChaRng,
     store::{MemoryStore, StoreBackup},
 };
 use localtt_core::{
     builders::{CampaignBuilder, StatblockBuilder},
-    types::{Abilities, AnyEntity, Campaign, EntityId, EntityKind, PlayerId},
+    types::{
+        Abilities,
+        AnyEntity,
+        Campaign,
+        ClassLevel,
+        ClassLevelId,
+        ContentRef,
+        EntityId,
+        EntityKind,
+        InventoryItem,
+        ItemState,
+        PlayerId,
+        RefId,
+        RefOrText,
+    },
 };
 use localtt_engine::{
-    commands::Command,
+    commands::{Command, StatblockEdit},
     content::ReferenceSource,
     ports::store::{CampaignSnapshot, CampaignStore, StatePatch, StoreFault},
 };
@@ -125,6 +139,10 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(Arc::new(FixtureSource::new()))
+}
+
+fn fixture_with(content: Arc<dyn ReferenceSource>) -> Fixture {
     let mut builder = CampaignBuilder::new("Curse of the Vault");
     let dm = builder.dm("Dungeon Master");
     let owner = builder.player("Owner");
@@ -165,7 +183,6 @@ fn fixture() -> Fixture {
         inner: store,
         syncs: Arc::clone(&syncs),
     };
-    let content: Arc<dyn ReferenceSource> = Arc::new(FixtureSource::new());
     let app = AppHandle::start(
         store,
         VerifiedSnapshot::new(snapshot).expect("the fixture roster is indexable"),
@@ -586,6 +603,121 @@ async fn reference_search_entry_and_sources_are_available() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["code"], "malformed");
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn dm_only_entries_reach_a_player_once_their_sheet_links_to_them() {
+    let data = tempfile::tempdir().expect("a temporary directory");
+    let pack = data.path().join("pack.home");
+    for folder in ["items", "classes"] {
+        fs::create_dir_all(pack.join(folder)).expect("the pack folders");
+    }
+    fs::write(pack.join("pack.toml"), "name = \"Home\"").expect("the manifest");
+    fs::write(
+        pack.join("classes/seer.md"),
+        "+++\nname = \"Seer\"\ndm_only = true\nhit_die = \"d6\"\n+++\nIt sees.",
+    )
+    .expect("the class");
+    for (slug, facts) in [("idol", "dm_only = true"), ("idol-copy", "")] {
+        fs::write(
+            pack.join(format!("items/{slug}.md")),
+            format!("+++\nname = \"Idol\"\n{facts}\n+++\nIt hums."),
+        )
+        .expect("the entry");
+    }
+    let layered = IndexedSources::layered(&data.path().join("none"), data.path());
+    let fixture = fixture_with(Arc::new(layered.source));
+    let search = "/api/v1/reference/search?q=idol&limit=1";
+    let idol = "/api/v1/reference/pack.home:item/idol";
+
+    let (_, hits) = send(&fixture.router, auth_request(Method::GET, search)).await;
+    assert_eq!(hits[0]["id"], "pack.home:item/idol", "the DM finds it");
+    let (status, _) = send(&fixture.router, auth_request(Method::GET, idol)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (_, hits) = send(
+        &fixture.router,
+        player_request(Method::GET, search, PLAYER_TOKEN),
+    )
+    .await;
+    assert_eq!(hits.as_array().expect("hits").len(), 1);
+    assert_eq!(hits[0]["id"], "pack.home:item/idol-copy");
+    let (status, _) = send(
+        &fixture.router,
+        player_request(Method::GET, idol, PLAYER_TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    for command in [
+        Command::AddInventoryItem {
+            entity: fixture.entity,
+            item: Box::new(InventoryItem::Ref(ContentRef {
+                id: RefId::parse("pack.home:item/idol").expect("a literal id"),
+                name: "Idol".to_owned(),
+            })),
+            qty: 1,
+            state: ItemState::Carried,
+            attuned: false,
+            notes: String::new(),
+            expected_rev: None,
+        },
+        Command::TransferEntity {
+            entity: fixture.entity,
+            recipient: fixture.owner,
+            expected_rev: None,
+        },
+    ] {
+        fixture
+            .app
+            .execute(fixture.actor, command)
+            .await
+            .expect("the DM hands the sheet over");
+    }
+    let (status, body) = send(
+        &fixture.router,
+        player_request(Method::GET, idol, PLAYER_TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["description"], "It hums.");
+
+    let seer = "/api/v1/reference/pack.home:class/seer";
+    let read_seer = || player_request(Method::GET, seer, PLAYER_TOKEN);
+    let (status, _) = send(&fixture.router, read_seer()).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "another hidden entry stays so"
+    );
+    let levels = vec![ClassLevel {
+        id: ClassLevelId::new(),
+        class: RefOrText::Ref(ContentRef {
+            id: RefId::parse("pack.home:class/seer").expect("a literal id"),
+            name: "Seer".to_owned(),
+        }),
+        level: 1,
+        subclass: None,
+        hit_die: None,
+        caster: None,
+    }];
+    let edit = Command::EditStatblock {
+        entity: fixture.entity,
+        edit: Box::new(StatblockEdit {
+            levels: Some(levels),
+            ..StatblockEdit::default()
+        }),
+        expected_rev: None,
+    };
+    fixture
+        .app
+        .execute(fixture.actor, edit)
+        .await
+        .expect("the DM sets the class");
+    let (status, _) = send(&fixture.router, read_seer()).await;
+    assert_eq!(status, StatusCode::OK, "a class on the sheet can be read");
 
     fixture.app.shutdown().await.expect("the actor stops");
 }

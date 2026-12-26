@@ -16,9 +16,17 @@ use std::{
 };
 
 use localtt_adapter::store::StoreBackup;
-use localtt_core::types::{EntityId, FeedEntryId, PlayerId, RefId, TokenHash};
+use localtt_core::types::{
+    EntityId,
+    FeedEntryId,
+    InventoryItem,
+    PlayerId,
+    RefId,
+    RefOrText,
+    TokenHash,
+};
 use localtt_engine::{
-    authz::{self, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
+    authz::{self, CampaignView, EntityView, EntityViewBody, FeedEntryView, RosterAdminEntry},
     commands::{Command, CommandEnv, Event},
     content::{
         ContentEntry,
@@ -85,6 +93,25 @@ pub struct ContentQuery {
     pub kinds: Vec<ContentKind>,
     /// Maximum hits requested; zero yields no hits.
     pub limit: usize,
+    /// Whether the hits may include entries hidden from players.
+    pub dm_only: bool,
+}
+
+/// Whether the sheet lists `id` as an item or a class.
+fn links_to(entity: &EntityView, id: &RefId) -> bool {
+    let Some(EntityViewBody::Statblock(sheet)) = &entity.body else {
+        return false;
+    };
+    let items =
+        sheet.inventory.iter().flatten().any(
+            |entry| matches!(&entry.item, InventoryItem::Ref(reference) if reference.id == *id),
+        );
+    items
+        || sheet
+            .levels
+            .iter()
+            .flatten()
+            .any(|line| matches!(&line.class, RefOrText::Ref(reference) if reference.id == *id))
 }
 
 /// The single async seam over the actor.
@@ -283,12 +310,19 @@ impl AppHandle {
     ) -> Result<Vec<ContentSummary>, AppError> {
         let content = Arc::clone(&self.inner.content);
         tokio::task::spawn_blocking(move || {
+            let limit = query.limit.min(CONTENT_LIMIT);
             let search = SearchQuery {
                 text: &query.text,
                 kinds: &query.kinds,
-                limit: query.limit.min(CONTENT_LIMIT),
+                // Hidden hits must not take places, or a short list gives them away.
+                limit: if query.dm_only { limit } else { usize::MAX },
             };
-            content.search(&search)
+            let mut hits = content.search(&search)?;
+            if !query.dm_only {
+                hits.retain(|hit| !content.is_dm_only(&hit.id));
+                hits.truncate(limit);
+            }
+            Ok(hits)
         })
         .await
         .map_err(|_| AppError::ContentTask)?
@@ -311,6 +345,27 @@ impl AppHandle {
             .await
             .map_err(|_| AppError::ContentTask)?
             .map_err(AppError::Content)
+    }
+
+    /// Whether `viewer`, who is not the DM, may read the entry behind `id`.
+    ///
+    /// A DM-only entry is readable once one of the viewer's own sheets links to
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// Propagates the entity-list refusal; [`AppError::ActorGone`] when the actor
+    /// is no longer running.
+    #[inline]
+    pub async fn player_may_read(&self, viewer: PlayerId, id: &RefId) -> Result<bool, AppError> {
+        if !self.inner.content.is_dm_only(id) {
+            return Ok(true);
+        }
+        let entities = self.list_entities(viewer).await?;
+        Ok(entities
+            .iter()
+            .filter(|entity| entity.owner == viewer)
+            .any(|entity| links_to(entity, id)))
     }
 
     /// Every loaded reference source, in load order.
@@ -1114,9 +1169,7 @@ mod tests {
 
     fn hp(view: &EntityView) -> i32 {
         match view.body.as_ref().expect("a visible body") {
-            authz::EntityViewBody::Statblock(body) => {
-                body.hp.as_ref().expect("HP is visible").current
-            }
+            EntityViewBody::Statblock(body) => body.hp.as_ref().expect("HP is visible").current,
             _ => panic!("expected a statblock view"),
         }
     }
@@ -1515,6 +1568,7 @@ mod tests {
             text: "fire".to_owned(),
             kinds: vec![ContentKind::Spell],
             limit: 10,
+            dm_only: false,
         };
 
         let hits = app

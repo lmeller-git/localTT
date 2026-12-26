@@ -6,14 +6,19 @@
 
 use std::{path::Path, sync::Arc};
 
-use localtt_adapter::reference::{IndexedSources, SHIPPED_DATA_ROOT, SkippedSource};
+use localtt_adapter::reference::{
+    IndexedSources,
+    LayeredSources,
+    SHIPPED_DATA_ROOT,
+    SkippedSource,
+};
 use localtt_engine::content::ReferenceSource;
 
 /// The loaded content source plus its startup warnings.
 pub(super) struct RuntimeContent {
     /// The shared source handed to [`super::ServerEnv`].
     pub(super) source: Arc<dyn ReferenceSource>,
-    /// One line per source that was left out.
+    /// One line per thing that was left out or needs a look.
     pub(super) warnings: Vec<String>,
 }
 
@@ -26,10 +31,18 @@ pub(super) fn load(reference_dir: &Path) -> RuntimeContent {
 
 /// Layers `reference_dir` over `shipped`.
 fn load_over(shipped: &Path, reference_dir: &Path) -> RuntimeContent {
-    let (source, skipped) = IndexedSources::layered(shipped, reference_dir);
+    let LayeredSources {
+        source,
+        skipped,
+        notes,
+    } = IndexedSources::layered(shipped, reference_dir);
     RuntimeContent {
         source: Arc::new(source),
-        warnings: skipped.iter().map(warning).collect(),
+        warnings: skipped
+            .iter()
+            .map(warning)
+            .chain(notes.into_iter().map(|note| format!("content: {note}")))
+            .collect(),
     }
 }
 

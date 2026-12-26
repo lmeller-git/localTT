@@ -1,0 +1,560 @@
+//! The reader for packs written by hand (`docs/packs.md`).
+//!
+//! A pack is a namespace directory with a `pack.toml` and one Markdown file per
+//! entry, whose facts are TOML between two `+++` lines.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::{Path, PathBuf},
+};
+
+use localtt_core::{
+    dice,
+    types::{
+        Ability,
+        ArmorProperties,
+        CasterProgression,
+        Condition,
+        DamageType,
+        DiceExpr,
+        Ext,
+        Formula,
+        InlineItem,
+        ItemKind,
+        ItemProperties,
+        Modifier,
+        ModifierOp,
+        Namespace,
+        RefId,
+        ShieldProperties,
+        StatKey,
+        WeaponProperties,
+        WeaponTag,
+    },
+};
+use localtt_engine::content::{
+    ClassData,
+    ClassSpellcasting,
+    ContentData,
+    ContentEntry,
+    ContentFault,
+    ContentKind,
+    ContentSummary,
+    Provenance,
+};
+use serde::Deserialize;
+use toml::Value;
+
+use crate::reference::{
+    index::SkippedSource,
+    measures::{cost, weight_oz},
+    source::SnapshotReader,
+};
+
+/// The file that makes a directory a pack.
+pub(crate) const PACK_FILE: &str = "pack.toml";
+
+/// The line around the facts of an entry.
+const FENCE: &str = "+++";
+
+/// The folders that hold entries, and the kind each one gives them.
+const FOLDERS: [(&str, ContentKind); 2] = [
+    ("classes", ContentKind::Class),
+    ("items", ContentKind::Item),
+];
+
+/// The dice a class can have as its hit die.
+const HIT_DICE: [&str; 6] = ["d4", "d6", "d8", "d10", "d12", "d20"];
+
+/// A pack as read from disk.
+pub(crate) struct Pack {
+    /// Who made it.
+    pub(crate) provenance: Provenance,
+    /// The entries that parsed, ascending by id.
+    pub(crate) entries: Vec<ContentEntry>,
+    /// Each replaced id with the entries of this pack that claim it.
+    pub(crate) replaces: BTreeMap<RefId, Vec<RefId>>,
+    /// The entries hidden from players.
+    pub(crate) dm_only: BTreeSet<RefId>,
+}
+
+/// `pack.toml`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    name: String,
+    #[serde(default)]
+    author: String,
+    #[serde(default)]
+    license: String,
+}
+
+/// The facts every kind of entry can have.
+struct Common {
+    name: String,
+    replaces: Option<RefId>,
+    dm_only: bool,
+}
+
+/// The facts of a class file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClassFacts {
+    name: String,
+    replaces: Option<String>,
+    #[serde(default)]
+    dm_only: bool,
+    hit_die: Option<String>,
+    saves: Option<Vec<Ability>>,
+    spellcasting: Option<SpellcastingFacts>,
+}
+
+/// How a class casts.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpellcastingFacts {
+    ability: Ability,
+    slots: CasterProgression,
+}
+
+/// The facts of an item file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ItemFacts {
+    name: String,
+    replaces: Option<String>,
+    #[serde(default)]
+    dm_only: bool,
+    kind: Option<ItemKind>,
+    #[serde(default)]
+    attunement: bool,
+    weight: Option<String>,
+    cost: Option<String>,
+    weapon: Option<WeaponFacts>,
+    armor: Option<ArmorFacts>,
+    shield: Option<ShieldFacts>,
+    #[serde(default)]
+    bonus: Vec<BonusFacts>,
+}
+
+/// The weapon table of an item.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WeaponFacts {
+    damage: Option<String>,
+    #[serde(rename = "type")]
+    damage_type: Option<DamageType>,
+    versatile: Option<String>,
+    range: Option<(i32, i32)>,
+    #[serde(default)]
+    tags: Vec<WeaponTag>,
+}
+
+/// The armor table of an item.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ArmorFacts {
+    ac: i32,
+    max_dex: Option<i32>,
+    strength: Option<i32>,
+    #[serde(default)]
+    stealth_disadvantage: bool,
+}
+
+/// The shield table of an item.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShieldFacts {
+    ac: i32,
+}
+
+/// One bonus of an item.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BonusFacts {
+    to: String,
+    add: i32,
+    when: Option<Value>,
+}
+
+/// Reads the pack in `dir`. A file that does not parse is left out and recorded
+/// in `skipped`, so one typo does not take the whole pack away.
+///
+/// A missing or malformed `pack.toml` is an error: nothing of the pack loads.
+pub(crate) fn read_pack(
+    dir: &Path,
+    namespace: &Namespace,
+    skipped: &mut Vec<SkippedSource>,
+) -> Result<Pack, ContentFault> {
+    let provenance = provenance(&dir.join(PACK_FILE), namespace)?;
+    let mut pack = Pack {
+        provenance,
+        entries: Vec::new(),
+        replaces: BTreeMap::new(),
+        dm_only: BTreeSet::new(),
+    };
+    for path in markdown_files(dir, skipped) {
+        if let Err(message) = pack.add(dir, &path) {
+            skipped.push(SkippedSource {
+                path,
+                fault: ContentFault::Corrupt { message },
+            });
+        }
+    }
+    pack.entries.sort_by(|left, right| left.id.cmp(&right.id));
+    Ok(pack)
+}
+
+impl SnapshotReader for Pack {
+    #[inline]
+    fn provenance(&self) -> &Provenance {
+        &self.provenance
+    }
+
+    #[inline]
+    fn summaries(&self) -> Result<Vec<ContentSummary>, ContentFault> {
+        Ok(self
+            .entries
+            .iter()
+            .map(|entry| ContentSummary {
+                id: entry.id.clone(),
+                kind: entry.kind,
+                name: entry.name.clone(),
+            })
+            .collect())
+    }
+
+    #[inline]
+    fn entry(&self, id: &RefId) -> Result<Option<ContentEntry>, ContentFault> {
+        let found = self.entries.binary_search_by(|entry| entry.id.cmp(id));
+        Ok(found.ok().map(|position| self.entries[position].clone()))
+    }
+
+    #[inline]
+    fn aliases(&self) -> Result<Vec<(RefId, RefId)>, ContentFault> {
+        Ok(Vec::new())
+    }
+}
+
+impl Pack {
+    /// Reads the entry at `path` and adds it.
+    fn add(&mut self, dir: &Path, path: &Path) -> Result<(), String> {
+        let kind = kind_of(dir, path)?;
+        let slug = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or_default();
+        let id = RefId::parse(&format!(
+            "{}:{}/{slug}",
+            self.provenance.namespace,
+            kind.as_str()
+        ))
+        .map_err(|_| "the file name must be lower-case letters, digits and dashes".to_owned())?;
+        let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+        let (facts, description) = split(&text)?;
+        let (common, data) = match kind {
+            ContentKind::Class => class(facts)?,
+            _ => item(facts, &description)?,
+        };
+        if let Some(target) = common.replaces {
+            if target == id {
+                return Err("an entry cannot replace itself".to_owned());
+            }
+            if target.kind() != kind.as_str() {
+                return Err(format!(
+                    "replaces: {target} is not of kind {}",
+                    kind.as_str()
+                ));
+            }
+            self.replaces.entry(target).or_default().push(id.clone());
+        }
+        if common.dm_only {
+            self.dm_only.insert(id.clone());
+        }
+        self.entries.push(ContentEntry {
+            id,
+            kind,
+            name: common.name,
+            description,
+            data,
+            provenance: self.provenance.clone(),
+            needs_review: false,
+            review_notes: Vec::new(),
+            ext: Ext::default(),
+        });
+        Ok(())
+    }
+}
+
+fn provenance(path: &Path, namespace: &Namespace) -> Result<Provenance, ContentFault> {
+    let text = fs::read_to_string(path).map_err(|error| ContentFault::Unavailable {
+        message: format!("{}: {error}", path.display()),
+    })?;
+    let manifest: Manifest = toml::from_str(&text).map_err(|error| ContentFault::Corrupt {
+        message: format!("{}: {error}", path.display()),
+    })?;
+    Ok(Provenance {
+        namespace: namespace.clone(),
+        source: manifest.name,
+        source_revision: String::new(),
+        license: manifest.license,
+        attribution: manifest.author,
+        url: None,
+    })
+}
+
+/// Every Markdown file one folder down, ascending. Other files are ignored: they
+/// are pictures and the like.
+fn markdown_files(dir: &Path, skipped: &mut Vec<SkippedSource>) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut folders = vec![dir.to_path_buf()];
+    folders.extend(
+        children(dir, skipped)
+            .into_iter()
+            .filter(|path| path.is_dir()),
+    );
+    for folder in folders {
+        found.extend(children(&folder, skipped).into_iter().filter(|path| {
+            path.is_file() && path.extension().is_some_and(|extension| extension == "md")
+        }));
+    }
+    found.retain(|path| path.file_name().is_some_and(|name| name != "README.md"));
+    found.sort();
+    found
+}
+
+fn children(dir: &Path, skipped: &mut Vec<SkippedSource>) -> Vec<PathBuf> {
+    let read = fs::read_dir(dir).and_then(|items| {
+        items
+            .map(|item| item.map(|item| item.path()))
+            .collect::<Result<Vec<_>, _>>()
+    });
+    read.unwrap_or_else(|error| {
+        skipped.push(SkippedSource {
+            path: dir.to_path_buf(),
+            fault: ContentFault::Unavailable {
+                message: error.to_string(),
+            },
+        });
+        Vec::new()
+    })
+}
+
+fn kind_of(dir: &Path, path: &Path) -> Result<ContentKind, String> {
+    let folder = path.strip_prefix(dir).ok().and_then(Path::parent);
+    FOLDERS
+        .iter()
+        .find(|(name, _)| folder == Some(Path::new(name)))
+        .map(|(_, kind)| *kind)
+        .ok_or_else(|| "entries go in the folder classes or items".to_owned())
+}
+
+/// Splits a file into its facts and its description. The facts keep the line break
+/// after the opening fence, so that errors count lines as the file does.
+fn split(text: &str) -> Result<(&str, String), String> {
+    let missing = || format!("the file must start with facts between two {FENCE} lines");
+    let text = text.trim_start_matches('\u{feff}');
+    let (first, rest) = text.split_once('\n').ok_or_else(missing)?;
+    if first.trim_end() != FENCE {
+        return Err(missing());
+    }
+    let mut start = 0;
+    for line in rest.split_inclusive('\n') {
+        if line.trim_end() == FENCE {
+            let description = rest[start + line.len()..].trim().replace("\r\n", "\n");
+            return Ok((&text[first.len()..=first.len() + start], description));
+        }
+        start += line.len();
+    }
+    Err(missing())
+}
+
+fn common(name: String, replaces: Option<String>, dm_only: bool) -> Result<Common, String> {
+    if name.trim().is_empty() {
+        return Err("name is empty".to_owned());
+    }
+    let replaces = replaces
+        .map(|raw| {
+            RefId::parse(&raw).map_err(|_| {
+                format!("replaces: {raw:?} is not an id such as srd2014:item/ring-of-protection")
+            })
+        })
+        .transpose()?;
+    Ok(Common {
+        name,
+        replaces,
+        dm_only,
+    })
+}
+
+fn class(facts: &str) -> Result<(Common, ContentData), String> {
+    let facts: ClassFacts = toml::from_str(facts).map_err(|error| error.to_string())?;
+    let data = match facts.hit_die {
+        Some(raw) => ContentData::Class(ClassData {
+            hit_die: hit_die(&raw)?,
+            saves: facts.saves.unwrap_or_default(),
+            spellcasting: facts.spellcasting.map(|casting| ClassSpellcasting {
+                ability: casting.ability,
+                progression: casting.slots,
+            }),
+        }),
+        None if facts.saves.is_some() || facts.spellcasting.is_some() => {
+            return Err("a class with saves or spellcasting also needs a hit_die".to_owned());
+        }
+        None => ContentData::Text,
+    };
+    Ok((common(facts.name, facts.replaces, facts.dm_only)?, data))
+}
+
+fn hit_die(raw: &str) -> Result<u8, String> {
+    HIT_DICE
+        .contains(&raw)
+        .then(|| raw[1..].parse().ok())
+        .flatten()
+        .ok_or_else(|| format!("hit_die: {raw:?} is not one of {}", HIT_DICE.join(", ")))
+}
+
+fn item(facts: &str, description: &str) -> Result<(Common, ContentData), String> {
+    let facts: ItemFacts = toml::from_str(facts).map_err(|error| error.to_string())?;
+    let common = common(facts.name, facts.replaces, facts.dm_only)?;
+    let properties = properties(facts.weapon, facts.armor, facts.shield)?;
+    let implied = properties.as_ref().map(|properties| match properties {
+        ItemProperties::Weapon(_) => ItemKind::Weapon,
+        ItemProperties::Armor(_) => ItemKind::Armor,
+        ItemProperties::Shield(_) => ItemKind::Shield,
+    });
+    if let (Some(kind), Some(implied)) = (facts.kind, implied)
+        && kind != implied
+    {
+        return Err("kind does not fit the weapon, armor or shield table".to_owned());
+    }
+    let data = ContentData::Item(InlineItem {
+        name: common.name.clone(),
+        description: description.to_owned(),
+        kind: facts.kind.or(implied).unwrap_or(ItemKind::Other),
+        requires_attunement: facts.attunement,
+        weight_oz: measure("weight", facts.weight, "\"3 lb\" or \"8 oz\"", weight_oz)?,
+        value: measure("cost", facts.cost, "\"15 gp\"", cost)?,
+        properties,
+        modifiers: facts
+            .bonus
+            .into_iter()
+            .map(bonus)
+            .collect::<Result<_, _>>()?,
+        resource: None,
+        ext: Ext::default(),
+    });
+    Ok((common, data))
+}
+
+fn measure<T>(
+    field: &str,
+    raw: Option<String>,
+    example: &str,
+    parse: fn(&str) -> Option<T>,
+) -> Result<Option<T>, String> {
+    raw.map(|raw| parse(&raw).ok_or_else(|| format!("{field}: {raw:?} is not like {example}")))
+        .transpose()
+}
+
+fn properties(
+    weapon: Option<WeaponFacts>,
+    armor: Option<ArmorFacts>,
+    shield: Option<ShieldFacts>,
+) -> Result<Option<ItemProperties>, String> {
+    Ok(match (weapon, armor, shield) {
+        (None, None, None) => None,
+        (Some(weapon), None, None) => Some(ItemProperties::Weapon(WeaponProperties {
+            damage: roll("damage", weapon.damage)?,
+            damage_type: weapon.damage_type,
+            range_ft: weapon.range,
+            versatile_damage: roll("versatile", weapon.versatile)?,
+            tags: weapon.tags,
+        })),
+        (None, Some(armor), None) => Some(ItemProperties::Armor(ArmorProperties {
+            base_ac: armor.ac,
+            max_dex_bonus: armor.max_dex,
+            stealth_disadvantage: armor.stealth_disadvantage,
+            strength_requirement: armor.strength,
+        })),
+        (None, None, Some(shield)) => Some(ItemProperties::Shield(ShieldProperties {
+            ac_bonus: shield.ac,
+        })),
+        _ => return Err("an item is a weapon, armor or a shield, not several".to_owned()),
+    })
+}
+
+fn roll(field: &str, raw: Option<String>) -> Result<Option<DiceExpr>, String> {
+    raw.map(|raw| dice::parse(&raw).map_err(|error| format!("{field}: {raw:?}: {error}")))
+        .transpose()
+}
+
+fn bonus(facts: BonusFacts) -> Result<Modifier, String> {
+    // A custom key parses but changes nothing, so here it can only be a typo.
+    let target = match StatKey::parse(&facts.to) {
+        Ok(known @ StatKey::Known(_)) => known,
+        Ok(StatKey::Custom(_)) | Err(_) => {
+            return Err(format!("to: {:?} is not a number on the sheet", facts.to));
+        }
+    };
+    Ok(Modifier {
+        target,
+        op: ModifierOp::Add {
+            value: Formula::Const(facts.add),
+        },
+        when: facts.when.as_ref().map(condition).transpose()?,
+        note: None,
+    })
+}
+
+/// Reads a condition: a word, a list that must all hold, or a table with one of
+/// `all`, `any`, `not` and `status`.
+fn condition(value: &Value) -> Result<Condition, String> {
+    let unknown = || {
+        format!(
+            "when: {value} is not \"attuned\", \"equipped\", a list, or a table with one of \
+             all, any, not, status"
+        )
+    };
+    match value {
+        Value::String(word) => match word.as_str() {
+            "attuned" => Ok(Condition::Attuned),
+            "equipped" => Ok(Condition::Equipped),
+            _ => Err(unknown()),
+        },
+        Value::Array(parts) => Ok(Condition::All {
+            of: conditions(parts)?,
+        }),
+        Value::Table(table) => {
+            let mut fields = table.iter();
+            let (Some((key, value)), None) = (fields.next(), fields.next()) else {
+                return Err(unknown());
+            };
+            match (key.as_str(), value) {
+                ("all", Value::Array(parts)) => Ok(Condition::All {
+                    of: conditions(parts)?,
+                }),
+                ("any", Value::Array(parts)) => Ok(Condition::Any {
+                    of: conditions(parts)?,
+                }),
+                ("not", part) => Ok(Condition::Not {
+                    of: Box::new(condition(part)?),
+                }),
+                ("status", Value::String(name)) => {
+                    Ok(Condition::StatusActive { name: name.clone() })
+                }
+                _ => Err(unknown()),
+            }
+        }
+        _ => Err(unknown()),
+    }
+}
+
+/// The parts of a combination; an empty one is a mistake.
+fn conditions(parts: &[Value]) -> Result<Vec<Condition>, String> {
+    if parts.is_empty() {
+        return Err("when: a list of conditions is empty".to_owned());
+    }
+    parts.iter().map(condition).collect()
+}

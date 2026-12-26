@@ -494,6 +494,7 @@ struct ReferenceSearchQuery {
 
 async fn reference_search(
     State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
     query: Result<Query<ReferenceSearchQuery>, QueryRejection>,
 ) -> Result<Json<Vec<ContentSummaryDto>>, ErrorResponse> {
     let Query(query) = query.map_err(|_| ProtocolErrorResponse::malformed())?;
@@ -504,6 +505,7 @@ async fn reference_search(
             text: query.q.unwrap_or_default(),
             kinds,
             limit: query.limit.unwrap_or(20),
+            dm_only: viewer.role == Role::Dm,
         })
         .await
         .map_err(ErrorResponse::from)?;
@@ -525,10 +527,20 @@ async fn reference_sources(
 
 async fn reference_entry(
     State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<ContentEntryDto>, ErrorResponse> {
     let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
     let id = RefId::parse(&raw).map_err(|_| ProtocolErrorResponse::malformed())?;
+    if viewer.role != Role::Dm
+        && !state
+            .app
+            .player_may_read(viewer.id, &id)
+            .await
+            .map_err(ErrorResponse::from)?
+    {
+        return Err(ProtocolErrorResponse::not_found().into());
+    }
     let entry = state
         .app
         .content_entry(&id)

@@ -8,9 +8,11 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Homebrew packs** (`CONTENT-8`)
-   - Settle the file format first. Classes and items, replacing an SRD entry (the Ring
-     of Protection with its bonus), and entries only the DM can see.
+Both are described in [`docs/drafts/homebrew-pack`](docs/drafts/homebrew-pack/README.md).
+
+1. **Items nobody has identified**: the player sees a plain name and look, the bonuses
+   still count, and only the DM can reveal the item.
+2. **Pictures and formatted text** in entries: Markdown, pictures and files from a pack.
 
 ## Later
 

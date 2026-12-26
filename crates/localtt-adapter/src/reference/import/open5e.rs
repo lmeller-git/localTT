@@ -43,6 +43,7 @@ use serde_json::Value;
 
 use crate::reference::{
     import::{ImportError, ImportReport, Importer},
+    measures::{cost, digits, weight_oz},
     snapshot::SourceSnapshot,
 };
 
@@ -1053,48 +1054,6 @@ fn parse_measures(record: &Value) -> Measures {
     }
 }
 
-/// Parses `<n> lb.`, `<num>/<den> lb.` (exact ounces) or `<n> oz.`; a value
-/// that does not match, or whose conversion overflows, is `None`.
-fn weight_oz(raw: &str) -> Option<i32> {
-    if let Some(pounds) = raw.strip_suffix(" lb.") {
-        if let Some((num, den)) = pounds.split_once('/') {
-            let scaled = digits(num)?.checked_mul(16)?;
-            let den = digits(den)?;
-            if den == 0 || scaled % den != 0 {
-                return None;
-            }
-            return Some(scaled / den);
-        }
-        return digits(pounds)?.checked_mul(16);
-    }
-    digits(raw.strip_suffix(" oz.")?)
-}
-
-/// Parses `<n> <cp|sp|ep|gp|pp>`.
-fn cost(raw: &str) -> Option<Coins> {
-    let (amount, unit) = raw.split_once(' ')?;
-    let amount = digits(amount)?;
-    let mut coins = Coins::default();
-    match unit {
-        "cp" => coins.cp = amount,
-        "sp" => coins.sp = amount,
-        "ep" => coins.ep = amount,
-        "gp" => coins.gp = amount,
-        "pp" => coins.pp = amount,
-        _ => return None,
-    }
-    Some(coins)
-}
-
-/// Parses non-negative ASCII digits only: signs, spaces and separators do not
-/// match the source patterns.
-fn digits(raw: &str) -> Option<i32> {
-    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    raw.parse().ok()
-}
-
 /// Classifies a magic item by its `type` prefix.
 fn magic_item_kind(item_type: &str) -> ItemKind {
     if item_type.starts_with("Weapon") {
@@ -1303,7 +1262,6 @@ mod tests {
         armor_dex_cap,
         armor_stealth,
         class_data,
-        cost,
         damage_type,
         level_label,
         optional_i32,
@@ -1314,7 +1272,6 @@ mod tests {
         weapon_damage,
         weapon_damage_type,
         weapon_tags,
-        weight_oz,
     };
     use crate::reference::import::{ImportError, Importer};
 
@@ -2380,35 +2337,6 @@ mod tests {
             None
         );
         assert_eq!(notes.len(), 2);
-    }
-
-    #[test]
-    fn measures_parse_the_pinned_shapes() {
-        assert_eq!(weight_oz("6 lb."), Some(96));
-        assert_eq!(weight_oz("1/4 lb."), Some(4));
-        assert_eq!(weight_oz("3 oz."), Some(3));
-        assert_eq!(
-            cost("15 gp"),
-            Some(Coins {
-                gp: 15,
-                ..Coins::default()
-            })
-        );
-    }
-
-    #[test]
-    fn measures_reject_signs_and_overflow() {
-        assert!(
-            weight_oz("134217728 lb.").is_none(),
-            "2^27 lb. overflows i32 ounces"
-        );
-        assert!(weight_oz("2147483647/1 lb.").is_none());
-        assert!(weight_oz("-3 lb.").is_none());
-        assert!(weight_oz("+3 lb.").is_none());
-        assert!(weight_oz("3.5 lb.").is_none());
-        assert!(cost("-5 gp").is_none());
-        assert!(cost("+5 gp").is_none());
-        assert!(cost("1,000 gp").is_none());
     }
 
     #[test]

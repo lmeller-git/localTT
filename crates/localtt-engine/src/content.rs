@@ -296,6 +296,13 @@ pub trait ReferenceSource: Send + Sync {
     /// Resolves one entry, following a one-hop alias.
     fn get(&self, id: &RefId) -> Result<Option<ContentEntry>, ContentFault>;
 
+    /// Whether players must not find `id` on their own. An id that stands for
+    /// another entry answers for that one.
+    #[inline]
+    fn is_dm_only(&self, _id: &RefId) -> bool {
+        false
+    }
+
     /// Name-and-description search, deterministic order.
     fn search(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault>;
 
@@ -375,7 +382,8 @@ pub(crate) fn materialize_content(
 }
 
 /// The class a typed name stands for: the best-ranked one with exactly that
-/// name, ignoring case and surrounding space.
+/// name, ignoring case and surrounding space. A DM-only class needs a link, so
+/// that guessing its name tells a player nothing.
 fn class_named(name: &str, reference: &dyn ReferenceSource) -> Result<Option<RefId>, ContentFault> {
     let name = name.trim();
     let hits = reference.autocomplete(&SearchQuery {
@@ -385,7 +393,7 @@ fn class_named(name: &str, reference: &dyn ReferenceSource) -> Result<Option<Ref
     })?;
     Ok(hits
         .into_iter()
-        .find(|hit| hit.name.eq_ignore_ascii_case(name))
+        .find(|hit| hit.name.eq_ignore_ascii_case(name) && !reference.is_dm_only(&hit.id))
         .map(|hit| hit.id))
 }
 
