@@ -78,4 +78,17 @@ mod tests {
         assert!(cost("+5 gp").is_none());
         assert!(cost("1,000 gp").is_none());
     }
+
+    #[test]
+    fn every_coin_is_known_and_uneven_fractions_are_not() {
+        let coins = |raw| cost(raw).expect("a price");
+        assert_eq!(coins("3 cp").cp, 3);
+        assert_eq!(coins("3 sp").sp, 3);
+        assert_eq!(coins("3 ep").ep, 3);
+        assert_eq!(coins("3 pp").pp, 3);
+        assert!(cost("3 shells").is_none());
+        assert!(weight_oz("1/3 lb").is_none(), "not a whole ounce");
+        assert!(weight_oz("1/0 lb").is_none());
+        assert!(weight_oz("").is_none());
+    }
 }
