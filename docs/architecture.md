@@ -371,6 +371,12 @@ namespaces in `<data>/reference` over the shipped snapshot in
   keep working. If it would have replaced a shipped source, the shipped one stays.
 - Every entry in `<data>/reference` is read once at startup, so a damaged one is found
   then and cannot fail a later search.
+- A namespace directory with a `pack.toml` is a pack written by hand
+  ([`packs.md`](packs.md), `CONTENT-19`). A file in it that does not parse is left out
+  alone. `replaces` redirects reads of one id to another entry and takes the replaced
+  one out of searches; `order.toml` ranks packs that claim the same id.
+- DM-only entries are left out of a player's search, and reading one answers
+  `not_found` until a sheet the player owns links to it.
 
 The strict loader (`IndexedSources::from_dirs`) refuses the whole set instead; tests use
 it.

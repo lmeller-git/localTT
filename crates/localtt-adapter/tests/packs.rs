@@ -1,0 +1,335 @@
+//! Packs written by hand, loaded from disk over the shipped SRD.
+
+use std::{fs, path::Path};
+
+use localtt_adapter::reference::{IndexedSources, LayeredSources, SHIPPED_DATA_ROOT};
+use localtt_core::types::{
+    Ability,
+    CasterProgression,
+    Coins,
+    Condition,
+    DamageType,
+    Formula,
+    InlineItem,
+    ItemKind,
+    ItemProperties,
+    ModifierOp,
+    RefId,
+    WeaponTag,
+};
+use localtt_engine::content::{ContentData, ContentEntry, ReferenceSource, SearchQuery};
+use tempfile::TempDir;
+
+const SRD_RING: &str = "srd2014:item/ring-of-protection";
+
+fn id(raw: &str) -> RefId {
+    RefId::parse(raw).expect("a literal id")
+}
+
+fn load(user: &Path) -> LayeredSources {
+    IndexedSources::layered(Path::new(SHIPPED_DATA_ROOT), user)
+}
+
+/// Writes `files` (path, text) under a fresh user root.
+fn user_root(files: &[(&str, &str)]) -> TempDir {
+    let root = TempDir::new().expect("a temp dir");
+    for (path, text) in files {
+        let path = root.path().join(path);
+        fs::create_dir_all(path.parent().expect("a parent")).expect("the folders");
+        fs::write(path, text).expect("the file");
+    }
+    root
+}
+
+fn get(source: &IndexedSources, raw: &str) -> Option<ContentEntry> {
+    source.get(&id(raw)).expect("a lookup")
+}
+
+fn item(source: &IndexedSources, raw: &str) -> InlineItem {
+    match get(source, raw).expect("the entry").data {
+        ContentData::Item(item) => item,
+        other => panic!("an item, got {other:?}"),
+    }
+}
+
+fn hits(source: &IndexedSources, text: &str) -> Vec<String> {
+    source
+        .search(&SearchQuery {
+            text,
+            kinds: &[],
+            limit: 50,
+        })
+        .expect("a search")
+        .into_iter()
+        .map(|hit| hit.id.to_string())
+        .collect()
+}
+
+/// The one message about a pack with this single item file.
+fn fault(facts: &str) -> String {
+    let text = format!("+++\nname = \"Thing\"\n{facts}\n+++\n");
+    let root = user_root(&[
+        ("pack.home/pack.toml", "name = \"Home\""),
+        ("pack.home/items/thing.md", &text),
+        ("pack.home/items/good.md", "+++\nname = \"Good\"\n+++\n"),
+    ]);
+    let loaded = load(root.path());
+    assert_eq!(loaded.skipped.len(), 1, "{facts}: {:?}", loaded.skipped);
+    assert!(loaded.skipped[0].path.ends_with("items/thing.md"));
+    assert!(
+        get(&loaded.source, "pack.home:item/good").is_some(),
+        "the rest of the pack loads"
+    );
+    loaded.skipped[0].fault.to_string()
+}
+
+#[test]
+fn the_example_pack_loads_and_replaces_the_srd_ring() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples");
+
+    let LayeredSources {
+        source,
+        skipped,
+        notes,
+    } = load(&examples);
+
+    assert!(
+        skipped.is_empty() && notes.is_empty(),
+        "{skipped:?} {notes:?}"
+    );
+    let ContentData::Class(class) = get(&source, "pack.home:class/gunslinger")
+        .expect("the class")
+        .data
+    else {
+        panic!("a class with data");
+    };
+    assert_eq!(class.hit_die, 10);
+    assert_eq!(class.saves, [Ability::Dexterity, Ability::Charisma]);
+    assert_eq!(
+        class.spellcasting.expect("it casts").progression,
+        CasterProgression::Half
+    );
+
+    let ring = item(&source, SRD_RING);
+    assert!(ring.requires_attunement);
+    assert_eq!(ring.modifiers.len(), 2);
+    assert_eq!(
+        ring.modifiers[0].op,
+        ModifierOp::Add {
+            value: Formula::Const(1)
+        }
+    );
+    assert_eq!(
+        ring.modifiers[0].when,
+        Some(Condition::All {
+            of: vec![Condition::Attuned, Condition::Equipped]
+        })
+    );
+    assert_eq!(
+        hits(&source, "ring of protection"),
+        ["pack.home:item/ring-of-protection"]
+    );
+}
+
+#[test]
+fn a_weapon_reads_its_measures_and_table() {
+    let root = user_root(&[
+        ("pack.home/pack.toml", "name = \"Home\""),
+        (
+            "pack.home/items/pistol.md",
+            "+++\r\nname = \"Pistol\"\r\nweight = \"1/2 lb\"\r\ncost = \"50 gp\"\r\n\
+             [weapon]\r\ndamage = \"1d10\"\r\ntype = \"piercing\"\r\nrange = [30, 90]\r\n\
+             tags = [\"light\", \"loading\"]\r\n+++\r\nLoud.\r\n",
+        ),
+    ]);
+    let loaded = load(root.path());
+    assert!(loaded.skipped.is_empty(), "{:?}", loaded.skipped);
+
+    let pistol = item(&loaded.source, "pack.home:item/pistol");
+
+    assert_eq!(pistol.kind, ItemKind::Weapon);
+    assert_eq!(pistol.description, "Loud.");
+    assert_eq!(pistol.weight_oz, Some(8));
+    assert_eq!(
+        pistol.value,
+        Some(Coins {
+            gp: 50,
+            ..Coins::default()
+        })
+    );
+    let Some(ItemProperties::Weapon(weapon)) = pistol.properties else {
+        panic!("weapon properties");
+    };
+    assert_eq!(weapon.damage_type, Some(DamageType::Piercing));
+    assert_eq!(weapon.range_ft, Some((30, 90)));
+    assert_eq!(weapon.tags, [WeaponTag::Light, WeaponTag::Loading]);
+}
+
+#[test]
+fn a_mistake_leaves_out_one_file_and_says_what_is_wrong() {
+    for (facts, expected) in [
+        ("weigth = \"3 lb\"", "weigth"),
+        ("weigth = \"3 lb\"", "line 3"),
+        ("weight = \"heavy\"", "weight"),
+        ("replaces = \"the ring\"", "not an id"),
+        ("replaces = \"srd2014:class/wizard\"", "not of kind item"),
+        ("replaces = \"pack.home:item/thing\"", "itself"),
+        ("kind = \"armor\"\nshield = { ac = 2 }", "kind"),
+        ("armor = { ac = 12 }\nshield = { ac = 2 }", "not several"),
+        ("weapon = { damage = \"lots\" }", "damage"),
+        ("[[bonus]]\nto = \"acc\"\nadd = 1", "acc"),
+        ("[[bonus]]\nto = \"ac\"\nadd = 1\nwhen = \"worn\"", "worn"),
+        ("[[bonus]]\nto = \"ac\"\nadd = 1\nwhen = []", "empty"),
+        (
+            "[[bonus]]\nto = \"ac\"\nadd = 1\nwhen = { any = [\"attuned\"], not = \"equipped\" }",
+            "when",
+        ),
+    ] {
+        let message = fault(facts);
+        assert!(message.contains(expected), "{facts}: {message}");
+    }
+}
+
+#[test]
+fn every_way_to_write_a_condition_is_read() {
+    let status = || Condition::StatusActive {
+        name: "Raging".to_owned(),
+    };
+    for (written, expected) in [
+        ("\"attuned\"", Condition::Attuned),
+        ("{ status = \"Raging\" }", status()),
+        (
+            "{ any = [\"attuned\", { status = \"Raging\" }] }",
+            Condition::Any {
+                of: vec![Condition::Attuned, status()],
+            },
+        ),
+        (
+            "{ all = [\"equipped\", { not = { status = \"Raging\" } }] }",
+            Condition::All {
+                of: vec![
+                    Condition::Equipped,
+                    Condition::Not {
+                        of: Box::new(status()),
+                    },
+                ],
+            },
+        ),
+    ] {
+        let text = format!(
+            "+++\nname = \"Ring\"\n[[bonus]]\nto = \"ac\"\nadd = 1\nwhen = {written}\n+++\n"
+        );
+        let root = user_root(&[
+            ("pack.home/pack.toml", "name = \"Home\""),
+            ("pack.home/items/ring.md", &text),
+        ]);
+        let ring = item(&load(root.path()).source, "pack.home:item/ring");
+        assert_eq!(ring.modifiers[0].when, Some(expected), "{written}");
+    }
+}
+
+#[test]
+fn files_outside_the_known_folders_and_without_facts_are_reported() {
+    let root = user_root(&[
+        ("pack.home/pack.toml", "name = \"Home\""),
+        ("pack.home/README.md", "About this pack."),
+        ("pack.home/items/ring.png", "a picture"),
+        ("pack.home/spells/zap.md", "+++\nname = \"Zap\"\n+++\n"),
+        ("pack.home/items/plain.md", "Just text."),
+        ("pack.home/items/Big Ring.md", "+++\nname = \"Big\"\n+++\n"),
+        (
+            "pack.home/classes/monk.md",
+            "+++\nname = \"Monk\"\nsaves = [\"str\"]\n+++\n",
+        ),
+    ]);
+
+    let skipped = load(root.path()).skipped;
+
+    let names: Vec<_> = skipped
+        .iter()
+        .filter_map(|skipped| skipped.path.file_name()?.to_str())
+        .collect();
+    assert_eq!(names, ["monk.md", "Big Ring.md", "plain.md", "zap.md"]);
+}
+
+#[test]
+fn a_pack_without_a_readable_manifest_is_left_out() {
+    let root = user_root(&[
+        ("pack.home/pack.toml", "title = \"Home\""),
+        ("pack.home/items/good.md", "+++\nname = \"Good\"\n+++\n"),
+    ]);
+
+    let loaded = load(root.path());
+
+    assert_eq!(loaded.skipped.len(), 1);
+    assert!(get(&loaded.source, "pack.home:item/good").is_none());
+    assert!(get(&loaded.source, SRD_RING).is_some());
+}
+
+/// Two packs that each replace the SRD ring.
+const RIVALS: [(&str, &str); 4] = [
+    ("pack.home/pack.toml", "name = \"Home\""),
+    (
+        "pack.home/items/ring.md",
+        "+++\nname = \"Home Ring\"\nreplaces = \"srd2014:item/ring-of-protection\"\n+++\n",
+    ),
+    ("pack.tome/pack.toml", "name = \"Tome\""),
+    (
+        "pack.tome/items/ring.md",
+        "+++\nname = \"Tome Ring\"\nreplaces = \"srd2014:item/ring-of-protection\"\n\
+         dm_only = true\n+++\n",
+    ),
+];
+
+#[test]
+fn the_order_file_settles_rival_packs_and_the_loser_stays() {
+    let root = user_root(&RIVALS);
+    let loaded = load(root.path());
+    let name = |source: &IndexedSources| get(source, SRD_RING).expect("the ring").name;
+    assert_eq!(name(&loaded.source), "Home Ring");
+    assert_eq!(loaded.notes.len(), 1, "{:?}", loaded.notes);
+    assert!(!loaded.source.is_dm_only(&id(SRD_RING)));
+
+    fs::write(
+        root.path().join("order.toml"),
+        "order = [\"pack.tome\", \"pack.gone\"]",
+    )
+    .expect("the order");
+    let loaded = load(root.path());
+    assert_eq!(name(&loaded.source), "Tome Ring");
+    assert_eq!(loaded.notes.len(), 1, "{:?}", loaded.notes);
+    assert!(loaded.notes[0].contains("pack.gone"));
+    assert!(
+        loaded.source.is_dm_only(&id(SRD_RING)),
+        "a replaced id is as hidden as what stands in for it"
+    );
+    let found = hits(&loaded.source, "ring");
+    assert!(found.contains(&"pack.home:item/ring".to_owned()));
+    assert!(!found.contains(&SRD_RING.to_owned()));
+    assert_eq!(
+        get(&loaded.source, "pack.home:item/ring")
+            .expect("the loser")
+            .name,
+        "Home Ring"
+    );
+}
+
+#[test]
+fn a_broken_order_file_and_a_missing_target_are_reported() {
+    let root = user_root(&[
+        ("order.toml", "packs = []"),
+        ("pack.home/pack.toml", "name = \"Home\""),
+        (
+            "pack.home/items/ring.md",
+            "+++\nname = \"Ring\"\nreplaces = \"srd2014:item/rnig\"\n+++\n",
+        ),
+    ]);
+
+    let loaded = load(root.path());
+
+    assert_eq!(loaded.skipped.len(), 1);
+    assert!(loaded.skipped[0].path.ends_with("order.toml"));
+    assert_eq!(loaded.notes.len(), 1);
+    assert!(loaded.notes[0].contains("srd2014:item/rnig"));
+    assert!(get(&loaded.source, "pack.home:item/ring").is_some());
+}

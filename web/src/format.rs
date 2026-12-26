@@ -458,6 +458,17 @@ pub fn item_name(item: &InventoryItem) -> String {
     }
 }
 
+/// The name of a search hit, with the pack it comes from; the shipped rules need
+/// no label.
+#[must_use]
+pub fn hit_label(name: &str, id: &RefId) -> String {
+    if id.namespace().starts_with("pack.") {
+        format!("{name} ({})", id.namespace())
+    } else {
+        name.to_owned()
+    }
+}
+
 /// The content reference of an inventory item, when it is a reference.
 #[must_use]
 pub fn item_reference(item: &InventoryItem) -> Option<RefId> {
@@ -1111,6 +1122,17 @@ mod tests {
         assert_eq!(
             (shown.effective.as_str(), shown.computed.as_deref()),
             ("-1", Some("+2"))
+        );
+    }
+
+    #[test]
+    fn only_hits_from_a_pack_name_their_source() {
+        let id = |raw| RefId::parse(raw).expect("a literal id");
+
+        assert_eq!(hit_label("Ring", &id("srd2014:item/ring")), "Ring");
+        assert_eq!(
+            hit_label("Ring", &id("pack.home:item/ring")),
+            "Ring (pack.home)"
         );
     }
 }

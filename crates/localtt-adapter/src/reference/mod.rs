@@ -4,7 +4,8 @@
 //! Layout: `index` composes loaded snapshots, `snapshot` owns the on-disk
 //! format and its writer, `source` defines the reader seam and the directory
 //! reader, `fixture` is the in-memory test source (feature `testing`),
-//! `aliases` owns one-hop resolution, and `import` holds the one-time
+//! `aliases` owns one-hop resolution, `pack` reads the packs people write by hand,
+//! `replace` settles which entry stands in for another, and `import` holds the one-time
 //! converters (feature `convert`).
 //!
 //! The snapshot format stores the engine's content enums (`ContentKind`,
@@ -19,12 +20,15 @@ mod aliases;
 #[cfg(feature = "testing")]
 mod fixture;
 mod index;
+mod measures;
+mod pack;
+mod replace;
 mod snapshot;
 mod source;
 
 #[cfg(feature = "testing")]
 pub use fixture::FixtureSource;
-pub use index::{IndexedSources, SkippedSource};
+pub use index::{IndexedSources, LayeredSources, SkippedSource};
 pub use snapshot::{CURRENT_SNAPSHOT_VERSION, ImportReport, SourceSnapshot, write_source};
 pub use source::SnapshotReader;
 

@@ -13,6 +13,7 @@
 │   ├── architecture.md     # as-built crate map, boundaries, runtime and persistence model
 │   ├── engine.md           # engine contract: commands, rules, dice, authorization, reads
 │   ├── decisions.md        # decision log (DATA/VER/ENG/STORE/CONTENT/ARCH/BLD/PROC)
+│   ├── packs.md            # homebrew pack format; working example in examples/
 │   ├── ui-style.md         # browser client look and interaction rules
 │   └── testing.md          # native, WASM, browser E2E and UI snapshot layers
 ├── TODO.md                 # ordered next steps and deferred work

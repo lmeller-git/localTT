@@ -114,7 +114,7 @@ pub(super) fn InventoryAddForm(state: RwSignal<AppState>, entity_id: EntityId) -
                             data-testid="item-hit"
                             on:click=move |_| pick(id.clone(), name.clone())
                         >
-                            {hit.name.clone()}
+                            {format::hit_label(&hit.name, &hit.id)}
                         </button>
                     }
                 }

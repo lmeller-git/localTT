@@ -1021,6 +1021,7 @@ impl TuiState {
                             text,
                             kinds: Vec::new(),
                             limit: CONTENT_SEARCH_LIMIT,
+                            dm_only: true,
                         },
                     }]
                 }

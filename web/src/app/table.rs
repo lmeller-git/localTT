@@ -188,7 +188,7 @@ pub(super) fn ReferencePanel(state: RwSignal<AppState>) -> impl IntoView {
                     type="search"
                     name="query"
                     data-testid="reference-search"
-                    placeholder="Search the SRD"
+                    placeholder="Search the rules"
                     prop:value=move || query.get()
                     on:input=move |event| query.set(event_target_value(&event))
                 />
@@ -199,7 +199,7 @@ pub(super) fn ReferencePanel(state: RwSignal<AppState>) -> impl IntoView {
                 key=|hit| hit.id.clone()
                 children=move |hit| {
                     let id = hit.id.clone();
-                    let name = hit.name.clone();
+                    let name = format::hit_label(&hit.name, &hit.id);
                     view! {
                         <button
                             type="button"

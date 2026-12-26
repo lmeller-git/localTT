@@ -2,7 +2,7 @@
 //! (`docs/architecture.md` section 8).
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io,
     path::{Path, PathBuf},
@@ -18,9 +18,12 @@ use localtt_engine::content::{
     ReferenceSource,
     SearchQuery,
 };
+use serde::Deserialize;
 
 use crate::reference::{
     aliases::AliasTable,
+    pack::{PACK_FILE, read_pack},
+    replace::settle,
     source::{DirSnapshot, SnapshotReader},
 };
 
@@ -61,6 +64,37 @@ pub struct SkippedSource {
     pub fault: ContentFault,
 }
 
+/// What [`IndexedSources::layered`] found.
+pub struct LayeredSources {
+    /// The sources that loaded, possibly none.
+    pub source: IndexedSources,
+    /// What was left out.
+    pub skipped: Vec<SkippedSource>,
+    /// What loaded but probably does not do what its author meant, such as two
+    /// packs that replace the same entry.
+    pub notes: Vec<String>,
+}
+
+/// The file in the user's directory that ranks the packs.
+const ORDER_FILE: &str = "order.toml";
+
+/// `order.toml`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PackOrder {
+    /// Namespaces, the most important first.
+    order: Vec<String>,
+}
+
+/// What the packs say about entries beyond their content.
+#[derive(Default)]
+struct PackRules {
+    /// Each replaced id with the entries that claim it.
+    replaces: BTreeMap<RefId, Vec<RefId>>,
+    /// The entries hidden from players.
+    dm_only: BTreeSet<RefId>,
+}
+
 /// The runtime [`ReferenceSource`]: N loaded snapshots composed by namespace.
 ///
 /// Namespaces are the join key; a ref whose namespace is not loaded answers
@@ -69,6 +103,10 @@ pub struct SkippedSource {
 pub struct IndexedSources {
     /// Sources in load order (root order, ascending directory names).
     sources: Vec<LoadedSource>,
+    /// Each replaced id with the entry that stands in for it.
+    replaced: BTreeMap<RefId, RefId>,
+    /// The entries hidden from players.
+    dm_only: BTreeSet<RefId>,
 }
 
 impl IndexedSources {
@@ -117,19 +155,24 @@ impl IndexedSources {
     /// `user` is read once here, because a damaged body would otherwise fail
     /// each search across all sources later.
     ///
-    /// Returns the sources, possibly none, and what was left out. That includes
-    /// directories in `user` whose name is not a namespace, but not backups
-    /// (`*.bak`, `*.tmp`, `*.old`) and hidden directories.
+    /// A directory with a `pack.toml` is a pack written by hand: a file in it that
+    /// does not parse is left out alone. Packs can replace entries of other
+    /// sources; `order.toml` in `user` ranks them.
+    ///
+    /// What was left out includes directories in `user` whose name is not a
+    /// namespace, but not backups (`*.bak`, `*.tmp`, `*.old`) and hidden
+    /// directories.
     #[must_use]
     #[inline]
-    pub fn layered(shipped: &Path, user: &Path) -> (Self, Vec<SkippedSource>) {
+    pub fn layered(shipped: &Path, user: &Path) -> LayeredSources {
         let mut skipped = Vec::new();
+        let mut rules = PackRules::default();
         let mut own = Vec::new();
         for name in names_or_skip(user, &mut skipped) {
             if is_backup(&name) || name.starts_with('.') {
                 continue;
             }
-            match load_checked(user, &name) {
+            match load_checked(user, &name, &mut rules, &mut skipped) {
                 Ok(source) => own.push(source),
                 Err(fault) => skipped.push(SkippedSource {
                     path: user.join(name),
@@ -157,7 +200,79 @@ impl IndexedSources {
             }
         }
         sources.append(&mut own);
-        (Self { sources }, skipped)
+        let mut source = Self {
+            sources,
+            replaced: BTreeMap::new(),
+            dm_only: rules.dm_only,
+        };
+        let mut notes = Vec::new();
+        let order = pack_order(user, &mut skipped);
+        for name in &order {
+            if !source.has_namespace(name) {
+                notes.push(format!("{ORDER_FILE} names {name}, which is not loaded"));
+            }
+        }
+        let claims = source.live_claims(rules.replaces, &mut notes);
+        source.replaced = settle(&claims, &order, &mut notes);
+        LayeredSources {
+            source,
+            skipped,
+            notes,
+        }
+    }
+
+    /// Whether a source with this namespace is loaded.
+    fn has_namespace(&self, name: &str) -> bool {
+        self.sources
+            .iter()
+            .any(|source| source.provenance.namespace.as_str() == name)
+    }
+
+    /// Points each claim at a live entry, following aliases, and drops those
+    /// that replace nothing.
+    fn live_claims(
+        &self,
+        claims: BTreeMap<RefId, Vec<RefId>>,
+        notes: &mut Vec<String>,
+    ) -> BTreeMap<RefId, Vec<RefId>> {
+        let mut live: BTreeMap<RefId, Vec<RefId>> = BTreeMap::new();
+        for (target, by) in claims {
+            match self.live(&target) {
+                Some(id) => live.entry(id.clone()).or_default().extend(by),
+                None => notes.extend(
+                    by.iter()
+                        .map(|id| format!("{id} replaces {target}, which is not loaded")),
+                ),
+            }
+        }
+        live
+    }
+
+    /// The live id behind `id`, following a one-hop alias.
+    fn live<'a>(&'a self, id: &'a RefId) -> Option<&'a RefId> {
+        let source = self.source_of(id)?;
+        let target = source.aliases.resolve(id).unwrap_or(id);
+        source
+            .summaries
+            .iter()
+            .any(|summary| summary.id == *target)
+            .then_some(target)
+    }
+
+    /// The source that owns the namespace of `id`.
+    fn source_of(&self, id: &RefId) -> Option<&LoadedSource> {
+        self.sources
+            .iter()
+            .find(|source| source.provenance.namespace.as_str() == id.namespace())
+    }
+
+    /// The id whose entry `id` stands for: aliases first, then replacements.
+    fn resolve<'a>(&'a self, id: &'a RefId) -> &'a RefId {
+        let live = self
+            .source_of(id)
+            .and_then(|source| source.aliases.resolve(id))
+            .unwrap_or(id);
+        self.replaced.get(live).unwrap_or(live)
     }
 
     /// Composes already-open readers, running the same composition checks as
@@ -178,7 +293,11 @@ impl IndexedSources {
             }
             sources.push(LoadedSource::index(reader)?);
         }
-        Ok(Self { sources })
+        Ok(Self {
+            sources,
+            replaced: BTreeMap::new(),
+            dm_only: BTreeSet::new(),
+        })
     }
 
     /// Shared matching and ordering for `search` and `autocomplete` (see
@@ -204,6 +323,9 @@ impl IndexedSources {
         for source in &self.sources {
             let namespace = source.provenance.namespace.as_str();
             for summary in &source.summaries {
+                if self.replaced.contains_key(&summary.id) {
+                    continue;
+                }
                 let Some(kind_priority) = kind_priority(summary.kind, query.kinds) else {
                     continue;
                 };
@@ -347,18 +469,54 @@ fn open_namespace(root: &Path, name: &str) -> Result<DirSnapshot, ContentFault> 
     Ok(snapshot)
 }
 
-/// Opens the namespace in `root/name` and reads every entry once.
-fn load_checked(root: &Path, name: &str) -> Result<LoadedSource, ContentFault> {
-    if Namespace::parse(name).is_err() {
+/// Opens the namespace in `root/name` and reads every entry once. What a pack
+/// says beyond its content goes into `rules`, and its broken files into `skipped`.
+fn load_checked(
+    root: &Path,
+    name: &str,
+    rules: &mut PackRules,
+    skipped: &mut Vec<SkippedSource>,
+) -> Result<LoadedSource, ContentFault> {
+    let Ok(namespace) = Namespace::parse(name) else {
         return Err(ContentFault::Corrupt {
             message: format!("{name:?} is not a namespace, such as pack.mytome"),
         });
+    };
+    let dir = root.join(name);
+    if dir.join(PACK_FILE).is_file() {
+        let mut pack = read_pack(&dir, &namespace, skipped)?;
+        rules.dm_only.append(&mut pack.dm_only);
+        for (target, mut by) in std::mem::take(&mut pack.replaces) {
+            rules.replaces.entry(target).or_default().append(&mut by);
+        }
+        return LoadedSource::index(Box::new(pack));
     }
     let source = LoadedSource::index(Box::new(open_namespace(root, name)?))?;
     for summary in &source.summaries {
         source.reader.entry(&summary.id)?;
     }
     Ok(source)
+}
+
+/// The ranking in `order.toml`; without the file there is none.
+fn pack_order(user: &Path, skipped: &mut Vec<SkippedSource>) -> Vec<String> {
+    let path = user.join(ORDER_FILE);
+    if !path.is_file() {
+        return Vec::new();
+    }
+    let parsed = fs::read_to_string(&path)
+        .map_err(|error| error.to_string())
+        .and_then(|text| toml::from_str::<PackOrder>(&text).map_err(|error| error.to_string()));
+    match parsed {
+        Ok(order) => order.order,
+        Err(message) => {
+            skipped.push(SkippedSource {
+                path,
+                fault: ContentFault::Corrupt { message },
+            });
+            Vec::new()
+        }
+    }
 }
 
 /// True for a backup copy (`*.bak`, `*.tmp`, `*.old`).
@@ -377,20 +535,16 @@ fn is_load_candidate(name: &str) -> bool {
 impl ReferenceSource for IndexedSources {
     #[inline]
     fn get(&self, id: &RefId) -> Result<Option<ContentEntry>, ContentFault> {
-        let Some(source) = self
-            .sources
-            .iter()
-            .find(|source| source.provenance.namespace.as_str() == id.namespace())
-        else {
-            return Ok(None);
-        };
-        if let Some(entry) = source.reader.entry(id)? {
-            return Ok(Some(entry));
-        }
-        match source.aliases.resolve(id) {
-            Some(target) => source.reader.entry(target),
+        let id = self.resolve(id);
+        match self.source_of(id) {
+            Some(source) => source.reader.entry(id),
             None => Ok(None),
         }
+    }
+
+    #[inline]
+    fn is_dm_only(&self, id: &RefId) -> bool {
+        self.dm_only.contains(self.resolve(id))
     }
 
     #[inline]
