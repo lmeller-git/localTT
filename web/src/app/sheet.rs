@@ -35,6 +35,7 @@ use super::{
     rolling::{self, RollValue, roll_check},
     spells::{SpellPanel, TrackerRows},
     state::AppState,
+    text::typed_text,
     vitals::{DeathSaveBoxes, LifeBadge, vitals},
 };
 use crate::{
@@ -360,7 +361,7 @@ pub(super) fn StatblockPanel(
                             view! {
                                 <section class="paper-note note-box">
                                     <h3>"Notes"</h3>
-                                    <pre class="content-text written">{notes}</pre>
+                                    <div class="content-text written">{typed_text(state, &notes)}</div>
                                 </section>
                             }
                         })

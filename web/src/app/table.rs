@@ -8,10 +8,12 @@ use super::{
     detail::ExpandedOnly,
     rolling,
     state::AppState,
+    text::formatted_text,
 };
 use crate::{
     commands::{self, ClockUnit},
     format,
+    markup::TextSource,
 };
 
 #[component]
@@ -217,7 +219,11 @@ pub(super) fn ReferencePanel(state: RwSignal<AppState>) -> impl IntoView {
                     .map(|entry| {
                         let title = entry.name.clone();
                         let kind = format!("{:?}", entry.kind).to_lowercase();
-                        let description = entry.description.clone();
+                        let description = formatted_text(
+                            state,
+                            &entry.description,
+                            &TextSource::of_entry(&entry),
+                        );
                         let source = entry.provenance.source.clone();
                         let attribution = entry.provenance.attribution.clone();
                         let review = entry.needs_review;
@@ -230,7 +236,7 @@ pub(super) fn ReferencePanel(state: RwSignal<AppState>) -> impl IntoView {
                                 } else {
                                     view! { <span></span> }.into_any()
                                 }}
-                                <pre class="content-text">{description}</pre>
+                                <div class="content-text" data-testid="reference-text">{description}</div>
                                 <p class="muted">{source} " / " {attribution}</p>
                             </article>
                         }

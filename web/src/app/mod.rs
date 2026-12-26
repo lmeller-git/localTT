@@ -24,6 +24,7 @@ mod shell;
 mod spells;
 mod state;
 mod table;
+mod text;
 mod theme;
 mod vitals;
 

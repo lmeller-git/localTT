@@ -19,4 +19,8 @@ add = 1
 when = ["attuned", "equipped"]
 +++
 
-You gain a +1 bonus to AC and saving throws while wearing this ring.
+![A gold ring](ring-of-protection.png)
+
+You gain a **+1 bonus** to AC and saving throws while wearing this ring.
+
+[Crafting notes](ring-of-protection-crafting.txt)

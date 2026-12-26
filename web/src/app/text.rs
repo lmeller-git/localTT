@@ -1,0 +1,175 @@
+//! Shows written text with its formatting, pictures and files.
+
+use leptos::prelude::*;
+use localtt_protocol::endpoint::reference_file_path;
+use wasm_bindgen::JsCast as _;
+use wasm_bindgen_futures::spawn_local;
+
+use super::{session::handle_error, state::AppState};
+use crate::{
+    http::{self, FileUrl},
+    markup::{self, Block, Inline, TextSource},
+};
+
+/// Shows text that somebody typed into the app.
+pub(super) fn typed_text(state: RwSignal<AppState>, text: &str) -> AnyView {
+    formatted_text(state, text, &TextSource::default())
+}
+
+/// Shows `text`, read the way its source is written.
+pub(super) fn formatted_text(
+    state: RwSignal<AppState>,
+    text: &str,
+    source: &TextSource,
+) -> AnyView {
+    blocks(state, markup::parse(text, source))
+}
+
+fn blocks(state: RwSignal<AppState>, list: Vec<Block>) -> AnyView {
+    list.into_iter()
+        .map(|item| block(state, item))
+        .collect_view()
+        .into_any()
+}
+
+fn block(state: RwSignal<AppState>, block: Block) -> AnyView {
+    match block {
+        Block::Paragraph(pieces) => view! { <p>{line(state, pieces)}</p> }.into_any(),
+        Block::Heading(level, pieces) => {
+            let pieces = line(state, pieces);
+            if level <= 3 {
+                view! { <h4>{pieces}</h4> }.into_any()
+            } else {
+                view! { <h5>{pieces}</h5> }.into_any()
+            }
+        }
+        Block::List(start, items) => {
+            let items = items
+                .into_iter()
+                .map(|item| view! { <li>{blocks(state, item)}</li> })
+                .collect_view();
+            match start {
+                Some(start) => view! { <ol start=start.to_string()>{items}</ol> }.into_any(),
+                None => view! { <ul>{items}</ul> }.into_any(),
+            }
+        }
+        Block::Quote(inner) => view! { <blockquote>{blocks(state, inner)}</blockquote> }.into_any(),
+        Block::Code(text) => view! { <pre>{text}</pre> }.into_any(),
+        Block::Table(head, rows) => {
+            let head = head
+                .into_iter()
+                .map(|cell| view! { <th>{line(state, cell)}</th> })
+                .collect_view();
+            let rows = rows
+                .into_iter()
+                .map(|row| {
+                    let cells = row
+                        .into_iter()
+                        .map(|cell| view! { <td>{line(state, cell)}</td> })
+                        .collect_view();
+                    view! { <tr>{cells}</tr> }
+                })
+                .collect_view();
+            view! {
+                <div class="text-table">
+                    <table>
+                        <thead><tr>{head}</tr></thead>
+                        <tbody>{rows}</tbody>
+                    </table>
+                </div>
+            }
+            .into_any()
+        }
+        Block::Rule => view! { <hr /> }.into_any(),
+    }
+}
+
+fn line(state: RwSignal<AppState>, pieces: Vec<Inline>) -> AnyView {
+    pieces
+        .into_iter()
+        .map(|piece| match piece {
+            Inline::Text(text) => text.into_any(),
+            Inline::Code(text) => view! { <code>{text}</code> }.into_any(),
+            Inline::Strong(inner) => view! { <strong>{line(state, inner)}</strong> }.into_any(),
+            Inline::Emphasis(inner) => view! { <em>{line(state, inner)}</em> }.into_any(),
+            Inline::Break => view! { <br /> }.into_any(),
+            Inline::Web(target, inner) => view! {
+                <a href=target target="_blank" rel="noopener noreferrer">{line(state, inner)}</a>
+            }
+            .into_any(),
+            Inline::File(path, inner) => view! {
+                <button
+                    type="button"
+                    class="file-link"
+                    data-testid="pack-file"
+                    on:click=move |_| save_file(state, path.clone())
+                >
+                    {line(state, inner)}
+                </button>
+            }
+            .into_any(),
+            Inline::Picture(path, about) => view! { <Picture state path about /> }.into_any(),
+        })
+        .collect_view()
+        .into_any()
+}
+
+/// A picture of a pack. Its description stands in until it has loaded.
+#[component]
+fn Picture(state: RwSignal<AppState>, path: String, about: String) -> impl IntoView {
+    let loaded = RwSignal::new(None::<Result<FileUrl, String>>);
+    if let Some(token) = state.with_untracked(|state| state.token.clone()) {
+        spawn_local(async move {
+            let picture = http::file(&reference_file_path(&path), &token).await;
+            // The text can be gone by now; the picture is dropped with it.
+            let _ = loaded.try_set(Some(picture.map_err(|error| error.to_string())));
+        });
+    }
+    move || {
+        let about = about.clone();
+        loaded.with(|loaded| match loaded {
+            Some(Ok(picture)) => view! {
+                <img
+                    class="text-picture"
+                    data-testid="pack-picture"
+                    src=picture.as_str().to_owned()
+                    alt=about
+                />
+            }
+            .into_any(),
+            Some(Err(problem)) => {
+                let problem = format!("{about} (no picture: {problem})");
+                view! { <em class="muted">{problem}</em> }.into_any()
+            }
+            None => view! { <em class="muted">{about}</em> }.into_any(),
+        })
+    }
+}
+
+/// Fetches a file of a pack and hands it to the browser as a download.
+///
+/// A plain link cannot do this, because the server wants the token in a header.
+fn save_file(state: RwSignal<AppState>, path: String) {
+    let Some(token) = state.with_untracked(|state| state.token.clone()) else {
+        return;
+    };
+    spawn_local(async move {
+        match http::file(&reference_file_path(&path), &token).await {
+            Ok(file) => {
+                let name = path.rsplit('/').next().unwrap_or_default();
+                if let Some(anchor) = document()
+                    .create_element("a")
+                    .ok()
+                    .and_then(|element| element.dyn_into::<web_sys::HtmlAnchorElement>().ok())
+                {
+                    anchor.set_href(file.as_str());
+                    anchor.set_download(name);
+                    anchor.click();
+                    // The browser reads the address after the click returns.
+                    gloo_timers::future::TimeoutFuture::new(10_000).await;
+                }
+            }
+            Err(error) => handle_error(state, &token, &error),
+        }
+    });
+}

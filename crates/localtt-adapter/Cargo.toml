@@ -17,6 +17,7 @@ all-features = true
 getrandom = { version = "0.4.3", features = ["sys_rng"] }
 localtt-core = { path = "../localtt-core" }
 localtt-engine = { path = "../localtt-engine" }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 rand_chacha = "0.10.0"
 rusqlite = { version = "0.40.2", features = ["backup", "bundled"] }
 serde = { workspace = true }

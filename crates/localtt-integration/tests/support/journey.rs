@@ -28,6 +28,17 @@ impl Journey {
         Self::with_server(name, server).await
     }
 
+    /// As [`Self::start`], with the shipped SRD and the example pack.
+    pub(crate) async fn start_with_pack(
+        name: &'static str,
+        campaign: &str,
+    ) -> anyhow::Result<Self> {
+        let server = TestServer::start_with_pack(campaign)
+            .await
+            .with_context(|| format!("starting the {campaign} server with a pack"))?;
+        Self::with_server(name, server).await
+    }
+
     /// Starts the campaign on a non-loopback address, so the browser page is
     /// not a secure context.
     pub(crate) async fn start_lan(name: &'static str, campaign: &str) -> anyhow::Result<Self> {

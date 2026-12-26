@@ -22,6 +22,7 @@ use serde::Deserialize;
 
 use crate::reference::{
     aliases::AliasTable,
+    files::{LinkedFile, LinkedFiles},
     pack::{PACK_FILE, read_pack},
     replace::settle,
     source::{DirSnapshot, SnapshotReader},
@@ -93,6 +94,10 @@ struct PackRules {
     replaces: BTreeMap<RefId, Vec<RefId>>,
     /// The entries hidden from players.
     dm_only: BTreeSet<RefId>,
+    /// The files the entries link to.
+    files: LinkedFiles,
+    /// Links that lead nowhere.
+    notes: Vec<String>,
 }
 
 /// The runtime [`ReferenceSource`]: N loaded snapshots composed by namespace.
@@ -107,6 +112,8 @@ pub struct IndexedSources {
     replaced: BTreeMap<RefId, RefId>,
     /// The entries hidden from players.
     dm_only: BTreeSet<RefId>,
+    /// The files that entries link to, by served path.
+    files: LinkedFiles,
 }
 
 impl IndexedSources {
@@ -204,8 +211,9 @@ impl IndexedSources {
             sources,
             replaced: BTreeMap::new(),
             dm_only: rules.dm_only,
+            files: rules.files,
         };
-        let mut notes = Vec::new();
+        let mut notes = rules.notes;
         let order = pack_order(user, &mut skipped);
         for name in &order {
             if !source.has_namespace(name) {
@@ -297,6 +305,7 @@ impl IndexedSources {
             sources,
             replaced: BTreeMap::new(),
             dm_only: BTreeSet::new(),
+            files: LinkedFiles::new(),
         })
     }
 
@@ -486,6 +495,8 @@ fn load_checked(
     if dir.join(PACK_FILE).is_file() {
         let mut pack = read_pack(&dir, &namespace, skipped)?;
         rules.dm_only.append(&mut pack.dm_only);
+        rules.files.append(&mut pack.files);
+        rules.notes.append(&mut pack.notes);
         for (target, mut by) in std::mem::take(&mut pack.replaces) {
             rules.replaces.entry(target).or_default().append(&mut by);
         }
@@ -545,6 +556,22 @@ impl ReferenceSource for IndexedSources {
     #[inline]
     fn is_dm_only(&self, id: &RefId) -> bool {
         self.dm_only.contains(self.resolve(id))
+    }
+
+    #[inline]
+    fn file_users(&self, path: &str) -> Vec<RefId> {
+        self.files
+            .get(path)
+            .map(|file| file.users().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    #[inline]
+    fn read_file(&self, path: &str) -> Result<Option<Vec<u8>>, ContentFault> {
+        let bytes = self.files.get(path).map(LinkedFile::read).transpose();
+        bytes.map_err(|error| ContentFault::Unavailable {
+            message: format!("{path}: {error}"),
+        })
     }
 
     #[inline]

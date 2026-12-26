@@ -80,6 +80,16 @@ async fn browser_keeps_an_item_unidentified() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_shows_formatted_text_and_pictures() {
+    let mut journey = Journey::start_with_pack("browser-text", "Browser Text")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = formatted_text(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_picks_and_writes_a_class() {
     let mut journey = Journey::start("browser-class", "Browser Class")
         .await
@@ -2777,4 +2787,59 @@ async fn entity_id(browser: &Browser) -> anyhow::Result<EntityId> {
         .context("the selected entity exposes its id")?;
     let uuid = Uuid::parse_str(&raw).with_context(|| format!("parsing entity id {raw:?}"))?;
     Ok(EntityId::from_uuid(uuid))
+}
+
+async fn formatted_text(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    let text = "[data-testid='reference-text']";
+    dm.enter_simple_campaign(journey.server().token()).await?;
+
+    let look_up = async |words: &str, name: &str| {
+        dm.fill("[data-testid='reference-search']", words).await?;
+        dm.click("[data-testid='reference-search-button']").await?;
+        dm.click_text("[data-testid='reference-hit']", name).await
+    };
+    look_up("ring of protection", "Ring of Protection").await?;
+    dm.wait_text(text, "You gain a +1 bonus to AC").await?;
+    dm.wait_attr("[data-testid='pack-picture']", "alt", "A gold ring")
+        .await
+        .context("the picture of the pack")?;
+    dm.wait_js(
+        "const picture = document.querySelector(\"[data-testid='pack-picture']\"); \
+         return picture !== null && picture.naturalWidth === 160;",
+    )
+    .await
+    .context("the browser can draw the picture")?;
+    // A download leaves the page, so a script in the page notes what is saved.
+    dm.wait_js(
+        "const script = document.createElement('script'); \
+         script.textContent = ` \
+             let file = null; \
+             const address = URL.createObjectURL; \
+             URL.createObjectURL = blob => { file = blob; return address.call(URL, blob); }; \
+             HTMLAnchorElement.prototype.click = async function () { \
+                 document.body.dataset.saved = this.download + '|' + await file.text(); \
+             };`; \
+         document.head.append(script); return true;",
+    )
+    .await?;
+    dm.click("[data-testid='pack-file']").await?;
+    dm.wait_js(
+        "return (document.body.dataset.saved || '') \
+             .startsWith('ring-of-protection-crafting.txt|Crafting notes: 1,000 gp');",
+    )
+    .await
+    .context("a linked file can be saved")?;
+
+    look_up("barbarian", "Barbarian").await?;
+    dm.wait_text(text, "Reckless Attack").await?;
+    ensure!(
+        dm.count(&format!("{text} h4")).await? > 0 && dm.count(&format!("{text} li")).await? > 0,
+        "the rules have headings and lists"
+    );
+    ensure!(
+        !dm.text(text).await?.contains("###"),
+        "Markdown shows as typed"
+    );
+    Ok(())
 }

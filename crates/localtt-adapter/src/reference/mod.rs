@@ -4,7 +4,8 @@
 //! Layout: `index` composes loaded snapshots, `snapshot` owns the on-disk
 //! format and its writer, `source` defines the reader seam and the directory
 //! reader, `fixture` is the in-memory test source (feature `testing`),
-//! `aliases` owns one-hop resolution, `pack` reads the packs people write by hand,
+//! `aliases` owns one-hop resolution, `pack` reads the packs people write by hand
+//! and `files` finds what they link to,
 //! `replace` settles which entry stands in for another, and `import` holds the one-time
 //! converters (feature `convert`).
 //!
@@ -17,6 +18,7 @@
 pub mod import;
 
 mod aliases;
+mod files;
 #[cfg(feature = "testing")]
 mod fixture;
 mod index;

@@ -59,6 +59,31 @@ They nest: `{ all = ["equipped", { not = { status = "Raging" } }] }`.
 
 OR needs its own form. Two bonus blocks would add up when both are true.
 
+## Text, pictures and files
+
+The description is Markdown: headings, bold and slanted text, lists, quotes, tables and
+links. An empty line starts a new paragraph. HTML shows as typed.
+
+A picture or other file can sit anywhere in the pack. Link to it from the entry, relative to
+the entry's file:
+
+```
+![A gold ring](ring-of-protection.png)
+[Map of the crypt](../maps/crypt.pdf)
+```
+
+- PNG, JPEG and WebP show on the page. Any other file, such as a PDF, is a link that saves
+  it. SVG cannot be shown as a picture, because it can carry scripts.
+- A link must stay inside the pack, and a file may be at most 20 MB. The server says at
+  startup which link leads nowhere; the entry still loads.
+- Links to websites open in a new tab. The app never loads a picture from the internet, so
+  a game works offline.
+- A file is as secret as the entries that link to it: a player can open it once they can
+  read one of them. A file that no entry links to is not served.
+
+Notes, handouts, features and descriptions typed into the app are formatted the same way,
+but there a single line break stays a line break, and they cannot show pictures.
+
 ## Entries only the DM can see
 
 `dm_only = true` keeps an entry out of players' searches, and its page is "not found" to

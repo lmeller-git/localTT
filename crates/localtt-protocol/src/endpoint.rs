@@ -176,6 +176,18 @@ endpoint!(
     ReferenceEntry, Get, "/api/v1/reference/{*id}", () => ContentEntryDto
 );
 
+/// `GET /api/v1/reference/files/{*path}`: the bytes of a file that a reference
+/// entry links to. Not an [`Endpoint`], because it does not answer in JSON.
+pub const REFERENCE_FILE_ROUTE: &str = "/api/v1/reference/files/{*path}";
+
+/// The request path for the file at `path`, `<namespace>/<path in the pack>`.
+#[must_use]
+#[inline]
+pub fn reference_file_path(path: &str) -> String {
+    let encoded: Vec<String> = path.split('/').map(encode_query).collect();
+    format!("/api/v1/reference/files/{}", encoded.join("/"))
+}
+
 impl RosterReissueInvite {
     /// The request path for one seat's invite.
     #[must_use]
@@ -371,6 +383,14 @@ mod tests {
         assert_eq!(
             ReferenceSearch::path("thieves tools", Some(ContentKindDto::Item), 20),
             "/api/v1/reference/search?q=thieves%20tools&kind=item&limit=20"
+        );
+    }
+
+    #[test]
+    fn file_paths_keep_slashes_and_escape_the_rest() {
+        assert_eq!(
+            reference_file_path("pack.home/maps/old crypt?.pdf"),
+            "/api/v1/reference/files/pack.home/maps/old%20crypt%3F.pdf"
         );
     }
 

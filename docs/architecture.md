@@ -315,6 +315,7 @@ auth failures and unknown API paths.
 | `GET /api/v1/feed?after=&limit=` | `FeedPageDto` with `trimmed_before`; default limit 100, capped at 500 |
 | `GET /api/v1/reference/search?q=&kind=&limit=` | content summaries; comma-separated kinds, default limit 20, capped at 100 |
 | `GET /api/v1/reference/{*id}` | `ContentEntryDto`; the ref id may contain `/` |
+| `GET /api/v1/reference/files/{*path}` | the bytes of a file that a pack entry links to, for viewers who may read such an entry; pictures inline, the rest as a download |
 | `GET /api/v1/reference/sources` | `SourceInfoDto` list |
 | `GET /ws` | per-viewer `StreamEventDto` text frames |
 | `GET /` and static paths | built browser assets when `--web-dir` is set; public, with SPA fallback and security headers |

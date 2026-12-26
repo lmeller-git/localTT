@@ -1238,6 +1238,14 @@ Design and rationale: the approved content design; the as-built pipeline is in
   description, so one damaged body would fail it for all sources. Running without the
   SRD is no longer possible; nobody asked for it. Amends `CONTENT-14`, which still holds
   for the strict loader. -- Accepted (2026-12-26).
+- **CONTENT-20: the browser turns Markdown into elements, and a pack's files are served
+  only through the entries that link to them.** -- The client builds a small tree from the
+  text and page elements from that, never markup, so there is nothing to sanitize and HTML
+  shows as typed. The loader resolves every link once and keeps the list; the route looks
+  paths up in it and never touches the disk with a path from a request. A file follows the
+  `dm_only` rule of its entries. The browser fetches files with its token and shows them
+  from memory, which needs `blob:` in the picture policy. Line breaks join in packs, whose
+  files wrap, and stay breaks everywhere else. -- Accepted (2026-12-26).
 - **CONTENT-19: packs are folders of Markdown files with TOML facts, and `replaces` is
   settled when they load.** -- The layout `CONTENT-8` left open; see
   [`packs.md`](packs.md). A broken file is left out alone, because one typo should not

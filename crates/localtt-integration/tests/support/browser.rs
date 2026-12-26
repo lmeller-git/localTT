@@ -452,6 +452,26 @@ impl Browser {
         }
     }
 
+    /// Waits until a script returns `true`.
+    pub(crate) async fn wait_js(&self, script: &str) -> anyhow::Result<()> {
+        let deadline = Instant::now() + ELEMENT_TIMEOUT;
+        loop {
+            let value = self
+                .client()
+                .execute(script, Vec::new())
+                .await
+                .context("running a script in the page")?;
+            if value == serde_json::Value::Bool(true) {
+                return Ok(());
+            }
+            ensure!(
+                Instant::now() < deadline,
+                "timed out waiting for the script {script}"
+            );
+            sleep(WAIT_PERIOD).await;
+        }
+    }
+
     /// Reads an input's current `value` property.
     pub(crate) async fn input_value(&self, css: &str) -> anyhow::Result<String> {
         let value = self

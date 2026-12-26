@@ -14,6 +14,7 @@ use super::{
     giving::GiveItem,
     session::{active, handle_error},
     state::AppState,
+    text::typed_text,
 };
 use crate::{
     commands::{self, ItemDraft},
@@ -251,7 +252,11 @@ pub(super) fn InventoryRow(
         None => view! { <span class="written">{name.clone()}</span> }.into_any(),
     };
     let text = format::item_text(&entry.item).map(|text| {
-        view! { <small class="muted" data-testid="inventory-item-text">{text}</small> }
+        view! {
+            <div class="content-text small-text muted" data-testid="inventory-item-text">
+                {typed_text(state, &text)}
+            </div>
+        }
     });
     let unidentified = entry.unidentified.clone().map(|look| {
         view! {

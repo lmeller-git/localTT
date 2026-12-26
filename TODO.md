@@ -8,8 +8,7 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Pictures and formatted text** in entries: Markdown, pictures and files from a pack.
-   Described in [`docs/drafts/homebrew-pack`](docs/drafts/homebrew-pack/README.md).
+Nothing is queued. Pick from the list below when its trigger comes up.
 
 ## Later
 
