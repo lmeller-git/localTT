@@ -8,17 +8,23 @@ use localtt_core::{
     types::{
         Abilities,
         AnyEntity,
+        AttackKind,
+        Audience,
         Body,
         CampaignTime,
         ChallengeRating,
+        DamageType,
         DeathSaves,
+        DiceExpr,
         Entity,
         EntityId,
         EntityKind,
         FeedPayload,
+        KnownStat,
         NoteBody,
         OverrideValue,
         PlayerId,
+        Roll,
         RulesetId,
         SECONDS_PER_ROUND,
         StatKey,
@@ -36,9 +42,10 @@ use localtt_protocol::{
     FeedEntryViewDto,
     RollSpecDto,
     StatusSpecDto,
+    parse_dice,
 };
 
-use crate::commands::parse_amount;
+use crate::{commands::parse_amount, format::damage_type_label};
 
 /// The conditions offered while typing a status name.
 pub const CONDITIONS: [&str; 14] = [
@@ -162,8 +169,115 @@ fn check_command(
         spec: RollSpecDto::Check {
             stat: stat_key(stat)?,
             target_dc,
+            bonus: None,
         },
         audience: None,
+    })
+}
+
+/// Builds the roll of one save, check or other stat of the sheet.
+#[must_use]
+pub fn check(entity: EntityId, stat: StatKey, audience: Option<Audience>) -> CommandDto {
+    CommandDto::Roll {
+        entity: Some(entity),
+        spec: RollSpecDto::Check {
+            stat,
+            target_dc: None,
+            bonus: None,
+        },
+        audience,
+    }
+}
+
+/// Builds a roll to hit with the bonus an attack line shows.
+#[must_use]
+pub fn attack(
+    entity: EntityId,
+    kind: AttackKind,
+    bonus: i32,
+    audience: Option<Audience>,
+) -> CommandDto {
+    CommandDto::Roll {
+        entity: Some(entity),
+        spec: RollSpecDto::Check {
+            stat: StatKey::Known(KnownStat::Attack(kind)),
+            target_dc: None,
+            bonus: Some(bonus),
+        },
+        audience,
+    }
+}
+
+/// Builds a damage roll.
+///
+/// # Errors
+///
+/// A display message when the stat key is not accepted by the core model.
+pub fn damage(
+    entity: EntityId,
+    expr: DiceExpr,
+    kind: Option<DamageType>,
+    audience: Option<Audience>,
+) -> Result<CommandDto, String> {
+    let kind = kind.map_or("roll", damage_type_label);
+    Ok(CommandDto::Roll {
+        entity: Some(entity),
+        spec: RollSpecDto::Expression {
+            expr,
+            target: Some(stat_key(&format!("damage.{kind}"))?),
+        },
+        audience,
+    })
+}
+
+/// Adds a flat bonus to damage dice.
+#[must_use]
+pub fn with_bonus(dice: DiceExpr, bonus: i32) -> DiceExpr {
+    if bonus == 0 {
+        return dice;
+    }
+    DiceExpr::Add {
+        lhs: Box::new(dice),
+        rhs: Box::new(DiceExpr::Const { value: bonus }),
+    }
+}
+
+/// The dice at the start of a written damage line such as `1d8+3 slashing`.
+///
+/// `None` when the line does not start with dice, or when more dice follow: a
+/// button that rolled only half of `1d8 slashing plus 2d6 fire` would mislead.
+#[must_use]
+pub fn written_damage(line: &str) -> Option<DiceExpr> {
+    let words = line.split_whitespace().collect::<Vec<_>>();
+    let (expr, rest) = (1..=words.len())
+        .rev()
+        .find_map(|end| Some((parse_dice(&words[..end].join(" ")).ok()?, &words[end..])))?;
+    let more_dice = rest.iter().any(|word| {
+        let word = word.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+        word.contains(['d', 'D'])
+            && word.starts_with(|c: char| c.is_ascii_digit() || c == 'd')
+            && word.ends_with(|c: char| c.is_ascii_digit())
+    });
+    (!more_dice && has_dice(&expr)).then_some(expr)
+}
+
+fn has_dice(expr: &DiceExpr) -> bool {
+    match expr {
+        DiceExpr::Const { .. } => false,
+        DiceExpr::Roll { .. } => true,
+        DiceExpr::Advantage { inner } | DiceExpr::Disadvantage { inner } => has_dice(inner),
+        DiceExpr::Add { lhs, rhs } | DiceExpr::Sub { lhs, rhs } | DiceExpr::Mul { lhs, rhs } => {
+            has_dice(lhs) || has_dice(rhs)
+        }
+    }
+}
+
+/// The first roll in a command's feed entries.
+#[must_use]
+pub fn first_roll(feed: &[FeedEntryViewDto]) -> Option<&Roll> {
+    feed.iter().find_map(|entry| match &entry.payload {
+        FeedPayload::Roll { roll } => Some(roll),
+        _ => None,
     })
 }
 
@@ -612,6 +726,42 @@ mod tests {
             },
             other => panic!("expected a creation, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn written_damage_reads_the_leading_dice() {
+        let dice = |line: &str| written_damage(line).map(|expr| crate::format::dice_expr(&expr));
+        assert_eq!(dice("1d8+3 slashing").as_deref(), Some("1d8+3"));
+        assert_eq!(dice("2d6 + 1 fire").as_deref(), Some("2d6+1"));
+        assert_eq!(dice("1d8 slashing plus 2d6 fire"), None, "two pools");
+        assert_eq!(dice("5 piercing"), None, "nothing to roll");
+        assert_eq!(dice("see text"), None);
+        assert_eq!(dice(""), None);
+    }
+
+    #[test]
+    fn an_attack_rolls_with_its_own_bonus() {
+        let CommandDto::Roll { spec, .. } = attack(EntityId::new(), AttackKind::Ranged, 7, None)
+        else {
+            panic!("a roll command");
+        };
+        assert_eq!(
+            spec,
+            RollSpecDto::Check {
+                stat: StatKey::Known(KnownStat::Attack(AttackKind::Ranged)),
+                target_dc: None,
+                bonus: Some(7),
+            }
+        );
+        assert!(
+            damage(
+                EntityId::new(),
+                DiceExpr::Const { value: 1 },
+                Some(DamageType::Slashing),
+                None
+            )
+            .is_ok()
+        );
     }
 
     #[test]

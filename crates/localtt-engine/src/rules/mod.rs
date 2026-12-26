@@ -397,6 +397,34 @@ pub fn roll_parts(
     })
 }
 
+/// Builds the parts for a roll whose flat part the client supplies, such as
+/// the bonus of one attack line.
+///
+/// The dice and the hint of `stat` still apply. A stat the sheet does not
+/// derive adds neither; an attack stat is only derived while something changes
+/// it.
+///
+/// Errors like [`roll_parts`] when a dice term is not representable.
+#[inline]
+pub fn roll_parts_with_bonus(
+    entity: &StatblockEntity,
+    stat: &StatKey,
+    bonus: i32,
+    ctx: &RulesContext<'_>,
+) -> Result<RollParts, EngineError> {
+    if !derive(entity, ctx).values.contains_key(stat) {
+        return Ok(RollParts {
+            flat: bonus,
+            dice: Vec::new(),
+            hint: RollHint::Normal,
+        });
+    }
+    Ok(RollParts {
+        flat: bonus,
+        ..roll_parts(entity, stat, ctx)?
+    })
+}
+
 /// The static sheet of one entity at one instant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DerivedSheet {
@@ -1639,6 +1667,35 @@ mod tests {
             Some(5),
             "prof 2 + int 3"
         );
+    }
+
+    #[test]
+    fn a_supplied_bonus_keeps_the_dice_of_the_stat() {
+        let melee = stat("attack.melee").expect("a literal stat");
+        let content = BTreeMap::new();
+        let mut entity = aria();
+
+        let plain = roll_parts_with_bonus(&entity, &melee, 5, &context(&content))
+            .expect("an underived attack still rolls");
+        assert_eq!((plain.flat, plain.dice.len()), (5, 0));
+        assert_eq!(plain.hint, RollHint::Normal);
+
+        entity.body.statuses.push(status(
+            "Bless",
+            vec![
+                modifier(
+                    "attack",
+                    ModifierOp::Add {
+                        value: Formula::dice(dice_pool(1, 4)),
+                    },
+                ),
+                modifier("attack.melee", ModifierOp::Advantage),
+            ],
+        ));
+        let blessed = roll_parts_with_bonus(&entity, &melee, 5, &context(&content))
+            .expect("a blessed attack rolls");
+        assert_eq!((blessed.flat, blessed.dice.len()), (5, 1));
+        assert_eq!(blessed.hint, RollHint::Advantage);
     }
 
     #[test]

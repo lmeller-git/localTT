@@ -296,6 +296,7 @@ fn check(entity: EntityId, key: &str, target_dc: Option<i32>) -> Command {
         spec: RollSpec::Check {
             stat: stat(key).expect("a literal stat key"),
             target_dc,
+            bonus: None,
         },
         audience: None,
     }
@@ -1158,6 +1159,7 @@ fn a_roll_requires_an_actor_and_a_real_entity() {
             spec: RollSpec::Check {
                 stat: stat("save.wis").expect("a literal stat key"),
                 target_dc: None,
+                bonus: None,
             },
             audience: None,
         },

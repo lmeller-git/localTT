@@ -638,6 +638,7 @@ fn command_golden_json_covers_every_variant() {
             spec: RollSpecDto::Check {
                 stat: StatKey::parse("save.wis").expect("a known stat"),
                 target_dc: Some(15),
+                bonus: None,
             },
             audience: Some(Audience::Public),
         },
@@ -1306,6 +1307,7 @@ fn every_known_command_maps_to_its_engine_variant() {
             spec: RollSpecDto::Check {
                 stat: StatKey::parse("save.wis").expect("a known stat"),
                 target_dc: Some(15),
+                bonus: None,
             },
             audience: Some(Audience::Public),
         },
@@ -1314,6 +1316,7 @@ fn every_known_command_maps_to_its_engine_variant() {
             spec: RollSpec::Check {
                 stat: StatKey::parse("save.wis").expect("a known stat"),
                 target_dc: Some(15),
+                bonus: None,
             },
             audience: Some(Audience::Public),
         }

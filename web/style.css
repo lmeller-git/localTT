@@ -2456,3 +2456,88 @@ input[type="checkbox"] {
 .feature-entry > .row-edit {
   padding: 0 0.4rem;
 }
+
+/* Values that roll when clicked. They keep the look of the box they sit in;
+   the dotted line says that they do something. */
+button.roll {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline dotted 1px;
+  text-underline-offset: 0.2em;
+}
+
+button.roll:disabled {
+  opacity: 1;
+}
+
+button.check-row.roll {
+  display: flex;
+  width: 100%;
+  padding: 0.12rem 0;
+  border-bottom: 1px solid var(--rule-soft);
+  text-decoration: none;
+}
+
+button.ability.roll {
+  width: 100%;
+  padding: 0.45rem 0.2rem;
+  background: linear-gradient(var(--field), var(--field)) content-box, var(--field);
+  text-align: center;
+  text-decoration: none;
+}
+
+button.check-row.roll .check-label,
+button.ability.roll small {
+  text-decoration: underline dotted 1px;
+  text-underline-offset: 0.2em;
+}
+
+/* The slip with the last roll, on top of the page. */
+.roll-slip-place {
+  position: fixed;
+  z-index: 20;
+  right: 0;
+  bottom: 1rem;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.roll-slip {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  max-width: calc(100vw - 2rem);
+  border: 1px solid var(--gold);
+  background: var(--block);
+  padding: 0.45rem 0.9rem;
+  box-shadow: 0 2px 10px var(--shadow);
+  animation: slip-fade 8s forwards;
+}
+
+@keyframes slip-fade {
+  85% {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.roll-slip strong {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.roll-slip small {
+  color: var(--ink-soft);
+}

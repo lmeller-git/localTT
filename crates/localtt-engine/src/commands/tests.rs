@@ -2767,6 +2767,7 @@ fn a_roll_needs_an_actor_a_real_entity_and_a_port() {
             spec: RollSpec::Check {
                 stat: stat("save.wis").expect("a literal stat key"),
                 target_dc: None,
+                bonus: None,
             },
             audience: None,
         },
@@ -2831,6 +2832,7 @@ fn a_check_roll_derives_its_plan_from_the_sheet() {
         spec: RollSpec::Check {
             stat: target.clone(),
             target_dc: Some(15),
+            bonus: None,
         },
         audience: None,
     };
@@ -2894,6 +2896,7 @@ fn a_check_refuses_derived_pools_outside_the_caps() {
         spec: RollSpec::Check {
             stat: stat("save.wis").expect("a literal stat key"),
             target_dc: None,
+            bonus: None,
         },
         audience: None,
     };

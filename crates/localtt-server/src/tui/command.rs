@@ -192,6 +192,7 @@ pub(super) fn parse(
                     spec: RollSpec::Check {
                         stat,
                         target_dc: None,
+                        bonus: None,
                     },
                     audience: None,
                 });

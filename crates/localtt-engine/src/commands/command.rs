@@ -607,6 +607,10 @@ pub enum RollSpec {
         stat: StatKey,
         /// The DC, when the client compares one.
         target_dc: Option<i32>,
+        /// A bonus that replaces the derived flat part, such as the printed one
+        /// of an attack line. The dice and the advantage hint still come from
+        /// the stat, and the stat may be one the sheet does not derive.
+        bonus: Option<i32>,
     },
 }
 

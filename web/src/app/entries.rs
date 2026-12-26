@@ -1,16 +1,19 @@
 //! Attack lines and features a person writes on the sheet.
 
 use leptos::prelude::*;
-use localtt_core::types::{AttackEntry, EntityId, FeatureEntry};
+use localtt_core::types::{AttackEntry, AttackKind, EntityId, FeatureEntry};
 use localtt_protocol::CommandDto;
 
 use super::{
     api::{execute_command, execute_command_then},
     create::DraftField,
     paper::FeatureRow,
+    rolling::RollValue,
+    sheet::{attack_roll, damage_roll},
     state::AppState,
 };
 use crate::{
+    combat,
     editing::{self, AttackDraft, FEATURE_CATEGORIES, FeatureDraft},
     format,
 };
@@ -60,6 +63,7 @@ pub(super) fn ManualAttacks(
     state: RwSignal<AppState>,
     entity_id: EntityId,
     writable: bool,
+    rollable: bool,
     attacks: Memo<Vec<AttackEntry>>,
 ) -> impl IntoView {
     view! {
@@ -73,7 +77,7 @@ pub(super) fn ManualAttacks(
                 });
                 move || {
                     row.get()
-                        .map(|attack| view! { <ManualAttack state entity_id writable attack /> })
+                        .map(|attack| view! { <ManualAttack state entity_id writable rollable attack /> })
                 }
             }
         />
@@ -94,6 +98,7 @@ fn ManualAttack(
     state: RwSignal<AppState>,
     entity_id: EntityId,
     writable: bool,
+    rollable: bool,
     attack: AttackEntry,
 ) -> impl IntoView {
     let id = attack.id;
@@ -123,15 +128,31 @@ fn ManualAttack(
             </details>
         }
     });
+    let bonus = attack.bonus.map(|bonus| {
+        let to_hit =
+            rollable.then(|| attack_roll(state, entity_id, &attack.name, AttackKind::Melee, bonus));
+        view! {
+            <strong class="written">
+                <RollValue state title="Roll to hit" testid="manual-attack-bonus" on_roll=to_hit>
+                    {format::signed(bonus)}
+                </RollValue>
+            </strong>
+        }
+    });
+    let damage = combat::written_damage(&attack.damage_text)
+        .filter(|_| rollable)
+        .map(|expr| damage_roll(state, entity_id, &attack.name, expr, None));
     view! {
         <div class="attack-row" data-testid="manual-attack-row" data-attack-id=id.to_string()>
             <div class="attack-head">
                 <span class="written">{attack.name}</span>
-                {attack
-                    .bonus
-                    .map(|bonus| view! { <strong class="written">{format::signed(bonus)}</strong> })}
+                {bonus}
             </div>
-            <div class="attack-detail written">{attack.damage_text}</div>
+            <div class="attack-detail written">
+                <RollValue state title="Roll damage" testid="manual-attack-damage" on_roll=damage>
+                    {attack.damage_text}
+                </RollValue>
+            </div>
             {edit}
         </div>
     }

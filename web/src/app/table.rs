@@ -1,12 +1,12 @@
 //! Dice, clock, feed and reference panels.
 
 use leptos::prelude::*;
-use localtt_core::types::Audience;
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
     api::{execute_command, open_content, search_content},
     detail::ExpandedOnly,
+    rolling,
     state::AppState,
 };
 use crate::{
@@ -20,25 +20,14 @@ pub(super) fn CommandPanel(state: RwSignal<AppState>) -> impl IntoView {
     let clock_amount = RwSignal::new("10".to_owned());
     let clock_unit = RwSignal::new(ClockUnit::Minutes);
     let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
-    let in_the_open = RwSignal::new(false);
-    // Players follow the campaign default; the DM decides roll by roll.
-    let audience = move || {
-        is_dm.get_untracked().then(|| {
-            if in_the_open.get_untracked() {
-                Audience::Public
-            } else {
-                Audience::RollerAndDm
-            }
-        })
-    };
     let roll = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         match commands::roll_command(
             &expression.get(),
             state.with(|state| state.selected),
-            audience(),
+            state.with(rolling::audience),
         ) {
-            Ok(command) => execute_command(state, command),
+            Ok(command) => rolling::roll(state, expression.get().trim().to_owned(), command),
             Err(message) => state.update(|state| state.fail(message)),
         }
     };
@@ -58,75 +47,78 @@ pub(super) fn CommandPanel(state: RwSignal<AppState>) -> impl IntoView {
     };
 
     view! {
-        <section class="commands" data-testid="command-panel">
-            <h2>"Table"</h2>
-            <form class="command-form" data-testid="roll-form" on:submit=roll>
-                <label>
-                    <span>"Roll"</span>
-                    <input
-                        type="text"
-                        name="expression"
-                        data-testid="roll-expression"
-                        prop:value=move || expression.get()
-                        on:input=move |event| expression.set(event_target_value(&event))
-                    />
-                </label>
-                <p class="muted">{move || format!("for {}", target())}</p>
-                {move || {
-                    is_dm
-                        .get()
-                        .then(|| {
-                            view! {
-                                <label class="check">
-                                    <input
-                                        type="checkbox"
-                                        data-testid="roll-public"
-                                        prop:checked=move || in_the_open.get()
-                                        on:change=move |event| in_the_open.set(event_target_checked(&event))
-                                    />
-                                    <span>"Show players the result"</span>
-                                </label>
-                            }
-                        })
-                }}
-                <button type="submit" data-testid="roll-button" disabled=move || state.with(|state| state.busy)>
-                    "Roll dice"
-                </button>
-            </form>
-            <ExpandedOnly state>
-            <form class="command-form" data-testid="clock-form" on:submit=advance_clock>
-                <span class="label">"Advance clock"</span>
-                <div class="field-row">
-                    <input
-                        type="number"
-                        name="clock_amount"
-                        data-testid="clock-amount"
-                        prop:value=move || clock_amount.get()
-                        on:input=move |event| clock_amount.set(event_target_value(&event))
-                    />
-                    <select
-                        name="clock_unit"
-                        data-testid="clock-unit"
-                        prop:value=move || clock_unit.get().value()
-                        on:change=move |event| {
-                            if let Some(unit) = ClockUnit::parse(&event_target_value(&event)) {
-                                clock_unit.set(unit);
-                            }
-                        }
-                    >
-                        <option value="seconds">"Seconds"</option>
-                        <option value="minutes">"Minutes"</option>
-                        <option value="hours">"Hours"</option>
-                        <option value="days">"Days"</option>
-                    </select>
-                    <button type="submit" data-testid="clock-advance-button" disabled=move || state.with(|state| state.busy)>
-                        "Advance"
-                    </button>
-                </div>
-            </form>
-            </ExpandedOnly>
-        </section>
+           <section class="commands" data-testid="command-panel">
+               <h2>"Table"</h2>
+               <form class="command-form" data-testid="roll-form" on:submit=roll>
+                   <label>
+                       <span>"Roll"</span>
+                       <input
+                           type="text"
+                           name="expression"
+                           data-testid="roll-expression"
+                           prop:value=move || expression.get()
+                           on:input=move |event| expression.set(event_target_value(&event))
+                       />
+                   </label>
+                   <p class="muted">{move || format!("for {}", target())}</p>
+                   {move || {
+                       is_dm
+                           .get()
+                           .then(|| {
+                               view! {
+                                   <label class="check">
+                                       <input
+                                           type="checkbox"
+                                           data-testid="roll-public"
+                                           prop:checked=move || state.with(|state| state.open_rolls)
+                                           on:change=move |event| {
+    let open = event_target_checked(&event);
+    state.update(|state| state.open_rolls = open);
     }
+                                       />
+                                       <span>"Show players the result"</span>
+                                   </label>
+                               }
+                           })
+                   }}
+                   <button type="submit" data-testid="roll-button" disabled=move || state.with(|state| state.busy)>
+                       "Roll dice"
+                   </button>
+               </form>
+               <ExpandedOnly state>
+               <form class="command-form" data-testid="clock-form" on:submit=advance_clock>
+                   <span class="label">"Advance clock"</span>
+                   <div class="field-row">
+                       <input
+                           type="number"
+                           name="clock_amount"
+                           data-testid="clock-amount"
+                           prop:value=move || clock_amount.get()
+                           on:input=move |event| clock_amount.set(event_target_value(&event))
+                       />
+                       <select
+                           name="clock_unit"
+                           data-testid="clock-unit"
+                           prop:value=move || clock_unit.get().value()
+                           on:change=move |event| {
+                               if let Some(unit) = ClockUnit::parse(&event_target_value(&event)) {
+                                   clock_unit.set(unit);
+                               }
+                           }
+                       >
+                           <option value="seconds">"Seconds"</option>
+                           <option value="minutes">"Minutes"</option>
+                           <option value="hours">"Hours"</option>
+                           <option value="days">"Days"</option>
+                       </select>
+                       <button type="submit" data-testid="clock-advance-button" disabled=move || state.with(|state| state.busy)>
+                           "Advance"
+                       </button>
+                   </div>
+               </form>
+               </ExpandedOnly>
+           </section>
+       }
 }
 
 #[component]
