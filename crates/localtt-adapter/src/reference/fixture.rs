@@ -8,6 +8,8 @@
 
 use localtt_core::types::{
     Abilities,
+    Ability,
+    CasterProgression,
     ChallengeRating,
     Coins,
     DamageType,
@@ -23,6 +25,8 @@ use localtt_core::types::{
     WeaponTag,
 };
 use localtt_engine::content::{
+    ClassData,
+    ClassSpellcasting,
     ContentData,
     ContentEntry,
     ContentFault,
@@ -140,7 +144,8 @@ fn entry(
     }
 }
 
-/// The fixed fixture catalog: one entry per kind, a longsword with weapon
+/// The fixed fixture catalog: one entry per kind, a
+/// second class that casts spells, a longsword with weapon
 /// properties and a Thieves' Tools gear item, the `Shield` name shared by a
 /// spell and an item, the unicode name `Élan`, a name with `fire` only as a
 /// substring (`Bonfire`), a description-only `fire` match (`Acolyte`) and one
@@ -305,7 +310,25 @@ fn catalog_entries() -> Vec<ContentEntry> {
             "fighter",
             "Fighter",
             "A master of martial combat.",
-            ContentData::Text,
+            ContentData::Class(ClassData {
+                hit_die: 10,
+                saves: vec![Ability::Strength, Ability::Constitution],
+                spellcasting: None,
+            }),
+        ),
+        entry(
+            ContentKind::Class,
+            "wizard",
+            "Wizard",
+            "A scholar of arcane magic.",
+            ContentData::Class(ClassData {
+                hit_die: 6,
+                saves: vec![Ability::Intelligence, Ability::Wisdom],
+                spellcasting: Some(ClassSpellcasting {
+                    ability: Ability::Intelligence,
+                    progression: CasterProgression::Full,
+                }),
+            }),
         ),
         entry(
             ContentKind::Subclass,

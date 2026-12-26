@@ -387,7 +387,7 @@ contract now lives in `docs/engine.md`.
   every other class warns `UnmodeledClass` and contributes no table data while
   its levels still count toward total level and proficiency bonus. A
   content-driven ruleset bundle replaces this later. -- Accepted (U4 OQ-2 A,
-  2026-10-18; folded 2026-11-07).
+  2026-10-18; folded 2026-11-07). Superseded by `CONTENT-17`.
 - **ENG-45: `RulesContext` takes a materialized content map, and `roll_parts` is
   fallible.** -- Keeping `RulesContext` free of the `ReferenceSource` trait avoids
   a port dependency and a public lifetime; the caller materializes the map. A
@@ -1220,6 +1220,15 @@ Design and rationale: the approved content design; the as-built pipeline is in
   Malformed dice, ranges, versatile suffixes or unknown damage types add a review
   note rather than failing the import. -- Accepted (item links and attacks,
   2026-11-17).
+- **CONTENT-17: classes are content, and the engine names none (snapshot version 2).**
+  -- `ContentData::Class` holds the hit die, the saves and the spellcasting ability with
+  a progression: full, half, third or pact. The engine keeps only the rules that turn
+  levels into slots, so a homebrew class works like an SRD one. The converter reads the
+  progression from the columns of the Open5e class table; Open5e itself is never edited,
+  and a test compares every class at every level with its printed table. A linked class
+  resolves by id only: matching it by name could silently swap a homebrew class for the
+  SRD's. A class that is not loaded keeps its spent boxes and warns. -- Accepted
+  (2026-12-26).
 
 ## Builders and test ergonomics
 

@@ -8,9 +8,15 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **All twelve classes**
-   - Extend the static class table (four classes today) with the other casters'
-     slots and hit dice; no subclasses.
+1. **Class picker** (`CONTENT-17`)
+   - Link a class line to its entry; set hit die and slot progression by hand for a
+     homebrew class or a casting subclass.
+2. **Layered sources**
+   - Load packs beside the shipped SRD instead of replacing it; one broken pack must
+     not take the rest down.
+3. **Homebrew packs** (`CONTENT-8`)
+   - Settle the file format first. Classes and items, replacing an SRD entry (the Ring
+     of Protection with its bonus), and entries only the DM can see.
 
 ## Later
 
@@ -24,7 +30,6 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 | Weapon proficiency and magic weapon bonuses in derived attacks | manual attack lines prove insufficient |
 | Homebrew item editor for weapon and armor properties | manual attack lines and overrides prove insufficient |
 | Refill, restore and clamp for non-constant `Resource::max` (they warn and skip today) | a client can create such a resource |
-| Homebrew content pack loader (`CONTENT-8`) | there is homebrew to load |
 | Convert a character to and from the printed sheet as a fillable PDF | the sheet has every printed box |
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |
 | QR codes for join links | players join on phones; links are enough on tablets and laptops |

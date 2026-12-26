@@ -1,6 +1,7 @@
 //! Conversions between the engine's `content` types and their DTOs.
 
 use localtt_engine::content::{
+    ClassData,
     ContentData,
     ContentEntry,
     ContentKind,
@@ -12,6 +13,8 @@ use localtt_engine::content::{
 };
 
 use crate::{
+    ClassDataDto,
+    ClassSpellcastingDto,
     ContentDataDto,
     ContentEntryDto,
     ContentKindDto,
@@ -93,6 +96,7 @@ impl From<ContentData> for ContentDataDto {
             ContentData::Item(item) => Self::Item(item),
             ContentData::Monster(data) => Self::Monster(data.into()),
             ContentData::Feature(data) => Self::Feature(data.into()),
+            ContentData::Class(data) => Self::Class(data.into()),
             ContentData::Text => Self::Text,
         }
     }
@@ -118,6 +122,20 @@ impl From<MonsterData> for MonsterDataDto {
             challenge_rating: data.challenge_rating,
             armor_class: data.armor_class,
             hit_points: data.hit_points,
+        }
+    }
+}
+
+impl From<ClassData> for ClassDataDto {
+    #[inline]
+    fn from(data: ClassData) -> Self {
+        Self {
+            hit_die: data.hit_die,
+            saves: data.saves,
+            spellcasting: data.spellcasting.map(|casting| ClassSpellcastingDto {
+                ability: casting.ability,
+                progression: casting.progression,
+            }),
         }
     }
 }
