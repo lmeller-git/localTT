@@ -5,6 +5,7 @@ use std::{fs, path::Path};
 use localtt_adapter::reference::{IndexedSources, LayeredSources, SHIPPED_DATA_ROOT};
 use localtt_core::types::{
     Ability,
+    ArmorProperties,
     CasterProgression,
     Coins,
     Condition,
@@ -15,6 +16,7 @@ use localtt_core::types::{
     ItemProperties,
     ModifierOp,
     RefId,
+    ShieldProperties,
     WeaponTag,
 };
 use localtt_engine::content::{ContentData, ContentEntry, ReferenceSource, SearchQuery};
@@ -173,11 +175,79 @@ fn a_weapon_reads_its_measures_and_table() {
 }
 
 #[test]
+fn armor_shields_and_plain_items_take_their_kind_from_the_facts() {
+    let root = user_root(&[
+        ("pack.home/pack.toml", "name = \"Home\""),
+        (
+            "pack.home/items/scales.md",
+            "+++\nname = \"Scales\"\n[armor]\nac = 14\nmax_dex = 2\nstrength = 13\n\
+             stealth_disadvantage = true\n+++\n",
+        ),
+        (
+            "pack.home/items/buckler.md",
+            "+++\nname = \"Buckler\"\nshield = { ac = 1 }\n+++\n",
+        ),
+        (
+            "pack.home/items/feather.md",
+            "+++\nname = \"Feather\"\nkind = \"gear\"\n+++\n",
+        ),
+        ("pack.home/items/thing.md", "+++\nname = \"Thing\"\n+++\n"),
+        ("pack.home/classes/sage.md", "+++\nname = \"Sage\"\n+++\n"),
+    ]);
+    let loaded = load(root.path());
+    assert!(loaded.skipped.is_empty(), "{:?}", loaded.skipped);
+
+    let scales = item(&loaded.source, "pack.home:item/scales");
+    assert_eq!(scales.kind, ItemKind::Armor);
+    assert_eq!(
+        scales.properties,
+        Some(ItemProperties::Armor(ArmorProperties {
+            base_ac: 14,
+            max_dex_bonus: Some(2),
+            stealth_disadvantage: true,
+            strength_requirement: Some(13),
+        }))
+    );
+    let buckler = item(&loaded.source, "pack.home:item/buckler");
+    assert_eq!(buckler.kind, ItemKind::Shield);
+    assert_eq!(
+        buckler.properties,
+        Some(ItemProperties::Shield(ShieldProperties { ac_bonus: 1 }))
+    );
+    assert_eq!(
+        item(&loaded.source, "pack.home:item/feather").kind,
+        ItemKind::Gear
+    );
+    assert_eq!(
+        item(&loaded.source, "pack.home:item/thing").kind,
+        ItemKind::Other
+    );
+    assert_eq!(
+        get(&loaded.source, "pack.home:class/sage")
+            .expect("the class")
+            .data,
+        ContentData::Text,
+        "a class without a hit die is text"
+    );
+}
+
+#[test]
 fn a_mistake_leaves_out_one_file_and_says_what_is_wrong() {
     for (facts, expected) in [
         ("weigth = \"3 lb\"", "weigth"),
         ("weigth = \"3 lb\"", "line 3"),
         ("weight = \"heavy\"", "weight"),
+        ("name = \"Again\"", "duplicate"),
+        (
+            "weapon = { damage = \"1d6\", versatile = \"x\" }",
+            "versatile",
+        ),
+        ("cost = \"free\"", "cost"),
+        ("[[bonus]]\nto = \"ac\"\nadd = 1\nwhen = 3", "when"),
+        (
+            "[[bonus]]\nto = \"ac\"\nadd = 1\nwhen = { all = 1 }",
+            "when",
+        ),
         ("replaces = \"the ring\"", "not an id"),
         ("replaces = \"srd2014:class/wizard\"", "not of kind item"),
         ("replaces = \"pack.home:item/thing\"", "itself"),
@@ -249,6 +319,12 @@ fn files_outside_the_known_folders_and_without_facts_are_reported() {
         ("pack.home/spells/zap.md", "+++\nname = \"Zap\"\n+++\n"),
         ("pack.home/items/plain.md", "Just text."),
         ("pack.home/items/Big Ring.md", "+++\nname = \"Big\"\n+++\n"),
+        ("pack.home/items/open.md", "+++\nname = \"Open\"\n"),
+        ("pack.home/items/void.md", "+++\nname = \" \"\n+++\n"),
+        (
+            "pack.home/classes/bard.md",
+            "+++\nname = \"Bard\"\nhit_die = \"d7\"\n+++\n",
+        ),
         (
             "pack.home/classes/monk.md",
             "+++\nname = \"Monk\"\nsaves = [\"str\"]\n+++\n",
@@ -261,7 +337,18 @@ fn files_outside_the_known_folders_and_without_facts_are_reported() {
         .iter()
         .filter_map(|skipped| skipped.path.file_name()?.to_str())
         .collect();
-    assert_eq!(names, ["monk.md", "Big Ring.md", "plain.md", "zap.md"]);
+    assert_eq!(
+        names,
+        [
+            "bard.md",
+            "monk.md",
+            "Big Ring.md",
+            "open.md",
+            "plain.md",
+            "void.md",
+            "zap.md"
+        ]
+    );
 }
 
 #[test]
