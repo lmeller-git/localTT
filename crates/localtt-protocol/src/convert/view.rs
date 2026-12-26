@@ -42,6 +42,7 @@ impl From<EntityView> for EntityViewDto {
             parent: view.parent,
             rev: view.rev,
             writable: view.writable,
+            acl: view.acl,
             hidden: view.hidden,
             name: view.name,
             ext: view.ext,

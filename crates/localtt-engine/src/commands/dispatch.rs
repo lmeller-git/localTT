@@ -18,6 +18,7 @@ use crate::{
         players,
         resources,
         rests,
+        sharing,
         spells,
         statuses,
         trading,
@@ -93,6 +94,11 @@ pub(crate) fn apply_as(
         } => {
             editing::set_override_command(state, *entity, stat, value.as_ref(), *expected_rev, env)
         }
+        Command::SetAcl {
+            entity,
+            acl,
+            expected_rev,
+        } => sharing::set_acl_command(state, *entity, acl, *expected_rev, env),
         Command::DeleteEntity {
             entity,
             expected_rev,

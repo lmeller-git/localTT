@@ -315,8 +315,8 @@ impl AppState {
             .any(|entry| entry.id == campaign.viewer && entry.role == Role::Dm)
     }
 
-    /// Whether the signed-in viewer may delete the entity.
-    pub(super) fn may_delete(&self, id: EntityId) -> bool {
+    /// Whether the signed-in viewer may share or delete the entity.
+    pub(super) fn manages(&self, id: EntityId) -> bool {
         self.is_dm()
             || self.entity(id).is_some_and(|entity| {
                 self.campaign

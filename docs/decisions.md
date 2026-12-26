@@ -941,6 +941,13 @@ contract now lives in `docs/engine.md`.
   state must have the engine behind it, or be labelled as a plain tally; weapon
   attacks and spell effects stay out until they can be done whole (`TODO.md`).
   Refines ENG-19. -- Accepted (2026-12-25).
+- **ENG-69: `SetAcl` replaces the whole grant list, and only the owner and the DM
+  see or change it.** -- One command shares and withdraws, and the revision guard
+  keeps two people from overwriting each other's change. Write access stops short of
+  sharing, as it does for deletion. The grants travel in the entity view instead of a
+  second read, hidden from grantees. The browser offers read or write without field
+  masks; masks from elsewhere survive until that player's access is changed.
+  -- Accepted (2026-12-26).
 - **ARCH-38: identity and composition live in the server library, not the
   binary.** -- The rule "a raw token never leaves its minting site and only its
   hash is stored" was spread over `core`, the engine roster commands,

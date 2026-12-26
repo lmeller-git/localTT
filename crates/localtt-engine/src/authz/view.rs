@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use localtt_core::types::{
     Abilities,
     Ability,
+    AclEntry,
     AnyEntity,
     AttackEntry,
     Audience,
@@ -63,6 +64,8 @@ pub struct EntityView {
     pub rev: u64,
     /// Whether this viewer may write; `can_write` for the same arguments.
     pub writable: bool,
+    /// Who the document is shared with; present only for its owner and the DM.
+    pub acl: Option<Vec<AclEntry>>,
     /// Every section this viewer may not see; `ALL \ visible`.
     pub hidden: BTreeSet<ViewField>,
     /// Visible name; absent when `Name` is hidden.
@@ -354,9 +357,9 @@ pub(super) fn view_of_campaign(
 /// The viewer's mirror of one entity (see `docs/engine.md` section 5): mirrored
 /// headers, the visible sections, the hidden complement and the write flag.
 pub(super) fn view_of(campaign: &Campaign, entity: &AnyEntity, viewer: PlayerId) -> EntityView {
-    let (writable, visible) = match access::resolve(campaign, entity, viewer) {
-        Some(access) => (access.write, access.visible),
-        None => (false, BTreeSet::new()),
+    let (manage, writable, visible) = match access::resolve(campaign, entity, viewer) {
+        Some(access) => (access.manage, access.write, access.visible),
+        None => (false, false, BTreeSet::new()),
     };
     let hidden = ALL
         .iter()
@@ -370,6 +373,7 @@ pub(super) fn view_of(campaign: &Campaign, entity: &AnyEntity, viewer: PlayerId)
         parent: entity.parent(),
         rev: entity.rev(),
         writable,
+        acl: manage.then(|| entity.acl().to_vec()),
         hidden,
         name: visible
             .contains(&ViewField::Name)

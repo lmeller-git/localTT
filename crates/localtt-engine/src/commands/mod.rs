@@ -28,6 +28,7 @@ mod inventory;
 mod players;
 mod resources;
 mod rests;
+mod sharing;
 mod spells;
 mod statuses;
 mod support;

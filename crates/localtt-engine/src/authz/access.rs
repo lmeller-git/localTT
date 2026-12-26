@@ -42,6 +42,8 @@ pub(super) const ALL: [ViewField; 20] = [
 
 /// One member viewer's resolved access to one entity (see `docs/engine.md` section 5).
 pub(super) struct Access {
+    /// The viewer is the owner or the DM, who decide who else has access.
+    pub(super) manage: bool,
     /// The viewer may write; a write grant implies every section.
     pub(super) write: bool,
     /// The visible sections.
@@ -69,7 +71,8 @@ pub(super) fn resolve(campaign: &Campaign, entity: &AnyEntity, viewer: PlayerId)
     if !member(campaign, viewer) {
         return None;
     }
-    let mut write = dm(campaign, viewer) || entity.owner() == viewer;
+    let manage = dm(campaign, viewer) || entity.owner() == viewer;
+    let mut write = manage;
     let mut visible = BTreeSet::new();
     for entry in entity.acl() {
         if entry.player != viewer {
@@ -86,7 +89,11 @@ pub(super) fn resolve(campaign: &Campaign, entity: &AnyEntity, viewer: PlayerId)
     if write {
         visible.extend(ALL);
     }
-    Some(Access { write, visible })
+    Some(Access {
+        manage,
+        write,
+        visible,
+    })
 }
 
 /// True when `viewer` may see `entry`: membership first, then the audience

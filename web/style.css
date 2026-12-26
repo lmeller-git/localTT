@@ -2211,6 +2211,33 @@ input[type="checkbox"] {
   color: var(--red);
 }
 
+.share {
+  margin: 0.6rem 0;
+}
+
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.3rem 0.4rem;
+}
+
+.share-row:nth-of-type(odd) {
+  background: var(--row);
+}
+
+.choices {
+  display: flex;
+}
+
+.choices button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
 .edit-form {
   margin-bottom: 1.1rem;
   padding: 0.8rem;

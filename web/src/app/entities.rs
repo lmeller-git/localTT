@@ -7,6 +7,7 @@ use localtt_protocol::{CommandDto, EntityViewBodyDto};
 use super::{
     api::{execute_command, select_entity},
     edit::{DeleteButton, EditForm, PageDrafts},
+    share::SharePanel,
     sheet::StatblockPanel,
     state::AppState,
 };
@@ -135,7 +136,7 @@ fn EntityPage(
     });
     let editable = writable && body != DetailBody::Hidden;
     let editing = RwSignal::new(editable && PageDrafts::holds(entity_id));
-    let may_delete = Memo::new(move |_| state.with(|state| state.may_delete(entity_id)));
+    let manages = Memo::new(move |_| state.with(|state| state.manages(entity_id)));
     // A sheet stays usable while its form is open; a page is replaced by it.
     let replaced = move || editing.get() && body != DetailBody::Statblock;
     let paper = match body {
@@ -158,6 +159,7 @@ fn EntityPage(
             view! { <pre class="content-text written">{text}</pre> }.into_any()
         }
         DetailBody::Handout => {
+            let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
             let content = Memo::new(move |_| {
                 entity.with(|entity| match entity.as_ref()?.body.as_ref()? {
                     EntityViewBodyDto::Handout(handout) => Some(handout.content.clone()),
@@ -171,7 +173,7 @@ fn EntityPage(
                 HandoutContent::Item { item } => Some(
                     view! {
                         <p class="written">{format::item_name(&InventoryItem::Inline(item))}</p>
-                        <GiveHandoutForm state handout=entity_id />
+                        {is_dm.get().then(|| view! { <GiveHandoutForm state handout=entity_id /> })}
                     }
                     .into_any(),
                 ),
@@ -218,9 +220,10 @@ fn EntityPage(
                         })
                 }}
                 {move || {
-                    may_delete.get().then(|| view! { <DeleteButton state entity_id /> })
+                    manages.get().then(|| view! { <DeleteButton state entity_id /> })
                 }}
             </div>
+            {move || manages.get().then(|| view! { <SharePanel state entity_id /> })}
             {move || editing.get().then(|| view! { <EditForm state entity_id editing /> })}
             <div hidden=replaced>{content}</div>
         </article>
