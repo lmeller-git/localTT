@@ -2,7 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use localtt_core::types::{CampaignTime, EntityId, FeedEntryId, PlayerId, Role, StatusDuration};
+use localtt_core::types::{
+    CampaignTime,
+    EntityId,
+    EntityKind,
+    FeedEntryId,
+    PlayerId,
+    Role,
+    StatusDuration,
+};
 use localtt_protocol::{
     CampaignViewDto,
     ContentEntryDto,
@@ -19,7 +27,7 @@ use localtt_protocol::{
     StatblockViewDto,
 };
 
-use crate::combat;
+use crate::{combat, format};
 
 pub(super) const DEBUG_LIMIT: usize = 24;
 
@@ -291,6 +299,39 @@ impl AppState {
             .roster
             .iter()
             .any(|entry| entry.id == campaign.viewer && entry.role == Role::Dm)
+    }
+
+    /// Whether the signed-in viewer may delete the entity.
+    pub(super) fn may_delete(&self, id: EntityId) -> bool {
+        self.is_dm()
+            || self.entity(id).is_some_and(|entity| {
+                self.campaign
+                    .as_ref()
+                    .is_some_and(|campaign| campaign.viewer == entity.owner)
+            })
+    }
+
+    /// Monsters without hit points that are not part of the battle.
+    pub(super) fn fallen_monsters(&self) -> Vec<(EntityId, String)> {
+        let queued = |id| {
+            self.campaign.as_ref().is_some_and(|campaign| {
+                campaign
+                    .initiative
+                    .entries
+                    .iter()
+                    .any(|entry| entry.entity == id)
+            })
+        };
+        self.entities
+            .iter()
+            .filter(|entity| entity.kind == EntityKind::Monster && !queued(entity.id))
+            .filter(|entity| {
+                self.statblock(entity.id)
+                    .and_then(|stats| stats.hp)
+                    .is_some_and(|hp| hp.current <= 0)
+            })
+            .map(|entity| (entity.id, format::entity_name(entity)))
+            .collect()
     }
 
     pub(super) fn record_debug(&mut self, level: DebugLevel, message: impl Into<String>) {

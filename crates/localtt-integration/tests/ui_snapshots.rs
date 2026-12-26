@@ -240,7 +240,16 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
     scenario.capture(browser, "battle-sheet", MOBILE).await?;
     browser
         .set_window_size(DESKTOP.width(), DESKTOP.height())
-        .await
+        .await?;
+
+    browser.click("[data-testid='edit-button']").await?;
+    browser
+        .click("[data-testid='sheet-edit-form'] summary")
+        .await?;
+    browser.scroll_top().await?;
+    scenario.capture(browser, "sheet-edit", DESKTOP).await?;
+    browser.click("[data-testid='edit-cancel']").await?;
+    browser.wait_idle().await
 }
 
 /// Creates a text handout and opens a reference entry beside it.

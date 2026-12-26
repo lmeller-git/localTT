@@ -14,6 +14,7 @@ use localtt_protocol::{
 
 use super::{
     api::{execute_command, open_content},
+    edit::OverrideForm,
     inventory::{InventoryAddForm, InventoryRow},
     spells::{SpellPanel, resource_max},
     state::AppState,
@@ -210,7 +211,7 @@ pub(super) fn StatblockPanel(
                     .unwrap_or_default()
             })
             .into_iter()
-            .map(|(key, value)| view! { <ValueRow key=key.to_string() value /> })
+            .map(|(key, value)| view! { <ValueRow state entity_id writable stat=key.to_string() value /> })
             .collect_view()
     };
 
@@ -394,7 +395,13 @@ pub(super) fn AttackPanel(
 
 /// One derived value: pencilled when computed, inked when overridden.
 #[component]
-pub(super) fn ValueRow(key: String, value: DerivedValueDto) -> impl IntoView {
+pub(super) fn ValueRow(
+    state: RwSignal<AppState>,
+    entity_id: EntityId,
+    writable: bool,
+    stat: String,
+    value: DerivedValueDto,
+) -> impl IntoView {
     let effective = format::value_text(value.effective.as_ref());
     let overridden = value.override_value.is_some();
     let struck = value
@@ -411,11 +418,12 @@ pub(super) fn ValueRow(key: String, value: DerivedValueDto) -> impl IntoView {
     view! {
         <details class="value-row">
             <summary>
-                <span>{key}</span>
+                <span>{stat.clone()}</span>
                 {struck}
                 <strong class=if overridden { "written" } else { "pencil" }>{effective}</strong>
             </summary>
             {breakdown}
+            {writable.then(|| view! { <OverrideForm state entity_id stat overridden /> })}
         </details>
     }
 }

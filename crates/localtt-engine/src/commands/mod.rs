@@ -3,7 +3,8 @@
 //!
 //! The U3 slice (see `docs/engine.md` section 2) is clock, statuses, hp,
 //! resources and rests; U5 adds dice, casting and hit dice (see
-//! `docs/engine.md` section 4); later units add inventory, entities and seats.
+//! `docs/engine.md` section 4); later units add inventory, entities, document
+//! editing and seats.
 //! Spell and resource CRUD (`AddSpell`/`EditSpell`/`RemoveSpell` and
 //! `AddResource`/`EditResource`/`RemoveResource`) back the paper-sheet spell
 //! list (see `docs/engine.md` section 4.5). The free helper functions of the
@@ -17,6 +18,7 @@ mod command;
 mod creation;
 mod dice_cmd;
 mod dispatch;
+mod editing;
 #[cfg(any(test, feature = "testing"))]
 mod entities;
 mod env;
@@ -56,6 +58,7 @@ pub use self::{
         NewSpell,
         RollSpec,
         SpellPlacement,
+        StatblockEdit,
         StatusSpec,
     },
     env::CommandEnv,

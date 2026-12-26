@@ -5,6 +5,7 @@ mod battle;
 mod create;
 mod debug;
 mod desk;
+mod edit;
 mod entities;
 mod initiative;
 mod inventory;

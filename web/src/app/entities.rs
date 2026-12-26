@@ -6,6 +6,7 @@ use localtt_protocol::{CommandDto, EntityViewBodyDto};
 
 use super::{
     api::{execute_command, select_entity},
+    edit::{DeleteButton, EditForm, PageDrafts},
     sheet::StatblockPanel,
     state::AppState,
 };
@@ -132,6 +133,11 @@ fn EntityPage(
     let hidden = Memo::new(move |_| {
         entity.with(|entity| entity.as_ref().map_or(0, |entity| entity.hidden.len()))
     });
+    let editable = writable && body != DetailBody::Hidden;
+    let editing = RwSignal::new(editable && PageDrafts::holds(entity_id));
+    let may_delete = Memo::new(move |_| state.with(|state| state.may_delete(entity_id)));
+    // A sheet stays usable while its form is open; a page is replaced by it.
+    let replaced = move || editing.get() && body != DetailBody::Statblock;
     let paper = match body {
         DetailBody::Statblock => "detail-body paper-sheet",
         DetailBody::Note => "detail-body paper-note",
@@ -196,7 +202,27 @@ fn EntityPage(
                     }}
                 </div>
             </header>
-            {content}
+            <div class="page-actions">
+                {move || {
+                    (editable && !editing.get())
+                        .then(|| {
+                            view! {
+                                <button
+                                    type="button"
+                                    data-testid="edit-button"
+                                    on:click=move |_| editing.set(true)
+                                >
+                                    "Edit"
+                                </button>
+                            }
+                        })
+                }}
+                {move || {
+                    may_delete.get().then(|| view! { <DeleteButton state entity_id /> })
+                }}
+            </div>
+            {move || editing.get().then(|| view! { <EditForm state entity_id editing /> })}
+            <div hidden=replaced>{content}</div>
         </article>
     }
 }

@@ -63,7 +63,7 @@ pub(super) fn DmCreatePanel(state: RwSignal<AppState>) -> impl IntoView {
 
 /// One labelled input bound to a field of a draft.
 #[component]
-fn DraftField<D>(
+pub(super) fn DraftField<D>(
     draft: RwSignal<D>,
     label: &'static str,
     testid: &'static str,

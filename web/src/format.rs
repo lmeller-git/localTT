@@ -14,6 +14,7 @@ use localtt_core::types::{
     OverrideValue,
     PlayerId,
     RefId,
+    RefOrText,
     SpellEntry,
     StatKey,
 };
@@ -101,6 +102,16 @@ pub fn stat_value(sheet: &SheetViewDto, key: &str) -> String {
 pub fn stat_bonus(sheet: &SheetViewDto, key: &str) -> String {
     let text = stat_value(sheet, key);
     text.parse::<i32>().map_or(text, signed)
+}
+
+/// The display text of a reference or free text.
+#[must_use]
+#[inline]
+pub fn ref_text(value: &RefOrText) -> &str {
+    match value {
+        RefOrText::Text(text) => text,
+        RefOrText::Ref(reference) => &reference.name,
+    }
 }
 
 /// Formats one contribution in a derived-value breakdown.

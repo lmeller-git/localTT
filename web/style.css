@@ -2185,3 +2185,67 @@ input[type="checkbox"] {
     flex-direction: column;
   }
 }
+
+/* Editing an open document */
+
+.page-actions,
+.edit-form > .actions,
+.confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+/* Delete keeps to the far edge, so it never moves under a click on Edit. */
+.page-actions {
+  justify-content: space-between;
+  margin: 0.6rem 0;
+}
+
+.page-actions > :last-child {
+  margin-left: auto;
+}
+
+.confirm {
+  color: var(--red);
+}
+
+.edit-form {
+  margin-bottom: 1.1rem;
+  padding: 0.8rem;
+  border: 1px solid var(--gold);
+  background: var(--field);
+}
+
+.edit-form textarea {
+  resize: vertical;
+}
+
+.save-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin: 0.5rem 0;
+}
+
+.save-checks label.check {
+  padding-top: 0;
+}
+
+.skill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.45rem;
+}
+
+.override-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.override-form input {
+  width: 7rem;
+}

@@ -211,8 +211,8 @@ production, and the home of the end-to-end scenario suite.
 
 - Writes are **intents** (`SpendResource`, `ApplyDamage`, ...), not
   whole-document replacement, so simultaneous edits do not clobber each other.
-  Lists are addressed by stable element id, never by index. Field-edit commands
-  remain deferred.
+  Lists are addressed by stable element id, never by index. `EditStatblock`
+  carries only the fields that change.
 - Commands are serialized through a single writer; each is one atomic transaction
   returning the new `rev`, any warnings, and the events it produced. At party
   scale this removes whole classes of races.

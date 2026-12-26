@@ -919,6 +919,17 @@ contract now lives in `docs/engine.md`.
   to each handler (they share fixtures), and an `EntityDraft` for `CreateEntity`
   (still declined, ARCH-36). These are in `TODO.md`. -- Accepted (engine
   architecture review, 2026-11-23).
+- **ENG-67: editing is five narrow commands, and deletion is the owner's or the
+  DM's.** -- `RenameEntity`, `EditText`, `EditStatblock`, `SetOverride` and
+  `DeleteEntity` extend the intent model instead of adding a whole-document
+  replacement, so an edit form open beside a running battle cannot write back old
+  hit points. `EditStatblock` takes a struct of optional fields rather than one
+  command per field, which keeps one save one revision. Text edits accept
+  `expected_rev`, and the browser sends it for notes and handouts, where a lost
+  update would lose prose. A write grant is not enough to delete, because a
+  deletion cannot be undone. `EventDto::EntityRemoved` already existed, and new
+  command tags do not break an older client, so `PROTOCOL_VERSION` stays at 1. --
+  Accepted (frontend overhaul phase 3, 2026-12-25).
 - **ARCH-38: identity and composition live in the server library, not the
   binary.** -- The rule "a raw token never leaves its minting site and only its
   hash is stored" was spread over `core`, the engine roster commands,

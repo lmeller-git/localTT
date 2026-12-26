@@ -107,8 +107,10 @@ stay in `RFC-0001-localtt.md` section 9.3.
 - Campaign-level CAS for clock and settings writes; needs a versioned
   `Campaign.rev` core proposal, a DATA entry and a migration.
 - Campaign settings writes and their range validation.
-- Entity delete commands and field-edit commands beyond the current narrow
-  inventory/handout set.
+- Field edits `EditStatblock` does not cover: identity, size, challenge rating,
+  creature type, tools, languages, coins, and adding or removing a class line,
+  feature or manual attack.
+- Undo or a trash for `DeleteEntity`; a deletion is final today.
 - `Audience` as a set ("DM reveals to one player"); needs a feed-document
   migration.
 - `StatusActive` by reference in addition to name.

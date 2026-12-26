@@ -347,12 +347,18 @@ fn classify(command: &Command) -> Requirement {
         Command::GiveHandout { .. } => Requirement::Dm,
         Command::TransferItems { source, .. } => Requirement::Write(*source),
         Command::TransferCoins { source, .. } => Requirement::Write(*source),
-        Command::TransferEntity { entity, .. } => Requirement::Owner(*entity),
+        Command::TransferEntity { entity, .. } | Command::DeleteEntity { entity, .. } => {
+            Requirement::Owner(*entity)
+        }
         Command::Roll {
             entity: Some(id), ..
         } => Requirement::Read(*id),
         Command::Roll { entity: None, .. } => Requirement::Member,
-        Command::AddStatus { entity, .. }
+        Command::RenameEntity { entity, .. }
+        | Command::EditText { entity, .. }
+        | Command::EditStatblock { entity, .. }
+        | Command::SetOverride { entity, .. }
+        | Command::AddStatus { entity, .. }
         | Command::RemoveStatus { entity, .. }
         | Command::EditStatusDuration { entity, .. }
         | Command::AddInventoryItem { entity, .. }
@@ -440,12 +446,14 @@ mod tests {
             InventoryItem,
             ItemKind,
             ItemState,
+            KnownStat,
             PlayerId,
             Recharge,
             ResourceId,
             ResourceKind,
             SpellEntryId,
             SpellcastingBlockId,
+            StatKey,
             StatblockEntity,
             StatusDuration,
             StatusId,
@@ -1133,6 +1141,46 @@ mod tests {
                 Requirement::Member,
             ),
             (
+                Command::RenameEntity {
+                    entity: id,
+                    name: "Renamed".to_owned(),
+                    expected_rev: None,
+                },
+                Requirement::Write(id),
+            ),
+            (
+                Command::EditText {
+                    entity: id,
+                    text: "New text".to_owned(),
+                    expected_rev: None,
+                },
+                Requirement::Write(id),
+            ),
+            (
+                Command::EditStatblock {
+                    entity: id,
+                    edit: Box::default(),
+                    expected_rev: None,
+                },
+                Requirement::Write(id),
+            ),
+            (
+                Command::SetOverride {
+                    entity: id,
+                    stat: StatKey::Known(KnownStat::Ac),
+                    value: None,
+                    expected_rev: None,
+                },
+                Requirement::Write(id),
+            ),
+            (
+                Command::DeleteEntity {
+                    entity: id,
+                    expected_rev: None,
+                },
+                Requirement::Owner(id),
+            ),
+            (
                 Command::AddInventoryItem {
                     entity: id,
                     item: Box::new(item()),
@@ -1444,7 +1492,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            42,
+            47,
             "one case per variant, plus the two Roll spellings"
         );
 

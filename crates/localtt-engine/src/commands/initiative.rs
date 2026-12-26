@@ -91,24 +91,34 @@ pub(super) fn remove_initiative_command(
     entity: EntityId,
 ) -> Result<Transition, EngineError> {
     let mut campaign = state.campaign().clone();
-    let Some(index) = campaign
-        .initiative
+    if !remove_entry(&mut campaign.initiative, entity) {
+        return Ok(Transition::empty());
+    }
+    Ok(campaign_change(campaign))
+}
+
+/// Takes one participant out of the order and returns whether it was queued.
+///
+/// The turn passes to the next participant when the current one leaves, and
+/// the encounter ends with the last one.
+pub(super) fn remove_entry(initiative: &mut Initiative, entity: EntityId) -> bool {
+    let Some(index) = initiative
         .entries
         .iter()
         .position(|entry| entry.entity == entity)
     else {
-        return Ok(Transition::empty());
+        return false;
     };
-    let was_current = campaign.initiative.current == Some(entity);
-    campaign.initiative.entries.remove(index);
-    if campaign.initiative.entries.is_empty() {
-        campaign.initiative.current = None;
-        campaign.initiative.round = 0;
+    let was_current = initiative.current == Some(entity);
+    initiative.entries.remove(index);
+    if initiative.entries.is_empty() {
+        initiative.current = None;
+        initiative.round = 0;
     } else if was_current {
-        let next = index % campaign.initiative.entries.len();
-        campaign.initiative.current = Some(campaign.initiative.entries[next].entity);
+        let next = index % initiative.entries.len();
+        initiative.current = Some(initiative.entries[next].entity);
     }
-    Ok(campaign_change(campaign))
+    true
 }
 
 /// Empties the queue; an already-empty queue is an empty transition.
