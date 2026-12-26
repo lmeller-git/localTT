@@ -201,6 +201,28 @@ fn validate_edit(edit: &StatblockEdit) -> Result<(), EngineError> {
     {
         return Err(malformed("a coin amount must not be negative"));
     }
+    if let Some(attacks) = &edit.attacks {
+        validate_entries(attacks.iter().map(|attack| (attack.id, &attack.name)))?;
+    }
+    if let Some(features) = &edit.features {
+        validate_entries(features.iter().map(|feature| (feature.id, &feature.name)))?;
+    }
+    Ok(())
+}
+
+/// Checks that listed entries have names and that no two share an id.
+fn validate_entries<'a, I: Ord>(
+    entries: impl Iterator<Item = (I, &'a String)>,
+) -> Result<(), EngineError> {
+    let mut ids = BTreeSet::new();
+    for (id, name) in entries {
+        if name.trim().is_empty() {
+            return Err(malformed("an attack or feature needs a name"));
+        }
+        if !ids.insert(id) {
+            return Err(malformed("attack and feature ids must be unique"));
+        }
+    }
     Ok(())
 }
 
@@ -266,6 +288,12 @@ fn apply_edit(body: &mut StatblockBody, edit: &StatblockEdit) {
     }
     if let Some(biography) = &edit.biography {
         body.biography.clone_from(biography);
+    }
+    if let Some(attacks) = &edit.attacks {
+        body.attacks.clone_from(attacks);
+    }
+    if let Some(features) = &edit.features {
+        body.features.clone_from(features);
     }
     apply_identity(body, edit);
     apply_proficiency_text(&mut body.proficiencies, edit);
@@ -394,9 +422,13 @@ pub(super) fn delete_entity_command(
 
 #[cfg(test)]
 mod tests {
+    use std::slice;
+
     use localtt_core::{
         builders::{CampaignBuilder, StatblockBuilder},
         types::{
+            AttackEntry,
+            AttackEntryId,
             Biography,
             Campaign,
             ChallengeRating,
@@ -405,6 +437,9 @@ mod tests {
             Entity,
             EntityKind,
             Ext,
+            FeatureCategory,
+            FeatureEntry,
+            FeatureEntryId,
             HandoutBody,
             Identity,
             InlineItem,
@@ -771,6 +806,59 @@ mod tests {
         assert_eq!(body.proficiencies.languages, "Elvish");
         assert_eq!(body.coins, coins);
         assert_eq!(body.biography, biography);
+    }
+
+    #[test]
+    fn attacks_and_features_need_names_and_unique_ids() {
+        let (campaign, dm) = campaign();
+        let target = creature(dm, "Aria");
+        let id = target.id;
+        let state = state_with(campaign, vec![target.into()]);
+        let attack = |name: &str| AttackEntry {
+            id: AttackEntryId::new(),
+            name: name.to_owned(),
+            bonus: Some(4),
+            damage_text: "1d6+2 slashing".to_owned(),
+            from_inventory: None,
+        };
+        let feature = |name: &str| FeatureEntry {
+            id: FeatureEntryId::new(),
+            category: FeatureCategory::Class,
+            name: name.to_owned(),
+            reference: None,
+            text: None,
+            resource_id: None,
+            modifiers: Vec::new(),
+            ext: Ext::default(),
+        };
+        let edit = |attacks, features| {
+            run(
+                &state,
+                &Command::EditStatblock {
+                    entity: id,
+                    edit: Box::new(StatblockEdit {
+                        attacks: Some(attacks),
+                        features: Some(features),
+                        ..StatblockEdit::default()
+                    }),
+                    expected_rev: None,
+                },
+            )
+        };
+
+        let (claw, sculpt) = (attack("Claw"), feature("Sculpt Spells"));
+        let written = edit(vec![claw.clone()], vec![sculpt.clone()]).expect("both are valid");
+        assert_eq!(edited(&written).attacks, slice::from_ref(&claw));
+        assert_eq!(edited(&written).features, slice::from_ref(&sculpt));
+
+        for refused in [
+            edit(vec![claw.clone(), claw], Vec::new()),
+            edit(vec![attack(" ")], Vec::new()),
+            edit(Vec::new(), vec![sculpt.clone(), sculpt]),
+            edit(Vec::new(), vec![feature("")]),
+        ] {
+            assert!(matches!(refused, Err(EngineError::Malformed { .. })));
+        }
     }
 
     #[test]

@@ -8,6 +8,7 @@ mod desk;
 mod detail;
 mod edit;
 mod entities;
+mod entries;
 mod initiative;
 mod inventory;
 mod login;

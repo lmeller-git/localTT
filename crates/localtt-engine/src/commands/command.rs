@@ -7,6 +7,7 @@ use localtt_core::types::{
     Ability,
     AclEntry,
     AnyEntity,
+    AttackEntry,
     Audience,
     Biography,
     CampaignTime,
@@ -16,6 +17,7 @@ use localtt_core::types::{
     DeathSaves,
     DiceExpr,
     EntityId,
+    FeatureEntry,
     Formula,
     Identity,
     InventoryEntryId,
@@ -659,6 +661,10 @@ pub struct StatblockEdit {
     pub coins: Option<Coins>,
     /// Personality, appearance and story boxes, replaced as one.
     pub biography: Option<Biography>,
+    /// Manual attack lines with unique ids and non-empty names.
+    pub attacks: Option<Vec<AttackEntry>>,
+    /// Features with unique ids and non-empty names.
+    pub features: Option<Vec<FeatureEntry>>,
 }
 
 /// Where [`Command::AddSpell`] puts a new spell entry.

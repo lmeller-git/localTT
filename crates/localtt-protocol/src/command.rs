@@ -12,6 +12,7 @@ use localtt_core::types::{
     Ability,
     AclEntry,
     AnyEntity,
+    AttackEntry,
     Audience,
     Biography,
     CampaignTime,
@@ -21,6 +22,7 @@ use localtt_core::types::{
     DeathSaves,
     DiceExpr,
     EntityId,
+    FeatureEntry,
     Formula,
     Identity,
     InventoryEntryId,
@@ -151,6 +153,12 @@ pub struct StatblockEditDto {
     /// Personality, appearance and story boxes, replaced as one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub biography: Option<Biography>,
+    /// Manual attack lines with unique ids and non-empty names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attacks: Option<Vec<AttackEntry>>,
+    /// Features with unique ids and non-empty names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub features: Option<Vec<FeatureEntry>>,
 }
 
 /// A tagged command sent to `POST /api/v1/commands`.

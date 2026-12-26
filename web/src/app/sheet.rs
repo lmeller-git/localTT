@@ -16,8 +16,9 @@ use super::{
     api::{execute_command, open_content},
     detail::ExpandedOnly,
     edit::OverrideForm,
+    entries::{Features, ManualAttacks},
     inventory::{InventoryAddForm, InventoryRow},
-    paper::{ChecksPanel, CoinBoxes, FeatureRow, PaperLines},
+    paper::{ChecksPanel, CoinBoxes, PaperLines},
     spells::{SpellPanel, resource_max},
     state::AppState,
 };
@@ -180,13 +181,6 @@ pub(super) fn StatblockPanel(
             })
             .collect_view()
     };
-    let feature_lines = move || {
-        features
-            .get()
-            .into_iter()
-            .map(|feature| view! { <FeatureRow state feature /> })
-            .collect_view()
-    };
     let status_lines = move || {
         statuses
             .get()
@@ -260,7 +254,7 @@ pub(super) fn StatblockPanel(
 
                     {writable.then(|| view! { <ActionPanel state entity_id /> })}
 
-                    {move || view! { <AttackPanel state attacks=attacks.get() manual=manual_attacks.get() inventory=inventory.get() /> }}
+                    <AttackPanel state entity_id writable attacks manual=manual_attacks inventory />
                 </div>
 
                 <ChecksPanel stats sheet />
@@ -289,7 +283,7 @@ pub(super) fn StatblockPanel(
             <div class="sheet-side">
                 <PaperLines testid="traits" lines=traits />
                 <section><h3>"Statuses"</h3>{status_lines}</section>
-                <section><h3>"Features"</h3>{feature_lines}</section>
+                <section data-testid="features"><h3>"Features"</h3><Features state entity_id writable features /></section>
                 <section data-testid="hit-dice"><h3>"Hit dice"</h3>{hit_dice}</section>
                 <ExpandedOnly state>
                     <section><h3>"Resources"</h3>{resource_lines}</section>
@@ -334,36 +328,54 @@ where
     Memo::new(move |_| stats.with(|stats| stats.as_ref().and_then(&read).unwrap_or_default()))
 }
 
+/// The attacks of a creature: the ones its weapons give it, then the ones
+/// written by hand.
 #[component]
 pub(super) fn AttackPanel(
     state: RwSignal<AppState>,
-    attacks: Vec<DerivedAttackDto>,
-    manual: Vec<AttackEntry>,
-    inventory: Vec<InventoryEntry>,
+    entity_id: EntityId,
+    writable: bool,
+    attacks: Memo<Vec<DerivedAttackDto>>,
+    manual: Memo<Vec<AttackEntry>>,
+    inventory: Memo<Vec<InventoryEntry>>,
 ) -> impl IntoView {
-    let is_derived = !attacks.is_empty();
-    let is_empty = attacks.is_empty() && manual.is_empty();
-    let manual_rows = manual
-        .into_iter()
-        .map(|attack| {
+    let derived = move || {
+        let attacks = attacks.get();
+        (!attacks.is_empty()).then(|| {
             view! {
-                <div
-                    class="attack-row"
-                    data-testid="manual-attack-row"
-                    data-attack-id=attack.id.to_string()
-                >
-                    <div class="attack-head">
-                        <span class="written">{attack.name}</span>
-                        {attack
-                            .bonus
-                            .map(|bonus| view! { <strong class="written">{format::signed(bonus)}</strong> })}
-                    </div>
-                    <div class="attack-detail written">{attack.damage_text}</div>
-                </div>
+                <p class="muted" data-testid="attack-proficiency-note">
+                    "Attack bonuses assume proficiency."
+                </p>
+                <DerivedAttacks state attacks inventory=inventory.get() />
             }
         })
-        .collect_view();
-    let rows = attacks
+    };
+    let empty = move || {
+        (attacks.with(Vec::is_empty) && manual.with(Vec::is_empty)).then(|| {
+            view! {
+                <p class="muted" data-testid="attack-empty">
+                    "Equip a weapon to see its attacks."
+                </p>
+            }
+        })
+    };
+    view! {
+        <section class="attack-panel" data-testid="attack-section">
+            <h3>"Attacks"</h3>
+            {derived}
+            {empty}
+            <ManualAttacks state entity_id writable attacks=manual />
+        </section>
+    }
+}
+
+#[component]
+fn DerivedAttacks(
+    state: RwSignal<AppState>,
+    attacks: Vec<DerivedAttackDto>,
+    inventory: Vec<InventoryEntry>,
+) -> impl IntoView {
+    attacks
         .into_iter()
         .map(|attack| {
             let reference = inventory
@@ -428,32 +440,7 @@ pub(super) fn AttackPanel(
                 </div>
             }
         })
-        .collect_view();
-
-    view! {
-        <section class="attack-panel" data-testid="attack-section">
-            <h3>"Attacks"</h3>
-            {is_derived
-                .then(|| {
-                    view! {
-                        <p class="muted" data-testid="attack-proficiency-note">
-                            "Attack bonuses assume proficiency."
-                        </p>
-                    }
-                })}
-            {if is_empty {
-                view! {
-                    <p class="muted" data-testid="attack-empty">
-                        "Equip a weapon to see its attacks."
-                    </p>
-                }
-                .into_any()
-            } else {
-                view! { {rows}{manual_rows} }.into_any()
-            }}
-        </section>
-    }
-    .into_any()
+        .collect_view()
 }
 
 /// One derived value: pencilled when computed, inked when overridden.

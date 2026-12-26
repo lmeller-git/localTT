@@ -801,6 +801,48 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
             .await
             .with_context(|| format!("the sheet shows {text}"))?;
     }
+
+    // Attacks and features are written on the sheet itself.
+    browser.click("[data-testid='attack-add'] summary").await?;
+    browser
+        .fill("[data-testid='attack-form-name']", "Handaxe")
+        .await?;
+    browser
+        .fill("[data-testid='attack-form-bonus']", "5")
+        .await?;
+    browser
+        .fill("[data-testid='attack-form-damage']", "1d6+3 slashing")
+        .await?;
+    browser.click("[data-testid='attack-form-save']").await?;
+    browser
+        .wait_text("[data-testid='manual-attack-row']", "+5")
+        .await
+        .context("the attack is on the sheet")?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='feature-add'] summary").await?;
+    browser
+        .fill("[data-testid='feature-form-name']", "Second Wind")
+        .await?;
+    browser
+        .fill(
+            "[data-testid='feature-form-text']",
+            "Regain 1d10+3 hit points.",
+        )
+        .await?;
+    browser.click("[data-testid='feature-form-save']").await?;
+    browser
+        .wait_text("[data-testid='feature-entry']", "Second Wind")
+        .await
+        .context("the feature is on the sheet")?;
+    browser.wait_idle().await?;
+    browser
+        .click("[data-testid='feature-edit'] summary")
+        .await?;
+    browser.click("[data-testid='feature-remove']").await?;
+    browser
+        .wait_count("[data-testid='feature-entry']", 0)
+        .await
+        .context("the feature is removed")?;
     Ok(())
 }
 

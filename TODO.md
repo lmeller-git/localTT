@@ -9,7 +9,6 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 ## Next, in order
 
 1. **Finish the paper sheet** (`PROC-10`), in this order:
-   - Add, edit and remove features and manual `AttackEntry` lines.
    - Spell slots from the class table, hit dice and death saves as boxes to tick in the
      simple view.
 2. **Roll from the sheet**
