@@ -444,6 +444,7 @@ fn apply_moves(
             resource.id = env.new_id();
         }
         let notes = source.body.inventory[index].notes.clone();
+        let unidentified = source.body.inventory[index].unidentified.clone();
         if line.qty == source.body.inventory[index].qty {
             source.body.inventory.remove(index);
         } else {
@@ -456,6 +457,7 @@ fn apply_moves(
             state: ItemState::Carried,
             attuned: false,
             notes,
+            unidentified,
         });
     }
 }
@@ -471,11 +473,15 @@ mod tests {
             AnyEntity,
             Campaign,
             Coins,
+            ContentRef,
             DiceResult,
             EntityId,
             EntityKind,
             InitiativeEntry,
+            InventoryEntryId,
+            ItemLook,
             PlayerId,
+            RefId,
             UnixTime,
             Uuid,
         },
@@ -540,6 +546,44 @@ mod tests {
             entities,
             feed: Vec::new(),
         })
+    }
+
+    #[test]
+    fn a_traded_item_stays_unidentified() {
+        let (_, dm, player) = campaign();
+        let sheet = |owner| match statblock(owner, EntityKind::Pc, UnixTime::from_seconds(1)) {
+            AnyEntity::Statblock(document) => document,
+            other => panic!("a statblock, got {other:?}"),
+        };
+        let (mut source, mut destination) = (sheet(dm), sheet(player));
+        let look = ItemLook {
+            name: "Plain ring".to_owned(),
+            text: String::new(),
+        };
+        let entry = InventoryEntryId::new();
+        source.body.inventory.push(InventoryEntry {
+            id: entry,
+            item: InventoryItem::Ref(ContentRef {
+                id: RefId::parse("srd2014:item/ring-of-protection").expect("a literal id"),
+                name: "Ring of Protection".to_owned(),
+            }),
+            qty: 2,
+            state: ItemState::Carried,
+            attuned: false,
+            notes: String::new(),
+            unidentified: Some(look.clone()),
+        });
+
+        apply_moves(
+            &mut source,
+            &mut destination,
+            &[ItemMove { entry, qty: 1 }],
+            &mut FixedEnv,
+        );
+
+        for sheet in [&source, &destination] {
+            assert_eq!(sheet.body.inventory[0].unidentified, Some(look.clone()));
+        }
     }
 
     #[test]

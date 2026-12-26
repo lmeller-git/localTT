@@ -27,6 +27,7 @@ use localtt_core::types::{
     Identity,
     InventoryEntryId,
     InventoryItem,
+    ItemLook,
     ItemState,
     Modifier,
     OverrideValue,
@@ -287,6 +288,20 @@ pub enum CommandDto {
         attuned: bool,
         /// Free-text notes.
         notes: String,
+        /// What players see instead of the item, when it is not identified; only
+        /// the DM may set it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unidentified: Option<ItemLook>,
+        /// Optional compare-and-swap on the entity's revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_rev: Option<u64>,
+    },
+    /// Shows players what an unidentified entry is; a DM command.
+    IdentifyItem {
+        /// The target statblock.
+        entity: EntityId,
+        /// The unidentified entry.
+        entry: InventoryEntryId,
         /// Optional compare-and-swap on the entity's revision.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,

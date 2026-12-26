@@ -1393,6 +1393,7 @@ fn boundary_values_are_storable() {
         state: ItemState::Carried,
         attuned: false,
         notes: String::new(),
+        unidentified: None,
     });
     pc.body.exhaustion = 6;
     pc.body.death_saves = DeathSaves {

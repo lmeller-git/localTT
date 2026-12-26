@@ -86,6 +86,7 @@ pub use self::{
         InventoryEntry,
         InventoryItem,
         ItemKind,
+        ItemLook,
         ItemProperties,
         ItemState,
         ShieldProperties,

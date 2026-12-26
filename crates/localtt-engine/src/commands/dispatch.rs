@@ -112,6 +112,7 @@ pub(crate) fn apply_as(
             state: item_state,
             attuned,
             notes,
+            unidentified,
             expected_rev,
         } => inventory::add_inventory_item_command(
             state,
@@ -122,10 +123,16 @@ pub(crate) fn apply_as(
                 state: *item_state,
                 attuned: *attuned,
                 notes: notes.clone(),
+                unidentified: unidentified.clone(),
             },
             *expected_rev,
             env,
         ),
+        Command::IdentifyItem {
+            entity,
+            entry,
+            expected_rev,
+        } => inventory::identify_item_command(state, *entity, *entry, *expected_rev, env),
         Command::EditInventoryItem {
             entity,
             entry,

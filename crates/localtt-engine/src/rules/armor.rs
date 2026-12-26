@@ -53,7 +53,6 @@ pub(super) fn ac_base(
     }
     match best_armor {
         Some((source, armor, value)) => {
-            let item = source.item.expect("a candidate has a resolved item");
             if let Some(required) = armor.strength_requirement
                 && required > strength_score
             {
@@ -61,7 +60,7 @@ pub(super) fn ac_base(
                     code: WarningCode::StrengthRequirement,
                     message: format!(
                         "`{}` requires a Strength score of {required} or more",
-                        item.name
+                        source.entry.known_name()
                     ),
                     entity: Some(entity),
                     element: Some(ElementRef::Item(source.entry.id)),
@@ -69,7 +68,7 @@ pub(super) fn ac_base(
             }
             contributions.push(Contribution {
                 source: ContributionSource::Item(source.entry.id),
-                label: item.name.clone(),
+                label: source.entry.known_name().to_owned(),
                 op: ContributionOp::Set,
                 value: Some(value),
             });
@@ -94,10 +93,9 @@ pub(super) fn ac_base(
         }
     }
     if let Some((source, bonus)) = best_shield {
-        let item = source.item.expect("a candidate has a resolved item");
         contributions.push(Contribution {
             source: ContributionSource::Item(source.entry.id),
-            label: item.name.clone(),
+            label: source.entry.known_name().to_owned(),
             op: ContributionOp::Add,
             value: Some(bonus),
         });
@@ -214,6 +212,7 @@ mod tests {
             state,
             attuned: false,
             notes: String::new(),
+            unidentified: None,
         }
     }
 

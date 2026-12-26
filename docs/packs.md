@@ -37,6 +37,7 @@ pack.home/
 | `weight`, `cost` | item | such as `"3 lb"` and `"15 gp"` |
 | `weapon` | item | `damage`, `type`, `versatile`, `range`, `tags` |
 | `armor`, `shield` | item | `ac`, `max_dex`, `strength`, `stealth_disadvantage`; a shield's `ac` is its bonus |
+| `unidentified` | item | the plain `name` and `text` to suggest while nobody knows the item |
 | `bonus` | item | one block per bonus: `to`, `add`, and `when` (see Conditions) |
 
 `to` takes the names the engine uses: `ac`, `save`, `save.wis`, `check`, `skill.stealth`,
@@ -65,6 +66,24 @@ them. Once one of their own sheets links to it, they can read it.
 
 It keeps a surprise, not a secret from someone determined: a player who guesses the exact id
 can add it to their sheet.
+
+## Items nobody has identified
+
+Whether an item is known belongs to the copy on a sheet, not to the pack: one character may
+know the ring while another does not. It works for SRD items and items typed by hand too.
+
+The DM ticks "Not identified" when adding an item to a sheet. The form starts from the
+`unidentified` table, or the DM types a name and a look. Until the DM presses "Identify":
+
+- The player sees that name and text. The real item is not sent to their browser at all.
+- They can equip, attune, use, give away or drop it like any other item. Whoever gets it
+  does not know it either.
+- Its bonuses count, under the name the player knows. Rolls that everyone sees use that
+  name too, also when the DM rolls.
+- Nothing says that something is hidden. A `dm_only` entry stays closed to the player.
+
+Mark the item when you add it: a player who has already seen its name knows it. An item in a
+handout is always known.
 
 ## Replacing entries
 

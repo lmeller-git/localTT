@@ -11,6 +11,7 @@ use localtt_core::types::{
     InventoryEntry,
     InventoryEntryId,
     InventoryItem,
+    ItemLook,
     ItemState,
     StatblockEntity,
 };
@@ -51,6 +52,7 @@ fn give_handout_as(
         state: ItemState::Carried,
         attuned: false,
         notes: String::new(),
+        unidentified: None,
     });
     Some(id)
 }
@@ -62,6 +64,7 @@ pub(super) struct NewItem {
     pub(super) state: ItemState,
     pub(super) attuned: bool,
     pub(super) notes: String,
+    pub(super) unidentified: Option<ItemLook>,
 }
 
 /// The optional fields of one [`super::Command::EditInventoryItem`].
@@ -88,6 +91,9 @@ pub(super) fn add_inventory_item_command(
         });
     }
     validate_item(&new_item.item)?;
+    if let Some(look) = &new_item.unidentified {
+        validate_look(look)?;
+    }
     statblock.body.inventory.push(InventoryEntry {
         id: env.new_id(),
         item: new_item.item,
@@ -95,7 +101,38 @@ pub(super) fn add_inventory_item_command(
         state: new_item.state,
         attuned: new_item.attuned,
         notes: new_item.notes,
+        unidentified: new_item.unidentified,
     });
+    let mut document = AnyEntity::from(statblock);
+    stamp(&mut document, env.now());
+    Ok(one_upsert(document, Vec::new()))
+}
+
+/// The `IdentifyItem` command: an entry players already know is refused.
+pub(super) fn identify_item_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    entry: InventoryEntryId,
+    expected_rev: Option<u64>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    let mut statblock = load_statblock(state, entity, expected_rev)?;
+    let Some(stored) = statblock
+        .body
+        .inventory
+        .iter_mut()
+        .find(|stored| stored.id == entry)
+    else {
+        return Err(EngineError::NotFound {
+            entity,
+            element: Some(crate::error::ElementRef::Item(entry)),
+        });
+    };
+    if stored.unidentified.take().is_none() {
+        return Err(EngineError::Malformed {
+            reason: format!("entry {entry} is already identified"),
+        });
+    }
     let mut document = AnyEntity::from(statblock);
     stamp(&mut document, env.now());
     Ok(one_upsert(document, Vec::new()))
@@ -211,6 +248,23 @@ fn validate_item(item: &InventoryItem) -> Result<(), EngineError> {
         InventoryItem::Ref(reference) => &reference.name,
         InventoryItem::Inline(item) => &item.name,
     };
+    validate_name(name)
+}
+
+/// The longest text of an unidentified item, in characters.
+const MAX_LOOK_TEXT: usize = 2_000;
+
+fn validate_look(look: &ItemLook) -> Result<(), EngineError> {
+    validate_name(&look.name)?;
+    if look.text.chars().count() > MAX_LOOK_TEXT {
+        return Err(EngineError::Malformed {
+            reason: format!("an item's look must be at most {MAX_LOOK_TEXT} characters"),
+        });
+    }
+    Ok(())
+}
+
+fn validate_name(name: &str) -> Result<(), EngineError> {
     if name.trim().is_empty() {
         return Err(EngineError::Malformed {
             reason: "an item name must not be empty".to_owned(),
@@ -333,6 +387,7 @@ mod tests {
             state,
             attuned: false,
             notes: String::new(),
+            unidentified: None,
         }
     }
 
@@ -376,6 +431,7 @@ mod tests {
                 state: ItemState::Carried,
                 attuned: false,
                 notes: "50 feet".to_owned(),
+                unidentified: None,
             },
             None,
             &mut FixedEnv,
@@ -421,6 +477,7 @@ mod tests {
                     state: ItemState::Carried,
                     attuned: false,
                     notes: String::new(),
+                    unidentified: None,
                 },
                 None,
                 &mut FixedEnv,
@@ -437,6 +494,7 @@ mod tests {
                     state: ItemState::Carried,
                     attuned: false,
                     notes: String::new(),
+                    unidentified: None,
                 },
                 None,
                 &mut FixedEnv,
@@ -596,6 +654,7 @@ mod tests {
                             state: ItemState::Carried,
                             attuned: false,
                             notes: String::new(),
+                            unidentified: None,
                         },
                         None,
                         &mut FixedEnv,
@@ -619,6 +678,7 @@ mod tests {
                 state: ItemState::Carried,
                 attuned: false,
                 notes: String::new(),
+                unidentified: None,
             },
             None,
             &mut FixedEnv,

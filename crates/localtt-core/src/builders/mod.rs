@@ -660,6 +660,7 @@ impl StatblockBuilder {
             state,
             attuned,
             notes: String::new(),
+            unidentified: None,
         });
         id
     }

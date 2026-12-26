@@ -198,6 +198,7 @@ impl TryFrom<CommandDto> for Command {
                 state,
                 attuned,
                 notes,
+                unidentified,
                 expected_rev,
             } => Ok(Self::AddInventoryItem {
                 entity,
@@ -206,6 +207,16 @@ impl TryFrom<CommandDto> for Command {
                 state,
                 attuned,
                 notes,
+                unidentified,
+                expected_rev,
+            }),
+            CommandDto::IdentifyItem {
+                entity,
+                entry,
+                expected_rev,
+            } => Ok(Self::IdentifyItem {
+                entity,
+                entry,
                 expected_rev,
             }),
             CommandDto::EditInventoryItem {

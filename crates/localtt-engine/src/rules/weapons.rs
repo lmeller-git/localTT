@@ -100,7 +100,7 @@ pub(super) fn derive(
         let staged = stage_key(&attack_key(kind), base, pendings, resolved);
         attacks.push(DerivedAttack {
             entry: source.entry.id,
-            name: item.name.clone(),
+            name: source.entry.known_name().to_owned(),
             kind,
             ability,
             attack_bonus: staged.computed.expect("the attack base stages a `Set`"),

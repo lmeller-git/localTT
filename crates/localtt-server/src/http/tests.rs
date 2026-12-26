@@ -47,18 +47,21 @@ use localtt_core::{
     types::{
         Abilities,
         AnyEntity,
+        Audience,
         Campaign,
         ContentRef,
         EntityId,
         EntityKind,
         InventoryItem,
+        ItemLook,
         ItemState,
         PlayerId,
         RefId,
+        StatKey,
     },
 };
 use localtt_engine::{
-    commands::Command,
+    commands::{Command, RollSpec},
     content::ReferenceSource,
     ports::store::{CampaignSnapshot, CampaignStore, StatePatch, StoreFault},
 };
@@ -653,6 +656,7 @@ async fn dm_only_entries_reach_a_player_once_their_sheet_links_to_them() {
             attuned: false,
             notes: String::new(),
             expected_rev: None,
+            unidentified: None,
         },
         Command::TransferEntity {
             entity: fixture.entity,
@@ -673,6 +677,159 @@ async fn dm_only_entries_reach_a_player_once_their_sheet_links_to_them() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["description"], "It hums.");
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+/// Everything the player can fetch about the campaign, as one text.
+async fn all_a_player_sees(fixture: &Fixture) -> String {
+    let mut seen = String::new();
+    for uri in [
+        "/api/v1/entities".to_owned(),
+        format!("/api/v1/entities/{}", fixture.entity),
+        format!("/api/v1/entities/{}/sheet", fixture.entity),
+        "/api/v1/feed".to_owned(),
+        "/api/v1/campaign".to_owned(),
+    ] {
+        let request = player_request(Method::GET, &uri, PLAYER_TOKEN);
+        let (status, body) = send(&fixture.router, request).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        seen.push_str(&body.to_string());
+    }
+    seen
+}
+
+#[tokio::test]
+async fn an_unidentified_item_works_without_telling_the_player_what_it_is() {
+    let data = tempfile::tempdir().expect("a temporary directory");
+    let pack = data.path().join("pack.home");
+    fs::create_dir_all(pack.join("items")).expect("the pack folders");
+    fs::write(pack.join("pack.toml"), "name = \"Home\"").expect("the manifest");
+    fs::write(
+        pack.join("items/zorn.md"),
+        "+++\nname = \"Ring of Zorn\"\ndm_only = true\nattunement = true\n\
+         [[bonus]]\nto = \"ac\"\nadd = 1\nwhen = \"equipped\"\n\
+         [[bonus]]\nto = \"save\"\nadd = 1\n+++\nZorn made it.",
+    )
+    .expect("the entry");
+    let layered = IndexedSources::layered(&data.path().join("none"), data.path());
+    let fixture = fixture_with(Arc::new(layered.source));
+    let add = |unidentified| Command::AddInventoryItem {
+        entity: fixture.entity,
+        item: Box::new(InventoryItem::Ref(ContentRef {
+            id: RefId::parse("pack.home:item/zorn").expect("a literal id"),
+            name: "Ring of Zorn".to_owned(),
+        })),
+        qty: 1,
+        state: ItemState::Equipped,
+        attuned: false,
+        notes: String::new(),
+        unidentified,
+        expected_rev: None,
+    };
+    let look = ItemLook {
+        name: "Plain ring".to_owned(),
+        text: "It feels warm.".to_owned(),
+    };
+    for command in [
+        add(Some(look.clone())),
+        Command::TransferEntity {
+            entity: fixture.entity,
+            recipient: fixture.owner,
+            expected_rev: None,
+        },
+        Command::Roll {
+            entity: Some(fixture.entity),
+            spec: RollSpec::Check {
+                stat: StatKey::parse("save.dex").expect("a literal stat"),
+                target_dc: None,
+                bonus: None,
+            },
+            audience: Some(Audience::Public),
+        },
+    ] {
+        fixture
+            .app
+            .execute(fixture.actor, command)
+            .await
+            .expect("the DM prepares the sheet");
+    }
+    let entry = {
+        let (_, body) = send(
+            &fixture.router,
+            auth_request(Method::GET, &format!("/api/v1/entities/{}", fixture.entity)),
+        )
+        .await;
+        let text = body.to_string();
+        assert!(text.contains("Ring of Zorn") && text.contains("Plain ring"));
+        serde_json::from_value(body["body"]["inventory"][0]["id"].clone()).expect("the entry id")
+    };
+
+    let seen = all_a_player_sees(&fixture).await;
+    assert!(seen.contains("Plain ring") && seen.contains("It feels warm."));
+    for secret in ["Zorn", "zorn", "unidentified"] {
+        assert!(!seen.contains(secret), "{secret} in {seen}");
+    }
+    let sheet = format!("/api/v1/entities/{}/sheet", fixture.entity);
+    let (_, body) = send(
+        &fixture.router,
+        player_request(Method::GET, &sheet, PLAYER_TOKEN),
+    )
+    .await;
+    assert!(
+        body.to_string().contains("\"label\":\"Plain ring\""),
+        "the bonus counts under the plain name: {body}"
+    );
+    let page = "/api/v1/reference/pack.home:item/zorn";
+    let (status, _) = send(
+        &fixture.router,
+        player_request(Method::GET, page, PLAYER_TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "owning it is not knowing it");
+
+    let identify = Command::IdentifyItem {
+        entity: fixture.entity,
+        entry,
+        expected_rev: None,
+    };
+    for command in [identify.clone(), add(Some(look))] {
+        let refused = fixture.app.execute(fixture.owner, command).await;
+        assert!(refused.is_err(), "only the DM decides what is known");
+    }
+    let edit = Command::EditInventoryItem {
+        entity: fixture.entity,
+        entry,
+        qty: None,
+        state: None,
+        attuned: Some(true),
+        notes: None,
+        expected_rev: None,
+    };
+    fixture
+        .app
+        .execute(fixture.owner, edit)
+        .await
+        .expect("the player uses the item");
+    assert!(!all_a_player_sees(&fixture).await.contains("Zorn"));
+
+    fixture
+        .app
+        .execute(fixture.actor, identify.clone())
+        .await
+        .expect("the DM identifies the ring");
+    let seen = all_a_player_sees(&fixture).await;
+    assert!(seen.contains("Ring of Zorn"), "{seen}");
+    let (status, _) = send(
+        &fixture.router,
+        player_request(Method::GET, page, PLAYER_TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "now it can be read");
+    assert!(
+        fixture.app.execute(fixture.actor, identify).await.is_err(),
+        "it is already identified"
+    );
 
     fixture.app.shutdown().await.expect("the actor stops");
 }

@@ -126,6 +126,7 @@ fn items_edits_and_a_given_handout_survive_a_store_reopen() {
                 attuned: false,
                 notes: "50 feet".to_owned(),
                 expected_rev: Some(1),
+                unidentified: None,
             },
         )
         .expect("the DM adds an item");

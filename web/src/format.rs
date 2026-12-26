@@ -469,6 +469,17 @@ pub fn hit_label(name: &str, id: &RefId) -> String {
     }
 }
 
+/// What is written about an item that has no page of its own.
+#[must_use]
+pub fn item_text(item: &InventoryItem) -> Option<String> {
+    match item {
+        InventoryItem::Inline(inline) if !inline.description.is_empty() => {
+            Some(inline.description.clone())
+        }
+        InventoryItem::Inline(_) | InventoryItem::Ref(_) => None,
+    }
+}
+
 /// The content reference of an inventory item, when it is a reference.
 #[must_use]
 pub fn item_reference(item: &InventoryItem) -> Option<RefId> {

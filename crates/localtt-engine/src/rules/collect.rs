@@ -104,6 +104,7 @@ impl<'a> Collector<'a> {
                     Origin {
                         source: ContributionSource::Feature(feature.id),
                         name: &feature.name,
+                        noted: true,
                         state: SourceState::Inert,
                     },
                 );
@@ -138,7 +139,8 @@ impl<'a> Collector<'a> {
                     modifier,
                     Origin {
                         source: ContributionSource::Item(entry.id),
-                        name: &item.name,
+                        name: entry.known_name(),
+                        noted: entry.unidentified.is_none(),
                         state,
                     },
                 );
@@ -160,6 +162,7 @@ impl<'a> Collector<'a> {
                     Origin {
                         source: ContributionSource::Status(status.id),
                         name: &status.name,
+                        noted: true,
                         state: SourceState::Inert,
                     },
                 );
@@ -193,7 +196,7 @@ impl<'a> Collector<'a> {
             ConditionOutcome::Applies => self.pendings.push(Pending {
                 target: modifier.target.clone(),
                 source: origin.source,
-                label: label_for(modifier, origin.name),
+                label: label_for(modifier, &origin),
                 op: modifier.op.clone(),
             }),
             ConditionOutcome::Skipped => {}
@@ -213,6 +216,9 @@ struct Origin<'a> {
     source: ContributionSource,
     /// The source's display name.
     name: &'a str,
+    /// Whether a modifier's note may show; the note of an unidentified item could
+    /// say what it is.
+    noted: bool,
     /// What the source's own state can satisfy.
     state: SourceState,
 }
@@ -362,7 +368,7 @@ fn resolve_item<'a>(
             if resolved.is_none() {
                 warnings.push(Warning {
                     code: WarningCode::UnresolvedReference,
-                    message: format!("`{}` does not resolve to an item", reference.name),
+                    message: format!("`{}` does not resolve to an item", entry.known_name()),
                     entity: Some(entity),
                     element: Some(ElementRef::Item(entry.id)),
                 });
@@ -400,7 +406,8 @@ fn quantity_usable(
                 code: WarningCode::ZeroQuantity,
                 message: format!(
                     "`{}` has quantity {} and contributes nothing",
-                    item.name, entry.qty
+                    entry.known_name(),
+                    entry.qty
                 ),
                 entity: Some(entity),
                 element: Some(ElementRef::Item(entry.id)),
@@ -411,10 +418,10 @@ fn quantity_usable(
 }
 
 /// The display attribution: the modifier's note, else the source's name.
-fn label_for(modifier: &Modifier, source_name: &str) -> String {
+fn label_for(modifier: &Modifier, origin: &Origin<'_>) -> String {
     match &modifier.note {
-        Some(note) => note.clone(),
-        None => source_name.to_owned(),
+        Some(note) if origin.noted => note.clone(),
+        _ => origin.name.to_owned(),
     }
 }
 
@@ -440,6 +447,7 @@ mod tests {
             InventoryEntryId,
             InventoryItem,
             ItemKind,
+            ItemLook,
             ItemState,
             Modifier,
             ModifierOp,
@@ -523,6 +531,7 @@ mod tests {
             state,
             attuned,
             notes: String::new(),
+            unidentified: None,
         }
     }
 
@@ -609,6 +618,31 @@ mod tests {
         let ctx = context(&content);
         let collected = collect(&entity, &ctx);
         assert_eq!(collected.pendings.len(), 2);
+    }
+
+    #[test]
+    fn an_unidentified_item_counts_under_its_look_and_hides_notes() {
+        let mut entity = hero();
+        let mut ring = entry(
+            InventoryEntryId::new(),
+            inline("Ring of War", vec![modifier(None, Some("War"))]),
+            1,
+            ItemState::Carried,
+            false,
+        );
+        ring.unidentified = Some(ItemLook {
+            name: "Plain ring".to_owned(),
+            text: String::new(),
+        });
+        entity.body.inventory.push(ring);
+        let content = BTreeMap::new();
+
+        let ctx = context(&content);
+        let label = |entity: &StatblockEntity| collect(entity, &ctx).pendings[0].label.clone();
+        assert_eq!(label(&entity), "Plain ring");
+
+        entity.body.inventory[0].unidentified = None;
+        assert_eq!(label(&entity), "War");
     }
 
     #[test]

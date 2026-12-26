@@ -10,7 +10,7 @@ use localtt_protocol::{
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
-    api::{execute_command, execute_command_then, open_content},
+    api::{execute_command, execute_command_then, load_content, open_content},
     giving::GiveItem,
     session::{active, handle_error},
     state::AppState,
@@ -55,12 +55,15 @@ pub(super) fn InventoryAddForm(state: RwSignal<AppState>, entity_id: EntityId) -
             searching.set(false);
         });
     };
+    let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
     let pick = move |id: RefId, name: String| {
         hits.set(Vec::new());
-        draft.update(|draft| {
-            draft.name = name;
-            draft.reference = Some(id.clone());
-        });
+        draft.update(|draft| draft.pick(id.clone(), name));
+        if is_dm.get_untracked() {
+            load_content(state, id.clone(), move |entry| {
+                draft.update(|draft| draft.suggest_look(&id, &entry));
+            });
+        }
     };
     let reference = Memo::new(move |_| draft.with(|draft| draft.reference.clone()));
     let clear_reference = move |_| draft.update(|draft| draft.reference = None);
@@ -175,6 +178,47 @@ pub(super) fn InventoryAddForm(state: RwSignal<AppState>, entity_id: EntityId) -
                         }
                     })
             }}
+            <Show when=move || is_dm.get()>
+                <label class="check">
+                    <input
+                        type="checkbox"
+                        name="unidentified"
+                        data-testid="inventory-item-unidentified"
+                        prop:checked=move || draft.get().unidentified
+                        on:change=move |event| {
+                            draft.update(|draft| draft.unidentified = event_target_checked(&event));
+                        }
+                    />
+                    <span>"Not identified"</span>
+                </label>
+                <Show when=move || draft.with(|draft| draft.unidentified)>
+                    <label class="grow">
+                        <span>"Players see"</span>
+                        <input
+                            type="text"
+                            name="look-name"
+                            data-testid="inventory-look-name"
+                            placeholder="Plain silver ring"
+                            prop:value=move || draft.get().look.name
+                            on:input=move |event| {
+                                draft.update(|draft| draft.look.name = event_target_value(&event));
+                            }
+                        />
+                    </label>
+                    <label class="grow">
+                        <span>"How it looks"</span>
+                        <input
+                            type="text"
+                            name="look-text"
+                            data-testid="inventory-look-text"
+                            prop:value=move || draft.get().look.text
+                            on:input=move |event| {
+                                draft.update(|draft| draft.look.text = event_target_value(&event));
+                            }
+                        />
+                    </label>
+                </Show>
+            </Show>
             <button type="submit" data-testid="inventory-add-button" disabled=move || state.with(|state| state.busy)>
                 "Add"
             </button>
@@ -206,6 +250,27 @@ pub(super) fn InventoryRow(
         .into_any(),
         None => view! { <span class="written">{name.clone()}</span> }.into_any(),
     };
+    let text = format::item_text(&entry.item).map(|text| {
+        view! { <small class="muted" data-testid="inventory-item-text">{text}</small> }
+    });
+    let unidentified = entry.unidentified.clone().map(|look| {
+        view! {
+            <div class="line" data-testid="inventory-unidentified">
+                <small>{format!("Players see: {}", look.name)}</small>
+                <button
+                    type="button"
+                    data-testid="inventory-identify"
+                    disabled=move || state.with(|state| state.busy)
+                    on:click=move |_| execute_command(
+                        state,
+                        commands::identify_item_command(entity_id, entry_id),
+                    )
+                >
+                    "Identify"
+                </button>
+            </div>
+        }
+    });
     let qty = entry.qty;
     let state_label = format::item_state_label(entry.state);
     let notes = entry.notes.clone();
@@ -218,6 +283,7 @@ pub(super) fn InventoryRow(
             >
                 {name_view}
                 <small>{format!("x{qty} / {state_label}")}</small>
+                {text}
             </div>
         }
         .into_any();
@@ -261,6 +327,8 @@ pub(super) fn InventoryRow(
                 {name_view}
                 <small>{format!("x{qty} / {state_label}")}</small>
             </div>
+            {text}
+            {unidentified}
             <details class="row-edit" data-testid="inventory-edit">
                 <summary>
                     {move || {
