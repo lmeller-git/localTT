@@ -1,8 +1,10 @@
 //! The Leptos browser shell.
 
 mod api;
+mod battle;
 mod create;
 mod debug;
+mod desk;
 mod entities;
 mod initiative;
 mod inventory;
@@ -15,6 +17,7 @@ mod spells;
 mod state;
 mod table;
 mod theme;
+mod vitals;
 
 use leptos::{mount::mount_to_body, prelude::*};
 use web_sys::window;
@@ -124,6 +127,7 @@ mod tests {
         PlayerId,
         Role,
         RulesetId,
+        StatusId,
     };
     use localtt_protocol::{
         CampaignSettingsViewDto,
@@ -135,6 +139,7 @@ mod tests {
         NoteViewDto,
         RosterAdminEntryDto,
         RosterEntryViewDto,
+        SheetViewDto,
         StreamEventDto,
     };
     use wasm_bindgen::JsCast;
@@ -448,6 +453,79 @@ mod tests {
 
         assert!(state.selected.is_none());
         assert!(state.entities.is_empty());
+    }
+
+    /// A creature concentrating on a spell that runs out at `expires_at`.
+    fn concentrating(id: EntityId, expires_at: i64) -> EntityViewDto {
+        let stats = serde_json::json!({
+            "type": "statblock",
+            "exhaustion": 0,
+            "inspiration": false,
+            "statuses": [{
+                "id": StatusId::new(),
+                "kind": "concentration",
+                "name": "Bless",
+                "started_at": 0,
+                "duration": { "type": "timed", "expires_at": expires_at },
+                "modifiers": [],
+            }],
+        });
+        EntityViewDto {
+            kind: EntityKind::Pc,
+            body: Some(serde_json::from_value(stats).expect("the statblock parses")),
+            ..note(id, 1)
+        }
+    }
+
+    fn sheet(id: EntityId, rev: u64) -> SheetViewDto {
+        serde_json::from_value(serde_json::json!({
+            "entity": id,
+            "rev": rev,
+            "sheet": {
+                "values": {},
+                "resources": {},
+                "slots": { "spell": {}, "pact": null },
+                "hit_dice": {},
+                "warnings": [],
+            },
+        }))
+        .expect("the sheet parses")
+    }
+
+    #[wasm_bindgen_test]
+    fn a_clock_move_reloads_only_sheets_with_timed_statuses() {
+        let timed = EntityId::new();
+        let plain = EntityId::new();
+        let mut state = state_for(Role::Dm);
+        state.upsert_entity(concentrating(timed, 60));
+        state.upsert_entity(note(plain, 1));
+        assert_eq!(state.next_stale_sheet(), Some(timed));
+        state.upsert_sheet(sheet(timed, 1));
+        assert_eq!(state.next_stale_sheet(), None);
+
+        let mut campaign = state.campaign.clone().expect("the campaign is loaded");
+        campaign.clock = CampaignTime::from_seconds(6);
+        state.set_campaign(campaign);
+
+        assert_eq!(state.next_stale_sheet(), Some(timed));
+        state.upsert_sheet(sheet(timed, 1));
+        assert_eq!(state.next_stale_sheet(), None);
+    }
+
+    #[wasm_bindgen_test]
+    fn a_newer_hit_replaces_the_open_concentration_prompt() {
+        let id = EntityId::new();
+        let mut state = state_for(Role::Dm);
+        state.upsert_entity(concentrating(id, 60));
+        assert!(state.is_concentrating(id));
+
+        state.prompt_concentration(id, 8);
+        state.prompt_concentration(id, 30);
+
+        assert_eq!(state.concentration.len(), 1);
+        assert_eq!(state.concentration[0].dc, 15);
+        state.forget_entity(id);
+        assert!(state.concentration.is_empty());
     }
 
     #[wasm_bindgen_test]

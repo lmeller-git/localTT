@@ -337,6 +337,12 @@ impl Browser {
         }
     }
 
+    /// Opens the top-bar menu and clicks one of its items.
+    pub(crate) async fn click_menu(&self, testid: &str) -> anyhow::Result<()> {
+        self.click("[data-testid='menu-button']").await?;
+        self.click(&format!("[data-testid='{testid}']")).await
+    }
+
     /// Clicks an element through the DOM.
     ///
     /// Used for controls deep in a long sheet, where geckodriver cannot bring

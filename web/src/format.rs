@@ -252,9 +252,13 @@ pub const fn item_state_label(state: ItemState) -> &'static str {
     }
 }
 
-/// One readable feed line.
+/// One readable feed line; `subject` names the entity the entry is about.
 #[must_use]
-pub fn feed_line(entry: &FeedEntryViewDto, roster: &[RosterEntryViewDto]) -> String {
+pub fn feed_line(
+    entry: &FeedEntryViewDto,
+    roster: &[RosterEntryViewDto],
+    subject: Option<&str>,
+) -> String {
     let time = clock(entry.clock_s);
     let text = match &entry.payload {
         FeedPayload::Roll { roll } => {
@@ -270,16 +274,27 @@ pub fn feed_line(entry: &FeedEntryViewDto, roster: &[RosterEntryViewDto]) -> Str
                         .unwrap_or_else(|| format!("{:?}", context.kind).to_lowercase())
                 })
                 .unwrap_or_else(|| "roll".to_owned());
-            format!("{who} rolled {} ({what})", roll.result.total)
+            let dc = roll
+                .context
+                .as_ref()
+                .and_then(|context| context.target_dc)
+                .map_or_else(String::new, |dc| format!(", DC {dc}"));
+            let whom = subject.map_or_else(String::new, |name| format!(" for {name}"));
+            format!("{who} rolled {}{whom} ({what}{dc})", roll.result.total)
         }
         FeedPayload::StatusExpired { name, .. } => {
-            let who = entry
-                .actor
-                .map(|actor| player_name(actor, roster))
-                .unwrap_or_else(|| "A status".to_owned());
+            let who = subject.map(str::to_owned).unwrap_or_else(|| {
+                entry
+                    .actor
+                    .map(|actor| player_name(actor, roster))
+                    .unwrap_or_else(|| "A status".to_owned())
+            });
             format!("{who}: {name} expired")
         }
-        FeedPayload::ConcentrationEnded { name } => format!("Concentration ended: {name}"),
+        FeedPayload::ConcentrationEnded { name } => match subject {
+            Some(subject) => format!("{subject} no longer concentrates on {name}"),
+            None => format!("Concentration ended: {name}"),
+        },
         FeedPayload::Hint { text } => format!("Hint: {text}"),
     };
     format!("{time}  {text}")
@@ -378,7 +393,7 @@ mod tests {
             },
         };
         assert_eq!(
-            feed_line(&entry, &[]),
+            feed_line(&entry, &[], None),
             "Day 0 01:00:00  Hint: remember concentration"
         );
     }

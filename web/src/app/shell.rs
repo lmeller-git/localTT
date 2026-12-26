@@ -4,9 +4,11 @@ use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
-    api::{load_diagnostics, save_campaign},
+    api::{close_entity, load_diagnostics, save_campaign},
+    battle::BattlePanel,
     create::CreatePanel,
     debug::DebugPanel,
+    desk::Desk,
     entities::{EntityDetail, EntityList},
     initiative::InitiativePanel,
     roster::{RosterPanel, load_roster},
@@ -51,6 +53,7 @@ pub(super) fn Shell(
     let show_debug = Memo::new(move |_| state.with(|state| state.show_debug));
     let show_roster = Memo::new(move |_| state.with(|state| state.show_roster) && dm.get());
     let view_name = move || if dm.get() { "dm" } else { "play" };
+    let menu_open = RwSignal::new(false);
     let theme = RwSignal::new(Theme::stored());
     Effect::new(move |_| theme.get().apply());
     let toggle_theme = move |_| {
@@ -102,21 +105,10 @@ pub(super) fn Shell(
                         })
                 }}
                 <span class="stream" data-testid="stream-status">{stream_status}</span>
-                <button type="button" data-testid="refresh-button" on:click=move |_| refresh.run(())>
-                    "Refresh"
-                </button>
                 {move || {
                     dm.get()
                         .then(|| {
                             view! {
-                                <button
-                                    type="button"
-                                    data-testid="roster-button"
-                                    aria-expanded=move || state.with(|state| state.show_roster).to_string()
-                                    on:click=move |_| toggle_roster.run(())
-                                >
-                                    "Roster"
-                                </button>
                                 <button
                                     type="button"
                                     data-testid="save-button"
@@ -125,23 +117,54 @@ pub(super) fn Shell(
                                 >
                                     "Save"
                                 </button>
-                                <button
-                                    type="button"
-                                    data-testid="debug-button"
-                                    aria-expanded=move || state.with(|state| state.show_debug).to_string()
-                                    on:click=move |_| toggle_debug.run(())
-                                >
-                                    "Debug"
-                                </button>
                             }
                         })
                 }}
-                <button type="button" data-testid="theme-button" on:click=toggle_theme>
-                    {move || theme.get().other().label()}
-                </button>
-                <button type="button" data-testid="sign-out-button" on:click=move |_| logout.run(())>
-                    "Sign out"
-                </button>
+                <details class="menu" prop:open=move || menu_open.get()>
+                    <summary
+                        data-testid="menu-button"
+                        on:click=move |event| {
+                            event.prevent_default();
+                            menu_open.update(|open| *open = !*open);
+                        }
+                    >
+                        "Menu"
+                    </summary>
+                    <div class="menu-items" on:click=move |_| menu_open.set(false)>
+                        {move || {
+                            dm.get()
+                                .then(|| {
+                                    view! {
+                                        <button
+                                            type="button"
+                                            data-testid="roster-button"
+                                            aria-expanded=move || state.with(|state| state.show_roster).to_string()
+                                            on:click=move |_| toggle_roster.run(())
+                                        >
+                                            "Roster"
+                                        </button>
+                                        <button
+                                            type="button"
+                                            data-testid="debug-button"
+                                            aria-expanded=move || state.with(|state| state.show_debug).to_string()
+                                            on:click=move |_| toggle_debug.run(())
+                                        >
+                                            "Debug"
+                                        </button>
+                                    }
+                                })
+                        }}
+                        <button type="button" data-testid="refresh-button" on:click=move |_| refresh.run(())>
+                            "Refresh"
+                        </button>
+                        <button type="button" data-testid="theme-button" on:click=toggle_theme>
+                            {move || theme.get().other().label()}
+                        </button>
+                        <button type="button" data-testid="sign-out-button" on:click=move |_| logout.run(())>
+                            "Sign out"
+                        </button>
+                    </div>
+                </details>
             </div>
         </header>
         {move || {
@@ -165,6 +188,58 @@ pub(super) fn Shell(
         {move || {
             show_roster.get().then(|| view! { <RosterPanel state /> })
         }}
+        {move || {
+            if dm.get() {
+                view! { <DmTable state /> }.into_any()
+            } else {
+                view! { <PlayerTable state /> }.into_any()
+            }
+        }}
+    }
+}
+
+/// The DM's view: the battle and the desk, the open document beside them, and
+/// the tools.
+#[component]
+fn DmTable(state: RwSignal<AppState>) -> impl IntoView {
+    let open = Memo::new(move |_| state.with(|state| state.selected.is_some()));
+    view! {
+        <div class="layout dm" class:with-page=open>
+            <div class="table-column">
+                <BattlePanel state />
+                <Desk state />
+            </div>
+            {move || {
+                open.get()
+                    .then(|| {
+                        view! {
+                            <section class="panel detail" data-testid="detail-panel">
+                                <button
+                                    type="button"
+                                    class="page-close"
+                                    data-testid="detail-close"
+                                    title="Shortcut: Escape"
+                                    on:click=move |_| close_entity(state)
+                                >
+                                    "Close"
+                                </button>
+                                <EntityDetail state />
+                            </section>
+                        }
+                    })
+            }}
+            <aside class="panel side" data-testid="side-panel">
+                <CommandPanel state />
+                <FeedPanel state />
+                <ReferencePanel state />
+            </aside>
+        </div>
+    }
+}
+
+#[component]
+fn PlayerTable(state: RwSignal<AppState>) -> impl IntoView {
+    view! {
         <div class="layout">
             <aside class="panel entities" data-testid="entities-panel">
                 <h2>"Characters"</h2>

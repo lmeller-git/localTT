@@ -57,7 +57,12 @@ stay in `RFC-0001-localtt.md` section 9.3.
   today), prepared-count validation, and cantrip casting without a slot.
 - Moving a spell between spellcasting blocks and changing a resource's kind;
   both are rejected or absent in the current command surface.
-- Surprise and action economy (the initiative order itself is implemented).
+- Surprise and action economy (the initiative order and the DM battle tracker are
+  implemented).
+- Damage to several creatures as one atomic command; the tracker sends one command
+  per target and keeps the untouched ones selected when one is refused.
+- Hidden or unnamed initiative entries: every member can read every queued name, and
+  the tracker says so when players have seats.
 - Executor revision-assertion violation is unreachable through the public
   command surface; exercising it needs a test-only seam (`Executor::state_mut`
   under the `testing` feature now allows staging one).

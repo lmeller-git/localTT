@@ -107,3 +107,65 @@ pub(crate) async fn create_character(
         .with_context(|| format!("{} is writable by the signed-in player", character.name))?;
     Ok(())
 }
+
+/// Adds a player who keeps their sheet on paper.
+pub(crate) async fn add_paper_player(
+    browser: &Browser,
+    name: &str,
+    ac: &str,
+    max_hp: &str,
+    passive: &str,
+) -> anyhow::Result<()> {
+    if browser
+        .optional_attr("[data-testid='player-create']", "open")
+        .await?
+        .is_none()
+    {
+        browser
+            .click("[data-testid='player-create'] summary")
+            .await
+            .context("the quick player form opens")?;
+    }
+    for (field, value) in [
+        ("player-name", name),
+        ("player-ac", ac),
+        ("player-max-hp", max_hp),
+        ("player-passive", passive),
+    ] {
+        browser
+            .fill(&format!("[data-testid='{field}']"), value)
+            .await?;
+    }
+    browser
+        .click("[data-testid='create-player-button']")
+        .await
+        .context("the player is submitted")?;
+    browser
+        .wait_text("[data-testid='entity-row']", name)
+        .await
+        .with_context(|| format!("{name} is on the desk"))?;
+    browser.wait_idle().await
+}
+
+/// Finds the goblin in the reference and rolls copies of it into the battle.
+///
+/// The battle setup must be open.
+pub(crate) async fn add_goblins_to_battle(browser: &Browser, count: &str) -> anyhow::Result<()> {
+    let setup = |testid: &str| format!("[data-testid='battle-setup'] [data-testid='{testid}']");
+    browser.fill(&setup("creature-search"), "goblin").await?;
+    browser.click(&setup("creature-search-button")).await?;
+    browser
+        .click_text(&setup("creature-hit"), "Goblin")
+        .await
+        .context("the reference knows goblins")?;
+    browser
+        .wait_count(&setup("creature-hit"), 0)
+        .await
+        .context("the entry fills the form")?;
+    browser.fill(&setup("creature-count"), count).await?;
+    browser
+        .click(&setup("create-creature-button"))
+        .await
+        .context("the goblins are submitted")?;
+    browser.wait_idle().await
+}

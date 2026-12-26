@@ -5,6 +5,9 @@ use localtt_core::types::{EntityId, PlayerId, RefId, RulesetId};
 use localtt_protocol::{
     CommandDto,
     CommandOutcomeDto,
+    ContentEntryDto,
+    ContentKindDto,
+    ContentSummaryDto,
     EntityViewBodyDto,
     FeedEntryViewDto,
     endpoint::{self, Endpoint as _},
@@ -26,20 +29,68 @@ pub(super) fn session_context(state: RwSignal<AppState>) -> Option<(PlayerId, Ru
     })
 }
 
-/// Runs one command and folds its outcome into the state.
-pub(super) fn execute_command(state: RwSignal<AppState>, command: CommandDto) {
-    execute_command_then(state, command, || {});
+/// What one accepted command produced.
+pub(super) struct Applied {
+    /// The feed entries it appended.
+    pub(super) feed: Vec<FeedEntryViewDto>,
+    /// The first entity it created.
+    created: Option<EntityId>,
 }
 
-/// Runs one command and calls `on_applied` once the server accepted it.
-///
-/// Forms keep their draft while the command is in flight and after a refusal,
-/// so `on_applied` is where a form resets itself.
-pub(super) fn execute_command_then(
+/// Why a running task stopped early.
+pub(super) enum Stop {
+    /// The credential changed hands; its results no longer matter.
+    SessionEnded,
+    /// The server refused a command or could not be reached.
+    Failed(WebError),
+}
+
+impl From<WebError> for Stop {
+    fn from(error: WebError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+/// A connection that sends commands for one busy period.
+pub(super) struct Sender {
     state: RwSignal<AppState>,
-    command: CommandDto,
-    on_applied: impl FnOnce() + 'static,
-) {
+    token: String,
+}
+
+impl Sender {
+    /// Sends one command and folds its outcome into the state.
+    pub(super) async fn send(&self, command: &CommandDto) -> Result<Applied, Stop> {
+        let state = self.state;
+        let outcome =
+            http::post::<endpoint::Commands>(endpoint::Commands::ROUTE, &self.token, command).await;
+        if !active(state, &self.token) {
+            return Err(Stop::SessionEnded);
+        }
+        let outcome = outcome?;
+        let events = outcome.executed.events.len();
+        let applied = apply_outcome(state, outcome);
+        state.update(|state| {
+            if let CommandDto::ApplyDamage { entity, amount, .. } = command
+                && *amount > 0
+                && state.is_concentrating(*entity)
+            {
+                state.prompt_concentration(*entity, *amount);
+            }
+            state.note(format!("command applied ({events} events)"));
+        });
+        Ok(applied)
+    }
+}
+
+/// Runs `task` as the one busy period of the session.
+///
+/// Commands sent by the task are applied one by one, so those before a refusal
+/// stay applied. The derived sheets are refreshed once at the end.
+pub(super) fn run_task<F, Fut>(state: RwSignal<AppState>, task: F)
+where
+    F: FnOnce(Sender) -> Fut + 'static,
+    Fut: Future<Output = Result<(), Stop>> + 'static,
+{
     if state.with(|state| state.busy) {
         return;
     }
@@ -53,39 +104,53 @@ pub(super) fn execute_command_then(
         state.error = None;
     });
     spawn_local(async move {
-        match http::post::<endpoint::Commands>(endpoint::Commands::ROUTE, &token, &command).await {
-            Ok(outcome) => {
-                if !active(state, &token) {
-                    return;
-                }
-                let events = outcome.executed.events.len();
-                let selected = apply_outcome(state, outcome);
-                on_applied();
-                state.update(|state| {
-                    state.busy = false;
-                    state.note(format!("command applied ({events} events)"));
-                });
-                if let Some(id) = selected {
-                    spawn_local(load_detail(state, token, id));
-                }
-            }
-            Err(error) => {
-                if active(state, &token) {
-                    state.update(|state| {
-                        state.busy = false;
-                        state.status = "ready".to_owned();
-                    });
-                    handle_error(state, &token, &error);
-                }
-            }
+        let result = task(Sender {
+            state,
+            token: token.clone(),
+        })
+        .await;
+        if matches!(result, Err(Stop::SessionEnded)) || !active(state, &token) {
+            return;
         }
+        state.update(|state| state.busy = false);
+        if let Err(Stop::Failed(error)) = result {
+            state.update(|state| state.status = "ready".to_owned());
+            handle_error(state, &token, &error);
+        }
+        if let Some(id) = state.with(|state| state.selected) {
+            spawn_local(load_detail(state, token.clone(), id));
+        }
+        refresh_sheets(state, token).await;
     });
 }
 
-pub(super) fn apply_outcome(
+/// Runs one command and folds its outcome into the state.
+pub(super) fn execute_command(state: RwSignal<AppState>, command: CommandDto) {
+    execute_command_then(state, command, || {});
+}
+
+/// Runs one command and calls `on_applied` once the server accepted it.
+///
+/// Forms keep their draft while the command is in flight and after a refusal,
+/// so `on_applied` is where a form resets itself. An entity the command
+/// created is opened.
+pub(super) fn execute_command_then(
     state: RwSignal<AppState>,
-    outcome: CommandOutcomeDto,
-) -> Option<EntityId> {
+    command: CommandDto,
+    on_applied: impl FnOnce() + 'static,
+) {
+    run_task(state, move |sender| async move {
+        let applied = sender.send(&command).await?;
+        if let Some(id) = applied.created {
+            state.update(|state| state.selected = Some(id));
+        }
+        on_applied();
+        Ok(())
+    });
+}
+
+/// Folds one command outcome into the state.
+fn apply_outcome(state: RwSignal<AppState>, outcome: CommandOutcomeDto) -> Applied {
     let CommandOutcomeDto {
         executed,
         views,
@@ -97,19 +162,17 @@ pub(super) fn apply_outcome(
         .iter()
         .map(|warning| warning.message.clone())
         .collect::<Vec<_>>();
-    let mut created = Vec::new();
+    let mut created = None;
+    let appended = feed.clone();
     state.update(|state| {
         for view in views {
             let id = view.id;
             if state.upsert_entity(view) {
-                created.push(id);
+                created.get_or_insert(id);
             }
         }
         if let Some(campaign) = campaign {
-            if let Some(health) = state.health.as_mut() {
-                health.clock = campaign.clock;
-            }
-            state.campaign = Some(campaign);
+            state.set_campaign(campaign);
         }
         merge_feed(state, feed);
         state.error = None;
@@ -119,12 +182,9 @@ pub(super) fn apply_outcome(
             format!("warning: {}", warnings.join(" / "))
         };
     });
-
-    if let Some(id) = created.first().copied() {
-        state.update(|state| state.selected = Some(id));
-        Some(id)
-    } else {
-        state.with(|state| state.selected)
+    Applied {
+        feed: appended,
+        created,
     }
 }
 
@@ -207,6 +267,36 @@ pub(super) async fn load_detail(state: RwSignal<AppState>, token: String, id: En
     }
 }
 
+/// Loads every missing or outdated sheet, one after another.
+///
+/// Only the DM's overview shows derived values of entities that are not open.
+pub(super) async fn refresh_sheets(state: RwSignal<AppState>, token: String) {
+    if !state.with(|state| state.is_dm() && !state.sheets_loading) {
+        return;
+    }
+    state.update(|state| state.sheets_loading = true);
+    while let Some(id) = state.with(AppState::next_stale_sheet) {
+        let sheet =
+            http::get::<endpoint::EntitySheet>(&endpoint::EntitySheet::path(id), &token).await;
+        if !active(state, &token) {
+            return;
+        }
+        match sheet {
+            Ok(sheet) => state.update(|state| state.upsert_sheet(sheet)),
+            Err(error) => {
+                handle_error(state, &token, &error);
+                break;
+            }
+        }
+    }
+    state.update(|state| state.sheets_loading = false);
+}
+
+/// Closes the open document.
+pub(super) fn close_entity(state: RwSignal<AppState>) {
+    state.update(|state| state.selected = None);
+}
+
 pub(super) fn select_entity(state: RwSignal<AppState>, id: EntityId) {
     let Some(token) = state.with(|state| state.token.clone()) else {
         return;
@@ -236,7 +326,31 @@ pub(super) async fn search_content(state: RwSignal<AppState>, token: String, que
     }
 }
 
-pub(super) fn open_content(state: RwSignal<AppState>, id: RefId) {
+/// Searches creatures only, without touching the shared reference results.
+pub(super) fn search_creatures(
+    state: RwSignal<AppState>,
+    query: String,
+    on_results: impl FnOnce(Vec<ContentSummaryDto>) + 'static,
+) {
+    let Some(token) = state.with(|state| state.token.clone()) else {
+        return;
+    };
+    spawn_local(async move {
+        let path = endpoint::ReferenceSearch::path(&query, Some(ContentKindDto::Monster), 12);
+        match http::get::<endpoint::ReferenceSearch>(&path, &token).await {
+            Ok(results) if active(state, &token) => on_results(results),
+            Ok(_) => {}
+            Err(error) => handle_error(state, &token, &error),
+        }
+    });
+}
+
+/// Loads one reference entry for a form.
+pub(super) fn load_content(
+    state: RwSignal<AppState>,
+    id: RefId,
+    on_entry: impl FnOnce(ContentEntryDto) + 'static,
+) {
     let Some(token) = state.with(|state| state.token.clone()) else {
         return;
     };
@@ -244,15 +358,16 @@ pub(super) fn open_content(state: RwSignal<AppState>, id: RefId) {
         match http::get::<endpoint::ReferenceEntry>(&endpoint::ReferenceEntry::path(&id), &token)
             .await
         {
-            Ok(entry) => {
-                if active(state, &token) {
-                    state.update(|state| state.content = Some(entry));
-                }
-            }
-            Err(error) => {
-                handle_error(state, &token, &error);
-            }
+            Ok(entry) if active(state, &token) => on_entry(entry),
+            Ok(_) => {}
+            Err(error) => handle_error(state, &token, &error),
         }
+    });
+}
+
+pub(super) fn open_content(state: RwSignal<AppState>, id: RefId) {
+    load_content(state, id, move |entry| {
+        state.update(|state| state.content = Some(entry));
     });
 }
 
@@ -263,6 +378,7 @@ pub(super) async fn refresh_entities(state: RwSignal<AppState>, token: String) {
                 return;
             }
             state.update(|state| state.replace_entities(entities));
+            refresh_sheets(state, token).await;
         }
         Err(error) => {
             handle_error(state, &token, &error);
@@ -286,12 +402,15 @@ pub(super) async fn refresh_campaign(state: RwSignal<AppState>, token: String) {
                 != Some(campaign.clock);
             state.update(|state| {
                 state.health = Some(health);
-                state.campaign = Some(campaign);
+                state.set_campaign(campaign);
             });
             // A clock move can expire statuses, which changes derived values
             // without touching the entity.
-            if clock_moved && let Some(id) = state.with(|state| state.selected) {
-                load_detail(state, token, id).await;
+            if clock_moved {
+                if let Some(id) = state.with(|state| state.selected) {
+                    load_detail(state, token.clone(), id).await;
+                }
+                refresh_sheets(state, token).await;
             }
         }
         Err(error) => {

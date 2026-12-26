@@ -44,7 +44,7 @@ What it provides:
 ### 1.3 Non-goals
 
 - Battlemaps, tokens, fog of war, line of sight (solved by other tools or in person).
-- A full combat tracker: no initiative automation, no action/bonus action/movement tokens, no turn engine. (Explicitly considered and rejected for now, see §5.3. It must remain *addable* later.)
+- An automated turn engine: no action/bonus action/movement tokens, no automatic turns or effects. The DM view does have a battle tracker, which shows the initiative queue with hit points, statuses and concentration and rolls initiative on request; every change is still the DM's own command (§5.3).
 - Authoritative rules enforcement. The app **suggests**, it never blocks (§2, principle 2).
 - Accounts, cloud sync, internet-facing deployment, DRM or content locking.
 - Hosting non-SRD copyrighted content. We do not scrape sites and do not redistribute WotC material beyond what the SRD licenses permit.
@@ -302,7 +302,7 @@ Commands never fail for rules reasons. They fail only for authorization, malform
 
 ### 5.3 Clock and status durations
 
-**Decision:** no combat mode, no turn engine. One campaign clock, controlled by the DM, drives everything time related. A full in-battle mode (automated initiative, action economy tokens) was considered and rejected as contrary to the app's spirit (notes and QoL for social play). It stays addable as a layer later: the shipped plain, DM-run initiative queue is the cheap middle path, and an automated combat mode could drive `advance_clock(6s)` per round on top of it without changing the status model.
+**Decision:** no combat mode, no turn engine. One campaign clock, controlled by the DM, drives everything time related. A full in-battle mode (automated initiative, action economy tokens) was considered and rejected as contrary to the app's spirit (notes and QoL for social play). It stays addable as a layer later: the shipped DM-run initiative queue and the battle tracker on top of it are the cheap middle path, and an automated combat mode could drive `advance_clock(6s)` per round on top of it without changing the status model.
 
 **Design**
 - The clock is an integer `now_s` on the campaign. Only the DM writes it (`advance_clock`, `set_clock`); everyone reads it. One round is 6 seconds, so a duration of "10 rounds" is 60 seconds.

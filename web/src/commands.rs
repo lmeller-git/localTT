@@ -10,6 +10,7 @@ use localtt_core::{
         Abilities,
         Ability,
         AnyEntity,
+        Audience,
         ContentRef,
         Entity,
         EntityId,
@@ -744,13 +745,17 @@ pub fn advance_clock_command(amount: &str, unit: ClockUnit) -> Result<CommandDto
     })
 }
 
-/// Builds a dice-roll command.
+/// Builds a dice-roll command; no audience means the campaign default.
 ///
 /// # Errors
 ///
 /// A display message when the expression is empty or invalid.
 #[inline]
-pub fn roll_command(expression: &str, entity: Option<EntityId>) -> Result<CommandDto, String> {
+pub fn roll_command(
+    expression: &str,
+    entity: Option<EntityId>,
+    audience: Option<Audience>,
+) -> Result<CommandDto, String> {
     let expression = expression.trim();
     if expression.is_empty() {
         return Err("roll expression is required".to_owned());
@@ -759,7 +764,7 @@ pub fn roll_command(expression: &str, entity: Option<EntityId>) -> Result<Comman
     Ok(CommandDto::Roll {
         entity,
         spec: RollSpecDto::Expression { expr, target: None },
-        audience: None,
+        audience,
     })
 }
 
@@ -1053,7 +1058,7 @@ mod tests {
             entity: target,
             spec,
             ..
-        } = roll_command("1d20+3", Some(entity)).expect("the roll parses")
+        } = roll_command("1d20+3", Some(entity), None).expect("the roll parses")
         else {
             panic!("a roll command");
         };
@@ -1061,10 +1066,10 @@ mod tests {
         assert!(matches!(spec, RollSpecDto::Expression { .. }));
 
         assert_eq!(
-            roll_command("", None),
+            roll_command("", None, None),
             Err("roll expression is required".to_owned())
         );
-        assert!(roll_command("not dice", None).is_err());
+        assert!(roll_command("not dice", None, None).is_err());
     }
 
     #[test]

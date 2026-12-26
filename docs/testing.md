@@ -63,7 +63,7 @@ DM browser stays open.
 
 ## Journeys
 
-`just e2e` runs fifteen journeys, each against its own fresh campaign:
+`just e2e` runs sixteen journeys, each against its own fresh campaign:
 
 | Test | Covers |
 |---|---|
@@ -71,6 +71,7 @@ DM browser stays open.
 | `browser_hp_temp_and_long_rest` | damage, temporary hit points absorbing damage first, healing and a long rest restoring the maximum |
 | `browser_handout_give` | item handout creation, giving it to the only statblock and the recipient inventory |
 | `browser_initiative_queue` | adding a participant, starting the encounter without a clock tick, advancing through the first turn, wrapping into the next round, and clearing the order |
+| `browser_dm_runs_a_battle` | a quick player from a paper sheet, typed initiative, two goblins from the reference rolled in, damage and healing from a row, one amount on several rows with half for a save, a timed status running out after a round, the concentration save prompt, death saves, and a sheet opening beside the tracker |
 | `browser_reconnects_and_resyncs` | a server restart on the same origin, a command applied while no client is subscribed, and the reconnect resyncing the sheet over REST |
 | `browser_restart_keeps_the_campaign` | save, restart on the same data directory, page reload with the stored token, and the campaign, character and hit points intact |
 | `browser_rejects_a_wrong_token` | an empty submission, a rejected token explained on the login form with no shell and nothing stored, then the correct token loading the campaign |
@@ -102,7 +103,10 @@ runs one scenario against a fresh campaign:
 6. capture the attack panel at desktop and narrow widths;
 7. create a text handout, open a reference entry and capture both on desktop;
 8. open the debug panel and capture the diagnostics snapshot on desktop;
-9. capture the handout in the candlelight theme.
+9. add two quick players and capture the DM desk;
+10. run a battle with four goblins and capture the tracker, then with a sheet
+   open beside it at desktop and narrow widths;
+11. capture the battle in the candlelight theme.
 
 The run clears and rewrites `target/ui/latest` (under the Cargo target
 directory):
@@ -202,7 +206,7 @@ written with the captures completed so far and a run-error section.
 
 The E2E journeys cover login, campaign load, character creation, campaign save,
 hit points with temporary hit points and rests, item handouts, the initiative
-queue, the spell list (grouped spells, source links, the prepared toggle,
+queue, the DM battle tracker, the spell list (grouped spells, source links, the prepared toggle,
 add/edit/remove forms and slot trackers), item search and content links with
 derived weapon attacks, reconnect resync, restart persistence,
 wrong-token rejection, an expired session, a rejected form, an outage and

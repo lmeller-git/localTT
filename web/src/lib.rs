@@ -5,6 +5,7 @@
 
 #![deny(missing_docs)]
 
+pub mod combat;
 pub mod commands;
 pub mod format;
 pub mod url;
