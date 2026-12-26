@@ -2,6 +2,7 @@
 
 mod api;
 mod battle;
+mod classes;
 mod create;
 mod debug;
 mod desk;

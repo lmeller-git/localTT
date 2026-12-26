@@ -2569,3 +2569,24 @@ button.pip:disabled {
   flex: 1 1 8rem;
   max-width: 16rem;
 }
+
+.class-field {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+}
+
+/* In a class line the matches take their own row below the boxes. */
+.field-row > .class-field {
+  display: contents;
+}
+
+.field-row > .class-field > :not(label) {
+  order: 1;
+  flex-basis: 100%;
+}
+
+.field-row > .class-own {
+  order: 2;
+  flex-basis: 100%;
+}

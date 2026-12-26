@@ -949,6 +949,8 @@ fn unmodeled_classes_warn_and_unevaluable_maxima_stay_none() {
         class: localtt_core::types::RefOrText::Text("Bard".to_owned()),
         level: 3,
         subclass: None,
+        hit_die: None,
+        caster: None,
     });
     let content = BTreeMap::new();
 

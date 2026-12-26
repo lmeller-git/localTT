@@ -244,10 +244,13 @@ lines granted moves to what the new lines grant, and what was spent stays spent.
 maximum set by hand, and a tracker of a kind the new lines no longer grant, stay as
 they are.
 
-A linked class that is not loaded warns `UnresolvedReference`; a typed name without
-class data warns `UnmodeledClass`. Either contributes no slots or hit dice, but its
-levels still count toward total level and proficiency bonus. Subclasses and unarmored
-defense are deferred.
+A line can also set its own `hit_die` (2 to 20 sides) and `caster` progression. They
+win over the class, which covers homebrew classes and subclasses that cast.
+
+A linked class that is not loaded warns `UnresolvedReference`; a typed name with
+neither class data nor its own hit die warns `UnmodeledClass`. Its levels still count
+toward total level and proficiency bonus. Subclasses and unarmored defense are
+deferred.
 
 ### 3.8 Rest recovery
 

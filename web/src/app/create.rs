@@ -1,11 +1,13 @@
 //! Character and handout creation.
 
 use leptos::prelude::*;
-use localtt_protocol::ContentSummaryDto;
+use localtt_core::types::ContentRef;
+use localtt_protocol::{ContentKindDto, ContentSummaryDto};
 
 use super::{
-    api::{execute_command_then, load_content, run_task, search_creatures, session_context},
+    api::{execute_command_then, load_content, run_task, search_kind, session_context},
     battle::join_battle,
+    classes::ClassField,
     detail::ExpandedOnly,
     state::AppState,
 };
@@ -164,9 +166,12 @@ pub(super) fn CreatureForm(
     let hits = RwSignal::new(Vec::<ContentSummaryDto>::new());
     let search = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
-        search_creatures(state, query.get_untracked(), move |results| {
-            hits.set(results)
-        });
+        search_kind(
+            state,
+            query.get_untracked(),
+            ContentKindDto::Monster,
+            move |results| hits.set(results),
+        );
     };
     let submit = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
@@ -375,16 +380,20 @@ pub(super) fn CharacterForm(state: RwSignal<AppState>) -> impl IntoView {
                     on:input=move |event| draft.update(|draft| draft.name = event_target_value(&event))
                 />
             </label>
-            <label>
-                <span>"Class"</span>
-                <input
-                    type="text"
-                    name="class"
-                    data-testid="character-class"
-                    prop:value=move || draft.get().class
-                    on:input=move |event| draft.update(|draft| draft.class = event_target_value(&event))
-                />
-            </label>
+            <ClassField
+                state
+                testid="character-class"
+                value=Signal::derive(move || draft.with(|draft| draft.class.clone()))
+                linked=Signal::derive(move || draft.with(CharacterDraft::linked))
+                on_type=Callback::new(move |text| draft.update(|draft| draft.class = text))
+                on_pick=Callback::new(move |class: ContentRef| {
+                    draft
+                        .update(|draft| {
+                            draft.class.clone_from(&class.name);
+                            draft.class_link = Some(class);
+                        });
+                })
+            />
             <div class="field-row">
                 <label>
                     <span>"Level"</span>
