@@ -3,10 +3,10 @@
 //! Everything here is on a printed sheet, so it shows in both views.
 
 use leptos::prelude::*;
-use localtt_core::types::{Coins, FeatureEntry, KnownStat, SkillProficiency, StatKey};
+use localtt_core::types::{Coins, EntityId, FeatureEntry, KnownStat, SkillProficiency, StatKey};
 use localtt_protocol::{SheetViewDto, StatblockViewDto};
 
-use super::{api::open_content, state::AppState};
+use super::{api::open_content, rolling::roll_check, state::AppState};
 use crate::{
     editing::{ABILITIES, SKILLS},
     format::{self, CheckValue},
@@ -43,6 +43,9 @@ pub(super) fn PaperLines(
 /// Saving throws and skills with their proficiency marks and bonuses.
 #[component]
 pub(super) fn ChecksPanel(
+    state: RwSignal<AppState>,
+    entity_id: EntityId,
+    writable: bool,
     stats: Memo<Option<StatblockViewDto>>,
     sheet: Memo<Option<SheetViewDto>>,
 ) -> impl IntoView {
@@ -60,7 +63,7 @@ pub(super) fn ChecksPanel(
             })
         });
         let stat = StatKey::Known(KnownStat::Save(ability));
-        view! { <CheckRow label stat mark sheet /> }
+        view! { <CheckRow state entity_id writable label stat mark sheet /> }
     });
     let skills = SKILLS.map(|(skill, label)| {
         let mark = Memo::new(move |_| {
@@ -76,7 +79,7 @@ pub(super) fn ChecksPanel(
             })
         });
         let stat = StatKey::Known(KnownStat::Skill(skill));
-        view! { <CheckRow label stat mark sheet /> }
+        view! { <CheckRow state entity_id writable label stat mark sheet /> }
     });
     view! {
         <section class="checks" data-testid="checks">
@@ -90,12 +93,16 @@ pub(super) fn ChecksPanel(
 
 #[component]
 fn CheckRow(
+    state: RwSignal<AppState>,
+    entity_id: EntityId,
+    writable: bool,
     label: &'static str,
     stat: StatKey,
     mark: Memo<Option<SkillProficiency>>,
     sheet: Memo<Option<SheetViewDto>>,
 ) -> impl IntoView {
     let key = stat.to_string();
+    let rolled = stat.clone();
     let value = Memo::new(move |_| {
         sheet.with(|sheet| {
             sheet
@@ -127,19 +134,36 @@ fn CheckRow(
             },
         )
     };
-    view! {
-        <div class="check-row" data-testid="check-row" data-stat=key>
-            <span
-                class="pip"
-                class:filled=move || mark.get().is_some()
-                class:expert=move || mark.get() == Some(SkillProficiency::Expertise)
-                role="img"
-                title=word
-                aria-label=word
-            ></span>
-            <span class="check-label">{label}</span>
-            {bonus}
-        </div>
+    let row = view! {
+        <span
+            class="pip"
+            class:filled=move || mark.get().is_some()
+            class:expert=move || mark.get() == Some(SkillProficiency::Expertise)
+            role="img"
+            title=word
+            aria-label=word
+        ></span>
+        <span class="check-label">{label}</span>
+        {bonus}
+    };
+    if writable {
+        view! {
+            <button
+                type="button"
+                class="check-row roll"
+                data-testid="check-row"
+                data-stat=key
+                title=format!("Roll {}", format::stat_label(&rolled))
+                disabled=move || state.with(|state| state.busy)
+                on:click=move |_| roll_check(state, entity_id, rolled.clone())
+            >
+                {row}
+            </button>
+        }
+        .into_any()
+    } else {
+        view! { <div class="check-row" data-testid="check-row" data-stat=key>{row}</div> }
+            .into_any()
     }
 }
 

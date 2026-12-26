@@ -333,6 +333,7 @@ fn a_session_over_sqlite_survives_close_and_reopen() {
                 spec: RollSpec::Check {
                     stat: key("save.wis"),
                     target_dc: Some(15),
+                    bonus: None,
                 },
                 audience: None,
             },
@@ -608,6 +609,7 @@ fn authorization_holds_across_a_persisted_party() {
                 spec: RollSpec::Check {
                     stat: key("save.wis"),
                     target_dc: None,
+                    bonus: None,
                 },
                 audience: Some(Audience::RollerOnly),
             },

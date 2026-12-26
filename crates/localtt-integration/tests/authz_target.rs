@@ -1442,6 +1442,7 @@ fn rolls_require_read_and_hit_dice_require_write() {
         spec: RollSpec::Check {
             stat: key("save.wis"),
             target_dc: None,
+            bonus: None,
         },
         audience: None,
     };

@@ -3,8 +3,10 @@
 use leptos::{html, prelude::*};
 use localtt_core::types::{
     Ability,
+    AttackKind,
     EntityId,
     Formula,
+    KnownStat,
     Recharge,
     RefId,
     Resource,
@@ -12,6 +14,7 @@ use localtt_core::types::{
     SpellEntry,
     SpellcastingBlock,
     SpellcastingBlockId,
+    StatKey,
 };
 use localtt_protocol::{
     CommandDto,
@@ -25,6 +28,7 @@ use wasm_bindgen_futures::spawn_local;
 use super::{
     api::{execute_command, execute_command_then, open_content},
     detail::ExpandedOnly,
+    rolling::{RollValue, roll_check},
     session::{active, handle_error},
     state::AppState,
 };
@@ -159,7 +163,21 @@ pub(super) fn SpellPanel(
             <div class="spell-head" data-testid="spell-head">
                 <span>{format!("Spellcasting ({})", ability.to_uppercase())}</span>
                 <small>
-                    {format!("save DC {} / attack {}", value("spell.dc"), value("attack.spell"))}
+                    {format!("save DC {} / ", value("spell.dc"))}
+                    <RollValue
+                        state
+                        title="Roll a spell attack"
+                        testid="spell-attack"
+                        on_roll=writable
+                            .then(|| {
+                                Callback::new(move |()| {
+                                    let stat = StatKey::Known(KnownStat::Attack(AttackKind::Spell));
+                                    roll_check(state, entity_id, stat);
+                                })
+                            })
+                    >
+                        {format!("attack {}", value("attack.spell"))}
+                    </RollValue>
                 </small>
             </div>
         })

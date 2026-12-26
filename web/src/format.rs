@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use localtt_core::types::{
+    AttackKind,
     Biography,
     CampaignTime,
     ClassLevel,
@@ -14,14 +15,19 @@ use localtt_core::types::{
     InventoryItem,
     ItemState,
     Keep,
+    KnownStat,
     OverrideValue,
     PlayerId,
     RefId,
     RefOrText,
+    Roll,
+    RollId,
+    RollKind,
     Size,
     Speed,
     SpellEntry,
     StatKey,
+    TermResult,
 };
 use localtt_protocol::{
     ContributionDto,
@@ -35,6 +41,8 @@ use localtt_protocol::{
     SheetViewDto,
     StatblockViewDto,
 };
+
+use crate::editing::SKILLS;
 
 /// A human-readable entity kind.
 #[must_use]
@@ -119,6 +127,122 @@ pub fn ref_text(value: &RefOrText) -> &str {
     match value {
         RefOrText::Text(text) => text,
         RefOrText::Ref(reference) => &reference.name,
+    }
+}
+
+/// A stat as a person says it, such as `Stealth` or `DEX save`.
+#[must_use]
+pub fn stat_label(stat: &StatKey) -> String {
+    let StatKey::Known(known) = stat else {
+        let key = stat.to_string();
+        return match key.strip_prefix("damage.") {
+            Some("roll") => "damage".to_owned(),
+            Some(kind) => format!("{kind} damage"),
+            None => key,
+        };
+    };
+    match known {
+        KnownStat::Save(ability) => format!("{} save", ability.to_string().to_uppercase()),
+        KnownStat::AbilityModifier(ability) => {
+            format!("{} check", ability.to_string().to_uppercase())
+        }
+        KnownStat::Skill(skill) => SKILLS
+            .iter()
+            .find(|(known, _)| known == skill)
+            .map_or_else(|| stat.to_string(), |(_, label)| (*label).to_owned()),
+        KnownStat::Attack(kind) => match kind {
+            AttackKind::Melee => "melee attack".to_owned(),
+            AttackKind::Ranged => "ranged attack".to_owned(),
+            AttackKind::Spell => "spell attack".to_owned(),
+        },
+        KnownStat::Ac
+        | KnownStat::Initiative
+        | KnownStat::Speed
+        | KnownStat::ProficiencyBonus
+        | KnownStat::AbilityScore(_)
+        | KnownStat::PassiveScore(_)
+        | KnownStat::SpellDc
+        | KnownStat::Group(_) => stat.to_string(),
+    }
+}
+
+/// The last roll as the slip on the page shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RollSlipText {
+    /// The roll, so that two equal results are still two slips.
+    pub id: RollId,
+    /// What was rolled.
+    pub label: String,
+    /// The total.
+    pub total: i32,
+    /// The dice behind the total.
+    pub detail: String,
+}
+
+/// Describes a roll: its total, every die and a natural 20 or 1 on an attack.
+#[must_use]
+pub fn roll_slip(label: String, roll: &Roll) -> RollSlipText {
+    let mut detail = roll
+        .result
+        .terms
+        .iter()
+        .map(term_text)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let is_attack = roll
+        .context
+        .as_ref()
+        .is_some_and(|context| context.kind == RollKind::Attack);
+    let first = roll
+        .result
+        .terms
+        .first()
+        .and_then(|term| term.dice.iter().find(|die| die.kept));
+    match first.map(|die| die.value) {
+        Some(20) if is_attack => detail.push_str(", natural 20"),
+        Some(1) if is_attack => detail.push_str(", natural 1"),
+        _ => {}
+    }
+    RollSlipText {
+        id: roll.id,
+        label,
+        total: roll.result.total,
+        detail,
+    }
+}
+
+/// One term: its dice with the dropped ones in brackets, or its flat value.
+fn term_text(term: &TermResult) -> String {
+    let source = term
+        .source
+        .as_ref()
+        .map_or_else(String::new, |source| format!(" {source}"));
+    if term.dice.is_empty() {
+        return format!("{}{source}", signed(term.total));
+    }
+    let dice = term
+        .dice
+        .iter()
+        .map(|die| {
+            if die.kept {
+                format!("[{}]", die.value)
+            } else {
+                format!("({} dropped)", die.value)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let flat = term.total
+        - term
+            .dice
+            .iter()
+            .filter(|die| die.kept)
+            .map(|die| die.value)
+            .sum::<i32>();
+    if flat == 0 {
+        format!("{dice}{source}")
+    } else {
+        format!("{dice} {}{source}", signed(flat))
     }
 }
 
@@ -475,7 +599,7 @@ pub fn feed_line(
                     context
                         .stat
                         .as_ref()
-                        .map(ToString::to_string)
+                        .map(stat_label)
                         .unwrap_or_else(|| format!("{:?}", context.kind).to_lowercase())
                 })
                 .unwrap_or_else(|| "roll".to_owned());
@@ -922,6 +1046,45 @@ mod tests {
                 ("Eyes", "Green".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn stats_read_like_the_sheet() {
+        let label = |key: &str| stat_label(&StatKey::parse(key).expect("the key parses"));
+        assert_eq!(label("save.dex"), "DEX save");
+        assert_eq!(label("ability_mod.str"), "STR check");
+        assert_eq!(label("skill.sleight_of_hand"), "Sleight of Hand");
+        assert_eq!(label("attack.melee"), "melee attack");
+        assert_eq!(label("damage.slashing"), "slashing damage");
+        assert_eq!(label("damage.roll"), "damage");
+        assert_eq!(label("initiative"), "initiative");
+    }
+
+    #[test]
+    fn a_roll_slip_shows_every_die() {
+        let die = |value, kept| serde_json::json!({ "value": value, "kept": kept });
+        let roll: Roll = serde_json::from_value(serde_json::json!({
+            "id": EntityId::new(),
+            "roller": EntityId::new(),
+            "ts": 0,
+            "expr": { "type": "const", "value": 0 },
+            "result": {
+                "terms": [
+                    { "dice": [die(20, true), die(7, false)], "total": 20 },
+                    { "dice": [], "total": 5 },
+                    { "dice": [die(3, true)], "total": 3, "source": "Bless" },
+                ],
+                "total": 28,
+            },
+            "context": { "kind": "attack", "stat": "attack.melee" },
+            "audience": "public",
+        }))
+        .expect("the roll parses");
+
+        let slip = roll_slip("Longsword".to_owned(), &roll);
+
+        assert_eq!(slip.total, 28);
+        assert_eq!(slip.detail, "[20] (7 dropped) +5 [3] Bless, natural 20");
     }
 
     #[test]

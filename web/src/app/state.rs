@@ -28,7 +28,7 @@ use localtt_protocol::{
 };
 
 use super::detail::Detail;
-use crate::{combat, format};
+use crate::{combat, format, format::RollSlipText};
 
 pub(super) const DEBUG_LIMIT: usize = 24;
 
@@ -112,6 +112,10 @@ pub(super) struct AppState {
     pub(super) debug: Vec<DebugEntry>,
     pub(super) debug_seq: u64,
     pub(super) show_debug: bool,
+    /// Whether the DM's rolls are shown to the players.
+    pub(super) open_rolls: bool,
+    /// The last roll made here.
+    pub(super) last_roll: Option<RollSlipText>,
     /// Belongs to the browser, so it outlives the session.
     pub(super) detail: Detail,
 }
@@ -133,6 +137,8 @@ impl AppState {
         self.sheets_loading = false;
         self.concentration.clear();
         self.feed.clear();
+        self.open_rolls = false;
+        self.last_roll = None;
         self.feed_trimmed_before = None;
         self.sources.clear();
         self.search_results.clear();

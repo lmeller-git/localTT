@@ -421,7 +421,7 @@ fn TurnCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
                 has_attacks
                     .get()
                     .then(|| {
-                        view! { <AttackPanel state entity_id=id writable=false attacks manual=manual_attacks inventory /> }
+                        view! { <AttackPanel state entity_id=id writable=false rollable=true attacks manual=manual_attacks inventory /> }
                     })
             }}
             {move || {

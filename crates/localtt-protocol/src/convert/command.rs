@@ -102,7 +102,15 @@ impl From<RollSpecDto> for RollSpec {
     fn from(dto: RollSpecDto) -> Self {
         match dto {
             RollSpecDto::Expression { expr, target } => Self::Expression { expr, target },
-            RollSpecDto::Check { stat, target_dc } => Self::Check { stat, target_dc },
+            RollSpecDto::Check {
+                stat,
+                target_dc,
+                bonus,
+            } => Self::Check {
+                stat,
+                target_dc,
+                bonus,
+            },
         }
     }
 }

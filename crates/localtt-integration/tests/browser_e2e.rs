@@ -802,6 +802,24 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
             .with_context(|| format!("the sheet shows {text}"))?;
     }
 
+    // Every number of a check rolls it.
+    for (button, slip) in [
+        ("[data-stat='skill.stealth']", "Stealth"),
+        ("[data-stat='save.dex']", "DEX save"),
+        ("[data-testid='ability-roll']", "STR check"),
+    ] {
+        browser.click(button).await?;
+        browser
+            .wait_text("[data-testid='roll-slip']", slip)
+            .await
+            .with_context(|| format!("{slip} is rolled"))?;
+        browser.wait_idle().await?;
+    }
+    browser
+        .wait_text("[data-testid='feed-panel']", "Stealth")
+        .await
+        .context("the feed names the skill")?;
+
     // Attacks and features are written on the sheet itself.
     browser.click("[data-testid='attack-add'] summary").await?;
     browser
@@ -819,6 +837,17 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
         .await
         .context("the attack is on the sheet")?;
     browser.wait_idle().await?;
+    for (button, slip) in [
+        ("manual-attack-bonus", "Handaxe, to hit"),
+        ("manual-attack-damage", "Handaxe, damage"),
+    ] {
+        browser.click(&format!("[data-testid='{button}']")).await?;
+        browser
+            .wait_text("[data-testid='roll-slip']", slip)
+            .await
+            .with_context(|| format!("{slip} is rolled"))?;
+        browser.wait_idle().await?;
+    }
     browser.click("[data-testid='feature-add'] summary").await?;
     browser
         .fill("[data-testid='feature-form-name']", "Second Wind")

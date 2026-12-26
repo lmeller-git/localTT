@@ -13,6 +13,7 @@ mod initiative;
 mod inventory;
 mod login;
 mod paper;
+mod rolling;
 mod roster;
 mod session;
 mod share;

@@ -12,6 +12,7 @@ use super::{
     edit::PageDrafts,
     entities::{EntityDetail, EntityList},
     initiative::InitiativePanel,
+    rolling::RollSlip,
     roster::{RosterPanel, load_roster},
     state::AppState,
     table::{CommandPanel, FeedPanel, ReferencePanel},
@@ -206,6 +207,7 @@ pub(super) fn Shell(
                 view! { <PlayerTable state /> }.into_any()
             }
         }}
+        <RollSlip state />
     }
 }
 

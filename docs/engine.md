@@ -354,7 +354,10 @@ integration target suite stays exact and offline-fast.
 
 `RollSpec::Expression` rolls a client expression and records an optional target
 stat for context only. `RollSpec::Check` derives the flat part, attributed dice
-and hint, then rolls `1d20` composed with them. The actor comes from
+and hint, then rolls `1d20` composed with them. Its optional `bonus` replaces the
+flat part, so an attack line rolls with its own number and still gets the dice and
+hint of `attack.melee` or `attack.ranged`. `ability_mod.*` rolls a plain ability
+check; the `check` group covers skills only and does not reach it. The actor comes from
 `execute_as`; the feed entry records the composed expression, the result,
 context and audience. A `None` audience uses the campaign default.
 

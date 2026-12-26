@@ -63,7 +63,11 @@ pub(super) fn roll_command(
             };
             (plan, context)
         }
-        RollSpec::Check { stat, target_dc } => {
+        RollSpec::Check {
+            stat,
+            target_dc,
+            bonus,
+        } => {
             let Some(id) = entity else {
                 return Err(EngineError::Malformed {
                     reason: "a check requires an entity to derive from".to_owned(),
@@ -71,14 +75,14 @@ pub(super) fn roll_command(
             };
             let statblock = load_statblock(state, id, None)?;
             let content = materialize_item_content(&statblock, env.reference())?;
-            let parts = rules::roll_parts(
-                &statblock,
-                stat,
-                &RulesContext {
-                    now: state.campaign().clock.now_s,
-                    content: &content,
-                },
-            )?;
+            let ctx = RulesContext {
+                now: state.campaign().clock.now_s,
+                content: &content,
+            };
+            let parts = match bonus {
+                Some(bonus) => rules::roll_parts_with_bonus(&statblock, stat, *bonus, &ctx)?,
+                None => rules::roll_parts(&statblock, stat, &ctx)?,
+            };
             let plan = dice::compose(
                 DiceExpr::Roll {
                     count: 1,
@@ -142,7 +146,10 @@ fn stat_family(stat: &StatKey) -> RollKind {
     let key = stat.to_string();
     if key.starts_with("save.") {
         RollKind::Save
-    } else if key.starts_with("skill.") || key.starts_with("ability.") {
+    } else if ["skill.", "ability.", "ability_mod."]
+        .iter()
+        .any(|prefix| key.starts_with(prefix))
+    {
         RollKind::Check
     } else if key.starts_with("attack.") {
         RollKind::Attack
@@ -165,6 +172,7 @@ mod tests {
         assert_eq!(family("save.wis"), RollKind::Save);
         assert_eq!(family("skill.arcana"), RollKind::Check);
         assert_eq!(family("ability.str"), RollKind::Check);
+        assert_eq!(family("ability_mod.str"), RollKind::Check);
         assert_eq!(family("attack.spell"), RollKind::Attack);
         assert_eq!(family("damage.fire"), RollKind::Damage);
         assert_eq!(family("passive.perception"), RollKind::Other);

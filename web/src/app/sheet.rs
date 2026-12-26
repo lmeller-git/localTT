@@ -1,7 +1,17 @@
 //! The statblock sheet.
 
 use leptos::prelude::*;
-use localtt_core::types::{AttackEntry, EntityId, InventoryEntry, ResourceKind};
+use localtt_core::types::{
+    AttackEntry,
+    AttackKind,
+    DamageType,
+    DiceExpr,
+    EntityId,
+    InventoryEntry,
+    KnownStat,
+    ResourceKind,
+    StatKey,
+};
 use localtt_protocol::{
     CommandDto,
     DerivedAttackDto,
@@ -10,6 +20,7 @@ use localtt_protocol::{
     EntityViewDto,
     RollHintDto,
     StatblockViewDto,
+    WeaponAttackKindDto,
 };
 
 use super::{
@@ -19,11 +30,14 @@ use super::{
     entries::{Features, ManualAttacks},
     inventory::{InventoryAddForm, InventoryRow},
     paper::{ChecksPanel, CoinBoxes, PaperLines},
+    rolling::{self, RollValue, roll_check},
     spells::{SpellPanel, resource_max},
     state::AppState,
 };
 use crate::{
+    combat,
     commands::{self},
+    editing::{self, ABILITIES},
     format,
 };
 
@@ -135,29 +149,53 @@ pub(super) fn StatblockPanel(
         abilities.get().map_or_else(
             || view! { <p class="muted">"Abilities are hidden."</p> }.into_any(),
             |abilities| {
-                [
-                    ("STR", abilities.strength, "ability_mod.str"),
-                    ("DEX", abilities.dexterity, "ability_mod.dex"),
-                    ("CON", abilities.constitution, "ability_mod.con"),
-                    ("INT", abilities.intelligence, "ability_mod.int"),
-                    ("WIS", abilities.wisdom, "ability_mod.wis"),
-                    ("CHA", abilities.charisma, "ability_mod.cha"),
-                ]
-                .into_iter()
-                .map(|(label, score, key)| {
-                    view! {
-                        <div class="ability">
+                ABILITIES
+                    .map(|(ability, label)| {
+                        let score = editing::score(&abilities, ability);
+                        let stat = StatKey::Known(KnownStat::AbilityModifier(ability));
+                        let key = stat.to_string();
+                        let modifier = move || {
+                            sheet.with(|sheet| {
+                                sheet.as_ref().map_or_else(
+                                    || "-".to_owned(),
+                                    |sheet| format::stat_bonus(sheet, &key),
+                                )
+                            })
+                        };
+                        let title = format!("Roll {}", format::stat_label(&stat));
+                        let box_content = view! {
                             <span>{label}</span>
                             <strong class="written">{score}</strong>
-                            <small class="pencil">{move || bonus(key)}</small>
-                        </div>
-                    }
-                })
-                .collect_view()
-                .into_any()
+                            <small class="pencil">{modifier}</small>
+                        };
+                        if writable {
+                            view! {
+                                <button
+                                    type="button"
+                                    class="ability roll"
+                                    data-testid="ability-roll"
+                                    title=title
+                                    disabled=move || state.with(|state| state.busy)
+                                    on:click=move |_| roll_check(state, entity_id, stat.clone())
+                                >
+                                    {box_content}
+                                </button>
+                            }
+                            .into_any()
+                        } else {
+                            view! { <div class="ability">{box_content}</div> }.into_any()
+                        }
+                    })
+                    .collect_view()
+                    .into_any()
             },
         )
     };
+    let roll_initiative = writable.then(|| {
+        Callback::new(move |()| {
+            roll_check(state, entity_id, StatKey::Known(KnownStat::Initiative));
+        })
+    });
     let resource_lines = move || {
         resources
             .get()
@@ -244,7 +282,11 @@ pub(super) fn StatblockPanel(
                         <div class="stat"><span>"HP"</span><strong data-testid="hp-value">{hp}</strong></div>
                         <div class="stat"><span>"Temp"</span><strong data-testid="temp-hp-value">{temp_hp}</strong></div>
                         <div class="stat"><span>"AC"</span><strong data-testid="ac-value">{move || derived("ac")}</strong></div>
-                        <div class="stat"><span>"Initiative"</span><strong>{move || bonus("initiative")}</strong></div>
+                        <div class="stat"><span>"Initiative"</span><strong>
+                            <RollValue state title="Roll initiative" testid="initiative-value" on_roll=roll_initiative>
+                                {move || bonus("initiative")}
+                            </RollValue>
+                        </strong></div>
                         <div class="stat"><span>"Speed"</span><strong>{speed}</strong></div>
                         <div class="stat"><span>"Proficiency"</span><strong data-testid="proficiency-value">{move || bonus("proficiency_bonus")}</strong></div>
                         <div class="stat"><span>"Passive perc."</span><strong data-testid="passive-value">{move || derived("passive.perception")}</strong></div>
@@ -254,10 +296,10 @@ pub(super) fn StatblockPanel(
 
                     {writable.then(|| view! { <ActionPanel state entity_id /> })}
 
-                    <AttackPanel state entity_id writable attacks manual=manual_attacks inventory />
+                    <AttackPanel state entity_id writable rollable=writable attacks manual=manual_attacks inventory />
                 </div>
 
-                <ChecksPanel stats sheet />
+                <ChecksPanel state entity_id writable stats sheet />
 
                 <section data-testid="inventory-section">
                     <h3>"Inventory"</h3>
@@ -335,6 +377,7 @@ pub(super) fn AttackPanel(
     state: RwSignal<AppState>,
     entity_id: EntityId,
     writable: bool,
+    rollable: bool,
     attacks: Memo<Vec<DerivedAttackDto>>,
     manual: Memo<Vec<AttackEntry>>,
     inventory: Memo<Vec<InventoryEntry>>,
@@ -346,7 +389,7 @@ pub(super) fn AttackPanel(
                 <p class="muted" data-testid="attack-proficiency-note">
                     "Attack bonuses assume proficiency."
                 </p>
-                <DerivedAttacks state attacks inventory=inventory.get() />
+                <DerivedAttacks state entity_id rollable attacks inventory=inventory.get() />
             }
         })
     };
@@ -364,7 +407,7 @@ pub(super) fn AttackPanel(
             <h3>"Attacks"</h3>
             {derived}
             {empty}
-            <ManualAttacks state entity_id writable attacks=manual />
+            <ManualAttacks state entity_id writable rollable attacks=manual />
         </section>
     }
 }
@@ -372,6 +415,8 @@ pub(super) fn AttackPanel(
 #[component]
 fn DerivedAttacks(
     state: RwSignal<AppState>,
+    entity_id: EntityId,
+    rollable: bool,
     attacks: Vec<DerivedAttackDto>,
     inventory: Vec<InventoryEntry>,
 ) -> impl IntoView {
@@ -398,6 +443,22 @@ fn DerivedAttacks(
                 None => view! { <span data-testid="attack-name">{name.clone()}</span> }.into_any(),
             };
             let bonus = format::signed(attack.attack_bonus);
+            let kind = match attack.kind {
+                WeaponAttackKindDto::Melee => AttackKind::Melee,
+                WeaponAttackKindDto::Ranged => AttackKind::Ranged,
+            };
+            let to_hit = rollable
+                .then(|| attack_roll(state, entity_id, &attack.name, kind, attack.attack_bonus));
+            let damage_roll = |dice: &DiceExpr| {
+                let expr = combat::with_bonus(dice.clone(), attack.damage_bonus);
+                damage_roll(state, entity_id, &attack.name, expr, attack.damage_type)
+            };
+            let one_handed = rollable.then(|| damage_roll(&attack.damage));
+            let two_handed = attack
+                .versatile_damage
+                .as_ref()
+                .filter(|_| rollable)
+                .map(damage_roll);
             let dice = format::dice_expr(&attack.damage);
             let damage_bonus = format::signed(attack.damage_bonus);
             let damage = match attack.damage_type {
@@ -423,12 +484,21 @@ fn DerivedAttacks(
                 >
                     <div class="attack-head">
                         {name_view}
-                        <strong data-testid="attack-bonus">{bonus}</strong>
+                        <strong><RollValue state title="Roll to hit" testid="attack-bonus" on_roll=to_hit>{bonus}</RollValue></strong>
                     </div>
                     <div class="attack-detail">
-                        <span data-testid="attack-damage">{damage}</span>
+                        <RollValue state title="Roll damage" testid="attack-damage" on_roll=one_handed>{damage}</RollValue>
                         {versatile.map(|line| view! {
-                            <small data-testid="attack-versatile">{line}</small>
+                            <small>
+                                <RollValue
+                                    state
+                                    title="Roll two-handed damage"
+                                    testid="attack-versatile"
+                                    on_roll=two_handed
+                                >
+                                    {line}
+                                </RollValue>
+                            </small>
                         })}
                         {range.map(|line| view! {
                             <small data-testid="attack-range">{line}</small>
@@ -441,6 +511,40 @@ fn DerivedAttacks(
             }
         })
         .collect_view()
+}
+
+/// Rolls to hit with one attack line.
+pub(super) fn attack_roll(
+    state: RwSignal<AppState>,
+    entity: EntityId,
+    name: &str,
+    kind: AttackKind,
+    bonus: i32,
+) -> Callback<()> {
+    let label = format!("{name}, to hit");
+    Callback::new(move |()| {
+        let audience = state.with_untracked(rolling::audience);
+        let command = combat::attack(entity, kind, bonus, audience);
+        rolling::roll(state, label.clone(), command);
+    })
+}
+
+/// Rolls the damage of one attack line.
+pub(super) fn damage_roll(
+    state: RwSignal<AppState>,
+    entity: EntityId,
+    name: &str,
+    expr: DiceExpr,
+    kind: Option<DamageType>,
+) -> Callback<()> {
+    let label = format!("{name}, damage");
+    Callback::new(move |()| {
+        let audience = state.with_untracked(rolling::audience);
+        match combat::damage(entity, expr.clone(), kind, audience) {
+            Ok(command) => rolling::roll(state, label.clone(), command),
+            Err(message) => state.update(|state| state.fail(message)),
+        }
+    })
 }
 
 /// One derived value: pencilled when computed, inked when overridden.

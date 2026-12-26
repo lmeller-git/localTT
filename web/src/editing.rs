@@ -752,7 +752,9 @@ fn reference_or_text(raw: &str, stored: Option<&RefOrText>) -> Option<RefOrText>
         .or_else(|| Some(RefOrText::Text(text.to_owned())))
 }
 
-fn score(scores: &Abilities, ability: Ability) -> i32 {
+/// Reads one ability score.
+#[must_use]
+pub fn score(scores: &Abilities, ability: Ability) -> i32 {
     match ability {
         Ability::Strength => scores.strength,
         Ability::Dexterity => scores.dexterity,

@@ -126,6 +126,12 @@ async fn run_scenario(
     scenario
         .capture_scrolled(browser, "spells", MOBILE, "[data-testid='spell-panel']")
         .await?;
+    browser.click("[data-testid='attack-bonus']").await?;
+    browser
+        .wait_for("[data-testid='roll-slip']")
+        .await
+        .context("the attack roll shows its result")?;
+    browser.wait_idle().await?;
     scenario
         .capture_scrolled(
             browser,
