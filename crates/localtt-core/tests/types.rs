@@ -26,6 +26,7 @@ use localtt_core::types::{
     AttackEntry,
     AttackEntryId,
     Audience,
+    Biography,
     Body,
     BodyKind,
     CampaignTime,
@@ -131,6 +132,7 @@ fn sample_statblock() -> StatblockBody {
             })),
             background: Some(RefOrText::Text("Sage".to_owned())),
             alignment: "Neutral Good".to_owned(),
+            experience: Some(6_500),
         },
         abilities: Abilities {
             strength: 8,
@@ -151,6 +153,10 @@ fn sample_statblock() -> StatblockBody {
         }],
         cr: None,
         creature_type: None,
+        biography: Biography {
+            bonds: "The temple library".to_owned(),
+            ..Biography::default()
+        },
         size: Size::Medium,
         senses: "darkvision 60 ft.".to_owned(),
         proficiencies: Proficiencies {
@@ -160,6 +166,8 @@ fn sample_statblock() -> StatblockBody {
                 (Skill::Investigation, SkillProficiency::Expertise),
                 (Skill::SleightOfHand, SkillProficiency::Proficient),
             ]),
+            armor: "None".to_owned(),
+            weapons: "Daggers, quarterstaffs".to_owned(),
             tools: "Calligrapher's supplies".to_owned(),
             languages: "Common, Elvish, Dwarvish".to_owned(),
         },
@@ -480,7 +488,7 @@ fn pc_round_trips_and_pins_the_json_shape() {
     // Header.
     assert_eq!(value["kind"], json!("pc"));
     assert_eq!(value["rev"], json!(3));
-    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 2}));
+    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 3}));
     assert_eq!(
         value["ext"]["com.example.tracker"]["quest"],
         json!("open the vault")
@@ -502,6 +510,12 @@ fn pc_round_trips_and_pins_the_json_shape() {
     );
     assert_eq!(value["body"]["overrides"]["ac"], json!(18));
     assert_eq!(value["body"]["size"], json!("medium"));
+    assert_eq!(value["body"]["identity"]["experience"], json!(6_500));
+    assert_eq!(
+        value["body"]["biography"],
+        json!({"bonds": "The temple library"}),
+        "empty boxes are left out"
+    );
 
     // Resources: Formula shorthand plus tagged kind.
     assert_eq!(value["body"]["resources"][0]["max"], json!(2));
@@ -748,7 +762,7 @@ fn ref_id_parses_and_rejects() {
 
 #[test]
 fn schema_version_gate_is_major_only() {
-    assert_eq!(SchemaVersion::CURRENT, SchemaVersion { major: 1, minor: 2 });
+    assert_eq!(SchemaVersion::CURRENT, SchemaVersion { major: 1, minor: 3 });
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 1, minor: 7 }));
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 0, minor: 9 }));
     assert!(!SchemaVersion::CURRENT.accepts(SchemaVersion { major: 2, minor: 0 }));

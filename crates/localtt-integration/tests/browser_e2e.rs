@@ -717,6 +717,8 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the form closes once it is saved")?;
 
+    fill_paper_boxes(browser).await?;
+
     // Deleting asks first.
     browser.click("[data-testid='delete-button']").await?;
     browser.click("[data-testid='delete-keep']").await?;
@@ -761,6 +763,44 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_count("[data-testid='entity-row']", 2)
         .await
         .context("the living goblin and the note stay")?;
+    Ok(())
+}
+
+/// Fills boxes from every part of the sheet form and reads them on the sheet.
+async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
+    browser.click("[data-testid='edit-button']").await?;
+    browser.click("[data-testid='edit-class-add']").await?;
+    browser
+        .fill("[data-testid='edit-class']", "Fighter")
+        .await?;
+    browser.fill("[data-testid='edit-level']", "3").await?;
+    browser.fill("[data-testid='edit-race']", "Dwarf").await?;
+    browser
+        .fill("[data-testid='edit-experience']", "900")
+        .await?;
+    browser.fill("[data-testid='edit-gp']", "15").await?;
+    browser.click("[data-testid='edit-traits'] summary").await?;
+    browser
+        .fill("[data-testid='edit-languages']", "Common, Dwarvish")
+        .await?;
+    browser.click("[data-testid='edit-story'] summary").await?;
+    browser
+        .fill("[data-testid='edit-bonds']", "The clan forge")
+        .await?;
+    browser.click("[data-testid='edit-save']").await?;
+    for (part, text) in [
+        ("identity", "Fighter 3"),
+        ("identity", "Dwarf"),
+        ("identity", "900"),
+        ("coins", "15"),
+        ("traits", "Common, Dwarvish"),
+        ("story", "The clan forge"),
+    ] {
+        browser
+            .wait_text(&format!("[data-testid='{part}']"), text)
+            .await
+            .with_context(|| format!("the sheet shows {text}"))?;
+    }
     Ok(())
 }
 

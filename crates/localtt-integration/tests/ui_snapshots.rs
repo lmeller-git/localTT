@@ -248,6 +248,19 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
         .await?;
     browser.scroll_top().await?;
     scenario.capture(browser, "sheet-edit", DESKTOP).await?;
+    for part in ["edit-traits", "edit-story"] {
+        browser
+            .click(&format!("[data-testid='{part}'] summary"))
+            .await?;
+    }
+    scenario
+        .capture_scrolled(
+            browser,
+            "sheet-edit-text",
+            DESKTOP,
+            "[data-testid='edit-traits']",
+        )
+        .await?;
     browser.click("[data-testid='edit-cancel']").await?;
     browser.wait_idle().await?;
 

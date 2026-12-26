@@ -8,13 +8,16 @@ use localtt_core::types::{
     AclEntry,
     AnyEntity,
     Audience,
+    Biography,
     CampaignTime,
+    ChallengeRating,
     ClassLevel,
     Coins,
     DeathSaves,
     DiceExpr,
     EntityId,
     Formula,
+    Identity,
     InventoryEntryId,
     InventoryItem,
     ItemState,
@@ -26,6 +29,7 @@ use localtt_core::types::{
     RefOrText,
     ResourceId,
     ResourceKind,
+    Size,
     Skill,
     SkillProficiency,
     Speed,
@@ -635,6 +639,26 @@ pub struct StatblockEdit {
     pub exhaustion: Option<u8>,
     /// Inspiration flag.
     pub inspiration: Option<bool>,
+    /// Race, background, alignment and experience, replaced as one box.
+    pub identity: Option<Identity>,
+    /// Size category.
+    pub size: Option<Size>,
+    /// Creature type; empty clears it. Creatures only.
+    pub creature_type: Option<String>,
+    /// Challenge rating. Creatures only.
+    pub cr: Option<ChallengeRating>,
+    /// Armor proficiencies, free text.
+    pub armor: Option<String>,
+    /// Weapon proficiencies, free text.
+    pub weapons: Option<String>,
+    /// Tool proficiencies, free text.
+    pub tools: Option<String>,
+    /// Languages, free text.
+    pub languages: Option<String>,
+    /// The whole purse; no amount may be negative.
+    pub coins: Option<Coins>,
+    /// Personality, appearance and story boxes, replaced as one.
+    pub biography: Option<Biography>,
 }
 
 /// Where [`Command::AddSpell`] puts a new spell entry.

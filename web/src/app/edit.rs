@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use leptos::prelude::*;
-use localtt_core::types::{EntityId, HandoutContent, SkillProficiency};
+use localtt_core::types::{ClassLevelId, EntityId, HandoutContent, SkillProficiency};
 use localtt_protocol::{CommandDto, EntityViewBodyDto, EntityViewDto};
 
 use super::{
@@ -12,7 +12,7 @@ use super::{
     state::AppState,
 };
 use crate::{
-    editing::{self, ABILITIES, PageDraft, SKILLS, SheetDraft},
+    editing::{self, ABILITIES, COINS, LevelDraft, PageDraft, SIZES, SKILLS, SheetDraft},
     format,
 };
 
@@ -224,31 +224,6 @@ fn SheetForm(
             }
         })
         .collect_view();
-    let level_fields = original.with_value(|original| {
-        original
-            .levels
-            .iter()
-            .enumerate()
-            .map(|(index, line)| {
-                view! {
-                    <label>
-                        <span>{format!("{} level", format::ref_text(&line.stored.class))}</span>
-                        <input
-                            type="number"
-                            data-testid="edit-level"
-                            prop:value=move || draft.with(|draft| draft.levels[index].level.clone())
-                            on:input=move |event| {
-                                draft
-                                    .update(|draft| {
-                                        draft.levels[index].level = event_target_value(&event);
-                                    });
-                            }
-                        />
-                    </label>
-                }
-            })
-            .collect_view()
-    });
     let saves = ABILITIES
         .into_iter()
         .map(|(ability, label)| {
@@ -348,13 +323,14 @@ fn SheetForm(
                     label="Speed (ft)"
                     testid="edit-walk"
                     kind="number"
-                    read=|d| &d.walk
-                    write=|d| &mut d.walk
+                    read=|d| &d.speed.walk
+                    write=|d| &mut d.speed.walk
                 />
             </div>
             <div class="field-row">{ability_fields}</div>
+            <LevelFields draft />
+            <IdentityFields draft />
             <div class="field-row">
-                {level_fields}
                 <DraftField
                     draft
                     label="Exhaustion"
@@ -380,13 +356,15 @@ fn SheetForm(
                 <div class="save-checks">{saves}</div>
                 <div class="skill-grid">{skills}</div>
             </details>
-            <DraftField
-                draft
-                label="Senses"
-                testid="edit-senses"
-                read=|d| &d.senses
-                write=|d| &mut d.senses
-            />
+            <CoinFields draft />
+            <details data-testid="edit-traits">
+                <summary>"Proficiencies, languages and movement"</summary>
+                <TraitFields draft />
+            </details>
+            <details data-testid="edit-story">
+                <summary>"Personality and story"</summary>
+                <StoryFields draft />
+            </details>
             <label>
                 <span>"Notes"</span>
                 <textarea
@@ -402,6 +380,240 @@ fn SheetForm(
             </label>
             <FormButtons state on_cancel=Callback::new(move |()| editing.set(false)) />
         </form>
+    }
+}
+
+/// One labelled text area bound to a field of the sheet.
+#[component]
+fn DraftText(
+    draft: RwSignal<SheetDraft>,
+    label: &'static str,
+    testid: &'static str,
+    read: fn(&SheetDraft) -> &String,
+    write: fn(&mut SheetDraft) -> &mut String,
+) -> impl IntoView {
+    view! {
+        <label>
+            <span>{label}</span>
+            <textarea
+                name=testid
+                class="written"
+                data-testid=testid
+                rows="2"
+                prop:value=move || draft.with(|draft| read(draft).clone())
+                on:input=move |event| {
+                    draft.update(|draft| *write(draft) = event_target_value(&event));
+                }
+            ></textarea>
+        </label>
+    }
+}
+
+/// The class lines, which can be added and removed.
+#[component]
+fn LevelFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
+    let ids = Memo::new(move |_| {
+        draft.with(|draft| draft.levels.iter().map(|line| line.id).collect::<Vec<_>>())
+    });
+    view! {
+        <For each=move || ids.get() key=|id| *id let:id>
+            <div class="field-row" data-testid="edit-class-line">
+                <LevelField draft id label="Class" testid="edit-class" read=|l| &l.class write=|l| &mut l.class />
+                <LevelField draft id label="Subclass" testid="edit-subclass" read=|l| &l.subclass write=|l| &mut l.subclass />
+                <LevelField draft id label="Level" testid="edit-level" kind="number" read=|l| &l.level write=|l| &mut l.level />
+                <button
+                    type="button"
+                    data-testid="edit-class-remove"
+                    on:click=move |_| draft.update(|draft| draft.levels.retain(|line| line.id != id))
+                >
+                    "Remove"
+                </button>
+            </div>
+        </For>
+        <div>
+            <button
+                type="button"
+                data-testid="edit-class-add"
+                on:click=move |_| draft.update(|draft| draft.levels.push(LevelDraft::blank()))
+            >
+                "Add class"
+            </button>
+        </div>
+    }
+}
+
+/// One field of the class line with the given id.
+#[component]
+fn LevelField(
+    draft: RwSignal<SheetDraft>,
+    id: ClassLevelId,
+    label: &'static str,
+    testid: &'static str,
+    #[prop(default = "text")] kind: &'static str,
+    read: fn(&LevelDraft) -> &String,
+    write: fn(&mut LevelDraft) -> &mut String,
+) -> impl IntoView {
+    let value = move || {
+        draft.with(|draft| {
+            draft
+                .levels
+                .iter()
+                .find(|line| line.id == id)
+                .map(|line| read(line).clone())
+                .unwrap_or_default()
+        })
+    };
+    view! {
+        <label>
+            <span>{label}</span>
+            <input
+                type=kind
+                name=testid
+                data-testid=testid
+                prop:value=value
+                on:input=move |event| {
+                    draft
+                        .update(|draft| {
+                            if let Some(line) = draft.levels.iter_mut().find(|line| line.id == id) {
+                                *write(line) = event_target_value(&event);
+                            }
+                        });
+                }
+            />
+        </label>
+    }
+}
+
+/// Race, background, alignment, experience, size and the creature boxes.
+#[component]
+fn IdentityFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
+    let creature = draft.with_untracked(|draft| draft.creature);
+    let chosen = move || draft.with(|draft| draft.size);
+    let sizes = SIZES
+        .map(|size| {
+            let label = format::size_label(size);
+            view! {
+                <option value=label selected=move || chosen() == Some(size)>
+                    {label}
+                </option>
+            }
+        })
+        .collect_view();
+    view! {
+        <div class="field-row">
+            <DraftField draft label="Race" testid="edit-race" read=|d| &d.race write=|d| &mut d.race />
+            <DraftField draft label="Background" testid="edit-background" read=|d| &d.background write=|d| &mut d.background />
+            <DraftField draft label="Alignment" testid="edit-alignment" read=|d| &d.alignment write=|d| &mut d.alignment />
+            <label>
+                <span>"Size"</span>
+                <select
+                    data-testid="edit-size"
+                    prop:value=move || chosen().map(format::size_label).unwrap_or_default()
+                    on:change=move |event| {
+                        let label = event_target_value(&event);
+                        draft
+                            .update(|draft| {
+                                draft.size = SIZES
+                                    .into_iter()
+                                    .find(|size| format::size_label(*size) == label);
+                            });
+                    }
+                >
+                    {sizes}
+                </select>
+            </label>
+            {if creature {
+                view! {
+                    <DraftField draft label="Type" testid="edit-creature-type" read=|d| &d.creature_type write=|d| &mut d.creature_type />
+                    <DraftField draft label="Challenge" testid="edit-cr" read=|d| &d.cr write=|d| &mut d.cr />
+                }
+                    .into_any()
+            } else {
+                view! {
+                    <DraftField draft label="Experience" testid="edit-experience" kind="number" read=|d| &d.experience write=|d| &mut d.experience />
+                }
+                    .into_any()
+            }}
+        </div>
+    }
+}
+
+/// The five coin boxes.
+#[component]
+fn CoinFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
+    let fields = COINS
+        .into_iter()
+        .enumerate()
+        .map(|(index, label)| {
+            view! {
+                <label>
+                    <span>{label}</span>
+                    <input
+                        type="number"
+                        min="0"
+                        data-testid=format!("edit-{}", label.to_lowercase())
+                        prop:value=move || draft.with(|draft| draft.coins[index].clone())
+                        on:input=move |event| {
+                            draft.update(|draft| draft.coins[index] = event_target_value(&event));
+                        }
+                    />
+                </label>
+            }
+        })
+        .collect_view();
+    view! { <div class="field-row">{fields}</div> }
+}
+
+/// Free-text proficiencies, languages, senses and the special speeds.
+#[component]
+fn TraitFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
+    view! {
+        <DraftText draft label="Armor" testid="edit-armor" read=|d| &d.armor write=|d| &mut d.armor />
+        <DraftText draft label="Weapons" testid="edit-weapons" read=|d| &d.weapons write=|d| &mut d.weapons />
+        <DraftText draft label="Tools" testid="edit-tools" read=|d| &d.tools write=|d| &mut d.tools />
+        <DraftText draft label="Languages" testid="edit-languages" read=|d| &d.languages write=|d| &mut d.languages />
+        <DraftField draft label="Senses" testid="edit-senses" read=|d| &d.senses write=|d| &mut d.senses />
+        <div class="field-row">
+            <DraftField draft label="Fly (ft)" testid="edit-fly" kind="number" placeholder="none" read=|d| &d.speed.fly write=|d| &mut d.speed.fly />
+            <DraftField draft label="Swim (ft)" testid="edit-swim" kind="number" placeholder="none" read=|d| &d.speed.swim write=|d| &mut d.speed.swim />
+            <DraftField draft label="Climb (ft)" testid="edit-climb" kind="number" placeholder="none" read=|d| &d.speed.climb write=|d| &mut d.speed.climb />
+            <DraftField draft label="Burrow (ft)" testid="edit-burrow" kind="number" placeholder="none" read=|d| &d.speed.burrow write=|d| &mut d.speed.burrow />
+            <label class="check">
+                <input
+                    type="checkbox"
+                    data-testid="edit-hover"
+                    prop:checked=move || draft.with(|draft| draft.speed.hover)
+                    on:change=move |event| {
+                        draft.update(|draft| draft.speed.hover = event_target_checked(&event));
+                    }
+                />
+                <span>"Hovers"</span>
+            </label>
+        </div>
+    }
+}
+
+/// Who the character is, one field per box of the printed sheet.
+#[component]
+fn StoryFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
+    view! {
+        <DraftText draft label="Personality traits" testid="edit-personality" read=|d| &d.biography.personality write=|d| &mut d.biography.personality />
+        <DraftText draft label="Ideals" testid="edit-ideals" read=|d| &d.biography.ideals write=|d| &mut d.biography.ideals />
+        <DraftText draft label="Bonds" testid="edit-bonds" read=|d| &d.biography.bonds write=|d| &mut d.biography.bonds />
+        <DraftText draft label="Flaws" testid="edit-flaws" read=|d| &d.biography.flaws write=|d| &mut d.biography.flaws />
+        <div class="field-row">
+            <DraftField draft label="Age" testid="edit-age" read=|d| &d.biography.age write=|d| &mut d.biography.age />
+            <DraftField draft label="Height" testid="edit-height" read=|d| &d.biography.height write=|d| &mut d.biography.height />
+            <DraftField draft label="Weight" testid="edit-weight" read=|d| &d.biography.weight write=|d| &mut d.biography.weight />
+            <DraftField draft label="Eyes" testid="edit-eyes" read=|d| &d.biography.eyes write=|d| &mut d.biography.eyes />
+            <DraftField draft label="Skin" testid="edit-skin" read=|d| &d.biography.skin write=|d| &mut d.biography.skin />
+            <DraftField draft label="Hair" testid="edit-hair" read=|d| &d.biography.hair write=|d| &mut d.biography.hair />
+        </div>
+        <DraftText draft label="Appearance" testid="edit-appearance" read=|d| &d.biography.appearance write=|d| &mut d.biography.appearance />
+        <DraftText draft label="Backstory" testid="edit-backstory" read=|d| &d.biography.backstory write=|d| &mut d.biography.backstory />
+        <DraftText draft label="Allies and organizations" testid="edit-allies" read=|d| &d.biography.allies write=|d| &mut d.biography.allies />
+        <DraftField draft label="Faction" testid="edit-faction" read=|d| &d.biography.faction write=|d| &mut d.biography.faction />
+        <DraftText draft label="Treasure" testid="edit-treasure" read=|d| &d.biography.treasure write=|d| &mut d.biography.treasure />
     }
 }
 

@@ -17,8 +17,9 @@ impl SchemaVersion {
     /// The version this build writes.
     ///
     /// `1.1` adds the campaign's initiative queue. `1.2` adds the optional
-    /// spell-entry level snapshot.
-    pub const CURRENT: Self = Self { major: 1, minor: 2 };
+    /// spell-entry level snapshot. `1.3` adds the remaining boxes of the printed
+    /// sheet: experience, armor and weapon proficiencies, and the biography.
+    pub const CURRENT: Self = Self { major: 1, minor: 3 };
 
     /// True when this build may load `file`: same or older major.
     #[must_use]

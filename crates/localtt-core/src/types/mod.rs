@@ -106,6 +106,7 @@ pub use self::{
     },
     statblock::{
         Abilities,
+        Biography,
         ChallengeRating,
         ClassLevel,
         Coins,

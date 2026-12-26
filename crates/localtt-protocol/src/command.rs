@@ -13,13 +13,16 @@ use localtt_core::types::{
     AclEntry,
     AnyEntity,
     Audience,
+    Biography,
     CampaignTime,
+    ChallengeRating,
     ClassLevel,
     Coins,
     DeathSaves,
     DiceExpr,
     EntityId,
     Formula,
+    Identity,
     InventoryEntryId,
     InventoryItem,
     ItemState,
@@ -31,6 +34,7 @@ use localtt_core::types::{
     RefOrText,
     ResourceId,
     ResourceKind,
+    Size,
     Skill,
     SkillProficiency,
     Speed,
@@ -117,6 +121,36 @@ pub struct StatblockEditDto {
     /// Inspiration flag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inspiration: Option<bool>,
+    /// Race, background, alignment and experience, replaced as one box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<Identity>,
+    /// Size category.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<Size>,
+    /// Creature type; empty clears it. Creatures only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creature_type: Option<String>,
+    /// Challenge rating. Creatures only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cr: Option<ChallengeRating>,
+    /// Armor proficiencies, free text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub armor: Option<String>,
+    /// Weapon proficiencies, free text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weapons: Option<String>,
+    /// Tool proficiencies, free text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<String>,
+    /// Languages, free text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub languages: Option<String>,
+    /// The whole purse; no amount may be negative.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coins: Option<Coins>,
+    /// Personality, appearance and story boxes, replaced as one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub biography: Option<Biography>,
 }
 
 /// A tagged command sent to `POST /api/v1/commands`.
