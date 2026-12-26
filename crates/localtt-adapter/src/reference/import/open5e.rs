@@ -9,7 +9,9 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 use localtt_core::types::{
     Abilities,
+    Ability,
     ArmorProperties,
+    CasterProgression,
     ChallengeRating,
     Coins,
     DamageType,
@@ -25,7 +27,16 @@ use localtt_core::types::{
     WeaponTag,
 };
 use localtt_engine::{
-    content::{ContentData, ContentEntry, ContentKind, MonsterData, Provenance, SpellData},
+    content::{
+        ClassData,
+        ClassSpellcasting,
+        ContentData,
+        ContentEntry,
+        ContentKind,
+        MonsterData,
+        Provenance,
+        SpellData,
+    },
     dice,
 };
 use serde_json::Value;
@@ -428,7 +439,8 @@ impl Catalog {
     /// Maps one `classes.json` record: the class and its subclasses.
     fn class(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
         let name = text(record, file, "name")?;
-        let desc = field(record, file, "features")?
+        let features = field(record, file, "features")?;
+        let desc = features
             .get("desc")
             .and_then(Value::as_str)
             .ok_or_else(|| {
@@ -437,6 +449,8 @@ impl Catalog {
                     format!("class {name} features.desc is missing or not a string"),
                 )
             })?;
+        let mut notes = Vec::new();
+        let data = class_data(features, &mut notes).map_or(ContentData::Text, ContentData::Class);
         self.push(
             file,
             record,
@@ -444,8 +458,8 @@ impl Catalog {
                 name,
                 kind: ContentKind::Class,
                 description: desc.trim_end().to_owned(),
-                data: ContentData::Text,
-                notes: Vec::new(),
+                data,
+                notes,
             },
         )?;
 
@@ -702,6 +716,95 @@ fn weapon_damage(record: &Value, notes: &mut Vec<String>) -> Option<DiceExpr> {
             notes.push(format!("damage_dice {other} is not a dice string"));
             None
         }
+    }
+}
+
+/// The parts of a class the rules compute with; `None` with a note when the hit
+/// die is missing or unreadable.
+fn class_data(features: &Value, notes: &mut Vec<String>) -> Option<ClassData> {
+    let raw = optional_text(features, "hit-dice").unwrap_or_default();
+    let Some(hit_die) = raw
+        .strip_prefix("1d")
+        .and_then(|sides| sides.parse::<u8>().ok())
+        .filter(|sides| *sides > 0)
+    else {
+        notes.push(format!("hit-dice {raw:?} is not a single die"));
+        return None;
+    };
+    Some(ClassData {
+        hit_die,
+        saves: class_saves(features, notes),
+        spellcasting: class_spellcasting(features, notes),
+    })
+}
+
+/// The class's saving throw proficiencies; unknown names are dropped with a
+/// note.
+fn class_saves(features: &Value, notes: &mut Vec<String>) -> Vec<Ability> {
+    optional_text(features, "prof-saving-throws")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .filter_map(|name| {
+            let ability = ability_named(name);
+            if ability.is_none() {
+                notes.push(format!("saving throw {name:?} is not an ability"));
+            }
+            ability
+        })
+        .collect()
+}
+
+/// The class's spellcasting; `None` without an ability, and with a note when
+/// the ability or the slot table is not understood.
+fn class_spellcasting(features: &Value, notes: &mut Vec<String>) -> Option<ClassSpellcasting> {
+    let raw =
+        optional_text(features, "spellcasting-ability").filter(|raw| !raw.trim().is_empty())?;
+    let Some(ability) = ability_named(raw.trim()) else {
+        notes.push(format!("spellcasting-ability {raw:?} is not an ability"));
+        return None;
+    };
+    let table = optional_text(features, "table").unwrap_or_default();
+    let Some(progression) = caster_progression(&table) else {
+        notes.push("the class table has no known spell slot progression".to_owned());
+        return None;
+    };
+    Some(ClassSpellcasting {
+        ability,
+        progression,
+    })
+}
+
+/// Reads how a class gains slots from its level table: Pact Magic has a
+/// `Slot Level` column, every other caster one column per spell level it
+/// reaches.
+fn caster_progression(table: &str) -> Option<CasterProgression> {
+    let columns: Vec<&str> = table.lines().next()?.split('|').map(str::trim).collect();
+    if columns.contains(&"Slot Level") {
+        return Some(CasterProgression::Pact);
+    }
+    let highest = (1..=9u8)
+        .rev()
+        .find(|level| columns.contains(&format!("{level}{}", ordinal_suffix(*level)).as_str()))?;
+    match highest {
+        9 => Some(CasterProgression::Full),
+        5 => Some(CasterProgression::Half),
+        4 => Some(CasterProgression::Third),
+        _ => None,
+    }
+}
+
+/// Maps a full ability name, case-insensitively.
+fn ability_named(raw: &str) -> Option<Ability> {
+    match raw.to_ascii_lowercase().as_str() {
+        "strength" => Some(Ability::Strength),
+        "dexterity" => Some(Ability::Dexterity),
+        "constitution" => Some(Ability::Constitution),
+        "intelligence" => Some(Ability::Intelligence),
+        "wisdom" => Some(Ability::Wisdom),
+        "charisma" => Some(Ability::Charisma),
+        _ => None,
     }
 }
 
@@ -1172,7 +1275,9 @@ mod tests {
     use std::fs;
 
     use localtt_core::types::{
+        Ability,
         ArmorProperties,
+        CasterProgression,
         ChallengeRating,
         Coins,
         DamageType,
@@ -1187,7 +1292,7 @@ mod tests {
         WeaponTag,
     };
     use localtt_engine::{
-        content::{ContentData, ContentEntry, ContentKind, SpellData},
+        content::{ClassSpellcasting, ContentData, ContentEntry, ContentKind, SpellData},
         dice,
     };
     use serde_json::{Value, json};
@@ -1197,6 +1302,7 @@ mod tests {
         Open5eImporter,
         armor_dex_cap,
         armor_stealth,
+        class_data,
         cost,
         damage_type,
         level_label,
@@ -1365,7 +1471,12 @@ mod tests {
                 "classes",
                 json!([{
                     "name": "Fighter",
-                    "features": {"desc": "A master of martial combat."},
+                    "features": {
+                        "desc": "A master of martial combat.",
+                        "hit-dice": "1d10",
+                        "prof-saving-throws": "Strength, Constitution",
+                        "spellcasting-ability": ""
+                    },
                     "subtypes": [{"name": "Champion", "desc": "The archetypal Champion."}]
                 }]),
             ),
@@ -1888,6 +1999,80 @@ mod tests {
             item_of(&entries, "srd2014:item/broken-plate").properties,
             None
         );
+    }
+
+    #[test]
+    fn classes_map_hit_die_saves_and_spellcasting() {
+        let mut notes = Vec::new();
+        let features = |ability: &str, table: &str| {
+            json!({
+                "hit-dice": "1d8",
+                "prof-saving-throws": "Wisdom, Charisma",
+                "spellcasting-ability": ability,
+                "table": table,
+            })
+        };
+        let cases = [
+            ("", "| Level |", None),
+            (
+                "Wisdom",
+                "| Level | 1st | 2nd | 3rd | 4th | 5th | 6th | 7th | 8th | 9th |",
+                Some(CasterProgression::Full),
+            ),
+            (
+                "Wisdom",
+                "| Level | 1st | 2nd | 3rd | 4th | 5th |",
+                Some(CasterProgression::Half),
+            ),
+            (
+                "Wisdom",
+                "| Level | 1st | 2nd | 3rd | 4th |",
+                Some(CasterProgression::Third),
+            ),
+            (
+                "Wisdom",
+                "| Level | Spell Slots | Slot Level |",
+                Some(CasterProgression::Pact),
+            ),
+        ];
+
+        for (ability, table, progression) in cases {
+            let class = class_data(&features(ability, table), &mut notes).expect("a class payload");
+
+            assert_eq!(class.hit_die, 8);
+            assert_eq!(class.saves, [Ability::Wisdom, Ability::Charisma]);
+            assert_eq!(
+                class.spellcasting,
+                progression.map(|progression| ClassSpellcasting {
+                    ability: Ability::Wisdom,
+                    progression,
+                })
+            );
+        }
+        assert!(notes.is_empty(), "{notes:?}");
+    }
+
+    #[test]
+    fn unreadable_class_fields_become_review_notes() {
+        let mut notes = Vec::new();
+
+        assert_eq!(class_data(&json!({"hit-dice": "2d6"}), &mut notes), None);
+        assert_eq!(notes.len(), 1);
+
+        notes.clear();
+        let class = class_data(
+            &json!({
+                "hit-dice": "1d6",
+                "prof-saving-throws": "Luck, Wisdom",
+                "spellcasting-ability": "Wisdom",
+                "table": "| Level | 1st | 2nd |",
+            }),
+            &mut notes,
+        )
+        .expect("the hit die reads");
+        assert_eq!(class.saves, [Ability::Wisdom]);
+        assert_eq!(class.spellcasting, None);
+        assert_eq!(notes.len(), 2, "{notes:?}");
     }
 
     #[test]

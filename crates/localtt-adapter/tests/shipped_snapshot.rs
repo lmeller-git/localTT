@@ -1,25 +1,38 @@
-//! The committed `srd2014` snapshot carries the converter's item properties.
+//! The committed `srd2014` snapshot carries the converter's typed payloads.
 //!
 //! These assertions guard the generated payloads themselves: the importer
 //! tests build their own records, so without this suite a stale snapshot would
 //! still load and every other test would stay green.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use localtt_adapter::reference::{IndexedSources, SHIPPED_DATA_ROOT};
-use localtt_core::types::{
-    ArmorProperties,
-    DamageType,
-    DiceExpr,
-    InlineItem,
-    ItemKind,
-    ItemProperties,
-    RefId,
-    ShieldProperties,
-    WeaponProperties,
-    WeaponTag,
+use localtt_core::{
+    builders::StatblockBuilder,
+    types::{
+        Abilities,
+        ArmorProperties,
+        CampaignTime,
+        DamageType,
+        DiceExpr,
+        EntityId,
+        EntityKind,
+        InlineItem,
+        ItemKind,
+        ItemProperties,
+        Namespace,
+        PlayerId,
+        RefId,
+        RefOrText,
+        ShieldProperties,
+        WeaponProperties,
+        WeaponTag,
+    },
 };
-use localtt_engine::content::{ContentData, ReferenceSource};
+use localtt_engine::{
+    content::{ContentData, ReferenceSource},
+    rules::{PactSlots, RulesContext, derive},
+};
 
 /// The shipped data root with the committed `srd2014` namespace.
 fn shipped() -> IndexedSources {
@@ -102,4 +115,98 @@ fn the_shipped_armor_and_shield_carry_ac_properties() {
         item(&source, "srd2014:item/shield").properties,
         Some(ItemProperties::Shield(ShieldProperties { ac_bonus: 2 }))
     );
+}
+
+/// The regular slots one class table row prints: `1st` to `9th` columns, with
+/// `-` for none. Pact Magic prints a count and a slot level instead.
+fn printed_slots(table: &str, level: usize) -> (BTreeMap<u8, i32>, Option<PactSlots>) {
+    let cells = |line: &str| -> Vec<String> {
+        line.split('|').map(|cell| cell.trim().to_owned()).collect()
+    };
+    let mut lines = table.lines();
+    let header = cells(lines.next().expect("a header"));
+    let row = cells(lines.nth(level).expect("a row per level"));
+    let cell = |name: &str| {
+        header
+            .iter()
+            .position(|column| column == name)
+            .map(|index| row[index].as_str())
+    };
+    let spell = [
+        "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th",
+    ]
+    .iter()
+    .zip(1..)
+    .filter_map(|(name, spell_level)| Some((spell_level, cell(name)?.parse().ok()?)))
+    .collect();
+    let pact = cell("Slot Level").map(|slot_level| PactSlots {
+        level: slot_level[..1].parse().expect("an ordinal"),
+        count: cell("Spell Slots")
+            .and_then(|count| count.parse().ok())
+            .expect("a slot count"),
+    });
+    (spell, pact)
+}
+
+#[test]
+fn every_shipped_class_derives_the_slots_its_table_prints() {
+    let source = shipped();
+    let ext_key = Namespace::parse("src.open5e").expect("a literal namespace");
+    for (class, hit_die) in [
+        ("barbarian", 12),
+        ("bard", 8),
+        ("cleric", 8),
+        ("druid", 8),
+        ("fighter", 10),
+        ("monk", 8),
+        ("paladin", 10),
+        ("ranger", 10),
+        ("rogue", 8),
+        ("sorcerer", 6),
+        ("warlock", 8),
+        ("wizard", 6),
+    ] {
+        let id = RefId::parse(&format!("srd2014:class/{class}")).expect("a literal reference");
+        let entry = source
+            .get(&id)
+            .expect("a lookup")
+            .unwrap_or_else(|| panic!("{class} is in the shipped snapshot"));
+        let ContentData::Class(data) = &entry.data else {
+            panic!("{class} carries class data");
+        };
+        assert_eq!(data.saves.len(), 2, "{class}");
+        let record = serde_json::to_value(&entry.ext[&ext_key]).expect("the source record");
+        let table = record["features"]["table"]
+            .as_str()
+            .expect("a class table")
+            .to_owned();
+        let name = entry.name.clone();
+        let content = BTreeMap::from([(id, entry)]);
+
+        for level in 1..=20 {
+            let mut builder = StatblockBuilder::character();
+            builder.abilities(Abilities::all(10)).hp(10, 10);
+            let typed = RefOrText::Text(name.clone());
+            builder.class_level(typed, i32::try_from(level).expect("a small level"), None);
+            let hero = builder
+                .build_entity(EntityKind::Pc, EntityId::new(), "Tester", PlayerId::new())
+                .expect("a valid character");
+
+            let sheet = derive(
+                &hero,
+                &RulesContext {
+                    now: CampaignTime::from_seconds(0),
+                    content: &content,
+                },
+            );
+
+            let (spell, pact) = printed_slots(&table, level);
+            assert_eq!(sheet.slots.spell, spell, "{class} {level}");
+            assert_eq!(sheet.slots.pact, pact, "{class} {level}");
+            assert_eq!(
+                sheet.hit_dice,
+                BTreeMap::from([(hit_die, i32::try_from(level).expect("a small level"))])
+            );
+        }
+    }
 }

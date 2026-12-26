@@ -82,7 +82,7 @@ use crate::{
         ReferenceSource,
         SearchQuery,
         SpellData,
-        materialize_item_content,
+        materialize_content,
     },
     dice::RollPlan,
     error::{ElementRef, EngineError, Warning, WarningCode},
@@ -3037,7 +3037,7 @@ fn item_content_materializes_resolved_references_and_skips_missing_ones() {
         broken: false,
     };
 
-    let content = materialize_item_content(statblock, &source).expect("the source answers");
+    let content = materialize_content(statblock, &source).expect("the source answers");
 
     assert_eq!(content.len(), 1, "only the resolved entry is carried");
     assert_eq!(
@@ -3051,7 +3051,7 @@ fn item_content_materializes_resolved_references_and_skips_missing_ones() {
         entries: BTreeMap::new(),
         broken: true,
     };
-    let result = materialize_item_content(statblock, &broken);
+    let result = materialize_content(statblock, &broken);
     assert!(matches!(result, Err(EngineError::Content(_))));
 }
 

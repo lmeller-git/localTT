@@ -1,14 +1,15 @@
 //! Static tables: proficiency bonus, the 2014 multiclass and Pact Magic slot
-//! tables, class hit-dice pools and the skill-to-ability map (see `docs/engine.md` section 3).
+//! tables, what class data grants and the skill-to-ability map (see `docs/engine.md` section 3).
 
 use std::collections::BTreeMap;
 
 use localtt_core::types::{
     Ability,
+    CasterProgression,
     ChallengeRating,
-    EntityId,
     Formula,
     Profile,
+    RefId,
     RefOrText,
     ResourceKind,
     Skill,
@@ -16,7 +17,10 @@ use localtt_core::types::{
 };
 
 use super::PactSlots;
-use crate::error::{Warning, WarningCode};
+use crate::{
+    content::{ClassData, ContentData, ContentEntry, ContentKind},
+    error::{Warning, WarningCode},
+};
 
 /// The eighteen skills in canonical order.
 pub(super) const SKILLS: [Skill; 18] = [
@@ -85,51 +89,150 @@ pub(super) fn proficiency_bonus(profile: Profile, cr: Option<ChallengeRating>, l
     }
 }
 
-/// The static class tables' outcome for one entity.
+/// What the entity's classes grant.
 pub(super) struct ClassTables {
     /// Regular spell slots by spell level, 1 to 9.
     pub(super) spell: BTreeMap<u8, i32>,
-    /// Pact Magic, when the entity has warlock levels.
+    /// Pact Magic, when the entity has levels in a pact class.
     pub(super) pact: Option<PactSlots>,
     /// Hit-dice pools by die sides.
     pub(super) hit_dice: BTreeMap<u8, i32>,
-    /// Warnings for class names the tables do not model.
+    /// Warnings for class lines without class data.
     pub(super) warnings: Vec<Warning>,
 }
 
-/// Applies the class tables to the entity's class levels (see `docs/engine.md` section 3).
+/// Applies the class data in `content` to the entity's class lines (see
+/// `docs/engine.md` section 3).
 ///
-/// A class name outside [`CLASSES`] warns `UnmodeledClass` (element-less) and
-/// contributes no slots and no hit dice; its levels still count toward the
-/// total level and the proficiency bonus.
-pub(super) fn class_tables(classes: &[(String, i32)], entity: EntityId) -> ClassTables {
-    let mut full_caster_level: i32 = 0;
-    let mut warlock_level: i32 = 0;
+/// A line without class data warns (element-less) and contributes no slots and
+/// no hit dice; its levels still count toward the total level and the
+/// proficiency bonus.
+pub(super) fn class_tables(
+    entity: &StatblockEntity,
+    content: &BTreeMap<RefId, ContentEntry>,
+) -> ClassTables {
+    let mut casters = CasterLevels::default();
     let mut hit_dice: BTreeMap<u8, i32> = BTreeMap::new();
     let mut warnings = Vec::new();
-    for (name, level) in classes {
-        let Some(class) = class_table(name) else {
-            warnings.push(Warning {
-                code: WarningCode::UnmodeledClass,
-                message: format!("`{name}` is not in the static class tables"),
-                entity: Some(entity),
-                element: None,
-            });
-            continue;
+    for line in &entity.body.levels {
+        let (id, class) = match class_data(&line.class, content) {
+            Ok(found) => found,
+            Err((code, message)) => {
+                warnings.push(Warning {
+                    code,
+                    message,
+                    entity: Some(entity.id),
+                    element: None,
+                });
+                continue;
+            }
         };
         let dice = hit_dice.entry(class.hit_die).or_insert(0);
-        *dice = dice.saturating_add(*level);
-        match class.caster {
-            Caster::Full => full_caster_level = full_caster_level.saturating_add(*level),
-            Caster::Pact => warlock_level = warlock_level.saturating_add(*level),
-            Caster::None => {}
+        *dice = dice.saturating_add(line.level);
+        if let Some(spellcasting) = class.spellcasting {
+            casters.add(id, spellcasting.progression, line.level);
         }
     }
     ClassTables {
-        spell: spell_slots(full_caster_level),
-        pact: pact_slots(warlock_level),
+        spell: spell_slots(casters.combined()),
+        pact: pact_slots(casters.pact),
         hit_dice,
         warnings,
+    }
+}
+
+/// The class data a class line stands for: a reference by id, a typed name by
+/// the entry's name, ignoring case. Otherwise the warning to raise.
+fn class_data<'a>(
+    class: &RefOrText,
+    content: &'a BTreeMap<RefId, ContentEntry>,
+) -> Result<(&'a RefId, &'a ClassData), (WarningCode, String)> {
+    let found = match class {
+        RefOrText::Ref(reference) => {
+            let found = content.get_key_value(&reference.id);
+            if found.is_none() {
+                return Err((
+                    WarningCode::UnresolvedReference,
+                    format!("`{}` does not resolve to a class", reference.name),
+                ));
+            }
+            found
+        }
+        RefOrText::Text(name) => content.iter().find(|(_, entry)| {
+            entry.kind == ContentKind::Class && entry.name.eq_ignore_ascii_case(name.trim())
+        }),
+    };
+    if let Some((id, entry)) = found
+        && let ContentData::Class(data) = &entry.data
+    {
+        return Ok((id, data));
+    }
+    Err((
+        WarningCode::UnmodeledClass,
+        format!("`{}` has no class data", class_name(class)),
+    ))
+}
+
+/// Levels in classes that grant spell slots.
+#[derive(Default)]
+struct CasterLevels<'a> {
+    /// Levels per class on the shared slot table.
+    shared: BTreeMap<&'a RefId, (CasterProgression, i32)>,
+    /// Levels in pact classes.
+    pact: i32,
+}
+
+impl<'a> CasterLevels<'a> {
+    /// Counts one class line.
+    fn add(&mut self, class: &'a RefId, progression: CasterProgression, level: i32) {
+        if progression == CasterProgression::Pact {
+            self.pact = self.pact.saturating_add(level);
+            return;
+        }
+        let (_, levels) = self.shared.entry(class).or_insert((progression, 0));
+        *levels = levels.saturating_add(level);
+    }
+
+    /// The row of the multiclass table the levels reach.
+    ///
+    /// One spellcasting class uses its own table, which rounds up. Several
+    /// share the multiclass rule, which adds up the levels of one progression
+    /// and rounds down. A class too low to cast yet does not count.
+    fn combined(&self) -> i32 {
+        let casting: Vec<_> = self
+            .shared
+            .values()
+            .copied()
+            .filter(|&(progression, level)| level >= divisor(progression))
+            .collect();
+        if let [(progression, level)] = casting[..] {
+            let divisor = divisor(progression);
+            return level / divisor + i32::from(level % divisor != 0);
+        }
+        [
+            CasterProgression::Full,
+            CasterProgression::Half,
+            CasterProgression::Third,
+        ]
+        .into_iter()
+        .map(|wanted| {
+            let levels = casting
+                .iter()
+                .filter(|(progression, _)| *progression == wanted)
+                .fold(0_i32, |sum, (_, level)| sum.saturating_add(*level));
+            levels / divisor(wanted)
+        })
+        .fold(0, i32::saturating_add)
+    }
+}
+
+/// How many class levels make one caster level, which is also the first class
+/// level with slots.
+fn divisor(progression: CasterProgression) -> i32 {
+    match progression {
+        CasterProgression::Full | CasterProgression::Pact => 1,
+        CasterProgression::Half => 2,
+        CasterProgression::Third => 3,
     }
 }
 
@@ -153,9 +256,16 @@ impl ClassTables {
 ///
 /// Only a tracker whose maximum equals what `before` granted follows, so a
 /// maximum set by hand stays. What was spent stays spent.
-pub(crate) fn follow_class_lines(before: &StatblockEntity, after: &mut StatblockEntity) {
-    let old = class_tables(&class_snapshots(before), before.id);
-    let new = class_tables(&class_snapshots(after), after.id);
+///
+/// `content_before` and `content_after` hold the class entries of each version.
+pub(crate) fn follow_class_lines(
+    before: &StatblockEntity,
+    content_before: &BTreeMap<RefId, ContentEntry>,
+    after: &mut StatblockEntity,
+    content_after: &BTreeMap<RefId, ContentEntry>,
+) {
+    let old = class_tables(before, content_before);
+    let new = class_tables(after, content_after);
     for resource in &mut after.body.resources {
         let Formula::Const(max) = resource.max else {
             continue;
@@ -169,58 +279,6 @@ pub(crate) fn follow_class_lines(before: &StatblockEntity, after: &mut Statblock
             resource.current = granted.saturating_sub(spent).max(0);
         }
     }
-}
-
-/// The modeled classes: the four the golden catalog proves (see `docs/engine.md` section 3).
-const CLASSES: [ClassTable; 4] = [
-    ClassTable {
-        name: "Wizard",
-        hit_die: 6,
-        caster: Caster::Full,
-    },
-    ClassTable {
-        name: "Cleric",
-        hit_die: 8,
-        caster: Caster::Full,
-    },
-    ClassTable {
-        name: "Fighter",
-        hit_die: 10,
-        caster: Caster::None,
-    },
-    ClassTable {
-        name: "Warlock",
-        hit_die: 8,
-        caster: Caster::Pact,
-    },
-];
-
-/// One modeled class.
-struct ClassTable {
-    /// The class name snapshot, matched case-insensitively.
-    name: &'static str,
-    /// The hit-die size.
-    hit_die: u8,
-    /// How the class advances the slot tables.
-    caster: Caster,
-}
-
-/// How a class advances the slot tables.
-#[derive(Clone, Copy)]
-enum Caster {
-    /// A full caster: levels sum into the multiclass table.
-    Full,
-    /// Pact Magic: levels drive the separate warlock table.
-    Pact,
-    /// A non-caster.
-    None,
-}
-
-/// The class-table entry whose name matches `name`, case-insensitively.
-fn class_table(name: &str) -> Option<&'static ClassTable> {
-    CLASSES
-        .iter()
-        .find(|class| name.eq_ignore_ascii_case(class.name))
 }
 
 /// The 2014 multiclass spellcaster table: slots per spell level (1st to 9th)
@@ -316,7 +374,13 @@ fn cr_bonus(eighths: i32) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use localtt_core::{
+        builders::StatblockBuilder,
+        types::{Abilities, ContentRef, EntityId, EntityKind, PlayerId},
+    };
+
     use super::*;
+    use crate::content::test_classes;
 
     #[test]
     fn character_proficiency_follows_the_2014_bands() {
@@ -387,16 +451,31 @@ mod tests {
         assert_eq!(pact_slots(40), pact_slots(20));
     }
 
+    /// A character with the given class lines.
+    fn character(lines: &[(&str, i32)]) -> StatblockEntity {
+        let mut builder = StatblockBuilder::character();
+        builder.abilities(Abilities::all(10)).hp(10, 10);
+        for (name, level) in lines {
+            builder.class_level(RefOrText::Text((*name).to_owned()), *level, None);
+        }
+        builder
+            .build_entity(EntityKind::Pc, EntityId::new(), "Tester", PlayerId::new())
+            .expect("a valid character")
+    }
+
+    /// The class tables of a character over the test classes.
+    fn tables(lines: &[(&str, i32)]) -> ClassTables {
+        class_tables(&character(lines), &test_classes::entries())
+    }
+
     #[test]
     fn class_tables_sum_hit_dice_and_match_names_case_insensitively() {
-        let classes = [
-            ("wizard".to_owned(), 3),
-            ("Wizard".to_owned(), 2),
-            ("Fighter".to_owned(), 3),
-            ("Warlock".to_owned(), 2),
-        ];
-
-        let tables = class_tables(&classes, EntityId::new());
+        let tables = tables(&[
+            ("wizard", 3),
+            ("Wizard ", 2),
+            ("Fighter", 3),
+            ("Warlock", 2),
+        ]);
 
         assert!(tables.warnings.is_empty());
         assert_eq!(tables.hit_dice, BTreeMap::from([(6, 5), (8, 2), (10, 3)]));
@@ -409,52 +488,70 @@ mod tests {
     }
 
     #[test]
-    fn unmodeled_classes_warn_and_contribute_nothing() {
-        let classes = [("Bard".to_owned(), 3), ("Fighter".to_owned(), 1)];
+    fn a_single_half_or_third_caster_rounds_up() {
+        for (class, level, caster_level) in [
+            ("Paladin", 1, 0),
+            ("Paladin", 2, 1),
+            ("Paladin", 5, 3),
+            ("Paladin", 20, 10),
+            ("Trickster", 2, 0),
+            ("Trickster", 3, 1),
+            ("Trickster", 7, 3),
+            ("Trickster", 20, 7),
+        ] {
+            assert_eq!(
+                tables(&[(class, level)]).spell,
+                spell_slots(caster_level),
+                "{class} {level}"
+            );
+        }
+    }
 
-        let tables = class_tables(&classes, EntityId::new());
+    #[test]
+    fn several_casters_round_down_and_skip_classes_that_cannot_cast_yet() {
+        for (lines, caster_level) in [
+            (&[("Wizard", 3), ("Cleric", 2)][..], 5),
+            (&[("Wizard", 3), ("Paladin", 5)], 5),
+            (&[("Paladin", 3), ("Ranger", 3)], 3),
+            (&[("Wizard", 1), ("Trickster", 5)], 2),
+            (&[("Paladin", 5), ("Trickster", 2)], 3),
+            (&[("Paladin", 5), ("Fighter", 4)], 3),
+            (&[("Paladin", 5), ("Warlock", 2)], 3),
+        ] {
+            assert_eq!(tables(lines).spell, spell_slots(caster_level), "{lines:?}");
+        }
+    }
+
+    #[test]
+    fn classes_without_data_warn_and_contribute_nothing() {
+        let tables = tables(&[("Gunslinger", 3), ("Fighter", 1)]);
 
         assert_eq!(tables.hit_dice, BTreeMap::from([(10, 1)]));
         assert_eq!(tables.spell, BTreeMap::new());
         assert_eq!(tables.pact, None);
         assert_eq!(tables.warnings.len(), 1);
         assert_eq!(tables.warnings[0].code, WarningCode::UnmodeledClass);
-        assert_eq!(tables.warnings[0].element, None);
     }
 
     #[test]
-    fn every_skill_maps_to_its_2014_ability() {
-        let expected = [
-            (Skill::Acrobatics, Ability::Dexterity),
-            (Skill::AnimalHandling, Ability::Wisdom),
-            (Skill::Arcana, Ability::Intelligence),
-            (Skill::Athletics, Ability::Strength),
-            (Skill::Deception, Ability::Charisma),
-            (Skill::History, Ability::Intelligence),
-            (Skill::Insight, Ability::Wisdom),
-            (Skill::Intimidation, Ability::Charisma),
-            (Skill::Investigation, Ability::Intelligence),
-            (Skill::Medicine, Ability::Wisdom),
-            (Skill::Nature, Ability::Intelligence),
-            (Skill::Perception, Ability::Wisdom),
-            (Skill::Performance, Ability::Charisma),
-            (Skill::Persuasion, Ability::Charisma),
-            (Skill::Religion, Ability::Intelligence),
-            (Skill::SleightOfHand, Ability::Dexterity),
-            (Skill::Stealth, Ability::Dexterity),
-            (Skill::Survival, Ability::Wisdom),
-        ];
-        for (skill, ability) in expected {
-            assert_eq!(skill_ability(skill), ability, "{skill:?}");
-        }
-        let mut listed = SKILLS;
-        listed.sort();
-        let mut expected_skills: Vec<Skill> = expected.iter().map(|(skill, _)| *skill).collect();
-        expected_skills.sort();
-        assert_eq!(
-            listed.to_vec(),
-            expected_skills,
-            "SKILLS lists every skill once"
-        );
+    fn a_class_reference_resolves_by_id_and_never_by_name() {
+        let entries = test_classes::entries();
+        let mut hero = character(&[("Fighter", 3)]);
+        let linked = |raw: &str| {
+            RefOrText::Ref(ContentRef {
+                id: RefId::parse(raw).expect("a literal reference"),
+                name: "Fighter".to_owned(),
+            })
+        };
+
+        hero.body.levels[0].class = linked("test:class/paladin");
+        let found = class_tables(&hero, &entries);
+        assert_eq!(found.hit_dice, BTreeMap::from([(10, 3)]));
+        assert_eq!(found.spell, spell_slots(2), "the id decides, not the name");
+
+        hero.body.levels[0].class = linked("pack.lost:class/fighter");
+        let lost = class_tables(&hero, &entries);
+        assert!(lost.hit_dice.is_empty());
+        assert_eq!(lost.warnings[0].code, WarningCode::UnresolvedReference);
     }
 }

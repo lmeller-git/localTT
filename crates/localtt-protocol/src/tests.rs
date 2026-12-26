@@ -13,6 +13,7 @@ use localtt_core::{
         Audience,
         CampaignId,
         CampaignTime,
+        CasterProgression,
         ChallengeRating,
         Coins,
         ContentRef,
@@ -66,6 +67,8 @@ use localtt_engine::{
     },
     commands::{Command, Event, ItemMove, NewSpell, RollSpec, SpellPlacement, StatblockEdit},
     content::{
+        ClassData,
+        ClassSpellcasting,
         ContentData,
         ContentEntry,
         ContentFault,
@@ -2662,6 +2665,19 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
         ContentData::Feature(FeatureData {
             category: FeatureCategory::Class,
             text: "Second Wind".to_owned(),
+        }),
+        ContentData::Class(ClassData {
+            hit_die: 10,
+            saves: vec![Ability::Wisdom, Ability::Charisma],
+            spellcasting: Some(ClassSpellcasting {
+                ability: Ability::Charisma,
+                progression: CasterProgression::Half,
+            }),
+        }),
+        ContentData::Class(ClassData {
+            hit_die: 12,
+            saves: Vec::new(),
+            spellcasting: None,
         }),
         ContentData::Text,
     ];

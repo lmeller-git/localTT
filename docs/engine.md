@@ -24,7 +24,7 @@ authority where this document and the implementation disagree.
 - `authz/` - access predicates, entity/campaign views and feed visibility.
 - `services` - list/get/campaign/roster/sheet/feed reads over a `WorkingSet`.
 - `content` - the engine-owned content model, the `ReferenceSource` port,
-  `EmptyReference` and `materialize_item_content` (the content-resolution step
+  `EmptyReference` and `materialize_content` (the content-resolution step
   of derivation, shared by the command handlers and the read services).
 - `error` - `EngineError`, `Warning`, `WarningCode` and `ElementRef`.
 - `ports/` - `CampaignStore` (with `StatePatch::validate`, the patch-shape rules
@@ -226,18 +226,28 @@ Every stored resource gets a `DerivedResource` whose `max` is the evaluated
 formula, or `None` with `FormulaUnevaluated`. `current` is not clamped during
 derivation; command spend/restore semantics still apply.
 
-Regular spell slots come from the 2014 multiclass table at combined full-caster
-level. Wizard and Cleric levels sum; Warlock levels do not. Pact slots come from
-the Pact Magic table at warlock level. Levels above 20 clamp to the table end.
+The engine knows no class by name. A class line gets its hit die and caster
+progression from a `ContentData::Class` entry: a linked class by id, a typed name
+from the best-ranked class entry of that name, ignoring case. The caller resolves
+both before deriving (`materialize_content`).
 
-Hit-dice pools sum class levels by die: Wizard 1d6, Cleric 1d8, Fighter 1d10,
-Warlock 1d8. When `EditStatblock` changes the class lines, a stored slot or
-hit-die tracker whose constant maximum equals what the old lines granted moves to
-what the new lines grant, and what was spent stays spent. A maximum set by hand,
-and a tracker of a kind the new lines no longer grant, stay as they are. A class name outside those four warns `UnmodeledClass` and
-contributes no slots or hit dice, but its levels still count toward total level
-and proficiency bonus. Half/third casters, subclasses, unarmored defense and a
-content-driven ruleset bundle are deferred.
+Regular spell slots come from the 2014 multiclass table. One spellcasting class
+uses its own progression, rounded up: every level of a full caster, half the levels
+of a half caster, a third of a third caster's. Several add up the levels of each
+progression and round down. A half caster below level 2 or a third caster below
+level 3 does not count yet. Pact classes stay out of that sum; their slots come from
+the Pact Magic table. Levels above 20 clamp to the table end.
+
+Hit-dice pools sum class levels by die. When `EditStatblock` changes the class
+lines, a stored slot or hit-die tracker whose constant maximum equals what the old
+lines granted moves to what the new lines grant, and what was spent stays spent. A
+maximum set by hand, and a tracker of a kind the new lines no longer grant, stay as
+they are.
+
+A linked class that is not loaded warns `UnresolvedReference`; a typed name without
+class data warns `UnmodeledClass`. Either contributes no slots or hit dice, but its
+levels still count toward total level and proficiency bonus. Subclasses and unarmored
+defense are deferred.
 
 ### 3.8 Rest recovery
 
@@ -596,5 +606,5 @@ The read services take `&dyn WorkingSet`, not the store or the executor.
 ## 7. Deferred engine work
 
 Next steps and deferred work are in [`TODO.md`](../TODO.md). For the engine they
-are the other class tables, non-constant resource maxima, and weapon proficiency with magic-weapon bonuses. Dropped ideas are in the decision log
-(`PROC-8`).
+are non-constant resource maxima, and weapon proficiency with magic-weapon bonuses.
+Dropped ideas are in the decision log (`PROC-8`).

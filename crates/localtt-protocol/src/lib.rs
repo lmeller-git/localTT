@@ -41,6 +41,8 @@ pub use self::{
         UnsupportedCommand,
     },
     content::{
+        ClassDataDto,
+        ClassSpellcastingDto,
         ContentDataDto,
         ContentEntryDto,
         ContentKindDto,

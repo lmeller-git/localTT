@@ -298,8 +298,8 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
         resources.insert(resource.id, derived);
     }
 
-    // Class tables: slots and hit-dice pools, with unmodeled classes warned.
-    let class_tables = tables::class_tables(&classes, entity.id);
+    // Class tables: slots and hit-dice pools, with classes without data warned.
+    let class_tables = tables::class_tables(entity, ctx.content);
     warnings.extend(class_tables.warnings);
 
     DerivedSheet {

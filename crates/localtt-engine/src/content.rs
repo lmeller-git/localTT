@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 
 use localtt_core::types::{
     Abilities,
+    Ability,
+    CasterProgression,
     ChallengeRating,
     Ext,
     FeatureCategory,
@@ -17,6 +19,7 @@ use localtt_core::types::{
     InventoryItem,
     Namespace,
     RefId,
+    RefOrText,
     StatblockEntity,
 };
 use serde::{Deserialize, Serialize};
@@ -138,7 +141,9 @@ pub enum ContentData {
     Monster(MonsterData),
     /// A class, race, feat or creature feature.
     Feature(FeatureData),
-    /// Text-only content: conditions, rules, classes, races, backgrounds,
+    /// A class.
+    Class(ClassData),
+    /// Text-only content: conditions, rules, subclasses, races, backgrounds,
     /// feats.
     Text,
 }
@@ -176,6 +181,27 @@ pub struct FeatureData {
     pub category: FeatureCategory,
     /// The feature text, markdown.
     pub text: String,
+}
+
+/// The parts of a class the rules compute with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassData {
+    /// Sides of the class's hit die, e.g. 10 for a fighter.
+    pub hit_die: u8,
+    /// The saving throws the class is proficient in.
+    pub saves: Vec<Ability>,
+    /// How the class casts spells; `None` for a class without spell slots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spellcasting: Option<ClassSpellcasting>,
+}
+
+/// How a class casts spells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassSpellcasting {
+    /// The spellcasting ability.
+    pub ability: Ability,
+    /// How class levels advance the slot tables.
+    pub progression: CasterProgression,
 }
 
 /// Provenance of one imported snapshot, recorded per entry and reported by
@@ -309,17 +335,20 @@ impl ReferenceSource for EmptyReference {
     }
 }
 
-/// Materializes the entries a statblock's item references resolve to: one
-/// [`ReferenceSource::get`] per `InventoryItem::Ref` entry.
+/// How many same-prefix classes a name lookup considers.
+const CLASS_NAME_HITS: usize = 32;
+
+/// Materializes the entries a statblock's derivation reads: one per item
+/// reference and one per class line.
 ///
 /// This is the content-resolution step of derivation, shared by the command
 /// handlers and the read services. A missing entry is omitted, because
-/// derivation warns `UnresolvedReference` itself.
+/// derivation warns about it itself.
 ///
 /// # Errors
 ///
 /// [`EngineError::Content`] when the source itself fails.
-pub(crate) fn materialize_item_content(
+pub(crate) fn materialize_content(
     entity: &StatblockEntity,
     reference: &dyn ReferenceSource,
 ) -> Result<BTreeMap<RefId, ContentEntry>, EngineError> {
@@ -332,7 +361,119 @@ pub(crate) fn materialize_item_content(
             content.insert(item.id.clone(), resolved);
         }
     }
+    for line in &entity.body.levels {
+        let id = match &line.class {
+            RefOrText::Ref(class) => Some(class.id.clone()),
+            RefOrText::Text(name) => class_named(name, reference).map_err(EngineError::Content)?,
+        };
+        let Some(id) = id else { continue };
+        if let Some(resolved) = reference.get(&id).map_err(EngineError::Content)? {
+            content.insert(id, resolved);
+        }
+    }
     Ok(content)
+}
+
+/// The class a typed name stands for: the best-ranked one with exactly that
+/// name, ignoring case and surrounding space.
+fn class_named(name: &str, reference: &dyn ReferenceSource) -> Result<Option<RefId>, ContentFault> {
+    let name = name.trim();
+    let hits = reference.autocomplete(&SearchQuery {
+        text: name,
+        kinds: &[ContentKind::Class],
+        limit: CLASS_NAME_HITS,
+    })?;
+    Ok(hits
+        .into_iter()
+        .find(|hit| hit.name.eq_ignore_ascii_case(name))
+        .map(|hit| hit.id))
+}
+
+/// A few classes for the crate's tests, one per way of casting.
+#[cfg(test)]
+pub(crate) mod test_classes {
+    use super::*;
+
+    /// A source that holds only these classes.
+    pub(crate) struct TestClasses;
+
+    impl ReferenceSource for TestClasses {
+        fn get(&self, id: &RefId) -> Result<Option<ContentEntry>, ContentFault> {
+            Ok(entries().remove(id))
+        }
+
+        fn search(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
+            self.autocomplete(query)
+        }
+
+        fn autocomplete(
+            &self,
+            query: &SearchQuery<'_>,
+        ) -> Result<Vec<ContentSummary>, ContentFault> {
+            let text = query.text.to_lowercase();
+            Ok(entries()
+                .into_values()
+                .filter(|entry| entry.name.to_lowercase().starts_with(&text))
+                .map(|entry| ContentSummary {
+                    id: entry.id,
+                    kind: entry.kind,
+                    name: entry.name,
+                })
+                .collect())
+        }
+
+        fn sources(&self) -> Vec<Provenance> {
+            Vec::new()
+        }
+    }
+
+    /// The class entries by id.
+    pub(crate) fn entries() -> BTreeMap<RefId, ContentEntry> {
+        [
+            ("Wizard", 6, Some(CasterProgression::Full)),
+            ("Cleric", 8, Some(CasterProgression::Full)),
+            ("Paladin", 10, Some(CasterProgression::Half)),
+            ("Ranger", 10, Some(CasterProgression::Half)),
+            ("Trickster", 8, Some(CasterProgression::Third)),
+            ("Warlock", 8, Some(CasterProgression::Pact)),
+            ("Fighter", 10, None),
+        ]
+        .into_iter()
+        .map(|(name, hit_die, progression)| {
+            let entry = class(name, hit_die, progression);
+            (entry.id.clone(), entry)
+        })
+        .collect()
+    }
+
+    fn class(name: &str, hit_die: u8, progression: Option<CasterProgression>) -> ContentEntry {
+        ContentEntry {
+            id: RefId::parse(&format!("test:class/{}", name.to_lowercase()))
+                .expect("a literal reference"),
+            kind: ContentKind::Class,
+            name: name.to_owned(),
+            description: String::new(),
+            data: ContentData::Class(ClassData {
+                hit_die,
+                saves: Vec::new(),
+                spellcasting: progression.map(|progression| ClassSpellcasting {
+                    ability: Ability::Charisma,
+                    progression,
+                }),
+            }),
+            provenance: Provenance {
+                namespace: Namespace::parse("test").expect("a literal namespace"),
+                source: "Test classes".to_owned(),
+                source_revision: "1".to_owned(),
+                license: "CC0".to_owned(),
+                attribution: String::new(),
+                url: None,
+            },
+            needs_review: false,
+            review_notes: Vec::new(),
+            ext: Ext::new(),
+        }
+    }
 }
 
 #[cfg(test)]

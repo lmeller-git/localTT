@@ -6,6 +6,8 @@
 
 use localtt_core::types::{
     Abilities,
+    Ability,
+    CasterProgression,
     ChallengeRating,
     Ext,
     FeatureCategory,
@@ -151,6 +153,8 @@ pub enum ContentDataDto {
     Monster(MonsterDataDto),
     /// A class, race, feat or creature feature.
     Feature(FeatureDataDto),
+    /// A class.
+    Class(ClassDataDto),
     /// Text-only content: conditions, rules, classes, races, backgrounds,
     /// feats.
     Text,
@@ -189,6 +193,27 @@ pub struct FeatureDataDto {
     pub category: FeatureCategory,
     /// The feature text, markdown.
     pub text: String,
+}
+
+/// The parts of a class the rules compute with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassDataDto {
+    /// Sides of the class's hit die.
+    pub hit_die: u8,
+    /// The saving throws the class is proficient in.
+    pub saves: Vec<Ability>,
+    /// How the class casts spells, when it has spell slots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spellcasting: Option<ClassSpellcastingDto>,
+}
+
+/// How a class casts spells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassSpellcastingDto {
+    /// The spellcasting ability.
+    pub ability: Ability,
+    /// How class levels advance the slot tables.
+    pub progression: CasterProgression,
 }
 
 impl ContentEntryDto {

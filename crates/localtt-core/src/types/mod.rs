@@ -122,7 +122,16 @@ pub use self::{
         Speed,
         StatblockBody,
     },
-    stats::{Ability, AttackKind, CustomStatKey, KnownStat, Skill, StatGroup, StatKey},
+    stats::{
+        Ability,
+        AttackKind,
+        CasterProgression,
+        CustomStatKey,
+        KnownStat,
+        Skill,
+        StatGroup,
+        StatKey,
+    },
     time::{CampaignTime, DAYS_PER_WEEK, SECONDS_PER_DAY, SECONDS_PER_ROUND, TimeOfDay, UnixTime},
     version::SchemaVersion,
 };

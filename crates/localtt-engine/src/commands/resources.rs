@@ -36,7 +36,7 @@ use super::{
     stamped_with_feed,
 };
 use crate::{
-    content::materialize_item_content,
+    content::materialize_content,
     dice,
     error::{ElementRef, EngineError, Warning, WarningCode},
     rules::{self, RollHint, RollParts, RulesContext},
@@ -363,7 +363,7 @@ pub(super) fn spend_hit_die_command(
         });
     };
 
-    let content = materialize_item_content(&statblock, env.reference())?;
+    let content = materialize_content(&statblock, env.reference())?;
     let sheet = rules::derive(
         &statblock,
         &RulesContext {

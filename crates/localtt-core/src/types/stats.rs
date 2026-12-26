@@ -6,6 +6,22 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::types::{AbilityError, StatKeyError, refs::is_segment};
 
+/// How a class or subclass advances the spell slot tables.
+///
+/// A class without spell slots has no progression: use `Option`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CasterProgression {
+    /// Every level counts, e.g. a wizard.
+    Full,
+    /// Half the levels count, from level 2, e.g. a paladin.
+    Half,
+    /// A third of the levels count, from level 3, e.g. an Eldritch Knight.
+    Third,
+    /// Pact Magic: a separate table, e.g. a warlock.
+    Pact,
+}
+
 /// The six 5e abilities.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Ability {
