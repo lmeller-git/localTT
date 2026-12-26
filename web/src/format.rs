@@ -65,6 +65,15 @@ pub fn clock(value: CampaignTime) -> String {
     format!("Day {} {}", value.days_since_start(), value.time_of_day())
 }
 
+/// How many hours it stays light after dawn.
+const DAYLIGHT_HOURS: u8 = 14;
+
+/// Whether the sun is up, for a campaign whose day breaks at `dawn_hour`.
+#[must_use]
+pub const fn is_day(now: CampaignTime, dawn_hour: u8) -> bool {
+    (now.time_of_day().hour + 24 - dawn_hour % 24) % 24 < DAYLIGHT_HOURS
+}
+
 /// The visible name of an entity view.
 #[must_use]
 pub fn entity_name(view: &EntityViewDto) -> String {
@@ -713,6 +722,24 @@ mod tests {
     use localtt_protocol::{DerivedSheetDto, SlotMaximaDto};
 
     use super::*;
+
+    #[test]
+    fn day_breaks_at_dawn_and_lasts_fourteen_hours() {
+        let at = |hour: i64| CampaignTime::from_seconds(hour * 3_600);
+        for (hour, dawn, day) in [
+            (0, 6, false),
+            (5, 6, false),
+            (6, 6, true),
+            (19, 6, true),
+            (20, 6, false),
+            (30, 6, true),
+            (-1, 6, false),
+            (1, 14, true),
+            (4, 14, false),
+        ] {
+            assert_eq!(is_day(at(hour), dawn), day, "hour {hour}, dawn at {dawn}");
+        }
+    }
 
     #[test]
     fn the_clock_is_readable_and_handles_the_origin() {

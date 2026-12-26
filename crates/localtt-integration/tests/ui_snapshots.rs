@@ -166,6 +166,10 @@ async fn run_scenario(
         .click_menu("debug-button")
         .await
         .context("the debug panel closes")?;
+    browser.click("[data-testid='clock']").await?;
+    browser.click("[data-testid='rest-who'] summary").await?;
+    scenario.capture(browser, "time", DESKTOP).await?;
+    browser.click("[data-testid='popover-close']").await?;
     open_battle(browser, scenario).await?;
     browser
         .click_menu("theme-button")

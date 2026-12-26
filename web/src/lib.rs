@@ -11,6 +11,7 @@ pub mod editing;
 pub mod format;
 pub mod giving;
 pub mod markup;
+pub mod party;
 pub mod trackers;
 pub mod url;
 

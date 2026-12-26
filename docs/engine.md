@@ -271,6 +271,11 @@ recharges and additionally:
 An optional clock advance is applied as part of the same transition. A rest
 target that is also dawn-refilled stays one revision.
 
+`Rest` is the same for the whole table and what the browser sends (`ENG-77`): a DM
+command with a kind, the creatures that rest and a duration above zero. The clock
+moves once, with expiries and dawn recharges, and then each creature named recovers.
+One unknown creature refuses the whole rest. `AdvanceClock` never counts as a rest.
+
 ### 3.9 `roll_parts`
 
 `roll_parts` derives the sheet, reads the stat's effective integer as `flat`,

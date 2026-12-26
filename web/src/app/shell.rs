@@ -52,7 +52,8 @@ pub(super) fn Shell(
     let view_name = move || if dm.get() { "dm" } else { "play" };
     let menu_open = RwSignal::new(false);
     let theme = RwSignal::new(Theme::stored());
-    Effect::new(move |_| theme.get().apply());
+    let day = Memo::new(move |_| state.with(AppState::is_day));
+    Effect::new(move |_| theme.get().apply(day.get()));
     let detail = Memo::new(move |_| state.with(|state| state.detail));
     let toggle_detail = move |_| {
         let next = detail.get_untracked().other();
@@ -60,7 +61,7 @@ pub(super) fn Shell(
         next.store();
     };
     let toggle_theme = move |_| {
-        theme.update(|theme| *theme = theme.other());
+        theme.update(|theme| *theme = theme.next());
         theme.get_untracked().store();
     };
     let toggle_roster = Callback::new(move |()| {
@@ -200,7 +201,7 @@ pub(super) fn Shell(
                             {move || detail.get().other().label()}
                         </button>
                         <button type="button" data-testid="theme-button" on:click=toggle_theme>
-                            {move || theme.get().other().label()}
+                            {move || theme.get().label()}
                         </button>
                         <button type="button" data-testid="sign-out-button" on:click=move |_| logout.run(())>
                             "Sign out"
@@ -286,7 +287,7 @@ fn Clock(state: RwSignal<AppState>, dm: Memo<bool>) -> impl IntoView {
                 type="button"
                 class="clock"
                 data-testid="clock"
-                title="Advance the clock"
+                title="Let time pass"
                 on:click=move |_| state.update(|state| state.popover = Some(Popover::Clock))
             >
                 {clock}

@@ -397,14 +397,60 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("healing raises current hit points")?;
 
+    // A rest is time passing: whoever sleeps through it recovers, and someone
+    // without hit points does not.
+    flows::add_paper_player(browser, "Fallen", "10", "9", "10").await?;
+    browser
+        .click_text("[data-testid='entity-row']", "Fallen")
+        .await?;
+    browser
+        .wait_text("[data-testid='entity-name']", "Fallen")
+        .await?;
+    browser.fill("[data-testid='hp-amount']", "9").await?;
+    browser.click("[data-testid='damage-button']").await?;
+    browser.wait_text("[data-testid='hp-value']", "0/9").await?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='clock']").await?;
+    browser
+        .wait_text("[data-testid='rest-who']", "1 of 2 rest")
+        .await
+        .context("the one who is down sits the rest out")?;
     browser
         .click("[data-testid='long-rest-button']")
         .await
-        .context("the long rest button is available")?;
+        .context("the rest is offered with the clock")?;
+    browser
+        .wait_text("[data-testid='clock']", "08:00:00")
+        .await
+        .context("a long rest takes eight hours")?;
+    browser
+        .wait_text("[data-testid='hp-value']", "0/9")
+        .await
+        .context("a rest does not raise the fallen")?;
+    browser
+        .click_text("[data-testid='entity-row']", "Aria HP")
+        .await?;
     browser
         .wait_text("[data-testid='hp-value']", "21/21")
         .await
         .context("a long rest restores hit points to the maximum")?;
+
+    // The page can follow the light in the game: eight in the morning is day,
+    // twelve hours later it is not.
+    let theme = async |expected: &str| browser.wait_attr("html", "data-theme", expected).await;
+    browser.click_menu("theme-button").await?;
+    theme("candlelight").await?;
+    browser.click_menu("theme-button").await?;
+    theme("daylight").await.context("the sun is up")?;
+    browser.click("[data-testid='clock']").await?;
+    browser.fill("[data-testid='clock-amount']", "12").await?;
+    browser
+        .select_value("[data-testid='clock-unit']", "hours")
+        .await?;
+    browser
+        .click("[data-testid='clock-advance-button']")
+        .await?;
+    theme("candlelight").await.context("the sun has set")?;
 
     browser
         .wait_attr("[data-testid='shell']", "data-error", "false")
@@ -736,6 +782,15 @@ async fn reveal_a_wand(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
     dm.wait_text("[data-testid='share-owner']", "Bea owns this")
         .await?;
     dm.wait_idle().await?;
+    let group = "[data-testid='player-group']";
+    dm.wait_text(group, "Bea")
+        .await
+        .context("the overview sorts the party by player")?;
+    dm.click("[data-testid='player-group-name']").await?;
+    dm.wait_text(group, "Aria 20/20")
+        .await
+        .context("a folded player still shows hit points")?;
+    dm.click("[data-testid='player-group-name']").await?;
 
     dm.fill("[data-testid='item-search']", "wand of fire")
         .await?;
@@ -778,7 +833,7 @@ async fn reveal_a_wand(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
         );
     }
     ensure!(
-        player.count("[data-testid='long-rest-button']").await? == 0,
+        player.count("[data-testid='rest-form']").await? == 0,
         "a rest is the DM's to give"
     );
 
@@ -1302,6 +1357,21 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
             .wait_text("[data-testid='roll-slip']", slip)
             .await
             .with_context(|| format!("{slip} is rolled"))?;
+        browser
+            .wait_js(
+                "const slip = document.querySelector(\"[data-testid='roll-slip']\");
+                 return getComputedStyle(slip).visibility === 'visible';",
+            )
+            .await
+            .with_context(|| format!("the result of {slip} shows"))?;
+        // Skip to the end of its fading, as if the next roll came much later.
+        browser
+            .wait_js(
+                "document.querySelector(\"[data-testid='roll-slip']\")
+                     .getAnimations().forEach((fading) => fading.finish());
+                 return true;",
+            )
+            .await?;
         browser.wait_idle().await?;
     }
     flows::show_screen(browser, "log").await?;

@@ -280,6 +280,13 @@ impl AppState {
             .map_or_else(|| CampaignTime::from_seconds(0), |campaign| campaign.clock)
     }
 
+    /// Whether the sun is up in the game; it is until the campaign is known.
+    pub(super) fn is_day(&self) -> bool {
+        self.campaign
+            .as_ref()
+            .is_none_or(|campaign| format::is_day(campaign.clock, campaign.settings.dawn_hour))
+    }
+
     /// Stores the campaign and marks the sheets a clock move can change.
     ///
     /// A timed status that runs out changes derived values without touching

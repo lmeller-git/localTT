@@ -441,6 +441,15 @@ impl TryFrom<CommandDto> for Command {
                 advance_seconds,
                 expected_rev,
             }),
+            CommandDto::Rest {
+                rest,
+                entities,
+                advance_seconds,
+            } => Ok(Self::Rest {
+                rest,
+                entities,
+                advance_seconds,
+            }),
             CommandDto::Roll {
                 entity,
                 spec,

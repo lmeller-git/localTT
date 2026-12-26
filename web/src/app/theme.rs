@@ -12,22 +12,26 @@ pub(super) enum Theme {
     Daylight,
     /// Light ink on dark paper, for a dim room.
     Candlelight,
+    /// Daylight while the sun is up in the game, candlelight at night.
+    GameTime,
 }
 
 impl Theme {
-    /// The other lighting.
-    pub(super) const fn other(self) -> Self {
+    /// The lighting the button switches to.
+    pub(super) const fn next(self) -> Self {
         match self {
             Self::Daylight => Self::Candlelight,
-            Self::Candlelight => Self::Daylight,
+            Self::Candlelight => Self::GameTime,
+            Self::GameTime => Self::Daylight,
         }
     }
 
-    /// The button label naming this lighting.
+    /// The button label naming the lighting in use.
     pub(super) const fn label(self) -> &'static str {
         match self {
-            Self::Daylight => "Daylight",
-            Self::Candlelight => "Candlelight",
+            Self::Daylight => "Light: day",
+            Self::Candlelight => "Light: candles",
+            Self::GameTime => "Light: game time",
         }
     }
 
@@ -35,6 +39,7 @@ impl Theme {
         match self {
             Self::Daylight => "daylight",
             Self::Candlelight => "candlelight",
+            Self::GameTime => "game-time",
         }
     }
 
@@ -45,6 +50,7 @@ impl Theme {
             .and_then(|storage| storage.get_item(THEME_KEY).ok().flatten());
         match stored.as_deref() {
             Some("candlelight") => Self::Candlelight,
+            Some("game-time") => Self::GameTime,
             _ => Self::Daylight,
         }
     }
@@ -56,13 +62,19 @@ impl Theme {
         }
     }
 
-    /// Lights the whole document; the stylesheet reads the attribute.
-    pub(super) fn apply(self) {
+    /// Lights the whole document; the stylesheet reads the attribute. `day` is
+    /// whether the sun is up in the game.
+    pub(super) fn apply(self, day: bool) {
+        let page = match self {
+            Self::GameTime if day => Self::Daylight,
+            Self::GameTime => Self::Candlelight,
+            Self::Daylight | Self::Candlelight => self,
+        };
         if let Some(root) = window()
             .and_then(|window| window.document())
             .and_then(|document| document.document_element())
         {
-            let _ = root.set_attribute("data-theme", self.value());
+            let _ = root.set_attribute("data-theme", page.value());
         }
     }
 }

@@ -613,7 +613,6 @@ pub(super) enum HpAction {
 
 #[component]
 pub(super) fn ActionPanel(state: RwSignal<AppState>, entity_id: EntityId) -> impl IntoView {
-    let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
     let amount = RwSignal::new("1".to_owned());
     let apply = Callback::new(move |action: HpAction| {
         let value = match commands::parse_amount(&amount.get()) {
@@ -680,47 +679,6 @@ pub(super) fn ActionPanel(state: RwSignal<AppState>, entity_id: EntityId) -> imp
             >
                 "Temp HP"
             </button>
-            <Show when=move || is_dm.get()>
-                <RestButtons state entity_id />
-            </Show>
         </div>
-    }
-}
-
-/// Resting is the DM's way to give things back; players never see it.
-#[component]
-fn RestButtons(state: RwSignal<AppState>, entity_id: EntityId) -> impl IntoView {
-    view! {
-            <span class="divider"></span>
-            <button
-                type="button"
-                data-testid="short-rest-button"
-                disabled=move || state.with(|state| state.busy)
-                on:click=move |_| execute_command(
-                    state,
-                    CommandDto::ShortRest {
-                        entity: entity_id,
-                        advance_seconds: None,
-                        expected_rev: None,
-                    },
-                )
-            >
-                "Short rest"
-            </button>
-            <button
-                type="button"
-                data-testid="long-rest-button"
-                disabled=move || state.with(|state| state.busy)
-                on:click=move |_| execute_command(
-                    state,
-                    CommandDto::LongRest {
-                        entity: entity_id,
-                        advance_seconds: None,
-                        expected_rev: None,
-                    },
-                )
-            >
-                "Long rest"
-            </button>
     }
 }

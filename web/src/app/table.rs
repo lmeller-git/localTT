@@ -1,11 +1,15 @@
 //! Dice, the clock and the log.
 
+use std::collections::BTreeMap;
+
 use leptos::prelude::*;
+use localtt_core::types::{EntityId, RestKind};
 
 use super::{api::execute_command_then, rolling, state::AppState};
 use crate::{
     commands::{self, ClockUnit},
     format,
+    party,
 };
 
 /// The dice of the quick buttons, by number of sides.
@@ -157,6 +161,126 @@ pub(super) fn ClockForm(state: RwSignal<AppState>) -> impl IntoView {
                     "Advance"
                 </button>
             </div>
+        </form>
+        <RestForm state />
+    }
+}
+
+/// A rest: time passes and everyone who rests recovers.
+#[component]
+fn RestForm(state: RwSignal<AppState>) -> impl IntoView {
+    let resters = Memo::new(move |_| {
+        state.with(|state| {
+            state.campaign.as_ref().map_or_else(Vec::new, |campaign| {
+                party::resters(campaign, &state.entities)
+            })
+        })
+    });
+    // Only what the DM ticked by hand; everyone else follows their hit points.
+    let picked = RwSignal::new(BTreeMap::<EntityId, bool>::new());
+    let resting = Memo::new(move |_| {
+        picked.with(|picked| {
+            resters
+                .get()
+                .into_iter()
+                .filter(|rester| picked.get(&rester.id).copied().unwrap_or(rester.able))
+                .map(|rester| rester.id)
+                .collect::<Vec<_>>()
+        })
+    });
+    let summary = move || {
+        let (resting, all) = (resting.with(Vec::len), resters.with(Vec::len));
+        if resting == all {
+            "Everyone rests".to_owned()
+        } else {
+            format!("{resting} of {all} rest")
+        }
+    };
+    let rest =
+        Callback::new(move |(kind, hours): (RestKind, String)| {
+            match commands::rest_command(kind, &hours, resting.get_untracked()) {
+                Ok(command) => execute_command_then(state, command, move || {
+                    picked.set(BTreeMap::new());
+                    state.update(|state| state.popover = None);
+                }),
+                Err(message) => state.update(|state| state.fail(message)),
+            }
+        });
+    view! {
+        <section class="rest-form" data-testid="rest-form">
+            <h3>"Rest"</h3>
+            <RestButton state kind=RestKind::Short hours="1" testid="short-rest" on_rest=rest />
+            <RestButton state kind=RestKind::Long hours="8" testid="long-rest" on_rest=rest />
+            <details data-testid="rest-who">
+                <summary>{summary}</summary>
+                <div class="check-list">
+                    <For
+                        each=move || resters.get()
+                        key=|rester| (rester.id, rester.name.clone())
+                        let:rester
+                    >
+                        <label class="check">
+                            <input
+                                type="checkbox"
+                                data-testid="rester"
+                                prop:checked=move || {
+                                    resting.with(|resting| resting.contains(&rester.id))
+                                }
+                                on:change=move |event| {
+                                    let rests = event_target_checked(&event);
+                                    picked
+                                        .update(|picked| {
+                                            picked.insert(rester.id, rests);
+                                        });
+                                }
+                            />
+                            <span>{rester.name}</span>
+                        </label>
+                    </For>
+                </div>
+            </details>
+        </section>
+    }
+}
+
+/// One kind of rest with the hours it takes.
+#[component]
+fn RestButton(
+    state: RwSignal<AppState>,
+    kind: RestKind,
+    hours: &'static str,
+    testid: &'static str,
+    on_rest: Callback<(RestKind, String)>,
+) -> impl IntoView {
+    let hours = RwSignal::new(hours.to_owned());
+    let label = match kind {
+        RestKind::Short => "Short rest",
+        RestKind::Long => "Long rest",
+    };
+    view! {
+        <form
+            class="rest-line"
+            on:submit=move |event| {
+                event.prevent_default();
+                on_rest.run((kind, hours.get_untracked()));
+            }
+        >
+            <button
+                type="submit"
+                data-testid=format!("{testid}-button")
+                disabled=move || state.with(|state| state.busy)
+            >
+                {label}
+            </button>
+            <input
+                type="number"
+                min="1"
+                data-testid=format!("{testid}-hours")
+                aria-label=format!("{label} in hours")
+                prop:value=move || hours.get()
+                on:input=move |event| hours.set(event_target_value(&event))
+            />
+            <span>"hours"</span>
         </form>
     }
 }

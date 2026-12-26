@@ -126,6 +126,11 @@ enum Op {
         long: bool,
         advance: Option<i32>,
     },
+    TableRest {
+        entities: [u8; 2],
+        long: bool,
+        advance: u32,
+    },
 }
 
 /// The fixed cast: two statblocks and a note, with the statblocks' resource
@@ -307,6 +312,19 @@ impl Op {
             Op::SetClock { to } => Some(Command::SetClock {
                 to: CampaignTime::from_seconds(i64::from(to)),
             }),
+            Op::TableRest {
+                entities,
+                long,
+                advance,
+            } => Some(Command::Rest {
+                rest: if long {
+                    RestKind::Long
+                } else {
+                    RestKind::Short
+                },
+                entities: entities.map(entity).to_vec(),
+                advance_seconds: i64::from(advance),
+            }),
             Op::Rest {
                 entity: slot,
                 long,
@@ -378,6 +396,13 @@ fn op_strategy() -> impl Strategy<Value = Op> {
                 advance
             }
         ),
+        (any::<[u8; 2]>(), any::<bool>(), 0u32..=86_400).prop_map(|(entities, long, advance)| {
+            Op::TableRest {
+                entities,
+                long,
+                advance,
+            }
+        }),
     ]
 }
 

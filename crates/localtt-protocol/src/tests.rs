@@ -42,6 +42,7 @@ use localtt_core::{
         RefOrText,
         ResourceId,
         ResourceKind,
+        RestKind,
         Role,
         RulesetId,
         SchemaVersion,
@@ -648,6 +649,14 @@ fn command_golden_json_covers_every_variant() {
             expected_rev: None,
         },
         json!({"type": "long_rest", "entity": entity}),
+    );
+    assert_command_json(
+        CommandDto::Rest {
+            rest: RestKind::Long,
+            entities: vec![entity],
+            advance_seconds: 28_800,
+        },
+        json!({"type": "rest", "rest": "long", "entities": [entity], "advance_seconds": 28800}),
     );
     assert_command_json(
         CommandDto::Roll {
@@ -1330,6 +1339,18 @@ fn every_known_command_maps_to_its_engine_variant() {
             entity,
             advance_seconds: None,
             expected_rev: None,
+        }
+    );
+    maps!(
+        CommandDto::Rest {
+            rest: RestKind::Short,
+            entities: vec![entity],
+            advance_seconds: 3600,
+        },
+        Command::Rest {
+            rest: RestKind::Short,
+            entities: vec![entity],
+            advance_seconds: 3600,
         }
     );
     maps!(

@@ -37,6 +37,7 @@ use localtt_core::types::{
     RefOrText,
     ResourceId,
     ResourceKind,
+    RestKind,
     Size,
     Skill,
     SkillProficiency,
@@ -563,6 +564,16 @@ pub enum CommandDto {
         /// Optional compare-and-swap on the entity's revision.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,
+    },
+    /// A rest at the table: the clock moves once and everyone named recovers;
+    /// a DM command.
+    Rest {
+        /// Short or long.
+        rest: RestKind,
+        /// Who rests; repeated ids count once.
+        entities: Vec<EntityId>,
+        /// How long the rest takes; must be positive.
+        advance_seconds: i64,
     },
     /// Rolls dice; the actor comes from the authenticated request.
     Roll {

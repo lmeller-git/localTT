@@ -49,7 +49,10 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Popovers** (`app/popover.rs`) hold what is needed rarely or from everywhere: "New...", dice and the clock. One at a time; Escape or a press outside closes it and keeps what was typed. A form closes itself when the server accepts it.
 - Making things starts at "New...". Do not put another create form on a screen.
 - A battle shows on every other screen as the turn line. A player opens it for the whole order.
-- **Rests are the DM's.** Players never see the word; they see their hit points and slots come back.
+- **Rests are time passing.** They live with the clock, where the DM picks how long and who sleeps; never on a sheet. Players only see their hit points and slots come back.
+- The overview sorts the party by player. A group folds to one line that still has the hit points.
+- **Every roll shows its result on the page** in the roll slip, whatever screen is open. The log is for looking back.
+- Light is day, candles, or game time, which follows the campaign clock and its dawn hour.
 - **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view.
 - Rarely used controls go in the top-bar menu. "Next turn" is the only filled (`.primary`) button in the battle header.
 - Hit points are always a bar plus the number; the bar turns red at half. Statuses are chips: a dashed border means concentration, struck through means the time ran out.

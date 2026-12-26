@@ -1,7 +1,7 @@
 //! The DM's overview: everyone in the campaign at a glance.
 
 use leptos::prelude::*;
-use localtt_core::types::{EntityId, EntityKind};
+use localtt_core::types::{EntityId, PlayerId};
 
 use super::{
     api::select_entity,
@@ -10,36 +10,25 @@ use super::{
     state::AppState,
     vitals::{HpBar, LifeBadge, StatusChips, vitals},
 };
-use crate::format;
-
-/// The groups the desk sorts documents into.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Pile {
-    Party,
-    Cast,
-}
-
-impl Pile {
-    /// The pile of a creature. Papers have their own screen.
-    const fn of(kind: EntityKind) -> Option<Self> {
-        match kind {
-            EntityKind::Pc | EntityKind::Companion | EntityKind::Familiar | EntityKind::Summon => {
-                Some(Self::Party)
-            }
-            EntityKind::Npc | EntityKind::Monster => Some(Self::Cast),
-            EntityKind::Note | EntityKind::Handout => None,
-        }
-    }
-}
+use crate::{
+    format,
+    party::{self, Table},
+};
 
 #[component]
 pub(super) fn Desk(state: RwSignal<AppState>) -> impl IntoView {
-    let empty = Memo::new(move |_| {
+    let table = Memo::new(move |_| {
         state.with(|state| {
-            !state
-                .entities
-                .iter()
-                .any(|entity| Pile::of(entity.kind).is_some())
+            state
+                .campaign
+                .as_ref()
+                .map(|campaign| party::table(campaign, &state.entities))
+                .unwrap_or_default()
+        })
+    });
+    let empty = Memo::new(move |_| {
+        table.with(|table| {
+            table.cast.is_empty() && table.party.iter().all(|group| group.members.is_empty())
         })
     });
     view! {
@@ -58,31 +47,132 @@ pub(super) fn Desk(state: RwSignal<AppState>) -> impl IntoView {
                         }
                     })
             }}
-            <DeskPile state pile=Pile::Party title="Party" />
-            <DeskPile state pile=Pile::Cast title="Monsters and NPCs" />
+            <Party state table />
+            <Cast state table />
         </section>
     }
 }
 
+/// The party, one group per player.
 #[component]
-fn DeskPile(state: RwSignal<AppState>, pile: Pile, title: &'static str) -> impl IntoView {
-    let ids = Memo::new(move |_| {
-        state.with(|state| {
-            state
-                .entities
+fn Party(state: RwSignal<AppState>, table: Memo<Table>) -> impl IntoView {
+    let players = Memo::new(move |_| {
+        table.with(|table| {
+            table
+                .party
                 .iter()
-                .filter(|entity| Pile::of(entity.kind) == Some(pile))
-                .map(|entity| entity.id)
+                .map(|group| group.player)
                 .collect::<Vec<_>>()
         })
     });
+    let some = Memo::new(move |_| players.with(|players| !players.is_empty()));
+    move || {
+        some.get().then(|| {
+            view! {
+                <section class="pile">
+                    <h2>"Party"</h2>
+                    <For
+                        each=move || players.get()
+                        key=|player| *player
+                        children=move |player| view! { <PlayerGroup state table player /> }
+                    />
+                </section>
+            }
+        })
+    }
+}
+
+/// The creatures of one player under their name. Folded, one line has the hit
+/// points; the only group needs no heading and does not fold.
+#[component]
+fn PlayerGroup(
+    state: RwSignal<AppState>,
+    table: Memo<Table>,
+    player: Option<PlayerId>,
+) -> impl IntoView {
+    let group = Memo::new(move |_| {
+        table.with(|table| {
+            table
+                .party
+                .iter()
+                .find(|group| group.player == player)
+                .cloned()
+        })
+    });
+    let alone = Memo::new(move |_| player.is_none() && table.with(|table| table.party.len() == 1));
+    let open = RwSignal::new(true);
+    let name = move || group.with(|group| group.as_ref().map(|group| group.name.clone()));
+    let members = Memo::new(move |_| {
+        group.with(|group| {
+            group
+                .as_ref()
+                .map(|group| group.members.clone())
+                .unwrap_or_default()
+        })
+    });
+    let line = move || {
+        members.with(|members| {
+            if members.is_empty() {
+                return "No character yet".to_owned();
+            }
+            if open.get() {
+                return String::new();
+            }
+            state.with(|state| {
+                members
+                    .iter()
+                    .filter_map(|id| {
+                        let name = format::entity_name(state.entity(*id)?);
+                        let hp = state.statblock(*id).and_then(|stats| stats.hp);
+                        Some(hp.map_or_else(
+                            || name.clone(),
+                            |hp| format!("{name} {}/{}", hp.current, hp.max),
+                        ))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+        })
+    };
+    view! {
+        <details
+            class="player-group"
+            class:alone=move || alone.get()
+            data-testid="player-group"
+            prop:open=move || open.get() || alone.get()
+        >
+            <summary
+                data-testid="player-group-name"
+                on:click=move |event| {
+                    event.prevent_default();
+                    open.update(|open| *open = !*open);
+                }
+            >
+                <strong>{name}</strong>
+                <span class="muted">{line}</span>
+            </summary>
+            <div class="pile-cards">
+                <For
+                    each=move || members.get()
+                    key=|id| *id
+                    children=move |id| view! { <DeskCard state id /> }
+                />
+            </div>
+        </details>
+    }
+}
+
+/// The monsters and NPCs the DM runs.
+#[component]
+fn Cast(state: RwSignal<AppState>, table: Memo<Table>) -> impl IntoView {
+    let ids = Memo::new(move |_| table.with(|table| table.cast.clone()));
     let some = Memo::new(move |_| ids.with(|ids| !ids.is_empty()));
     move || {
         some.get().then(|| {
             view! {
                 <section class="pile">
-                    <h2>{title}</h2>
-                    {(pile == Pile::Cast).then(|| view! { <ClearFallen state /> })}
+                    <h2>"Monsters and NPCs"</h2>
+                    <ClearFallen state />
                     <div class="pile-cards">
                         <For
                             each=move || ids.get()
