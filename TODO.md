@@ -8,10 +8,7 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Layered sources**
-   - Load packs beside the shipped SRD instead of replacing it; one broken pack must
-     not take the rest down.
-2. **Homebrew packs** (`CONTENT-8`)
+1. **Homebrew packs** (`CONTENT-8`)
    - Settle the file format first. Classes and items, replacing an SRD entry (the Ring
      of Protection with its bonus), and entries only the DM can see.
 

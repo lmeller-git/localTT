@@ -1,7 +1,12 @@
 //! The runtime `ReferenceSource` over N snapshots
 //! (`docs/architecture.md` section 8).
 
-use std::{collections::BTreeSet, fs, path::PathBuf};
+use std::{
+    collections::BTreeSet,
+    fs,
+    io,
+    path::{Path, PathBuf},
+};
 
 use localtt_core::types::{Namespace, RefId};
 use localtt_engine::content::{
@@ -29,6 +34,31 @@ struct LoadedSource {
     summaries: Vec<ContentSummary>,
     /// Validated alias table.
     aliases: AliasTable,
+}
+
+impl LoadedSource {
+    /// Reads a snapshot's names and validates its alias table.
+    fn index(reader: Box<dyn SnapshotReader>) -> Result<Self, ContentFault> {
+        let provenance = reader.provenance().clone();
+        let summaries = reader.summaries()?;
+        let live: BTreeSet<RefId> = summaries.iter().map(|summary| summary.id.clone()).collect();
+        let aliases = AliasTable::new(reader.aliases()?, &live, &provenance.namespace)?;
+        Ok(Self {
+            reader,
+            provenance,
+            summaries,
+            aliases,
+        })
+    }
+}
+
+/// A source that [`IndexedSources::layered`] left out, and why.
+#[derive(Clone, Debug)]
+pub struct SkippedSource {
+    /// The directory that did not load.
+    pub path: PathBuf,
+    /// What is wrong with it.
+    pub fault: ContentFault,
 }
 
 /// The runtime [`ReferenceSource`]: N loaded snapshots composed by namespace.
@@ -64,44 +94,10 @@ impl IndexedSources {
         }
         let mut readers: Vec<Box<dyn SnapshotReader>> = Vec::new();
         for root in roots {
-            if !root.is_dir() {
-                return Err(ContentFault::Unavailable {
-                    message: format!("{}: not a directory", root.display()),
-                });
-            }
-            let dir = fs::read_dir(root).map_err(|error| ContentFault::Unavailable {
-                message: format!("{}: {error}", root.display()),
-            })?;
-            let mut names = Vec::new();
-            for item in dir {
-                let item = item.map_err(|error| ContentFault::Unavailable {
-                    message: format!("{}: {error}", root.display()),
-                })?;
-                names.push(item.file_name());
-            }
-            names.sort();
-            for name in names {
-                let Some(name) = name.to_str() else {
-                    continue;
-                };
-                if !is_load_candidate(name) {
-                    continue;
+            for name in directory_names(root)? {
+                if is_load_candidate(&name) {
+                    readers.push(Box::new(open_namespace(root, &name)?));
                 }
-                let namespace_dir = root.join(name);
-                if !namespace_dir.is_dir() {
-                    continue;
-                }
-                let snapshot = DirSnapshot::open(&namespace_dir)?;
-                if snapshot.provenance().namespace.as_str() != name {
-                    return Err(ContentFault::Corrupt {
-                        message: format!(
-                            "{}: directory name disagrees with provenance namespace {}",
-                            namespace_dir.display(),
-                            snapshot.provenance().namespace
-                        ),
-                    });
-                }
-                readers.push(Box::new(snapshot));
             }
         }
         if readers.is_empty() {
@@ -111,6 +107,57 @@ impl IndexedSources {
             });
         }
         Self::from_readers(readers)
+    }
+
+    /// Layers the namespaces of `user` over those of `shipped`, leaving out
+    /// what does not load instead of failing.
+    ///
+    /// A namespace in `user` takes the place of the shipped one with the same
+    /// name; while it does not load, the shipped one stays. Every entry in
+    /// `user` is read once here, because a damaged body would otherwise fail
+    /// each search across all sources later.
+    ///
+    /// Returns the sources, possibly none, and what was left out. That includes
+    /// directories in `user` whose name is not a namespace, but not backups
+    /// (`*.bak`, `*.tmp`, `*.old`) and hidden directories.
+    #[must_use]
+    #[inline]
+    pub fn layered(shipped: &Path, user: &Path) -> (Self, Vec<SkippedSource>) {
+        let mut skipped = Vec::new();
+        let mut own = Vec::new();
+        for name in names_or_skip(user, &mut skipped) {
+            if is_backup(&name) || name.starts_with('.') {
+                continue;
+            }
+            match load_checked(user, &name) {
+                Ok(source) => own.push(source),
+                Err(fault) => skipped.push(SkippedSource {
+                    path: user.join(name),
+                    fault,
+                }),
+            }
+        }
+
+        let mut sources = Vec::new();
+        for name in names_or_skip(shipped, &mut skipped) {
+            let replaced = own
+                .iter()
+                .any(|source| source.provenance.namespace.as_str() == name);
+            if replaced || !is_load_candidate(&name) {
+                continue;
+            }
+            let opened = open_namespace(shipped, &name)
+                .and_then(|snapshot| LoadedSource::index(Box::new(snapshot)));
+            match opened {
+                Ok(source) => sources.push(source),
+                Err(fault) => skipped.push(SkippedSource {
+                    path: shipped.join(name),
+                    fault,
+                }),
+            }
+        }
+        sources.append(&mut own);
+        (Self { sources }, skipped)
     }
 
     /// Composes already-open readers, running the same composition checks as
@@ -125,22 +172,11 @@ impl IndexedSources {
         let mut sources = Vec::with_capacity(readers.len());
         let mut namespaces = BTreeSet::new();
         for reader in readers {
-            let provenance = reader.provenance().clone();
-            if !namespaces.insert(provenance.namespace.clone()) {
-                return Err(ContentFault::NamespaceConflict {
-                    namespace: provenance.namespace,
-                });
+            let namespace = reader.provenance().namespace.clone();
+            if !namespaces.insert(namespace.clone()) {
+                return Err(ContentFault::NamespaceConflict { namespace });
             }
-            let summaries = reader.summaries()?;
-            let live: BTreeSet<RefId> =
-                summaries.iter().map(|summary| summary.id.clone()).collect();
-            let aliases = AliasTable::new(reader.aliases()?, &live, &provenance.namespace)?;
-            sources.push(LoadedSource {
-                reader,
-                provenance,
-                summaries,
-                aliases,
-            });
+            sources.push(LoadedSource::index(reader)?);
         }
         Ok(Self { sources })
     }
@@ -260,13 +296,82 @@ fn name_tier(name: &str, needle: &str) -> Option<u8> {
     }
 }
 
-/// True when a directory name is a load candidate: a valid namespace and not a
-/// backup copy (`*.bak`, `*.tmp`, `*.old`).
-fn is_load_candidate(name: &str) -> bool {
-    if name.ends_with(".bak") || name.ends_with(".tmp") || name.ends_with(".old") {
-        return false;
+/// The names of the directories in `root`, ascending. A name that is not UTF-8
+/// cannot be a namespace and is left out.
+fn directory_names(root: &Path) -> Result<Vec<String>, ContentFault> {
+    if !root.is_dir() {
+        return Err(ContentFault::Unavailable {
+            message: format!("{}: not a directory", root.display()),
+        });
     }
-    Namespace::parse(name).is_ok()
+    let unreadable = |error: io::Error| ContentFault::Unavailable {
+        message: format!("{}: {error}", root.display()),
+    };
+    let mut names = Vec::new();
+    for item in fs::read_dir(root).map_err(unreadable)? {
+        let item = item.map_err(unreadable)?;
+        if item.path().is_dir()
+            && let Ok(name) = item.file_name().into_string()
+        {
+            names.push(name);
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+/// [`directory_names`], or none with the root recorded as skipped.
+fn names_or_skip(root: &Path, skipped: &mut Vec<SkippedSource>) -> Vec<String> {
+    directory_names(root).unwrap_or_else(|fault| {
+        skipped.push(SkippedSource {
+            path: root.to_path_buf(),
+            fault,
+        });
+        Vec::new()
+    })
+}
+
+/// Opens the snapshot in `root/name`, whose namespace must be `name`.
+fn open_namespace(root: &Path, name: &str) -> Result<DirSnapshot, ContentFault> {
+    let dir = root.join(name);
+    let snapshot = DirSnapshot::open(&dir)?;
+    let namespace = &snapshot.provenance().namespace;
+    if namespace.as_str() != name {
+        return Err(ContentFault::Corrupt {
+            message: format!(
+                "{}: directory name disagrees with provenance namespace {namespace}",
+                dir.display(),
+            ),
+        });
+    }
+    Ok(snapshot)
+}
+
+/// Opens the namespace in `root/name` and reads every entry once.
+fn load_checked(root: &Path, name: &str) -> Result<LoadedSource, ContentFault> {
+    if Namespace::parse(name).is_err() {
+        return Err(ContentFault::Corrupt {
+            message: format!("{name:?} is not a namespace, such as pack.mytome"),
+        });
+    }
+    let source = LoadedSource::index(Box::new(open_namespace(root, name)?))?;
+    for summary in &source.summaries {
+        source.reader.entry(&summary.id)?;
+    }
+    Ok(source)
+}
+
+/// True for a backup copy (`*.bak`, `*.tmp`, `*.old`).
+fn is_backup(name: &str) -> bool {
+    [".bak", ".tmp", ".old"]
+        .iter()
+        .any(|suffix| name.ends_with(suffix))
+}
+
+/// True when a directory name is a load candidate: a valid namespace and not a
+/// backup copy.
+fn is_load_candidate(name: &str) -> bool {
+    !is_backup(name) && Namespace::parse(name).is_ok()
 }
 
 impl ReferenceSource for IndexedSources {

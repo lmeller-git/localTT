@@ -588,6 +588,98 @@ fn ids_of(hits: Vec<ContentSummary>) -> Vec<String> {
         .collect()
 }
 
+/// The namespaces of a source, in load order.
+fn namespaces(source: &dyn ReferenceSource) -> Vec<String> {
+    source
+        .sources()
+        .iter()
+        .map(|provenance| provenance.namespace.to_string())
+        .collect()
+}
+
+/// A shipped root with the fixture namespace, and an empty user root.
+fn layers() -> (TempDir, TempDir) {
+    let shipped = TempDir::new().expect("a temp dir");
+    write_source(shipped.path(), &fixture_snapshot(Vec::new())).expect("the snapshot writes");
+    (shipped, TempDir::new().expect("a temp dir"))
+}
+
+#[test]
+fn a_pack_is_layered_beside_the_shipped_source() {
+    let (shipped, user) = layers();
+    write_source(user.path(), &other_namespace_snapshot()).expect("the pack writes");
+
+    let (source, skipped) = IndexedSources::layered(shipped.path(), user.path());
+
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(namespaces(&source), ["fixture", "pack.other"]);
+    for id in ["fixture:spell/shield", "pack.other:spell/shield"] {
+        assert!(source.get(&ref_id(id)).expect("a lookup").is_some(), "{id}");
+    }
+}
+
+#[test]
+fn a_user_namespace_replaces_the_shipped_one_unless_it_is_broken() {
+    let (shipped, user) = layers();
+    let mut own = fixture_snapshot(Vec::new());
+    own.entries.truncate(1);
+    let kept = own.entries[0].id.clone();
+    write_source(user.path(), &own).expect("the snapshot writes");
+
+    let (source, skipped) = IndexedSources::layered(shipped.path(), user.path());
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(namespaces(&source), ["fixture"]);
+    assert!(source.get(&kept).expect("a lookup").is_some());
+    assert!(
+        source
+            .get(&ref_id("fixture:rule/cover"))
+            .expect("a lookup")
+            .is_none(),
+        "the two are not merged"
+    );
+
+    fs::write(user.path().join("fixture/index.json"), "{").expect("a broken index");
+    let (source, skipped) = IndexedSources::layered(shipped.path(), user.path());
+    assert_eq!(skipped.len(), 1);
+    assert!(
+        source
+            .get(&ref_id("fixture:rule/cover"))
+            .expect("a lookup")
+            .is_some(),
+        "the shipped source is back"
+    );
+}
+
+#[test]
+fn a_pack_with_a_damaged_entry_is_left_out_and_search_keeps_working() {
+    let (shipped, user) = layers();
+    write_source(user.path(), &other_namespace_snapshot()).expect("the pack writes");
+    fs::write(user.path().join("pack.other/entries.jsonl"), "{}\n").expect("a damaged body");
+
+    let (source, skipped) = IndexedSources::layered(shipped.path(), user.path());
+
+    assert_eq!(namespaces(&source), ["fixture"]);
+    assert_eq!(skipped.len(), 1);
+    assert!(skipped[0].path.ends_with("pack.other"));
+    assert!(matches!(skipped[0].fault, ContentFault::Corrupt { .. }));
+    assert!(!search_ids(&source, "shield", &[], 10).is_empty());
+}
+
+#[test]
+fn a_misnamed_directory_is_reported_and_backups_are_not() {
+    let (shipped, user) = layers();
+    for name in ["My Pack", "pack.other.bak", ".git"] {
+        fs::create_dir_all(user.path().join(name)).expect("a directory");
+    }
+    fs::write(user.path().join("notes.txt"), "a file").expect("a file");
+
+    let (source, skipped) = IndexedSources::layered(shipped.path(), user.path());
+
+    assert_eq!(namespaces(&source), ["fixture"]);
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert!(skipped[0].path.ends_with("My Pack"));
+}
+
 fn autocomplete_ids(
     source: &dyn ReferenceSource,
     text: &str,
