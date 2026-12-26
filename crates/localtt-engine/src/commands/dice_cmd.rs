@@ -16,7 +16,7 @@ use localtt_core::types::{
 
 use super::{CommandEnv, Event, RollSpec, Transition, cap_feed, load_statblock};
 use crate::{
-    content::materialize_item_content,
+    content::materialize_content,
     dice::{self, RollPlan, TermPlan},
     error::EngineError,
     rules::{self, RulesContext},
@@ -74,7 +74,7 @@ pub(super) fn roll_command(
                 });
             };
             let statblock = load_statblock(state, id, None)?;
-            let content = materialize_item_content(&statblock, env.reference())?;
+            let content = materialize_content(&statblock, env.reference())?;
             let ctx = RulesContext {
                 now: state.campaign().clock.now_s,
                 content: &content,

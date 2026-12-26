@@ -27,7 +27,7 @@ use super::{
     one_upsert,
     stamp,
 };
-use crate::{error::EngineError, rules, state::WorkingSet};
+use crate::{content::materialize_content, error::EngineError, rules, state::WorkingSet};
 
 /// The longest entity name, in characters after trimming.
 const MAX_ENTITY_NAME: usize = 200;
@@ -136,7 +136,9 @@ pub(super) fn edit_statblock_command(
     let before = statblock.clone();
     apply_edit(&mut statblock.body, edit);
     if edit.levels.is_some() {
-        rules::follow_class_lines(&before, &mut statblock);
+        let content_before = materialize_content(&before, env.reference())?;
+        let content_after = materialize_content(&statblock, env.reference())?;
+        rules::follow_class_lines(&before, &content_before, &mut statblock, &content_after);
     }
     if statblock.body == before.body {
         return Ok(Transition::empty());
@@ -468,7 +470,7 @@ mod tests {
     use super::*;
     use crate::{
         commands::{Command, apply},
-        content::{EmptyReference, ReferenceSource},
+        content::{ReferenceSource, test_classes::TestClasses},
         dice::RollPlan,
         ports::store::CampaignSnapshot,
         state::LoadedCampaign,
@@ -484,7 +486,7 @@ mod tests {
         }
 
         fn reference(&self) -> &dyn ReferenceSource {
-            &EmptyReference
+            &TestClasses
         }
 
         fn roll(&mut self, _plan: &RollPlan) -> Result<DiceResult, EngineError> {

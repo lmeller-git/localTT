@@ -4,7 +4,7 @@ use localtt_core::types::{AnyEntity, EntityId, FeedEntryId, PlayerId};
 
 use crate::{
     authz::{self, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
-    content::{ReferenceSource, materialize_item_content},
+    content::{ReferenceSource, materialize_content},
     error::EngineError,
     rules::{self, DerivedSheet, RulesContext},
     state::WorkingSet,
@@ -144,7 +144,7 @@ pub fn derived_sheet(
             reason: format!("entity {id} is not a statblock"),
         });
     };
-    let content = materialize_item_content(statblock, reference)?;
+    let content = materialize_content(statblock, reference)?;
     let sheet = rules::derive(
         statblock,
         &RulesContext {

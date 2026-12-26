@@ -3,8 +3,9 @@
 //! This is the frozen client contract for the U4 unit; it is green and must
 //! keep compiling unchanged as the engine evolves.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::PathBuf};
 
+use localtt_adapter::reference::{IndexedSources, SHIPPED_DATA_ROOT};
 use localtt_core::{
     builders::{
         StatblockBuilder,
@@ -50,7 +51,7 @@ use localtt_core::{
     },
 };
 use localtt_engine::{
-    content::{ContentData, ContentEntry, ContentKind, Provenance},
+    content::{ContentData, ContentEntry, ContentKind, Provenance, ReferenceSource},
     error::{ElementRef, WarningCode},
     rules::{
         ContributionOp,
@@ -68,6 +69,20 @@ use localtt_engine::{
     },
 };
 use localtt_integration::fixtures;
+
+/// The shipped class entries, by id.
+fn shipped_classes() -> BTreeMap<RefId, ContentEntry> {
+    let source = IndexedSources::from_dirs(&[PathBuf::from(SHIPPED_DATA_ROOT)])
+        .expect("the shipped snapshot loads");
+    ["cleric", "fighter", "warlock", "wizard"]
+        .into_iter()
+        .map(|class| {
+            let id = ref_id(&format!("srd2014:class/{class}")).expect("a literal reference");
+            let entry = source.get(&id).expect("a lookup").expect("a shipped class");
+            (id, entry)
+        })
+        .collect()
+}
 
 /// A context over a materialized content map, at campaign second 0.
 fn context(content: &BTreeMap<RefId, ContentEntry>) -> RulesContext<'_> {
@@ -214,10 +229,10 @@ fn status(name: &str, duration: StatusDuration, modifiers: Vec<Modifier>) -> Sta
 #[test]
 fn the_wizard_derives_the_printed_sheet_values() {
     // Arrange: the golden wizard and an empty content map; her sheet needs no
-    // content lookup to derive.
+    // item lookup to derive.
     let party = fixtures::party();
     let aria = fixtures::golden_wizard(party.player);
-    let content = BTreeMap::new();
+    let content = shipped_classes();
 
     // Act: derive the sheet.
     let sheet = derive(&aria, &context(&content));
@@ -290,13 +305,13 @@ fn an_override_wins_and_the_computed_value_stays_visible() {
 #[test]
 fn spell_slot_maxima_and_hit_dice_follow_the_class_tables() {
     let party = fixtures::party();
-    let empty = BTreeMap::new();
+    let classes = shipped_classes();
 
     // Aria: a level-5 full caster, d6 hit dice, and a tracked 3rd-level slot
     // whose constant maximum derives as-is.
     let aria = fixtures::golden_wizard(party.player);
     let slot3 = aria.body.resources[0].id;
-    let sheet = derive(&aria, &context(&empty));
+    let sheet = derive(&aria, &context(&classes));
     assert_eq!(sheet.slots.spell, BTreeMap::from([(1, 4), (2, 3), (3, 2)]));
     assert_eq!(sheet.slots.pact, None);
     assert_eq!(sheet.hit_dice, BTreeMap::from([(6, 5)]));
@@ -305,7 +320,7 @@ fn spell_slot_maxima_and_hit_dice_follow_the_class_tables() {
     // Borin: a non-caster with one Second Wind use.
     let borin = fixtures::golden_fighter(party.player);
     let second_wind = borin.body.resources[0].id;
-    let sheet = derive(&borin, &context(&empty));
+    let sheet = derive(&borin, &context(&classes));
     assert_eq!(sheet.slots.spell, BTreeMap::new());
     assert_eq!(sheet.slots.pact, None);
     assert_eq!(sheet.hit_dice, BTreeMap::from([(10, 3)]));
@@ -313,21 +328,21 @@ fn spell_slot_maxima_and_hit_dice_follow_the_class_tables() {
 
     // Lyra: Pact Magic is separate from the multiclass spell table.
     let lyra = fixtures::golden_warlock(party.player);
-    let sheet = derive(&lyra, &context(&empty));
+    let sheet = derive(&lyra, &context(&classes));
     assert_eq!(sheet.slots.spell, BTreeMap::new());
     assert_eq!(sheet.slots.pact, Some(PactSlots { level: 1, count: 2 }));
     assert_eq!(sheet.hit_dice, BTreeMap::from([(8, 2)]));
 
     // Mira: wizard 3 / cleric 2 combines to caster level 5.
     let mira = fixtures::golden_multiclass(party.player);
-    let sheet = derive(&mira, &context(&empty));
+    let sheet = derive(&mira, &context(&classes));
     assert_eq!(sheet.slots.spell, BTreeMap::from([(1, 4), (2, 3), (3, 2)]));
     assert_eq!(sheet.hit_dice, BTreeMap::from([(6, 3), (8, 2)]));
 
     // A creature gets its proficiency bonus from the challenge rating and has
     // no class-derived slots or hit dice.
     let goblin = fixtures::goblin(party.player);
-    let sheet = derive(&goblin, &context(&empty));
+    let sheet = derive(&goblin, &context(&classes));
     assert_eq!(effective_int(&sheet, "proficiency_bonus"), 2);
     assert_eq!(sheet.slots.spell, BTreeMap::new());
     assert_eq!(sheet.slots.pact, None);
@@ -889,7 +904,7 @@ fn unresolved_item_references_warn_and_contribute_nothing() {
     assert_eq!(effective_int(&sheet, "ac"), 12);
 
     // Act: derive with the referenced entry materialized.
-    let mut content = BTreeMap::new();
+    let mut content = shipped_classes();
     let mut embedded = inline_item(
         "Ring of Protection",
         ItemKind::Wondrous,
@@ -926,7 +941,7 @@ fn unresolved_item_references_warn_and_contribute_nothing() {
 
 #[test]
 fn unmodeled_classes_warn_and_unevaluable_maxima_stay_none() {
-    // Arrange: a bard (not in the static class tables) and a class-level max.
+    // Arrange: a bard (without class data) and a class-level max.
     let owner = PlayerId::new();
     let mut bard = hero(EntityId::new(), owner, Abilities::all(10));
     bard.body.levels.push(localtt_core::types::ClassLevel {

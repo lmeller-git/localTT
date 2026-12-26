@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::reference::aliases::AliasTable;
 
 /// The current on-disk snapshot version; a newer file is refused at load.
-pub const CURRENT_SNAPSHOT_VERSION: u32 = 1;
+pub const CURRENT_SNAPSHOT_VERSION: u32 = 2;
 
 /// What an import produced.
 ///
