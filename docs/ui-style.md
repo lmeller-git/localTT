@@ -48,6 +48,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - Hit points are always a bar plus the number; the bar turns red at half. Statuses are chips: a dashed border means concentration, struck through means the time ran out.
 - Editing happens in place: the form opens on the document itself. A note is replaced by its form; a sheet stays usable below it. Unsaved page text survives opening another document.
 - **Rolling:** a number that rolls when clicked keeps its place and look and gets a dotted underline (`button.roll`); there is no separate dice button. The result lies on the page as a slip (`RollSlip`) with every die. The slip lets clicks through and fades after a few seconds; the feed keeps the roll. A person who may not write to a sheet sees the plain number.
+- Giving sits where the thing is: under "Edit or give" on an inventory line and "Give coins" below the purse, only when someone can receive it. The DM picks a sheet, a player picks a player. It is in both views, because players do it on paper too.
 - Sharing sits on the document itself, one row per player with the access spelled out. Only the owner and the DM see it.
 - Deleting takes a second click on a question that names what goes. Offer bulk deletion only for creatures outside the battle.
 - Do not show a control that implies state the engine does not keep. If the app only counts, label it as counting ("Spend 1", not "Cast").

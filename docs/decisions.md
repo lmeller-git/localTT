@@ -1350,6 +1350,12 @@ Design and rationale: the approved content design; the as-built pipeline is in
   entry. The browser sends the initiative roll of a hidden creature to the DM only.
   The clock is shared and still moves when the round wraps; delaying it for players
   would show wrong status times. -- Accepted (2026-12-26).
+- **ENG-72: a gift between players goes to a character the recipient owns, and the DM can
+  make a player the owner.** -- Players cannot see each other's sheets, so they pick a
+  player and the engine picks the character (`ENG-36`). A sheet the DM made and shared
+  for editing is not that player's, and guessing among editable sheets could put a gift
+  on the wrong one. The share panel therefore offers "Make owner" to the DM, who keeps
+  full access and can take the sheet back. -- Accepted (2026-12-26).
 - **DATA-15: schema `1.3` gives every box of the printed sheet its own field.** --
   Experience joins `Identity`, armor and weapon proficiencies join `Proficiencies`, and
   `Biography` holds the personality, appearance and story boxes. All are additive and

@@ -9,6 +9,7 @@ pub mod combat;
 pub mod commands;
 pub mod editing;
 pub mod format;
+pub mod giving;
 pub mod trackers;
 pub mod url;
 

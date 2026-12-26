@@ -260,6 +260,19 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
         .set_window_size(DESKTOP.width(), DESKTOP.height())
         .await?;
 
+    browser
+        .click("[data-testid='inventory-edit'] summary")
+        .await?;
+    browser.click("[data-testid='coins-give'] summary").await?;
+    for size in [DESKTOP, MOBILE] {
+        scenario
+            .capture_scrolled(browser, "giving", size, "[data-testid='coins']")
+            .await?;
+    }
+    browser
+        .set_window_size(DESKTOP.width(), DESKTOP.height())
+        .await?;
+
     browser.click("[data-testid='edit-button']").await?;
     browser
         .click("[data-testid='sheet-edit-form'] summary")

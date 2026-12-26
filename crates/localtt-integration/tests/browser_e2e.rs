@@ -60,6 +60,16 @@ async fn browser_shares_a_handout() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_gives_items_and_coins() {
+    let mut journey = Journey::start("browser-giving", "Browser Giving")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = giving(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_hides_an_ambush() {
     let mut journey = Journey::start("browser-ambush", "Browser Ambush")
         .await
@@ -427,6 +437,119 @@ async fn invite_bea(dm: &Browser) -> anyhow::Result<String> {
         .await
         .context("the roster panel closes")?;
     Ok(invite_url)
+}
+
+/// The DM hands loot to a character, and its player takes more from a shared
+/// sheet in a second browser.
+async fn giving(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
+    let mut player = Browser::launch(journey.server().base_url()).await?;
+    let result = give_and_take(dm, &player, &invite_url).await;
+    if result.is_err() {
+        player.capture_failure("browser-giving-player").await;
+    }
+    let shutdown = player.shutdown().await;
+    result?;
+    shutdown
+}
+
+async fn give_and_take(dm: &Browser, player: &Browser, invite_url: &str) -> anyhow::Result<()> {
+    let item = "[data-testid='inventory-section']";
+    let coins = "[data-testid='coins']";
+    let open = async |browser: &Browser, name: &str| -> anyhow::Result<()> {
+        browser
+            .click_text("[data-testid='entity-row']", name)
+            .await?;
+        browser
+            .wait_text("[data-testid='entity-name']", name)
+            .await?;
+        Ok(())
+    };
+    flows::add_paper_player(dm, "Aria", "12", "20", "11").await?;
+    flows::add_paper_player(dm, "Chest", "10", "10", "10").await?;
+
+    // Aria becomes Bea's own; the chest is only shared.
+    open(dm, "Aria").await?;
+    dm.click("[data-testid='share-summary']").await?;
+    dm.click("[data-testid='share-make-owner']").await?;
+    dm.wait_text("[data-testid='share-owner']", "Bea owns this")
+        .await
+        .context("the DM sees whose sheet it is")?;
+    let aria = dm
+        .optional_attr("[data-testid='entity-detail']", "data-entity-id")
+        .await?
+        .context("the sheet exposes its id")?;
+    open(dm, "Chest").await?;
+    dm.click("[data-testid='share-summary']").await?;
+    dm.click("[data-testid='share-write']").await?;
+    dm.wait_idle().await?;
+
+    dm.click("[data-testid='edit-button']").await?;
+    dm.fill("[data-testid='edit-gp']", "15").await?;
+    dm.click("[data-testid='edit-save']").await?;
+    dm.wait_text(coins, "15").await?;
+    dm.wait_idle().await?;
+    dm.fill("[data-testid='inventory-item-name']", "Silk Rope")
+        .await?;
+    dm.fill("[data-testid='inventory-item-qty']", "3").await?;
+    dm.click("[data-testid='inventory-add-button']").await?;
+    dm.wait_text(item, "x3").await?;
+    dm.wait_idle().await?;
+
+    // The DM names the sheet.
+    dm.click("[data-testid='inventory-edit'] summary").await?;
+    dm.fill("[data-testid='item-give-qty']", "2").await?;
+    dm.select_value("[data-testid='item-give'] [data-testid='give-to']", &aria)
+        .await?;
+    dm.click("[data-testid='item-give-button']").await?;
+    dm.wait_text(item, "x1")
+        .await
+        .context("the given ropes leave the chest")?;
+    dm.wait_idle().await?;
+    dm.click("[data-testid='coins-give'] summary").await?;
+    dm.fill("[data-testid='give-gp']", "5").await?;
+    dm.select_value("[data-testid='coins-give'] [data-testid='give-to']", &aria)
+        .await?;
+    dm.click("[data-testid='coins-give-button']").await?;
+    dm.wait_text(coins, "10").await?;
+
+    player.open(invite_url).await?;
+    player
+        .wait_attr("[data-testid='shell']", "data-state", "ready")
+        .await?;
+    open(player, "Aria").await?;
+    player
+        .wait_text(item, "x2")
+        .await
+        .context("the ropes reach the character")?;
+    player.wait_text(coins, "5").await?;
+    ensure!(
+        player.count("[data-testid='coins-give']").await? == 0,
+        "a gift form shows without another player to give to"
+    );
+
+    // Bea takes the rest; it lands on the character Bea owns.
+    open(player, "Chest").await?;
+    player
+        .click("[data-testid='inventory-edit'] summary")
+        .await?;
+    player
+        .wait_text("[data-testid='item-give']", "Bea (you)")
+        .await?;
+    player.click("[data-testid='item-give-button']").await?;
+    player
+        .wait_count("[data-testid='inventory-row']", 0)
+        .await
+        .context("the last rope leaves the chest")?;
+    player.wait_idle().await?;
+    open(player, "Aria").await?;
+    player
+        .wait_count("[data-testid='inventory-row']", 2)
+        .await
+        .context("the rope reaches the player's character")?;
+    Ok(())
 }
 
 /// The DM hides goblins in the order; a player in a second browser sees none of
