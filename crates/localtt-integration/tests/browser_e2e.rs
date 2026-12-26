@@ -70,6 +70,16 @@ async fn browser_gives_items_and_coins() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_keeps_an_item_unidentified() {
+    let mut journey = Journey::start("browser-unidentified", "Browser Unidentified")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = unidentified(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_picks_and_writes_a_class() {
     let mut journey = Journey::start("browser-class", "Browser Class")
         .await
@@ -559,6 +569,97 @@ async fn give_and_take(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
         .wait_count("[data-testid='inventory-row']", 2)
         .await
         .context("the rope reaches the player's character")?;
+    Ok(())
+}
+
+/// The DM adds a wand nobody has identified; its player uses it in a second
+/// browser under its plain name until the DM reveals it.
+async fn unidentified(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
+    let mut player = Browser::launch(journey.server().base_url()).await?;
+    let result = reveal_a_wand(dm, &player, &invite_url).await;
+    if result.is_err() {
+        player.capture_failure("browser-unidentified-player").await;
+    }
+    let shutdown = player.shutdown().await;
+    result?;
+    shutdown
+}
+
+async fn reveal_a_wand(dm: &Browser, player: &Browser, invite_url: &str) -> anyhow::Result<()> {
+    let items = "[data-testid='inventory-section']";
+    flows::add_paper_player(dm, "Aria", "12", "20", "11").await?;
+    dm.click_text("[data-testid='entity-row']", "Aria").await?;
+    dm.wait_text("[data-testid='entity-name']", "Aria").await?;
+    dm.click("[data-testid='share-summary']").await?;
+    dm.click("[data-testid='share-make-owner']").await?;
+    dm.wait_text("[data-testid='share-owner']", "Bea owns this")
+        .await?;
+    dm.wait_idle().await?;
+
+    dm.fill("[data-testid='item-search']", "wand of fire")
+        .await?;
+    dm.click("[data-testid='item-search-button']").await?;
+    dm.click_text("[data-testid='item-hit']", "Wand of Fire")
+        .await?;
+    dm.click("[data-testid='inventory-item-unidentified']")
+        .await?;
+    dm.fill("[data-testid='inventory-look-name']", "Plain stick")
+        .await?;
+    dm.fill("[data-testid='inventory-look-text']", "It feels warm.")
+        .await?;
+    dm.click("[data-testid='inventory-add-button']").await?;
+    dm.wait_text(items, "Players see: Plain stick")
+        .await
+        .context("the DM sees both names")?;
+    dm.wait_text(items, "Wand of Fire").await?;
+    dm.wait_idle().await?;
+
+    player.open(invite_url).await?;
+    player
+        .wait_attr("[data-testid='shell']", "data-state", "ready")
+        .await?;
+    player
+        .click_text("[data-testid='entity-row']", "Aria")
+        .await?;
+    player.wait_text(items, "Plain stick").await?;
+    player
+        .wait_text(items, "It feels warm.")
+        .await
+        .context("the player sees how it looks")?;
+    ensure!(
+        !player.text("body").await?.contains("Wand of Fire"),
+        "the real name shows"
+    );
+    for hidden in ["inventory-identify", "inventory-item-unidentified"] {
+        ensure!(
+            player.count(&format!("[data-testid='{hidden}']")).await? == 0,
+            "a player has the control {hidden}"
+        );
+    }
+
+    // Using it changes the entry and keeps the secret.
+    player
+        .click("[data-testid='inventory-edit'] summary")
+        .await?;
+    player
+        .select_value("[data-testid='inventory-edit-state']", "equipped")
+        .await?;
+    player.click("[data-testid='inventory-edit-apply']").await?;
+    player.wait_text(items, "x1 / equipped").await?;
+    dm.wait_text(items, "x1 / equipped").await?;
+    dm.wait_text(items, "Players see: Plain stick").await?;
+    dm.wait_idle().await?;
+
+    dm.click("[data-testid='inventory-identify']").await?;
+    player
+        .wait_text(items, "Wand of Fire")
+        .await
+        .context("the player learns what it is")?;
+    dm.wait_count("[data-testid='inventory-unidentified']", 0)
+        .await?;
     Ok(())
 }
 

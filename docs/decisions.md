@@ -1383,6 +1383,13 @@ Design and rationale: the approved content design; the as-built pipeline is in
   the class", so a corrected class entry still reaches every sheet. The form offers
   matching classes while typing but never requires one: a known name counts either way.
   -- Accepted (2026-12-26).
+- **ENG-75: an inventory entry can hide what it is from players (schema `1.7`).** --
+  The entry keeps the real item and a look (name and text). Every view but the DM's gets
+  the look as a plain item, so the browser has nothing to leak and no mark to notice. The
+  rules label with the look for everyone, because rolls land in a shared feed, and drop
+  the modifier notes of such an item. Setting a look and `IdentifyItem` are for the DM.
+  Trading keeps the look. An older client's edits only touch quantity, state, attunement
+  and notes, so they cannot overwrite the hidden item. -- Accepted (2026-12-26).
 - **ENG-74: a bonus can combine conditions with all, any and not (schema `1.6`).** --
   A ring worn and attuned needs both, and two modifiers cannot stand in for "or"
   because their bonuses would add up. A `Custom` condition stays unknown inside a

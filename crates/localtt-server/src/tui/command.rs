@@ -343,6 +343,7 @@ pub(super) fn parse(
                 attuned: false,
                 notes: String::new(),
                 expected_rev: None,
+                unidentified: None,
             })
         }
         PromptKind::EditItem => {

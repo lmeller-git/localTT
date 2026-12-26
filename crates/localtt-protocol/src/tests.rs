@@ -31,6 +31,7 @@ use localtt_core::{
         InventoryEntryId,
         InventoryItem,
         ItemKind,
+        ItemLook,
         ItemState,
         KnownStat,
         Namespace,
@@ -252,6 +253,7 @@ fn command_golden_json_covers_every_variant() {
             attuned: true,
             notes: "belt".to_owned(),
             expected_rev: Some(3),
+            unidentified: None,
         },
         json!({
             "type": "add_inventory_item",
@@ -263,6 +265,14 @@ fn command_golden_json_covers_every_variant() {
             "notes": "belt",
             "expected_rev": 3
         }),
+    );
+    assert_command_json(
+        CommandDto::IdentifyItem {
+            entity,
+            entry: entry_id(),
+            expected_rev: None,
+        },
+        json!({"type": "identify_item", "entity": entity, "entry": entry_id()}),
     );
     assert_command_json(
         CommandDto::EditInventoryItem {
@@ -911,6 +921,7 @@ fn every_known_command_maps_to_its_engine_variant() {
             attuned: true,
             notes: "belt".to_owned(),
             expected_rev: Some(3),
+            unidentified: Some(look()),
         },
         Command::AddInventoryItem {
             entity,
@@ -920,6 +931,19 @@ fn every_known_command_maps_to_its_engine_variant() {
             attuned: true,
             notes: "belt".to_owned(),
             expected_rev: Some(3),
+            unidentified: Some(look()),
+        }
+    );
+    maps!(
+        CommandDto::IdentifyItem {
+            entity,
+            entry: entry_id(),
+            expected_rev: Some(2),
+        },
+        Command::IdentifyItem {
+            entity,
+            entry: entry_id(),
+            expected_rev: Some(2),
         }
     );
     maps!(
@@ -2772,4 +2796,11 @@ fn health_json_carries_the_protocol_version_and_reads_older_servers() {
     }))
     .expect("a server without the field still deserializes");
     assert_eq!(older.protocol_version, 0);
+}
+
+fn look() -> ItemLook {
+    ItemLook {
+        name: "Plain ring".to_owned(),
+        text: "It is warm.".to_owned(),
+    }
 }

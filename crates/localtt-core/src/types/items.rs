@@ -21,6 +21,33 @@ pub struct InventoryEntry {
     pub attuned: bool,
     /// Free-text notes.
     pub notes: String,
+    /// What players see instead of the item, until the DM identifies it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unidentified: Option<ItemLook>,
+}
+
+impl InventoryEntry {
+    /// The item's name as the table knows it: the look of an unidentified item,
+    /// else the item's own name.
+    #[must_use]
+    #[inline]
+    pub fn known_name(&self) -> &str {
+        match (&self.unidentified, &self.item) {
+            (Some(look), _) => &look.name,
+            (None, InventoryItem::Ref(reference)) => &reference.name,
+            (None, InventoryItem::Inline(item)) => &item.name,
+        }
+    }
+}
+
+/// What someone sees of an item without knowing what it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemLook {
+    /// A plain name, e.g. `"Plain silver ring"`.
+    pub name: String,
+    /// How it looks; may be empty.
+    #[serde(default)]
+    pub text: String,
 }
 
 /// Either a reference to pack/SRD content or a full inline definition.

@@ -4,6 +4,10 @@ replaces = "srd2014:item/ring-of-protection"
 kind = "wondrous"
 attunement = true
 
+[unidentified]
+name = "Plain silver ring"
+text = "A smooth silver band. It feels slightly warm."
+
 [[bonus]]
 to = "ac"
 add = 1

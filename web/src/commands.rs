@@ -25,6 +25,7 @@ use localtt_core::{
         InventoryEntryId,
         InventoryItem,
         ItemKind,
+        ItemLook,
         ItemState,
         PlayerId,
         Recharge,
@@ -39,6 +40,7 @@ use localtt_core::{
 };
 use localtt_protocol::{
     CommandDto,
+    ContentEntryDto,
     ContentSummaryDto,
     NewSpellDto,
     RollSpecDto,
@@ -280,6 +282,10 @@ pub struct ItemDraft {
     pub state: ItemState,
     /// The selected reference, when the name came from a content search.
     pub reference: Option<RefId>,
+    /// Whether players see only the look below.
+    pub unidentified: bool,
+    /// What players see of an unidentified item.
+    pub look: ItemLook,
 }
 
 impl Default for ItemDraft {
@@ -290,11 +296,51 @@ impl Default for ItemDraft {
             qty: "1".to_owned(),
             state: ItemState::Carried,
             reference: None,
+            unidentified: false,
+            look: ItemLook {
+                name: String::new(),
+                text: String::new(),
+            },
         }
     }
 }
 
 impl ItemDraft {
+    /// Picks a search hit. The look written for another item goes.
+    pub fn pick(&mut self, id: RefId, name: String) {
+        self.name = name;
+        self.reference = Some(id);
+        self.look = ItemDraft::default().look;
+    }
+
+    /// Fills an untouched look from what the pack of the picked `id` suggests.
+    pub fn suggest_look(&mut self, id: &RefId, entry: &ContentEntryDto) {
+        if self.reference.as_ref() == Some(id)
+            && self.look == ItemDraft::default().look
+            && let Some(look) = pack_look(&entry.ext)
+        {
+            self.look = look;
+        }
+    }
+
+    /// The look to send, when the item is not identified.
+    fn hidden_look(&self) -> Result<Option<ItemLook>, String> {
+        if !self.unidentified {
+            return Ok(None);
+        }
+        let name = self.look.name.trim();
+        if name.is_empty() {
+            return Err("write the name players see".to_owned());
+        }
+        if name.chars().count() > 120 {
+            return Err("the name players see must be at most 120 characters".to_owned());
+        }
+        Ok(Some(ItemLook {
+            name: name.to_owned(),
+            text: self.look.text.trim().to_owned(),
+        }))
+    }
+
     /// Builds an add-inventory command for `entity`.
     ///
     /// # Errors
@@ -320,8 +366,29 @@ impl ItemDraft {
             state: self.state,
             attuned: false,
             notes: String::new(),
+            unidentified: self.hidden_look()?,
             expected_rev: None,
         })
+    }
+}
+
+/// The look a pack suggests for an item, from the entry's extra facts.
+fn pack_look(ext: &Ext) -> Option<ItemLook> {
+    let facts = ext
+        .iter()
+        .find(|(namespace, _)| namespace.as_str() == "src.pack")?
+        .1;
+    serde_json::from_value(facts.get("unidentified")?.clone()).ok()
+}
+
+/// Builds the command that shows players what an item is.
+#[must_use]
+#[inline]
+pub fn identify_item_command(entity: EntityId, entry: InventoryEntryId) -> CommandDto {
+    CommandDto::IdentifyItem {
+        entity,
+        entry,
+        expected_rev: None,
     }
 }
 
@@ -937,7 +1004,7 @@ fn parse_abilities(raw: &str) -> Result<Abilities, String> {
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::RulesetId;
+    use localtt_core::types::{Namespace, RulesetId};
 
     use super::*;
 
@@ -946,6 +1013,42 @@ mod tests {
             PlayerId::new(),
             RulesetId::parse("5e-2014").expect("a valid ruleset"),
         )
+    }
+
+    #[test]
+    fn an_unidentified_item_sends_its_look_and_needs_a_name() {
+        let entity = EntityId::new();
+        let mut draft = ItemDraft {
+            name: "Ring of Protection".to_owned(),
+            unidentified: true,
+            ..ItemDraft::default()
+        };
+        assert!(draft.add_command(entity).is_err());
+
+        draft.look.name = " Plain ring ".to_owned();
+        let Ok(CommandDto::AddInventoryItem { unidentified, .. }) = draft.add_command(entity)
+        else {
+            panic!("an add command");
+        };
+        assert_eq!(unidentified.expect("a look").name, "Plain ring");
+
+        draft.unidentified = false;
+        let Ok(CommandDto::AddInventoryItem { unidentified, .. }) = draft.add_command(entity)
+        else {
+            panic!("an add command");
+        };
+        assert_eq!(unidentified, None, "an unticked box sends nothing");
+    }
+
+    #[test]
+    fn a_pack_suggests_the_look() {
+        let ext = Ext::from([(
+            Namespace::parse("src.pack").expect("a literal namespace"),
+            serde_json::json!({"unidentified": {"name": "Plain ring"}}),
+        )]);
+
+        assert_eq!(pack_look(&ext).expect("a look").name, "Plain ring");
+        assert_eq!(pack_look(&Ext::default()), None);
     }
 
     #[test]

@@ -215,6 +215,8 @@ entries only and are never satisfied by features or statuses.
 `StatusActive { name }` matches an unexpired status by name, case-insensitively;
 a timed status is expired when `now >= expires_at` but stays on the sheet (soft
 expiry). `Custom` is unmodeled, is skipped, and warns `UnmodeledCondition`.
+An entry with an `unidentified` look contributes as usual, but its labels and warnings
+name the look, and modifier notes are dropped (`ENG-75`).
 `All`, `Any` and `Not` combine conditions and nest. A `Custom` part only makes the
 whole unmodeled while the other parts leave the answer open.
 
@@ -299,6 +301,8 @@ contributions become the line's hint. The generic attack keys and their
 overrides do not feed a weapon line: a per-weapon key is out of scope. The
 damage bonus is the same ability modifier; versatile dice, damage type and
 range are copied from the weapon for display.
+
+`IdentifyItem`, and adding an entry with an `unidentified` look, are for the DM.
 
 The add-inventory command accepts a reference only when its `RefId` kind is
 `item`; any other kind is `Malformed`. A missing item entry is still accepted and
@@ -519,7 +523,7 @@ the owner; a grantee does not learn who else has access.
 | `Overrides` | `overrides` |
 | `Resources` | `resources` |
 | `Spells` | `spellcasting` |
-| `Inventory` | `inventory` |
+| `Inventory` | `inventory`; outside the DM's view an unidentified entry is replaced by its look |
 | `Attacks` | `attacks` |
 | `Features` | `features` |
 | `Statuses` | `statuses` |
@@ -581,7 +585,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 
 | Command | Requirement | Denial payload |
 |---|---|---|
-| `AdvanceClock`, `SetClock`, roster commands, `GiveHandout` | `Dm` | `entity: None` |
+| `AdvanceClock`, `SetClock`, roster commands, `GiveHandout`, `IdentifyItem`, `AddInventoryItem` with a look | `Dm` | `entity: None` |
 | `RemoveInitiative`, `ClearInitiative`, `AdvanceInitiative`, `SetInitiativeTurn` | `Dm` | `entity: None` |
 | `SetInitiative` | `Owner(entity)` | `entity: Some(id)` |
 | `CreateEntity` | `Member` | `entity: None` |

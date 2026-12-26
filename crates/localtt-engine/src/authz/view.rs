@@ -27,7 +27,10 @@ use localtt_core::types::{
     Hp,
     Identity,
     InitiativeEntry,
+    InlineItem,
     InventoryEntry,
+    InventoryItem,
+    ItemKind,
     OverrideValue,
     PlayerId,
     Profile,
@@ -435,7 +438,7 @@ pub(super) fn view_of(campaign: &Campaign, entity: &AnyEntity, viewer: PlayerId)
         ext: visible
             .contains(&ViewField::Ext)
             .then(|| entity.ext().clone()),
-        body: body_of(entity, &visible),
+        body: body_of(entity, &visible, access::dm(campaign, viewer)),
     }
 }
 
@@ -462,13 +465,14 @@ const STATBLOCK_CARRIERS: [ViewField; 17] = [
 ];
 
 /// The body gate (5.3): a statblock body appears with its first visible
-/// carrier; a note or handout body rides `Notes` alone.
-fn body_of(entity: &AnyEntity, visible: &BTreeSet<ViewField>) -> Option<EntityViewBody> {
+/// carrier; a note or handout body rides `Notes` alone. Only the DM's body
+/// says what an unidentified item is.
+fn body_of(entity: &AnyEntity, visible: &BTreeSet<ViewField>, dm: bool) -> Option<EntityViewBody> {
     match entity {
         AnyEntity::Statblock(document) => STATBLOCK_CARRIERS
             .iter()
             .any(|field| visible.contains(field))
-            .then(|| EntityViewBody::Statblock(statblock_view(&document.body, visible))),
+            .then(|| EntityViewBody::Statblock(statblock_view(&document.body, visible, dm))),
         AnyEntity::Note(document) => visible.contains(&ViewField::Notes).then(|| {
             EntityViewBody::Note(NoteView {
                 text: document.body.text.clone(),
@@ -482,10 +486,34 @@ fn body_of(entity: &AnyEntity, visible: &BTreeSet<ViewField>) -> Option<EntityVi
     }
 }
 
+/// The entry as the viewer knows it. A player gets the look of an unidentified
+/// item as if it were a plain item written by hand, with no sign of more.
+fn known(entry: &InventoryEntry, dm: bool) -> InventoryEntry {
+    let mut entry = entry.clone();
+    if dm {
+        return entry;
+    }
+    if let Some(look) = entry.unidentified.take() {
+        entry.item = InventoryItem::Inline(InlineItem {
+            name: look.name,
+            description: look.text,
+            kind: ItemKind::Other,
+            requires_attunement: false,
+            weight_oz: None,
+            value: None,
+            properties: None,
+            modifiers: Vec::new(),
+            resource: None,
+            ext: Ext::default(),
+        });
+    }
+    entry
+}
+
 /// One statblock body per the section map (5.3): each carrier appears iff
 /// its `ViewField` is visible, and `cr`/`creature_type` mirror the core
 /// `Option` behind the `Identity` gate.
-fn statblock_view(body: &StatblockBody, visible: &BTreeSet<ViewField>) -> StatblockView {
+fn statblock_view(body: &StatblockBody, visible: &BTreeSet<ViewField>, dm: bool) -> StatblockView {
     let identity = visible.contains(&ViewField::Identity);
     let saves = visible.contains(&ViewField::Saves);
     let skills = visible.contains(&ViewField::Skills);
@@ -528,9 +556,12 @@ fn statblock_view(body: &StatblockBody, visible: &BTreeSet<ViewField>) -> Statbl
         spellcasting: visible
             .contains(&ViewField::Spells)
             .then(|| body.spellcasting.clone()),
-        inventory: visible
-            .contains(&ViewField::Inventory)
-            .then(|| body.inventory.clone()),
+        inventory: visible.contains(&ViewField::Inventory).then(|| {
+            body.inventory
+                .iter()
+                .map(|entry| known(entry, dm))
+                .collect()
+        }),
         attacks: visible
             .contains(&ViewField::Attacks)
             .then(|| body.attacks.clone()),
@@ -564,7 +595,6 @@ mod tests {
             FeatureEntryId,
             FieldMask,
             Formula,
-            ItemKind,
             ItemState,
             NoteBody,
             Recharge,

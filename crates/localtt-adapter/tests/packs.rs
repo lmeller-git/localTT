@@ -112,6 +112,13 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
         CasterProgression::Half
     );
 
+    let extra = get(&source, SRD_RING).expect("the ring").ext;
+    let look = extra
+        .values()
+        .find_map(|facts| facts.get("unidentified"))
+        .expect("the suggested look");
+    assert_eq!(look["name"], "Plain silver ring");
+
     let ring = item(&source, SRD_RING);
     assert!(ring.requires_attunement);
     assert_eq!(ring.modifiers.len(), 2);
@@ -244,6 +251,11 @@ fn a_mistake_leaves_out_one_file_and_says_what_is_wrong() {
         ("replaces = \"the ring\"", "not an id"),
         ("replaces = \"srd2014:class/wizard\"", "not of kind item"),
         ("replaces = \"pack.home:item/thing\"", "itself"),
+        (
+            "unidentified = { name = \"Ring\", look = \"dull\" }",
+            "look",
+        ),
+        ("unidentified = { name = \"\" }", "unidentified"),
         ("kind = \"armor\"\nshield = { ac = 2 }", "kind"),
         ("armor = { ac = 12 }\nshield = { ac = 2 }", "not several"),
         ("weapon = { damage = \"lots\" }", "damage"),

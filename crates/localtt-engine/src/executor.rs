@@ -344,7 +344,12 @@ fn classify(command: &Command) -> Requirement {
         | Command::RotateDmKey { .. }
         | Command::RemovePlayer { .. } => Requirement::Dm,
         Command::CreateEntity { .. } => Requirement::Member,
-        Command::GiveHandout { .. } => Requirement::Dm,
+        Command::GiveHandout { .. }
+        | Command::IdentifyItem { .. }
+        | Command::AddInventoryItem {
+            unidentified: Some(_),
+            ..
+        } => Requirement::Dm,
         Command::TransferItems { source, .. } => Requirement::Write(*source),
         Command::TransferCoins { source, .. } => Requirement::Write(*source),
         Command::TransferEntity { entity, .. }
@@ -445,6 +450,7 @@ mod tests {
             InventoryEntryId,
             InventoryItem,
             ItemKind,
+            ItemLook,
             ItemState,
             KnownStat,
             PlayerId,
@@ -1198,8 +1204,33 @@ mod tests {
                     attuned: false,
                     notes: String::new(),
                     expected_rev: None,
+                    unidentified: None,
                 },
                 Requirement::Write(id),
+            ),
+            (
+                Command::AddInventoryItem {
+                    entity: id,
+                    item: Box::new(item()),
+                    qty: 1,
+                    state: ItemState::Carried,
+                    attuned: false,
+                    notes: String::new(),
+                    unidentified: Some(ItemLook {
+                        name: "Plain ring".to_owned(),
+                        text: String::new(),
+                    }),
+                    expected_rev: None,
+                },
+                Requirement::Dm,
+            ),
+            (
+                Command::IdentifyItem {
+                    entity: id,
+                    entry: InventoryEntryId::new(),
+                    expected_rev: None,
+                },
+                Requirement::Dm,
             ),
             (
                 Command::EditInventoryItem {
@@ -1501,8 +1532,8 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            48,
-            "one case per variant, plus the two Roll spellings"
+            50,
+            "one case per variant, plus the second spellings of Roll and AddInventoryItem"
         );
 
         for (command, expected) in cases {

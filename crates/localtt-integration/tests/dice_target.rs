@@ -1225,6 +1225,7 @@ fn a_broken_environment_or_content_source_fails_the_roll() {
         state: ItemState::Equipped,
         attuned: false,
         notes: String::new(),
+        unidentified: None,
     });
     let entities = [AnyEntity::from(aria.clone())];
     let mut store = seeded_store(&party.campaign, &entities);

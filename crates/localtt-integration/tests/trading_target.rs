@@ -274,6 +274,7 @@ fn add_item(
                 attuned: new.attuned,
                 notes: new.notes,
                 expected_rev: Some(rev),
+                unidentified: None,
             },
         )
         .expect("the actor adds the item");

@@ -22,6 +22,7 @@ use localtt_core::{
         Formula,
         InlineItem,
         ItemKind,
+        ItemLook,
         ItemProperties,
         Modifier,
         ModifierOp,
@@ -90,11 +91,15 @@ struct Manifest {
     license: String,
 }
 
+/// The `ext` namespace for facts of a pack that the content model has no field for.
+const EXT_NAMESPACE: &str = "src.pack";
+
 /// The facts every kind of entry can have.
 struct Common {
     name: String,
     replaces: Option<RefId>,
     dm_only: bool,
+    ext: Ext,
 }
 
 /// The facts of a class file.
@@ -136,6 +141,16 @@ struct ItemFacts {
     shield: Option<ShieldFacts>,
     #[serde(default)]
     bonus: Vec<BonusFacts>,
+    unidentified: Option<LookFacts>,
+}
+
+/// What players see of the item before it is identified.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LookFacts {
+    name: String,
+    #[serde(default)]
+    text: String,
 }
 
 /// The weapon table of an item.
@@ -281,7 +296,7 @@ impl Pack {
             provenance: self.provenance.clone(),
             needs_review: false,
             review_notes: Vec::new(),
-            ext: Ext::default(),
+            ext: common.ext,
         });
         Ok(())
     }
@@ -385,6 +400,7 @@ fn common(name: String, replaces: Option<String>, dm_only: bool) -> Result<Commo
         name,
         replaces,
         dm_only,
+        ext: Ext::default(),
     })
 }
 
@@ -417,7 +433,20 @@ fn hit_die(raw: &str) -> Result<u8, String> {
 
 fn item(facts: &str, description: &str) -> Result<(Common, ContentData), String> {
     let facts: ItemFacts = toml::from_str(facts).map_err(|error| error.to_string())?;
-    let common = common(facts.name, facts.replaces, facts.dm_only)?;
+    let mut common = common(facts.name, facts.replaces, facts.dm_only)?;
+    if let Some(look) = facts.unidentified {
+        if look.name.trim().is_empty() {
+            return Err("unidentified: name is empty".to_owned());
+        }
+        let look = ItemLook {
+            name: look.name,
+            text: look.text,
+        };
+        let namespace = Namespace::parse(EXT_NAMESPACE).expect("a literal namespace");
+        common
+            .ext
+            .insert(namespace, serde_json::json!({ "unidentified": look }));
+    }
     let properties = properties(facts.weapon, facts.armor, facts.shield)?;
     let implied = properties.as_ref().map(|properties| match properties {
         ItemProperties::Weapon(_) => ItemKind::Weapon,

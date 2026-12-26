@@ -3016,6 +3016,7 @@ fn inventory_entry(id: InventoryEntryId, reference: &str, name: &str) -> Invento
         state: ItemState::Carried,
         attuned: false,
         notes: String::new(),
+        unidentified: None,
     }
 }
 

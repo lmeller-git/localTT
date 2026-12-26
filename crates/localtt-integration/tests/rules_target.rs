@@ -171,6 +171,7 @@ fn entry(
         state,
         attuned,
         notes: String::new(),
+        unidentified: None,
     }
 }
 
