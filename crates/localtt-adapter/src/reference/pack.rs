@@ -44,10 +44,11 @@ use localtt_engine::content::{
     ContentSummary,
     Provenance,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use toml::Value;
 
 use crate::reference::{
+    files::{LinkedFiles, file_links, link_file, record},
     index::SkippedSource,
     measures::{cost, weight_oz},
     source::SnapshotReader,
@@ -78,6 +79,10 @@ pub(crate) struct Pack {
     pub(crate) replaces: BTreeMap<RefId, Vec<RefId>>,
     /// The entries hidden from players.
     pub(crate) dm_only: BTreeSet<RefId>,
+    /// The files the entries link to.
+    pub(crate) files: LinkedFiles,
+    /// Links that lead nowhere, for the person who wrote them.
+    pub(crate) notes: Vec<String>,
 }
 
 /// `pack.toml`.
@@ -99,7 +104,7 @@ struct Common {
     name: String,
     replaces: Option<RefId>,
     dm_only: bool,
-    ext: Ext,
+    unidentified: Option<ItemLook>,
 }
 
 /// The facts of a class file.
@@ -208,6 +213,8 @@ pub(crate) fn read_pack(
         entries: Vec::new(),
         replaces: BTreeMap::new(),
         dm_only: BTreeSet::new(),
+        files: LinkedFiles::new(),
+        notes: Vec::new(),
     };
     for path in markdown_files(dir, skipped) {
         if let Err(message) = pack.add(dir, &path) {
@@ -287,6 +294,12 @@ impl Pack {
         if common.dm_only {
             self.dm_only.insert(id.clone());
         }
+        let folder = path
+            .strip_prefix(dir)
+            .ok()
+            .and_then(Path::parent)
+            .unwrap_or(Path::new(""));
+        let extra = self.extra((dir, folder), &id, &description, common.unidentified);
         self.entries.push(ContentEntry {
             id,
             kind,
@@ -296,10 +309,69 @@ impl Pack {
             provenance: self.provenance.clone(),
             needs_review: false,
             review_notes: Vec::new(),
-            ext: common.ext,
+            ext: extra,
         });
         Ok(())
     }
+
+    /// Collects the facts without a field of their own and records the files that
+    /// `id` links to. A link that leads nowhere becomes a note.
+    fn extra(
+        &mut self,
+        place: (&Path, &Path),
+        id: &RefId,
+        description: &str,
+        unidentified: Option<ItemLook>,
+    ) -> Ext {
+        let mut extra = Extra {
+            unidentified,
+            ..Extra::default()
+        };
+        for (link, picture) in file_links(description) {
+            if let Some(served) = self.link(place, id, &link, picture) {
+                extra.files.insert(link, served);
+            }
+        }
+        let facts = serde_json::to_value(extra).expect("plain text facts serialize");
+        if facts.as_object().is_some_and(serde_json::Map::is_empty) {
+            return Ext::default();
+        }
+        let namespace = Namespace::parse(EXT_NAMESPACE).expect("a literal namespace");
+        Ext::from([(namespace, facts)])
+    }
+
+    /// The served path of the file behind `link`, seen from the `(pack, folder)`
+    /// of the entry.
+    fn link(
+        &mut self,
+        (dir, folder): (&Path, &Path),
+        id: &RefId,
+        link: &str,
+        picture: bool,
+    ) -> Option<String> {
+        match link_file(dir, folder, link, picture) {
+            Ok((path, location)) => {
+                let served = format!("{}/{path}", self.provenance.namespace);
+                record(&mut self.files, served.clone(), location, id);
+                Some(served)
+            }
+            Err(problem) => {
+                self.notes.push(format!("{id} links to {link}: {problem}"));
+                None
+            }
+        }
+    }
+}
+
+/// The facts the content model has no field for, as the browser reads them.
+#[derive(Default, Serialize)]
+struct Extra {
+    /// Each link in the description with the served path it stands for.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    files: BTreeMap<String, String>,
+    /// What players see before the item is identified.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unidentified: Option<ItemLook>,
 }
 
 fn provenance(path: &Path, namespace: &Namespace) -> Result<Provenance, ContentFault> {
@@ -400,7 +472,7 @@ fn common(name: String, replaces: Option<String>, dm_only: bool) -> Result<Commo
         name,
         replaces,
         dm_only,
-        ext: Ext::default(),
+        unidentified: None,
     })
 }
 
@@ -442,10 +514,7 @@ fn item(facts: &str, description: &str) -> Result<(Common, ContentData), String>
             name: look.name,
             text: look.text,
         };
-        let namespace = Namespace::parse(EXT_NAMESPACE).expect("a literal namespace");
-        common
-            .ext
-            .insert(namespace, serde_json::json!({ "unidentified": look }));
+        common.unidentified = Some(look);
     }
     let properties = properties(facts.weapon, facts.armor, facts.shield)?;
     let implied = properties.as_ref().map(|properties| match properties {

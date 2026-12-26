@@ -97,21 +97,28 @@ pub struct ContentQuery {
     pub dm_only: bool,
 }
 
-/// Whether the sheet lists `id` as an item or a class.
-fn links_to(entity: &EntityView, id: &RefId) -> bool {
+/// The entries a sheet lists as items or classes.
+fn links_of(entity: &EntityView) -> Vec<RefId> {
     let Some(EntityViewBody::Statblock(sheet)) = &entity.body else {
-        return false;
+        return Vec::new();
     };
-    let items =
-        sheet.inventory.iter().flatten().any(
-            |entry| matches!(&entry.item, InventoryItem::Ref(reference) if reference.id == *id),
-        );
-    items
-        || sheet
-            .levels
-            .iter()
-            .flatten()
-            .any(|line| matches!(&line.class, RefOrText::Ref(reference) if reference.id == *id))
+    let items = sheet
+        .inventory
+        .iter()
+        .flatten()
+        .filter_map(|entry| match &entry.item {
+            InventoryItem::Ref(reference) => Some(reference.id.clone()),
+            InventoryItem::Inline(_) => None,
+        });
+    let classes = sheet
+        .levels
+        .iter()
+        .flatten()
+        .filter_map(|line| match &line.class {
+            RefOrText::Ref(reference) => Some(reference.id.clone()),
+            RefOrText::Text(_) => None,
+        });
+    items.chain(classes).collect()
 }
 
 /// The single async seam over the actor.
@@ -361,11 +368,61 @@ impl AppHandle {
         if !self.inner.content.is_dm_only(id) {
             return Ok(true);
         }
-        let entities = self.list_entities(viewer).await?;
-        Ok(entities
-            .iter()
-            .filter(|entity| entity.owner == viewer)
-            .any(|entity| links_to(entity, id)))
+        let mut links = Vec::new();
+        for entity in self.list_entities(viewer).await? {
+            if entity.owner == viewer {
+                links.extend(links_of(&entity));
+            }
+        }
+        let content = Arc::clone(&self.inner.content);
+        let id = id.clone();
+        tokio::task::spawn_blocking(move || {
+            // A sheet may link to an entry that this one replaces.
+            let target = content.get(&id)?.map(|entry| entry.id);
+            for link in links {
+                if link == id || content.get(&link)?.map(|entry| entry.id) == target {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })
+        .await
+        .map_err(|_| AppError::ContentTask)?
+        .map_err(AppError::Content)
+    }
+
+    /// The bytes of a file that a reference entry links to, when `player` may read
+    /// one of those entries. `None` as the player stands for the DM.
+    ///
+    /// `Ok(None)` means there is no such file for this viewer.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::player_may_read`], and content faults when the file cannot be read.
+    #[inline]
+    pub async fn content_file(
+        &self,
+        player: Option<PlayerId>,
+        path: &str,
+    ) -> Result<Option<Vec<u8>>, AppError> {
+        if let Some(player) = player {
+            let mut allowed = false;
+            for user in self.inner.content.file_users(path) {
+                if self.player_may_read(player, &user).await? {
+                    allowed = true;
+                    break;
+                }
+            }
+            if !allowed {
+                return Ok(None);
+            }
+        }
+        let content = Arc::clone(&self.inner.content);
+        let path = path.to_owned();
+        tokio::task::spawn_blocking(move || content.read_file(&path))
+            .await
+            .map_err(|_| AppError::ContentTask)?
+            .map_err(AppError::Content)
     }
 
     /// Every loaded reference source, in load order.

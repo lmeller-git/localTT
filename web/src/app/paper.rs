@@ -6,7 +6,7 @@ use leptos::prelude::*;
 use localtt_core::types::{Coins, EntityId, FeatureEntry, KnownStat, SkillProficiency, StatKey};
 use localtt_protocol::{SheetViewDto, StatblockViewDto};
 
-use super::{api::open_content, rolling::roll_check, state::AppState};
+use super::{api::open_content, rolling::roll_check, state::AppState, text::typed_text};
 use crate::{
     editing::{ABILITIES, SKILLS},
     format::{self, CheckValue},
@@ -228,7 +228,7 @@ pub(super) fn FeatureRow(state: RwSignal<AppState>, feature: FeatureEntry) -> im
         Some(text) => view! {
             <details class="feature-row" data-testid="feature-row">
                 <summary>{head}</summary>
-                <pre class="content-text written">{text}</pre>
+                <div class="content-text written">{typed_text(state, &text)}</div>
             </details>
         }
         .into_any(),

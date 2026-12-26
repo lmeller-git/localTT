@@ -21,6 +21,7 @@ use super::{
     detail::{ExpandedOnly, expanded},
     sheet::AttackPanel,
     state::{AppState, ConcentrationPrompt},
+    text::typed_text,
     vitals::{DeathSaveBoxes, HpBar, LifeBadge, StatusChips, Vitals, vitals},
 };
 use crate::{
@@ -479,7 +480,7 @@ fn TurnCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
                         view! {
                             <details class="turn-text">
                                 <summary>"Reference text"</summary>
-                                <pre class="content-text">{text}</pre>
+                                <div class="content-text">{typed_text(state, &text)}</div>
                             </details>
                         }
                     })

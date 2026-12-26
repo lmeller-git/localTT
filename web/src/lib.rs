@@ -10,6 +10,7 @@ pub mod commands;
 pub mod editing;
 pub mod format;
 pub mod giving;
+pub mod markup;
 pub mod trackers;
 pub mod url;
 

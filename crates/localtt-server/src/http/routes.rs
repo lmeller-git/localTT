@@ -22,6 +22,7 @@ use axum::{
         header::{
             AUTHORIZATION,
             CACHE_CONTROL,
+            CONTENT_DISPOSITION,
             CONTENT_SECURITY_POLICY,
             CONTENT_TYPE,
             HOST,
@@ -32,6 +33,7 @@ use axum::{
         },
     },
     middleware,
+    response::{IntoResponse, Response},
     routing::{any, delete, get, post},
 };
 use localtt_core::types::{EntityId, EntityKind, FeedEntryId, PlayerId, RefId, Role};
@@ -81,6 +83,7 @@ use crate::{
             EntitySheet,
             Feed,
             Health,
+            REFERENCE_FILE_ROUTE,
             ReferenceEntry,
             ReferenceSearch,
             ReferenceSources,
@@ -141,7 +144,7 @@ pub(super) fn content_security_policy(state: &ApiState) -> HeaderValue {
     }
     HeaderValue::from_str(&format!(
         "default-src 'self'; script-src 'self' 'unsafe-inline' \
-         'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; \
+         'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
          font-src 'self'; connect-src {connect}; base-uri 'none'; \
          form-action 'self'; frame-ancestors 'none'"
     ))
@@ -188,6 +191,7 @@ fn api_router(state: ApiState) -> Router {
             ReferenceSources::ROUTE,
             get(reference_sources).options(preflight),
         )
+        .route(REFERENCE_FILE_ROUTE, get(reference_file).options(preflight))
         .route(
             ReferenceEntry::ROUTE,
             get(reference_entry).options(preflight),
@@ -548,6 +552,43 @@ async fn reference_entry(
         .map_err(ErrorResponse::from)?;
     let entry = entry.ok_or_else(ProtocolErrorResponse::not_found)?;
     Ok(Json(ContentEntryDto::from(entry)))
+}
+
+async fn reference_file(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Response, ErrorResponse> {
+    let Path(path) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let player = (viewer.role != Role::Dm).then_some(viewer.id);
+    let bytes = state
+        .app
+        .content_file(player, &path)
+        .await
+        .map_err(ErrorResponse::from)?
+        .ok_or_else(ProtocolErrorResponse::not_found)?;
+    let (media_type, disposition) = media_type(&path);
+    Ok((
+        [
+            (CONTENT_TYPE, media_type),
+            (CONTENT_DISPOSITION, disposition),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// The media type of a pack file by its ending, and whether a browser may show
+/// it. Anything that could carry a script is a download.
+fn media_type(path: &str) -> (&'static str, &'static str) {
+    let ending = path.rsplit('.').next().unwrap_or_default();
+    match ending.to_ascii_lowercase().as_str() {
+        "png" => ("image/png", "inline"),
+        "jpg" | "jpeg" => ("image/jpeg", "inline"),
+        "webp" => ("image/webp", "inline"),
+        "pdf" => ("application/pdf", "attachment"),
+        _ => ("application/octet-stream", "attachment"),
+    }
 }
 
 fn parse_entity_id(raw: &str) -> Result<EntityId, ErrorResponse> {

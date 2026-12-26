@@ -432,3 +432,108 @@ fn a_broken_order_file_and_a_missing_target_are_reported() {
     assert!(loaded.notes[0].contains("srd2014:item/rnig"));
     assert!(get(&loaded.source, "pack.home:item/ring").is_some());
 }
+
+#[test]
+fn an_entry_brings_the_files_it_links_to() {
+    let root = user_root(&[
+        ("pack.home/pack.toml", "name = \"Home\""),
+        (
+            "pack.home/items/idol.md",
+            "+++\nname = \"Idol\"\n+++\n![Idol](idol.png) [Map](../maps/old%20crypt.pdf)",
+        ),
+        (
+            "pack.home/items/copy.md",
+            "+++\nname = \"Copy\"\n+++\n![Idol](idol.png)",
+        ),
+        ("pack.home/items/idol.png", "pixels"),
+        ("pack.home/maps/old crypt.pdf", "paper"),
+        ("pack.home/items/unused.png", "nobody links here"),
+    ]);
+    let loaded = load(root.path());
+    assert!(loaded.skipped.is_empty(), "{:?}", loaded.skipped);
+    assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
+    let read = |path| loaded.source.read_file(path).expect("a readable file");
+
+    let picture = "pack.home/items/idol.png";
+    let map = "pack.home/maps/old crypt.pdf";
+    assert_eq!(read(picture).as_deref(), Some(&b"pixels"[..]));
+    assert_eq!(read(map).as_deref(), Some(&b"paper"[..]));
+    assert_eq!(
+        loaded.source.file_users(picture),
+        [id("pack.home:item/copy"), id("pack.home:item/idol")]
+    );
+    for closed in [
+        "pack.home/items/unused.png",
+        "pack.home/pack.toml",
+        "pack.home/items/../items/idol.png",
+    ] {
+        assert!(read(closed).is_none(), "{closed} is not served");
+        assert!(loaded.source.file_users(closed).is_empty());
+    }
+
+    let entry = get(&loaded.source, "pack.home:item/idol").expect("the entry");
+    let (_, facts) = entry.ext.iter().next().expect("the pack facts");
+    assert_eq!(facts["files"]["idol.png"], picture);
+    assert_eq!(facts["files"]["../maps/old%20crypt.pdf"], map);
+
+    fs::remove_file(root.path().join(picture)).expect("the file goes away");
+    assert!(loaded.source.read_file(picture).is_err());
+}
+
+#[test]
+fn a_link_that_leads_nowhere_is_reported_and_the_entry_stays() {
+    let root = user_root(&[
+        ("pack.home/pack.toml", "name = \"Home\""),
+        ("pack.home/items/drawing.svg", "<svg/>"),
+        ("pack.home/maps/map.pdf", "paper"),
+        ("secret.txt", "outside the pack"),
+        (
+            "pack.home/items/idol.md",
+            "+++\nname = \"Idol\"\n+++\n![a](gone.png) ![b](drawing.svg) [c](../../secret.txt) \
+             [d](../pack.toml) [e](../maps) [f](https://example.com)",
+        ),
+    ]);
+    let loaded = load(root.path());
+
+    assert!(get(&loaded.source, "pack.home:item/idol").is_some());
+    let notes = loaded.notes.join("\n");
+    for said in [
+        "gone.png: it is not in the pack",
+        "drawing.svg: a picture must be PNG, JPEG or WebP",
+        "../../secret.txt: it leaves the pack",
+        "../pack.toml: text files of the pack are not served",
+        "../maps: it is not in the pack",
+    ] {
+        assert!(notes.contains(said), "{said} in {notes}");
+    }
+    assert_eq!(loaded.notes.len(), 5, "{notes}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_link_on_disk_cannot_lead_out_of_the_pack() {
+    let root = user_root(&[
+        ("secret.png", "outside"),
+        ("pack.home/pack.toml", "name = \"Home\""),
+        (
+            "pack.home/items/idol.md",
+            "+++\nname = \"Idol\"\n+++\n![a](idol.png)",
+        ),
+    ]);
+    std::os::unix::fs::symlink(
+        root.path().join("secret.png"),
+        root.path().join("pack.home/items/idol.png"),
+    )
+    .expect("a link");
+
+    let loaded = load(root.path());
+
+    assert!(loaded.notes[0].contains("it leaves the pack"));
+    assert!(
+        loaded
+            .source
+            .read_file("pack.home/items/idol.png")
+            .expect("a lookup")
+            .is_none()
+    );
+}

@@ -10,6 +10,7 @@ use super::{
     share::SharePanel,
     sheet::StatblockPanel,
     state::AppState,
+    text::typed_text,
 };
 use crate::format;
 
@@ -156,7 +157,12 @@ fn EntityPage(
                     _ => None,
                 })
             };
-            view! { <pre class="content-text written">{text}</pre> }.into_any()
+            view! {
+                <div class="content-text written">
+                    {move || text().map(|text| typed_text(state, &text))}
+                </div>
+            }
+            .into_any()
         }
         DetailBody::Handout => {
             let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
@@ -167,9 +173,9 @@ fn EntityPage(
                 })
             });
             (move || match content.get()? {
-                HandoutContent::Text { text } => {
-                    Some(view! { <pre class="content-text">{text}</pre> }.into_any())
-                }
+                HandoutContent::Text { text } => Some(
+                    view! { <div class="content-text">{typed_text(state, &text)}</div> }.into_any(),
+                ),
                 HandoutContent::Item { item } => Some(
                     view! {
                         <p class="written">{format::item_name(&InventoryItem::Inline(item))}</p>

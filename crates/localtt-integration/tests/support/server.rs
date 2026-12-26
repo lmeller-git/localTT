@@ -1,8 +1,9 @@
 //! A real server on an ephemeral port with a temporary campaign.
 
 use std::{
+    fs,
     net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -53,6 +54,23 @@ impl TestServer {
             None,
         )
         .await
+    }
+
+    /// As [`Self::start`], with the shipped SRD and the example pack of
+    /// `docs/examples` in place of the small test content.
+    pub(crate) async fn start_with_pack(campaign_name: &str) -> anyhow::Result<Self> {
+        let temp = TempDir::new().context("creating the browser-test data directory")?;
+        let pack = temp.path().join("reference/pack.home");
+        copy_folder(&example_pack(), &pack).context("copying the example pack")?;
+        let campaign_path = temp.path().join("campaign.sqlite");
+        let config = BootConfig {
+            create: Some(CreateCampaign::new(campaign_name, "Test DM")),
+            addr: SocketAddr::from(([127, 0, 0, 1], 0)),
+            token: TOKEN.to_owned(),
+            lan_ips: Vec::new(),
+            advertise: None,
+        };
+        boot(temp, campaign_path, config, &[]).await
     }
 
     /// Starts the server on every interface so a browser can open it through a
@@ -211,8 +229,26 @@ struct BootConfig {
     advertise: Option<IpAddr>,
 }
 
+fn example_pack() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/pack.home")
+}
+
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for item in fs::read_dir(from)? {
+        let item = item?;
+        let target = to.join(item.file_name());
+        if item.file_type()?.is_dir() {
+            copy_folder(&item.path(), &target)?;
+        } else {
+            fs::copy(item.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
 /// Opens the campaign through the production composition, with a fixture
-/// content source, a seeded die source and a fixed DM key.
+/// content source unless the data directory has packs, a seeded die source and a fixed DM key.
 async fn boot(
     temp: TempDir,
     campaign_path: PathBuf,
@@ -230,8 +266,10 @@ async fn boot(
         .data(temp.path())
         .campaign(&campaign_path)
         .backup(false)
-        .content(Arc::new(FixtureSource::new()))
         .rng(Box::new(ChaChaRng::from_seed([7; 32])));
+    if !temp.path().join("reference").exists() {
+        options = options.content(Arc::new(FixtureSource::new()));
+    }
     if let Some(create) = create {
         options = options.create(create);
     }

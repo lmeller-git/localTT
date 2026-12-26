@@ -57,6 +57,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 ## Limits
 
 - Combat numbers (HP, AC, initiative) are printed, large and in tabular lining figures. Never handwriting.
+- Text that a person or an entry brings goes through `app/text.rs`. Never build it with `inner_html`.
 - Handwriting is never smaller than 1.1rem and never used on a control.
 - The grain is the only texture behind text. Keep it faint: check contrast against its darkest and lightest spots when it changes.
 - Digits come from a cut-down Alegreya Sans, because the old-style zero of Scaly Sans reads as an "o". Mr Eaves has old-style figures too, so do not set values in it.

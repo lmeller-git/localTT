@@ -1148,10 +1148,88 @@ small {
 
 .content-text {
   margin: 0.8rem 0;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: inherit;
   line-height: 1.55;
+}
+
+.content-text > :first-child {
+  margin-top: 0;
+}
+
+.content-text > :last-child {
+  margin-bottom: 0;
+}
+
+.content-text p,
+.content-text ul,
+.content-text ol,
+.content-text blockquote,
+.content-text pre,
+.content-text .text-table {
+  margin: 0.6rem 0;
+}
+
+.content-text h4,
+.content-text h5 {
+  margin: 1rem 0 0.4rem;
+}
+
+.content-text ul,
+.content-text ol {
+  padding-left: 1.4rem;
+}
+
+.content-text li > p {
+  margin: 0.2rem 0;
+}
+
+.content-text blockquote {
+  padding: 0.1rem 0.8rem;
+  border-left: 3px solid var(--title);
+}
+
+.content-text pre {
+  white-space: pre-wrap;
+}
+
+.content-text hr {
+  border: none;
+  border-top: 1px solid var(--title);
+}
+
+.text-table {
+  overflow-x: auto;
+}
+
+.text-table th,
+.text-table td {
+  padding: 0.2rem 0.6rem;
+  border-bottom: 1px solid var(--title);
+  text-align: left;
+  vertical-align: top;
+}
+
+.small-text {
+  flex-basis: 100%;
+  margin: 0.2rem 0;
+  font-size: 0.85em;
+}
+
+.text-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 24rem;
+  margin: 0.4rem auto;
+}
+
+.file-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .warnings {

@@ -7,6 +7,9 @@ use localtt_protocol::{
     endpoint::{Endpoint, Method},
 };
 use serde::{Serialize, de::DeserializeOwned};
+use wasm_bindgen::{JsCast as _, JsValue};
+use wasm_bindgen_futures::JsFuture;
+use web_sys::{Blob, Url};
 
 const REQUEST_ID_HEADER: &str = "x-request-id";
 
@@ -206,6 +209,43 @@ where
 {
     debug_assert_eq!(E::METHOD, Method::Delete);
     api_delete(path, token).await
+}
+
+/// The address of a loaded file inside this page, freed when it is dropped.
+#[derive(Debug)]
+pub(crate) struct FileUrl(String);
+
+impl FileUrl {
+    /// The address, for a picture or a download.
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Drop for FileUrl {
+    fn drop(&mut self) {
+        let _ = Url::revoke_object_url(&self.0);
+    }
+}
+
+/// GETs a file and gives it an address that a page element can use.
+pub(crate) async fn file(path: &str, token: &str) -> Result<FileUrl, WebError> {
+    let response = Request::get(path)
+        .header("Authorization", &auth_header(token))
+        .send()
+        .await
+        .map_err(|error| WebError::Transport(error.to_string()))?;
+    if response.status() >= 400 {
+        let (status, text, request_id) = read(response).await?;
+        return Err(status_error(status, &text, request_id));
+    }
+    let failed = |_: JsValue| WebError::Transport("the file did not arrive".to_owned());
+    let response: web_sys::Response = response.into();
+    let body = response.blob().map_err(failed)?;
+    let body = JsFuture::from(body).await.map_err(failed)?;
+    let body: Blob = body.unchecked_into();
+    let url = Url::create_object_url_with_blob(&body).map_err(failed)?;
+    Ok(FileUrl(url))
 }
 
 /// Reads a response that carries no body on success.

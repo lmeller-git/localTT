@@ -24,6 +24,7 @@ use axum::{
             ACCESS_CONTROL_REQUEST_METHOD,
             AUTHORIZATION,
             CACHE_CONTROL,
+            CONTENT_DISPOSITION,
             CONTENT_SECURITY_POLICY,
             CONTENT_TYPE,
             HOST,
@@ -623,10 +624,14 @@ async fn dm_only_entries_reach_a_player_once_their_sheet_links_to_them() {
         "+++\nname = \"Seer\"\ndm_only = true\nhit_die = \"d6\"\n+++\nIt sees.",
     )
     .expect("the class");
-    for (slug, facts) in [("idol", "dm_only = true"), ("idol-copy", "")] {
+    for file in ["idol.png", "notes.html"] {
+        fs::write(pack.join("items").join(file), "bytes").expect("a linked file");
+    }
+    let linked = " ![Idol](idol.png) [Notes](notes.html)";
+    for (slug, facts, links) in [("idol", "dm_only = true", linked), ("idol-copy", "", "")] {
         fs::write(
             pack.join(format!("items/{slug}.md")),
-            format!("+++\nname = \"Idol\"\n{facts}\n+++\nIt hums."),
+            format!("+++\nname = \"Idol\"\n{facts}\n+++\nIt hums.{links}"),
         )
         .expect("the entry");
     }
@@ -634,6 +639,22 @@ async fn dm_only_entries_reach_a_player_once_their_sheet_links_to_them() {
     let fixture = fixture_with(Arc::new(layered.source));
     let search = "/api/v1/reference/search?q=idol&limit=1";
     let idol = "/api/v1/reference/pack.home:item/idol";
+    let picture = "/api/v1/reference/files/pack.home/items/idol.png";
+    let page = "/api/v1/reference/files/pack.home/items/notes.html";
+    for (request, expected) in [
+        (auth_request(Method::GET, picture), StatusCode::OK),
+        (
+            player_request(Method::GET, picture, PLAYER_TOKEN),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            auth_request(Method::GET, "/api/v1/reference/files/pack.home/pack.toml"),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let response = fixture.router.clone().oneshot(request).await;
+        assert_eq!(response.expect("an answer").status(), expected);
+    }
 
     let (_, hits) = send(&fixture.router, auth_request(Method::GET, search)).await;
     assert_eq!(hits[0]["id"], "pack.home:item/idol", "the DM finds it");
@@ -686,7 +707,22 @@ async fn dm_only_entries_reach_a_player_once_their_sheet_links_to_them() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["description"], "It hums.");
+    assert!(
+        body["description"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("It hums."))
+    );
+    for (path, media_type, disposition) in [
+        (picture, "image/png", "inline"),
+        (page, "application/octet-stream", "attachment"),
+    ] {
+        let request = player_request(Method::GET, path, PLAYER_TOKEN);
+        let response = fixture.router.clone().oneshot(request).await;
+        let response = response.expect("an answer");
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(response.headers()[CONTENT_TYPE], media_type);
+        assert_eq!(response.headers()[CONTENT_DISPOSITION], disposition);
+    }
 
     let seer = "/api/v1/reference/pack.home:class/seer";
     let read_seer = || player_request(Method::GET, seer, PLAYER_TOKEN);

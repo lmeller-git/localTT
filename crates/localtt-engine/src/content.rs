@@ -303,6 +303,20 @@ pub trait ReferenceSource: Send + Sync {
         false
     }
 
+    /// The entries that link to the file at `path`; none when nothing serves it.
+    #[inline]
+    fn file_users(&self, _path: &str) -> Vec<RefId> {
+        Vec::new()
+    }
+
+    /// The bytes of a file that an entry links to.
+    ///
+    /// `Ok(None)` means that no entry links to `path`.
+    #[inline]
+    fn read_file(&self, _path: &str) -> Result<Option<Vec<u8>>, ContentFault> {
+        Ok(None)
+    }
+
     /// Name-and-description search, deterministic order.
     fn search(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault>;
 
