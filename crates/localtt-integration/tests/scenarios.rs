@@ -860,10 +860,7 @@ fn hp_and_resource_arithmetic_saturate_at_the_i32_bounds() {
 
     pc.body.hp.current = i32::MIN;
     heal(&mut pc, i32::MAX);
-    assert_eq!(
-        pc.body.hp.current,
-        i32::MIN.saturating_add(i32::MAX).min(pc.body.hp.max)
-    );
+    assert_eq!(pc.body.hp.current, pc.body.hp.max, "healing starts at zero");
 
     let id = pc.body.resources[0].id;
     pc.body.resources[0].current = 0;

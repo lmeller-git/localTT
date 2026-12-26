@@ -11,6 +11,7 @@ use localtt_core::types::{
     ResourceId,
     ResourceKind,
     SpellEntryId,
+    StatblockEntity,
     Status,
     StatusDuration,
     StatusKind,
@@ -230,17 +231,7 @@ pub(super) fn begin_concentration_command(
     let mut statblock = load_statblock(state, entity, expected_rev)?;
     let now = env.now();
     let clock_s = state.campaign().clock.now_s;
-    let removed: Vec<String> = statblock
-        .body
-        .statuses
-        .iter()
-        .filter(|status| status.kind == StatusKind::Concentration)
-        .map(|status| status.name.clone())
-        .collect();
-    statblock
-        .body
-        .statuses
-        .retain(|status| status.kind != StatusKind::Concentration);
+    let removed = take_concentration(&mut statblock);
     statblock.body.statuses.push(Status {
         id: env.new_id(),
         kind: StatusKind::Concentration,
@@ -272,23 +263,13 @@ pub(super) fn end_concentration_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let mut statblock = load_statblock(state, entity, expected_rev)?;
-    let removed: Vec<String> = statblock
-        .body
-        .statuses
-        .iter()
-        .filter(|status| status.kind == StatusKind::Concentration)
-        .map(|status| status.name.clone())
-        .collect();
+    let removed = take_concentration(&mut statblock);
     if removed.is_empty() {
         return Err(EngineError::NotFound {
             entity,
             element: None,
         });
     }
-    statblock
-        .body
-        .statuses
-        .retain(|status| status.kind != StatusKind::Concentration);
     let now = env.now();
     let clock_s = state.campaign().clock.now_s;
     let minted = concentration_ends(state, entity, statblock.owner, now, clock_s, removed);
@@ -302,9 +283,23 @@ pub(super) fn end_concentration_command(
     ))
 }
 
+/// Takes every concentration status off the sheet and returns their names in
+/// document order.
+pub(super) fn take_concentration(statblock: &mut StatblockEntity) -> Vec<String> {
+    let mut names = Vec::new();
+    statblock.body.statuses.retain(|status| {
+        let concentration = status.kind == StatusKind::Concentration;
+        if concentration {
+            names.push(status.name.clone());
+        }
+        !concentration
+    });
+    names
+}
+
 /// One `ConcentrationEnded` entry per removed status, in document order
 /// (5.7); ids come from the campaign's feed counter.
-fn concentration_ends(
+pub(super) fn concentration_ends(
     state: &dyn WorkingSet,
     entity: EntityId,
     owner: PlayerId,

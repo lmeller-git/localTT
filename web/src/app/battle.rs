@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use leptos::prelude::*;
-use localtt_core::types::{EntityId, EntityKind, ResourceKind, Role};
+use localtt_core::types::{EntityId, EntityKind, LifeState, ResourceKind, Role};
 use localtt_protocol::{CommandDto, InitiativeViewDto};
 use wasm_bindgen::JsCast;
 
@@ -21,7 +21,7 @@ use super::{
     sheet::AttackPanel,
     spells::resource_max,
     state::{AppState, ConcentrationPrompt},
-    vitals::{DeathSaveBoxes, HpBar, StatusChips, Vitals, vitals},
+    vitals::{DeathSaveBoxes, HpBar, LifeBadge, StatusChips, Vitals, vitals},
 };
 use crate::{
     combat::{self, CONDITIONS, HpChange, StatusDraft},
@@ -208,11 +208,7 @@ fn ConcentrationPrompts(state: RwSignal<AppState>) -> impl IntoView {
                         .entity(prompt.entity)
                         .map(format::entity_name)
                         .unwrap_or_default();
-                    let down = state
-                        .statblock(prompt.entity)
-                        .and_then(|stats| stats.hp)
-                        .is_some_and(|hp| hp.current <= 0);
-                    (*prompt, name, down)
+                    (*prompt, name)
                 })
                 .collect::<Vec<_>>()
         })
@@ -242,10 +238,9 @@ fn ConcentrationPrompts(state: RwSignal<AppState>) -> impl IntoView {
         prompts
             .get()
             .into_iter()
-            .map(|(prompt, name, down)| {
+            .map(|(prompt, name)| {
                 let id = prompt.entity;
                 let text = match prompt.rolled {
-                    _ if down => format!("{name} is down and loses concentration."),
                     Some(total) if total >= prompt.dc => {
                         format!(
                             "{name} rolled {total} against DC {} and holds on.",
@@ -267,7 +262,7 @@ fn ConcentrationPrompts(state: RwSignal<AppState>) -> impl IntoView {
                     <div class="note-box prompt" role="status" data-testid="concentration-prompt">
                         <p>{text}</p>
                         <div class="actions">
-                            {(!down && prompt.rolled.is_none())
+                            {prompt.rolled.is_none()
                                 .then(|| {
                                     view! {
                                         <button
@@ -399,8 +394,9 @@ fn TurnCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
                 </button>
             </header>
             <div class="chips">
-                <StatusChips state id vitals editable=true />
+                <LifeBadge vitals />
                 <DeathSaveBoxes state id vitals />
+                <StatusChips state id vitals editable=true />
             </div>
             {move || {
                 (!attacks.with(Vec::is_empty))
@@ -444,7 +440,7 @@ fn TurnCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
                                         },
                                     )
                                 >
-                                    "Use one"
+                                    "Spend 1"
                                 </button>
                             </p>
                         }
@@ -754,8 +750,9 @@ fn BattleRow(
                 </form>
             </div>
             <div class="chips">
-                <StatusChips state id vitals editable=true />
+                <LifeBadge vitals />
                 <DeathSaveBoxes state id vitals />
+                <StatusChips state id vitals editable=true />
             </div>
             <details class="battle-more" data-testid="initiative-more">
                 <summary>"More"</summary>
@@ -818,9 +815,12 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
                 .iter()
                 .filter(|entity| !queued.contains(&entity.id))
                 .filter_map(|entity| {
-                    let hp = state.statblock(entity.id)?.hp;
+                    let stats = state.statblock(entity.id)?;
                     let party = entity.kind == EntityKind::Pc;
-                    let dead = !party && hp.is_some_and(|hp| hp.current <= 0);
+                    let dead = stats.hp.is_some_and(|hp| {
+                        let saves = stats.death_saves.unwrap_or_default();
+                        LifeState::of(entity.kind, hp, saves) == LifeState::Dead
+                    });
                     (!dead).then(|| (entity.id, format::entity_name(entity), party))
                 })
                 .collect::<Vec<_>>();

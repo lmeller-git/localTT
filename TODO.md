@@ -85,6 +85,12 @@ stay in `RFC-0001-localtt.md` section 9.3.
 
 ## Dice and table flow
 
+- Attack with a weapon and cast at targets from the turn card (v0.1): pick the
+  targets, roll to hit or ask for saves, roll the damage and apply it, spend the
+  slot, start concentration. Build it as one flow, not as separate buttons; today
+  the card only lists attacks and spells, and resources are a tally.
+- Critical hits on a downed character (two failures), and death saves for
+  companions and NPCs the DM wants to keep alive.
 - Spell attacks, spell-damage automation, and rolling attack and damage from the
   attack panel; client-built expressions cover the table meanwhile.
 - Content-driven spell data beyond level, school, concentration and ritual

@@ -2249,3 +2249,18 @@ input[type="checkbox"] {
 .override-form input {
   width: 7rem;
 }
+
+.badge.life {
+  color: var(--ink);
+}
+
+.badge.life.dying {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.badge.life.dead {
+  border-color: var(--red);
+  background: var(--red-wash);
+  color: var(--ink);
+}

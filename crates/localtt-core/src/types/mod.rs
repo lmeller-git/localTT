@@ -112,6 +112,7 @@ pub use self::{
         DeathSaves,
         Hp,
         Identity,
+        LifeState,
         OverrideValue,
         Proficiencies,
         Profile,

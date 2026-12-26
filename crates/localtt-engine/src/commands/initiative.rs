@@ -13,6 +13,7 @@ use localtt_core::types::{
     EntityId,
     Initiative,
     InitiativeEntry,
+    LifeState,
     PlayerId,
     SECONDS_PER_ROUND,
 };
@@ -157,7 +158,8 @@ pub(super) fn set_initiative_turn_command(
     Ok(campaign_change(campaign))
 }
 
-/// Advances one place; starting the encounter and each non-wrapping turn leave
+/// Advances to the next participant who can act, passing over dead and stable
+/// ones; starting the encounter and each non-wrapping turn leave
 /// the clock alone, while wrapping back to the first participant ticks
 /// [`SECONDS_PER_ROUND`].
 pub(super) fn advance_initiative_command(
@@ -169,26 +171,26 @@ pub(super) fn advance_initiative_command(
     if initiative.entries.is_empty() {
         return Ok(Transition::empty());
     }
-    let (next, round, wrapped) = match initiative.current {
-        None => (initiative.entries[0].entity, 1, false),
-        Some(current) => match initiative
+    let count = initiative.entries.len();
+    let position = initiative.current.and_then(|current| {
+        initiative
             .entries
             .iter()
             .position(|entry| entry.entity == current)
-        {
-            Some(index) if index + 1 == initiative.entries.len() => (
-                initiative.entries[0].entity,
-                initiative.round.saturating_add(1).max(1),
-                true,
-            ),
-            Some(index) => (
-                initiative.entries[index + 1].entity,
-                initiative.round.max(1),
-                false,
-            ),
-            None => (initiative.entries[0].entity, initiative.round.max(1), false),
-        },
-    };
+    });
+    let start = position.map_or(0, |index| index + 1);
+    // One lap at most, ending on the current participant; when nobody can act
+    // the order simply moves on by one.
+    let mut step = start;
+    for candidate in start..start + count {
+        if takes_turns(state, initiative.entries[candidate % count].entity)? {
+            step = candidate;
+            break;
+        }
+    }
+    let next = initiative.entries[step % count].entity;
+    let wrapped = position.is_some() && step >= count;
+    let round = initiative.round.saturating_add(u32::from(wrapped)).max(1);
     if !wrapped {
         let mut campaign = campaign.clone();
         campaign.initiative.current = Some(next);
@@ -213,6 +215,18 @@ pub(super) fn advance_initiative_command(
     Ok(super::clock::finish(state, moved, env))
 }
 
+/// Whether the participant can act. An entry whose document is gone keeps its
+/// place, so the DM notices and removes it.
+fn takes_turns(state: &dyn WorkingSet, entity: EntityId) -> Result<bool, EngineError> {
+    Ok(match state.entity(entity)? {
+        Some(AnyEntity::Statblock(document)) => {
+            LifeState::of(document.kind(), document.body.hp, document.body.death_saves)
+                .takes_turns()
+        }
+        Some(AnyEntity::Note(_) | AnyEntity::Handout(_)) | None => true,
+    })
+}
+
 /// Descending value; the stable sort keeps tied entries in their old relative
 /// order, so the DM controls ties by the order participants were added.
 fn sort_entries(entries: &mut [InitiativeEntry]) {
@@ -227,6 +241,7 @@ mod tests {
             Abilities,
             Campaign,
             CampaignTime,
+            DeathSaves,
             DiceResult,
             Entity,
             EntityId,
@@ -415,6 +430,56 @@ mod tests {
 
         let denied = set_initiative_command(&state, own, 15, Some(player));
         assert!(matches!(denied, Err(EngineError::Malformed { .. })));
+    }
+
+    #[test]
+    fn a_turn_passes_over_the_dead_and_the_stable() {
+        let (mut campaign, dm, player) = party();
+        let ids = [(); 4].map(|()| EntityId::new());
+        let downed = |id, name: &str, saves| {
+            let mut builder = StatblockBuilder::character();
+            builder.abilities(Abilities::all(10)).hp(12, 0);
+            let mut entity = builder
+                .build_entity(EntityKind::Pc, id, name, player)
+                .expect("abilities and hp are set");
+            entity.body.death_saves = saves;
+            AnyEntity::from(entity)
+        };
+        let saves = |successes, failures| DeathSaves {
+            successes,
+            failures,
+        };
+        let entities = [
+            statblock(ids[0], "Aria", player),
+            downed(ids[1], "Dead", saves(0, 3)),
+            downed(ids[2], "Dying", saves(2, 2)),
+            downed(ids[3], "Stable", saves(3, 0)),
+        ];
+        for (id, value) in ids.into_iter().zip([20, 15, 10, 5]) {
+            campaign = set(&state_with(campaign, &entities), id, value, Some(dm))
+                .campaign
+                .expect("the campaign changed");
+        }
+
+        // Aria, past the dead to the dying, past the stable into round two.
+        for (current, round, clock) in [(ids[0], 1, 0), (ids[2], 1, 0), (ids[0], 2, 6)] {
+            campaign = advance(&state_with(campaign, &entities))
+                .campaign
+                .expect("the campaign changed");
+            assert_eq!(campaign.initiative.current, Some(current));
+            assert_eq!(campaign.initiative.round, round);
+            assert_eq!(campaign.clock.now_s, CampaignTime::from_seconds(clock));
+        }
+
+        // With nobody left to act the order still moves, one by one.
+        let entities = ids.map(|id| downed(id, "Dead", saves(0, 3)));
+        for current in [ids[1], ids[2], ids[3], ids[0]] {
+            campaign = advance(&state_with(campaign, &entities))
+                .campaign
+                .expect("the campaign changed");
+            assert_eq!(campaign.initiative.current, Some(current));
+        }
+        assert_eq!(campaign.initiative.round, 3);
     }
 
     #[test]

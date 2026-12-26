@@ -1,7 +1,7 @@
 //! Hit points, statuses and death saves as the DM's overview shows them.
 
 use leptos::prelude::*;
-use localtt_core::types::{DeathSaves, EntityId, EntityKind, Hp};
+use localtt_core::types::{DeathSaves, EntityId, EntityKind, Hp, LifeState};
 use localtt_protocol::CommandDto;
 
 use super::{api::execute_command, state::AppState};
@@ -48,9 +48,14 @@ impl Vitals {
         self.hp.is_some_and(|hp| hp.current <= 0)
     }
 
-    /// Whether the creature rolls death saves instead of dying outright.
-    pub(super) fn is_dying(&self) -> bool {
-        self.is_down() && self.kind == EntityKind::Pc
+    /// Whether the creature can act, is dying or is out; `None` while its hit
+    /// points are hidden.
+    pub(super) fn life(&self) -> Option<LifeState> {
+        Some(LifeState::of(
+            self.kind,
+            self.hp?,
+            self.death_saves.unwrap_or_default(),
+        ))
     }
 }
 
@@ -139,7 +144,25 @@ pub(super) fn StatusChips(
     }
 }
 
-/// Three boxes each for successes and failures of a dying character.
+/// Says what being down means for the creature; nothing while it is up.
+#[component]
+pub(super) fn LifeBadge(vitals: Memo<Option<Vitals>>) -> impl IntoView {
+    let life = Memo::new(move |_| vitals.with(|vitals| vitals.as_ref().and_then(Vitals::life)));
+    move || {
+        let (word, class) = match life.get()? {
+            LifeState::Up => return None,
+            LifeState::Dying => ("dying", "badge life dying"),
+            LifeState::Stable => ("stable", "badge life"),
+            LifeState::Dead => ("dead", "badge life dead"),
+        };
+        Some(view! { <span class=class data-testid="life-state">{word}</span> })
+    }
+}
+
+/// Three boxes each for successes and failures of a character who is down.
+///
+/// They stay open once the character is stable or dead, so a wrong tick can be
+/// taken back.
 #[component]
 pub(super) fn DeathSaveBoxes(
     state: RwSignal<AppState>,
@@ -150,7 +173,7 @@ pub(super) fn DeathSaveBoxes(
         vitals.with(|vitals| {
             vitals
                 .as_ref()
-                .filter(|vitals| vitals.is_dying())
+                .filter(|vitals| vitals.is_down() && vitals.kind == EntityKind::Pc)
                 .and_then(|vitals| vitals.death_saves)
         })
     });

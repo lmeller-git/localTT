@@ -85,7 +85,7 @@ UUID v7, so ids keep their time order.
 Clock, roster, handout and initiative-order commands are DM-only, except
 `SetInitiative`: the DM may add or update any statblock, while a player may only
 update a queued row whose statblock they already own. Advancing the initiative
-queue selects the next participant without moving the clock; wrapping from the
+queue selects the next participant who can act (section 4.7) without moving the clock; wrapping from the
 last participant back to the first moves the clock by one round
 (`SECONDS_PER_ROUND`, 6 seconds), reusing the clock transition path so status
 expiry and dawn recharge run normally. Commands that mutate an
@@ -393,7 +393,8 @@ feed entry. A long rest regains `max(1, max / 2)` hit dice per hit-die pool.
 
 `ApplyDamage` appends a concentration-save hint when the entity has an
 unexpired concentration status: DC `max(10, damage / 2)`, using the damage
-operand before temporary-HP absorption.
+operand before temporary-HP absorption. Damage that leaves the entity at 0 hit
+points or below ends the concentration instead, with a `ConcentrationEnded` entry.
 
 ### 4.6 Document editing
 
@@ -418,6 +419,24 @@ order as `RemoveInitiative` would, and documents that name it as `parent` lose t
 link. Feed entries are kept, and so is a `StatusSource.entity` that points at it.
 
 An edit that changes nothing is an empty transition: no revision, no event.
+
+### 4.7 Life state
+
+`LifeState::of(kind, hp, death_saves)` in core is derived and never stored, so the
+engine and the clients cannot disagree. Above 0 hit points a creature is `Up`. At 0
+or below, a `Pc` is `Dead` with three failures, `Stable` with three successes and
+otherwise `Dying`; every other kind is `Dead`.
+
+- `ApplyDamage` starts a fresh tally when a `Pc` drops. A hit that gets past
+  temporary hit points adds one failure while it is dying, and starts over at one
+  failure when it was stable. An overflow of at least the maximum sets three
+  failures. The engine is not told about critical hits, so the second failure of
+  one is marked by hand.
+- `Heal` and `SpendHitDie` heal from zero, whatever the overflow, and clear the
+  tally. Nothing blocks healing a dead creature: that is how a DM records a
+  revival.
+- `AdvanceInitiative` passes over `Stable` and `Dead` participants. When nobody can
+  act it moves on by one. `SetInitiativeTurn` still accepts anyone.
 
 ## 5. Authorization and views
 

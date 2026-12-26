@@ -930,6 +930,14 @@ contract now lives in `docs/engine.md`.
   deletion cannot be undone. `EventDto::EntityRemoved` already existed, and new
   command tags do not break an older client, so `PROTOCOL_VERSION` stays at 1. --
   Accepted (frontend overhaul phase 3, 2026-12-25).
+- **ENG-68: a creature's life state is derived in core and the commands keep it
+  consistent.** -- The tracker showed death-save boxes that nothing read: three
+  marks changed nothing, healing left old marks behind, and turns stopped on the
+  dead. `LifeState` is computed from kind, hit points and tally, damage and healing
+  maintain the tally, and the turn order reads the state. A control that implies
+  state must have the engine behind it, or be labelled as a plain tally; weapon
+  attacks and spell effects stay out until they can be done whole (`TODO.md`).
+  Refines ENG-19. -- Accepted (2026-12-25).
 - **ARCH-38: identity and composition live in the server library, not the
   binary.** -- The rule "a raw token never leaves its minting site and only its
   hash is stored" was spread over `core`, the engine roster commands,

@@ -485,6 +485,36 @@ fn damage_to_a_concentrating_entity_suggests_the_save() {
 }
 
 #[test]
+fn dropping_to_zero_ends_concentration_without_a_save() {
+    let id = EntityId::new();
+    let state = state_with(vec![wizard_with_statuses(
+        id,
+        vec![concentration_status(3_600)],
+    )]);
+
+    let transition = apply(
+        &state,
+        &Command::ApplyDamage {
+            entity: id,
+            amount: 10_000,
+            expected_rev: None,
+        },
+        &mut FixedEnv,
+    )
+    .expect("damage is bookkeeping");
+
+    let AnyEntity::Statblock(statblock) = &transition.upserts[0] else {
+        panic!("the wizard is a statblock");
+    };
+    assert!(statblock.body.statuses.is_empty());
+    assert_eq!(transition.feed_appends.len(), 1);
+    assert!(matches!(
+        transition.feed_appends[0].payload,
+        FeedPayload::ConcentrationEnded { .. }
+    ));
+}
+
+#[test]
 fn damage_without_an_unexpired_concentration_appends_no_hint() {
     let expired = EntityId::new();
     let plain = EntityId::new();
