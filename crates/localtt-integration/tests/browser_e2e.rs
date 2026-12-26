@@ -852,6 +852,33 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_for("[data-testid='edit-button']")
         .await
         .context("a sheet can be edited in the simple view")?;
+
+    // Every box of the paper sheet is there.
+    browser
+        .wait_count("[data-testid='saves'] [data-testid='check-row']", 6)
+        .await
+        .context("the simple view shows the saving throws")?;
+    browser
+        .wait_count("[data-testid='skills'] [data-testid='check-row']", 18)
+        .await
+        .context("the simple view shows the skills")?;
+    browser
+        .wait_text("[data-testid='passive-value']", "13")
+        .await
+        .context("the simple view shows the passive Perception")?;
+    for paper in [
+        "identity",
+        "proficiency-value",
+        "coins",
+        "hit-dice",
+        "attack-section",
+        "inventory-section",
+    ] {
+        browser
+            .wait_for(&format!("[data-testid='{paper}']"))
+            .await
+            .with_context(|| format!("the simple view shows {paper}"))?;
+    }
     ensure!(
         browser.count("details.derived").await? == 0,
         "the simple view shows the derived values"

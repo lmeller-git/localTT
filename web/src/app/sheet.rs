@@ -1,7 +1,7 @@
 //! The statblock sheet.
 
 use leptos::prelude::*;
-use localtt_core::types::{EntityId, InventoryEntry, ResourceKind};
+use localtt_core::types::{AttackEntry, EntityId, InventoryEntry, ResourceKind};
 use localtt_protocol::{
     CommandDto,
     DerivedAttackDto,
@@ -17,6 +17,7 @@ use super::{
     detail::ExpandedOnly,
     edit::OverrideForm,
     inventory::{InventoryAddForm, InventoryRow},
+    paper::{ChecksPanel, CoinBoxes, FeatureRow, PaperLines},
     spells::{SpellPanel, resource_max},
     state::AppState,
 };
@@ -100,6 +101,20 @@ pub(super) fn StatblockPanel(
                 .unwrap_or_default()
         })
     });
+    let manual_attacks = section(stats, |stats| stats.attacks.clone());
+    let identity = Memo::new(move |_| {
+        stats.with(|stats| {
+            stats
+                .as_ref()
+                .map(format::identity_lines)
+                .unwrap_or_default()
+        })
+    });
+    let traits = Memo::new(move |_| {
+        stats.with(|stats| stats.as_ref().map(format::trait_lines).unwrap_or_default())
+    });
+    let coins =
+        Memo::new(move |_| stats.with(|stats| stats.as_ref().and_then(|stats| stats.coins)));
     let abilities =
         Memo::new(move |_| stats.with(|stats| stats.as_ref().and_then(|stats| stats.abilities)));
     let notes = Memo::new(move |_| {
@@ -160,7 +175,7 @@ pub(super) fn StatblockPanel(
         features
             .get()
             .into_iter()
-            .map(|feature| view! { <div class="line written">{feature.name}</div> })
+            .map(|feature| view! { <FeatureRow state feature /> })
             .collect_view()
     };
     let status_lines = move || {
@@ -217,6 +232,7 @@ pub(super) fn StatblockPanel(
     };
 
     view! {
+        <PaperLines testid="identity" lines=identity />
         <div class="sheet">
             <div class="abilities">{ability_boxes}</div>
             <div class="sheet-main">
@@ -227,17 +243,22 @@ pub(super) fn StatblockPanel(
                         <div class="stat"><span>"AC"</span><strong data-testid="ac-value">{move || derived("ac")}</strong></div>
                         <div class="stat"><span>"Initiative"</span><strong>{move || bonus("initiative")}</strong></div>
                         <div class="stat"><span>"Speed"</span><strong>{speed}</strong></div>
+                        <div class="stat"><span>"Proficiency"</span><strong data-testid="proficiency-value">{move || bonus("proficiency_bonus")}</strong></div>
+                        <div class="stat"><span>"Passive perc."</span><strong data-testid="passive-value">{move || derived("passive.perception")}</strong></div>
                         <div class="stat"><span>"Inspiration"</span><strong>{inspiration}</strong></div>
                         <div class="stat"><span>"Exhaustion"</span><strong>{exhaustion}</strong></div>
                     </div>
 
                     {writable.then(|| view! { <ActionPanel state entity_id /> })}
 
-                    {move || view! { <AttackPanel state attacks=attacks.get() inventory=inventory.get() /> }}
+                    {move || view! { <AttackPanel state attacks=attacks.get() manual=manual_attacks.get() inventory=inventory.get() /> }}
                 </div>
+
+                <ChecksPanel stats sheet />
 
                 <section data-testid="inventory-section">
                     <h3>"Inventory"</h3>
+                    <CoinBoxes coins />
                     {writable.then(|| view! { <InventoryAddForm state entity_id /> })}
                     <For
                         each=move || inventory.get()
@@ -257,11 +278,12 @@ pub(super) fn StatblockPanel(
                 </section>
             </div>
             <div class="sheet-side">
+                <PaperLines testid="traits" lines=traits />
                 <section><h3>"Statuses"</h3>{status_lines}</section>
                 <section><h3>"Features"</h3>{feature_lines}</section>
+                <section data-testid="hit-dice"><h3>"Hit dice"</h3>{hit_dice}</section>
                 <ExpandedOnly state>
                     <section><h3>"Resources"</h3>{resource_lines}</section>
-                    <section><h3>"Hit dice"</h3>{hit_dice}</section>
                 </ExpandedOnly>
                 {move || {
                     notes
@@ -306,9 +328,31 @@ where
 pub(super) fn AttackPanel(
     state: RwSignal<AppState>,
     attacks: Vec<DerivedAttackDto>,
+    manual: Vec<AttackEntry>,
     inventory: Vec<InventoryEntry>,
 ) -> impl IntoView {
-    let is_empty = attacks.is_empty();
+    let is_derived = !attacks.is_empty();
+    let is_empty = attacks.is_empty() && manual.is_empty();
+    let manual_rows = manual
+        .into_iter()
+        .map(|attack| {
+            view! {
+                <div
+                    class="attack-row"
+                    data-testid="manual-attack-row"
+                    data-attack-id=attack.id.to_string()
+                >
+                    <div class="attack-head">
+                        <span class="written">{attack.name}</span>
+                        {attack
+                            .bonus
+                            .map(|bonus| view! { <strong class="written">{format::signed(bonus)}</strong> })}
+                    </div>
+                    <div class="attack-detail written">{attack.damage_text}</div>
+                </div>
+            }
+        })
+        .collect_view();
     let rows = attacks
         .into_iter()
         .map(|attack| {
@@ -379,9 +423,14 @@ pub(super) fn AttackPanel(
     view! {
         <section class="attack-panel" data-testid="attack-section">
             <h3>"Attacks"</h3>
-            <p class="muted" data-testid="attack-proficiency-note">
-                "Attack bonuses assume proficiency."
-            </p>
+            {is_derived
+                .then(|| {
+                    view! {
+                        <p class="muted" data-testid="attack-proficiency-note">
+                            "Attack bonuses assume proficiency."
+                        </p>
+                    }
+                })}
             {if is_empty {
                 view! {
                     <p class="muted" data-testid="attack-empty">
@@ -390,7 +439,7 @@ pub(super) fn AttackPanel(
                 }
                 .into_any()
             } else {
-                rows.into_any()
+                view! { {rows}{manual_rows} }.into_any()
             }}
         </section>
     }

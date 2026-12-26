@@ -4,9 +4,11 @@ use std::collections::BTreeMap;
 
 use localtt_core::types::{
     CampaignTime,
+    ClassLevel,
     DamageType,
     DiceExpr,
     EntityKind,
+    FeatureCategory,
     FeedPayload,
     InventoryItem,
     ItemState,
@@ -15,17 +17,22 @@ use localtt_core::types::{
     PlayerId,
     RefId,
     RefOrText,
+    Size,
+    Speed,
     SpellEntry,
     StatKey,
 };
 use localtt_protocol::{
     ContributionDto,
     ContributionOpDto,
+    DerivedValueDto,
     EntityViewDto,
     FeedEntryViewDto,
     PROTOCOL_VERSION,
+    RollHintDto,
     RosterEntryViewDto,
     SheetViewDto,
+    StatblockViewDto,
 };
 
 /// A human-readable entity kind.
@@ -111,6 +118,153 @@ pub fn ref_text(value: &RefOrText) -> &str {
     match value {
         RefOrText::Text(text) => text,
         RefOrText::Ref(reference) => &reference.name,
+    }
+}
+
+/// A save or skill bonus as the sheet writes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckValue {
+    /// The value to use, signed.
+    pub effective: String,
+    /// The computed value behind an override, to be shown struck through.
+    pub computed: Option<String>,
+    /// Advantage or disadvantage, abbreviated.
+    pub hint: Option<&'static str>,
+}
+
+impl From<&DerivedValueDto> for CheckValue {
+    fn from(value: &DerivedValueDto) -> Self {
+        let effective = match &value.effective {
+            Some(OverrideValue::Int(bonus)) => signed(*bonus),
+            other => value_text(other.as_ref()),
+        };
+        Self {
+            effective,
+            computed: value
+                .override_value
+                .as_ref()
+                .map(|_| value.computed.map_or_else(|| "-".to_owned(), signed)),
+            hint: match value.hint {
+                Some(RollHintDto::Advantage) => Some("adv."),
+                Some(RollHintDto::Disadvantage) => Some("dis."),
+                Some(RollHintDto::Normal) | None => None,
+            },
+        }
+    }
+}
+
+/// The class lines as one text, such as `Wizard (Evocation) 5 / Fighter 2`.
+#[must_use]
+pub fn class_line(levels: &[ClassLevel]) -> String {
+    levels
+        .iter()
+        .map(|line| {
+            let class = ref_text(&line.class);
+            match &line.subclass {
+                Some(subclass) => format!("{class} ({}) {}", ref_text(subclass), line.level),
+                None => format!("{class} {}", line.level),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" / ")
+}
+
+/// The identity boxes at the head of a sheet, without the empty ones.
+#[must_use]
+pub fn identity_lines(stats: &StatblockViewDto) -> Vec<(&'static str, String)> {
+    let identity = stats.identity.as_ref();
+    let origin = |value: Option<&RefOrText>| value.map(|value| ref_text(value).to_owned());
+    filled([
+        ("Class and level", stats.levels.as_deref().map(class_line)),
+        (
+            "Race",
+            origin(identity.and_then(|identity| identity.race.as_ref())),
+        ),
+        (
+            "Background",
+            origin(identity.and_then(|identity| identity.background.as_ref())),
+        ),
+        (
+            "Alignment",
+            identity.map(|identity| identity.alignment.clone()),
+        ),
+        ("Type", stats.creature_type.clone()),
+        ("Size", stats.size.map(|size| size_label(size).to_owned())),
+        ("Challenge", stats.cr.map(|cr| cr.to_string())),
+    ])
+}
+
+/// Tools, languages, senses and special movement, without the empty ones.
+#[must_use]
+pub fn trait_lines(stats: &StatblockViewDto) -> Vec<(&'static str, String)> {
+    let proficiencies = stats.proficiencies.as_ref();
+    filled([
+        (
+            "Tools",
+            proficiencies.and_then(|proficiencies| proficiencies.tools.clone()),
+        ),
+        (
+            "Languages",
+            proficiencies.and_then(|proficiencies| proficiencies.languages.clone()),
+        ),
+        ("Senses", stats.senses.clone()),
+        ("Other speeds", stats.speed.as_ref().map(other_speeds)),
+    ])
+}
+
+fn filled<const N: usize>(
+    lines: [(&'static str, Option<String>); N],
+) -> Vec<(&'static str, String)> {
+    lines
+        .into_iter()
+        .filter_map(|(label, text)| {
+            text.filter(|text| !text.trim().is_empty())
+                .map(|text| (label, text))
+        })
+        .collect()
+}
+
+/// Every speed but walking, such as `fly 60 ft (hover), swim 30 ft`.
+#[must_use]
+pub fn other_speeds(speed: &Speed) -> String {
+    let fly = if speed.hover { " (hover)" } else { "" };
+    [
+        ("fly", speed.fly_ft, fly),
+        ("swim", speed.swim_ft, ""),
+        ("climb", speed.climb_ft, ""),
+        ("burrow", speed.burrow_ft, ""),
+    ]
+    .into_iter()
+    .filter_map(|(name, feet, suffix)| feet.map(|feet| format!("{name} {feet} ft{suffix}")))
+    .collect::<Vec<_>>()
+    .join(", ")
+}
+
+/// The printed name of a size.
+#[must_use]
+pub fn size_label(size: Size) -> &'static str {
+    match size {
+        Size::Tiny => "Tiny",
+        Size::Small => "Small",
+        Size::Medium => "Medium",
+        Size::Large => "Large",
+        Size::Huge => "Huge",
+        Size::Gargantuan => "Gargantuan",
+    }
+}
+
+/// The printed name of a feature category.
+#[must_use]
+pub fn feature_category_label(category: FeatureCategory) -> &'static str {
+    match category {
+        FeatureCategory::Class => "Class",
+        FeatureCategory::Race => "Race",
+        FeatureCategory::Feat => "Feat",
+        FeatureCategory::Trait => "Trait",
+        FeatureCategory::Action => "Action",
+        FeatureCategory::Reaction => "Reaction",
+        FeatureCategory::Legendary => "Legendary action",
+        FeatureCategory::Other => "Other",
     }
 }
 
@@ -370,7 +524,7 @@ mod tests {
         Keep,
         UnixTime,
     };
-    use localtt_protocol::{DerivedSheetDto, DerivedValueDto, SlotMaximaDto};
+    use localtt_protocol::{DerivedSheetDto, SlotMaximaDto};
 
     use super::*;
 
@@ -673,6 +827,71 @@ mod tests {
             protocol_notice(0)
                 .expect("a server without the field warns")
                 .contains("unknown protocol version")
+        );
+    }
+
+    #[test]
+    fn the_sheet_head_names_what_is_filled_in() {
+        let stats: StatblockViewDto = serde_json::from_value(serde_json::json!({
+            "levels": [
+                { "id": EntityId::new(), "class": "Wizard", "level": 5, "subclass": "Evocation" },
+                { "id": EntityId::new(), "class": "Fighter", "level": 2 },
+            ],
+            "identity": { "race": "High Elf", "alignment": " " },
+            "size": "medium",
+            "cr": "1/4",
+            "proficiencies": { "tools": "", "languages": "Common, Elvish" },
+            "speed": { "walk_ft": 30, "fly_ft": 60, "swim_ft": 20, "hover": true },
+            "exhaustion": 0,
+            "inspiration": false,
+        }))
+        .expect("the statblock parses");
+
+        assert_eq!(
+            identity_lines(&stats),
+            [
+                (
+                    "Class and level",
+                    "Wizard (Evocation) 5 / Fighter 2".to_owned()
+                ),
+                ("Race", "High Elf".to_owned()),
+                ("Size", "Medium".to_owned()),
+                ("Challenge", "1/4".to_owned()),
+            ]
+        );
+        assert_eq!(
+            trait_lines(&stats),
+            [
+                ("Languages", "Common, Elvish".to_owned()),
+                ("Other speeds", "fly 60 ft (hover), swim 20 ft".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_overridden_check_keeps_its_computed_value() {
+        let mut value = DerivedValueDto {
+            computed: Some(2),
+            override_value: None,
+            effective: Some(OverrideValue::Int(2)),
+            breakdown: Vec::new(),
+            hint: Some(RollHintDto::Disadvantage),
+        };
+        assert_eq!(
+            CheckValue::from(&value),
+            CheckValue {
+                effective: "+2".to_owned(),
+                computed: None,
+                hint: Some("dis."),
+            }
+        );
+
+        value.override_value = Some(OverrideValue::Int(-1));
+        value.effective = Some(OverrideValue::Int(-1));
+        let shown = CheckValue::from(&value);
+        assert_eq!(
+            (shown.effective.as_str(), shown.computed.as_deref()),
+            ("-1", Some("+2"))
         );
     }
 }

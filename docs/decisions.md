@@ -1330,3 +1330,11 @@ Design and rationale: the approved content design; the as-built pipeline is in
   Players may create entities without DM approval; an entity uses the campaign's
   ruleset, with no mixing; maximum hit points are typed in, not computed; a rest
   moves the clock only when asked. -- Accepted (2026-12-26).
+- **PROC-10: the paper sheet decides between the simple and the expanded view.** --
+  If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for
+  the person, it is in the expanded view. Spell slots, hit dice and death saves move to
+  the simple view as boxes to tick, because the printed sheet has them; overrides,
+  warnings, custom resources, timed statuses, concentration and the clock stay in the
+  expanded one. The sheet should convert to and from the printed form one day, so every
+  box of that form gets its own field instead of sharing the notes. The rule is in
+  `AGENTS.md` and a browser journey checks it. -- Accepted (2026-12-26).

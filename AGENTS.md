@@ -37,6 +37,12 @@ Dependency direction: `server` -> `protocol`, `engine`, `adapter`, `core`; `web`
 
 The TUI is frozen: keep it compiling, add no features (`ARCH-41`).
 
+## Simple or Expanded
+
+- **MUST** decide for every browser feature: if it is on a paper character sheet, it goes in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>`. Definition: RFC-0001 section 1.2, `PROC-10`.
+- **NEVER** hide a paper-sheet box or a fact that already affects play from the simple view.
+- **MUST** extend the `browser_simple_view_is_enough_to_play` journey when adding a paper-sheet box, and check there that a new expanded-only control is absent.
+
 ## Overview
 
 - Guidance for AI agents working in this repo.
