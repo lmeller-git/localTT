@@ -11,6 +11,7 @@ mod entities;
 mod initiative;
 mod inventory;
 mod login;
+mod paper;
 mod roster;
 mod session;
 mod share;

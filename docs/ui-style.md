@@ -36,14 +36,14 @@ An override is written beside its struck-through pencilled value. Never show an 
 
 - A section heading has a gold rule under it. A page or stat block header ends in a tapered rule.
 - A stat block or note box sits on a page. Do not nest either in another one.
-- **Trackers** (slots, death saves, hit dice) are square boxes that fill with ink.
+- **Trackers** (slots, death saves, hit dice) are square boxes that fill with ink. A proficiency mark is the same box; expertise adds a second outline.
 - `web/art/` holds the grain and the torn edge, one file per theme. They were drawn for this project; never copy art from a published book. The torn edge cannot read CSS tokens, so update its fill when `--note` changes.
 
 ## The two views
 
 - **DM (`/dm`):** built for a laptop. The desk lists the party, the cast and the papers; a running battle moves above it. An open document sits *beside* them, never over them, so hit points stay visible. Dice, feed and reference keep the right edge.
 - **Player (`/play`):** the open sheet is the centre.
-- **Simple or expanded:** each browser starts in the simple view and remembers its choice. A new control goes inside `<ExpandedOnly>` unless a paper sheet has it. Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view.
+- **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view.
 - Rarely used controls go in the top-bar menu. "Next turn" is the only filled (`.primary`) button in the battle header.
 - Hit points are always a bar plus the number; the bar turns red at half. Statuses are chips: a dashed border means concentration, struck through means the time ran out.
 - Editing happens in place: the form opens on the document itself. A note is replaced by its form; a sheet stays usable below it. Unsaved page text survives opening another document.

@@ -38,7 +38,12 @@ What it provides:
 
 The main thing happens on the table. The app **MUST** stay usable as a minimal sheet tracker: editable stat blocks, notes and handouts, and a battle list with initiative and hit points. The browser opens in this **simple** view.
 
-Everything that tracks state during play (selections and timed statuses, concentration and death saves, slot and resource tracking, overrides, the clock) belongs to an **expanded** view that the person turns on. A new feature goes there unless a paper sheet would have it. Both views work on the same campaign, so switching loses nothing. The simple view leaves out controls, never facts: a status or death that already affects play shows in both.
+**The rule:** if it is on a paper sheet, it is in the simple view. If the app does bookkeeping for the person, it is in the **expanded** view, which the person turns on.
+
+- **Simple:** every box of the printed character sheet, readable and editable, including spell slots, hit dice and death saves as boxes to tick, and rolling dice from the sheet.
+- **Expanded:** overrides and value breakdowns, warnings, custom resources and tracker setup, selections and timed statuses, concentration, the clock.
+
+Both views work on the same campaign, so switching loses nothing. The simple view leaves out controls, never facts: a status or death that already affects play shows in both.
 
 ### 1.3 Setting and users
 
