@@ -63,13 +63,14 @@ DM browser stays open.
 
 ## Journeys
 
-`just e2e` runs twenty-seven journeys, each against its own fresh campaign:
+`just e2e` runs twenty-eight journeys, each against its own fresh campaign:
 
 | Test | Covers |
 |---|---|
 | `browser_login_create_and_save` | login, empty roster, character creation, campaign save, diagnostics panel, debug ring and a rejected roll |
 | `browser_hp_temp_and_long_rest` | damage, temporary hit points absorbing damage first, healing, a long rest moving the clock and restoring everyone but the fallen, and the page light following the game time |
 | `browser_screens_follow_the_address` | an address for every screen, sheet and entry, a reload opening the same entry, Back returning to a sheet with half-typed text still in it, and the "New..." list |
+| `browser_fits_a_phone_and_names_its_controls` | every screen, form and popover in a window 360 pixels wide, with everything unfolded: nothing scrolls sideways, every control has a name of its own beside its placeholder, and every id is unique and found by what points at it |
 | `browser_handout_give` | an item prepared from a searched weapon, a magic bonus and a look, giving it to the only statblock and the recipient inventory |
 | `browser_gives_items_and_coins` | the DM making a player the owner of a sheet, giving part of an item line and some coins to it, and that player taking the rest from a shared sheet in a second browser |
 | `browser_picks_and_writes_a_class` | a typed class name counting on its own with its features and saves, a feature unfolding to its text, picking a class for its hit dice, slots and features in place of the old ones, and a homebrew class with both set by hand, in the simple view; checking the sheet finds the saves of the old class and names a class without data |
@@ -96,6 +97,10 @@ DM browser stays open.
 Each journey asserts visible UI state, not the wire format, and ends by checking
 that the shell reports no error. A failure writes its screenshot, page source
 and URL under `target/ui/failure/` with the journey name.
+
+`Browser::audit` runs `tests/support/audit.js` in the page and lists what sticks
+out sideways or has no name. The phone journey calls it on every screen, and the
+snapshot loop on every capture.
 
 ## UI snapshot loop
 
@@ -231,4 +236,4 @@ snapshot scenario exercises inventory add, a linked equipped weapon and its
 attack panel, dice, clock advance, the spell list and the debug panel on the
 same observed path. Native core, engine and protocol
 tests plus web unit tests cover spell-level grouping, labels and the add/edit
-command builders. Accessibility and deeper responsive assertions are follow-ups.
+command builders. Contrast and keyboard-only use have no assertions.

@@ -68,6 +68,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - Giving sits where the thing is: under "Edit or give" on an inventory line and "Give coins" below the purse, only when someone can receive it. The DM picks a sheet, a player picks a player. It is in both views, because players do it on paper too.
 - Sharing sits on the document itself, one row per player with the access spelled out. Only the owner and the DM see it.
 - Deleting takes a second click on a question that names what goes. Offer bulk deletion only for creatures outside the battle.
+- Every control has a name: a label, its own text, or `aria-label`. A placeholder is not one. Nothing scrolls the page sideways at 360 pixels. `just e2e` checks both.
 - Do not show a control that implies state the engine does not keep. If the app only counts, label it as counting ("Spend 1", not "Cast").
 - Single-key shortcuts must not fire while a form control has focus. Name them in the button's `title`.
 

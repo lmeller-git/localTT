@@ -2242,6 +2242,11 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  min-width: 0;
+}
+
+.battle-hp > .hp {
+  min-width: 0;
 }
 
 .battle-row > .chips {
@@ -3022,14 +3027,24 @@ html {
   top: 0;
 }
 
+.topbar > div:first-child {
+  min-width: 0;
+}
+
+.topbar .actions {
+  flex: none;
+}
+
 .topbar h1 {
   overflow: hidden;
+  min-width: 0;
   max-width: 16rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 button.clock {
+  flex: none;
   padding: 0.1rem 0.3rem;
   border: 0;
   border-bottom: 1px dotted var(--ink-soft);
@@ -3244,11 +3259,23 @@ div.turn > button {
     padding-bottom: 0.6rem;
   }
 
-  .actions {
+  .topbar .actions {
     flex-wrap: nowrap;
   }
 
   .topbar .status {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar > div:first-child {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
+  }
+
+  .topbar h1 {
+    max-width: 100%;
   }
 }

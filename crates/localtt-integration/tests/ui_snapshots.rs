@@ -58,6 +58,11 @@ async fn ui_snapshots() {
     if let Err(error) = result {
         panic!("UI snapshot scenario failed: {error:#}");
     }
+    assert!(
+        scenario.problems().is_empty(),
+        "{}",
+        scenario.problems().join("\n")
+    );
     let report = report.expect("the UI snapshot report is written");
     println!("UI snapshots written to {}", report.display());
 }
