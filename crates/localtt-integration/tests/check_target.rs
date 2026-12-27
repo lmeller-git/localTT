@@ -20,6 +20,7 @@ use localtt_core::{
         Skill,
         SkillProficiency,
         SpellEntry,
+        StatKey,
     },
 };
 use localtt_engine::{
@@ -100,11 +101,15 @@ fn a_paladin_with_warlock_levels_is_checked_against_both_classes() {
         stats: [
             ("initiative", 3),
             ("proficiency_bonus", 3),
-            ("spell_dc", 16),
+            ("spell.dc", 16),
             ("skill.persuasion", 8),
         ]
         .into_iter()
-        .map(|(key, value)| (stat(key).expect("a literal stat"), value))
+        .map(|(key, value)| {
+            let stat = stat(key).expect("a literal stat");
+            assert!(matches!(stat, StatKey::Known(_)), "{key} is a known stat");
+            (stat, value)
+        })
         .collect(),
         trackers: vec![
             (ResourceKind::SpellSlot { level: 1 }, 3),

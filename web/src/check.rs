@@ -175,6 +175,8 @@ fn range(count: &CountDto) -> String {
 
 #[cfg(test)]
 mod tests {
+    use localtt_core::types::AttackEntryId;
+
     use super::*;
 
     fn value(stat: &str, written: i32, calculated: i32) -> String {
@@ -238,6 +240,74 @@ mod tests {
             }),
             "No proficiency in Strength and Constitution saves, which the class gives."
         );
+    }
+
+    #[test]
+    fn every_finding_names_both_numbers() {
+        let count = CountDto {
+            written: 9,
+            lowest: 4,
+            highest: 6,
+        };
+        for (finding, expected) in [
+            (
+                FindingDto::HitPoints {
+                    written: 99,
+                    lowest: 12,
+                    highest: 30,
+                },
+                "99 maximum hit points; the hit dice give 12 to 30.",
+            ),
+            (
+                FindingDto::Attack {
+                    id: AttackEntryId::new(),
+                    name: "Longbow".to_owned(),
+                    written: 4,
+                    calculated: 7,
+                },
+                "Longbow hits with +4; with proficiency it is +7.",
+            ),
+            (
+                FindingDto::ExtraSaves {
+                    saves: vec![Ability::Dexterity],
+                },
+                "Proficiency in Dexterity saves, which no class here starts with.",
+            ),
+            (
+                FindingDto::Skills { count },
+                "9 skill proficiencies; class and background give 4 to 6.",
+            ),
+            (
+                FindingDto::Cantrips { count },
+                "9 cantrips; the class knows 4 to 6.",
+            ),
+            (
+                FindingDto::SpellLevel {
+                    name: "Web".to_owned(),
+                    level: 2,
+                    highest: 1,
+                },
+                "Web is a level 2 spell; the highest slot is level 1.",
+            ),
+        ] {
+            assert_eq!(finding_text(&finding), expected);
+        }
+    }
+
+    #[test]
+    fn stats_are_named_as_on_paper() {
+        for (key, name) in [
+            ("proficiency_bonus", "Proficiency bonus"),
+            ("ability.int", "Intelligence"),
+            ("ability_mod.wis", "Wisdom modifier"),
+            ("skill.sleight_of_hand", "Sleight of Hand"),
+            ("ac", "Armor class"),
+            ("speed", "Speed"),
+            ("spell.dc", "Spell save DC"),
+        ] {
+            let stat = StatKey::parse(key).expect("a literal stat");
+            assert_eq!(stat_name(&stat), name, "{key}");
+        }
     }
 
     #[test]

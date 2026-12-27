@@ -280,3 +280,110 @@ impl From<Count> for CountDto {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use localtt_core::types::{Ability, AttackEntryId, KnownStat, ResourceKind, StatKey};
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    #[test]
+    fn a_check_reaches_the_client_with_every_number() {
+        let count = Count {
+            written: 9,
+            lowest: 3,
+            highest: 7,
+        };
+        let sent = json!({"written": 9, "lowest": 3, "highest": 7});
+        let attack = AttackEntryId::new();
+        let cases: Vec<(Finding, Value)> = vec![
+            (
+                Finding::Value {
+                    stat: StatKey::Known(KnownStat::Initiative),
+                    written: 3,
+                    calculated: 2,
+                },
+                json!({"type": "value", "stat": "initiative", "written": 3, "calculated": 2}),
+            ),
+            (
+                Finding::Tracker {
+                    kind: ResourceKind::PactSlot,
+                    written: 1,
+                    calculated: 2,
+                },
+                json!({
+                    "type": "tracker",
+                    "kind": {"type": "pact_slot"},
+                    "written": 1,
+                    "calculated": 2,
+                }),
+            ),
+            (
+                Finding::HitPoints {
+                    written: 99,
+                    lowest: 12,
+                    highest: 30,
+                },
+                json!({"type": "hit_points", "written": 99, "lowest": 12, "highest": 30}),
+            ),
+            (
+                Finding::Attack {
+                    id: attack,
+                    name: "Longbow".to_owned(),
+                    written: 4,
+                    calculated: 7,
+                },
+                json!({
+                    "type": "attack",
+                    "id": attack,
+                    "name": "Longbow",
+                    "written": 4,
+                    "calculated": 7,
+                }),
+            ),
+            (
+                Finding::MissingSaves(vec![Ability::Strength]),
+                json!({"type": "missing_saves", "saves": ["str"]}),
+            ),
+            (
+                Finding::ExtraSaves(vec![Ability::Wisdom]),
+                json!({"type": "extra_saves", "saves": ["wis"]}),
+            ),
+            (
+                Finding::Skills(count),
+                json!({"type": "skills", "count": &sent}),
+            ),
+            (
+                Finding::Cantrips(count),
+                json!({"type": "cantrips", "count": &sent}),
+            ),
+            (
+                Finding::Spells(count),
+                json!({"type": "spells", "count": &sent}),
+            ),
+            (
+                Finding::SpellLevel {
+                    name: "Web".to_owned(),
+                    level: 2,
+                    highest: 1,
+                },
+                json!({"type": "spell_level", "name": "Web", "level": 2, "highest": 1}),
+            ),
+        ];
+        let (findings, expected): (Vec<_>, Vec<_>) = cases.into_iter().unzip();
+
+        let dto = SheetCheckDto::from(SheetCheck {
+            findings,
+            unknown_classes: vec!["Gunslinger".to_owned()],
+        });
+
+        let sent = serde_json::to_value(&dto).expect("a check serializes");
+        assert_eq!(
+            sent,
+            json!({"findings": expected, "unknown_classes": ["Gunslinger"]})
+        );
+        let read: SheetCheckDto = serde_json::from_value(sent).expect("a check deserializes");
+        assert_eq!(read, dto);
+    }
+}

@@ -575,7 +575,9 @@ mod tests {
     }
 
     fn known(raw: &str) -> StatKey {
-        stat(raw).expect("a literal stat")
+        let stat = stat(raw).expect("a literal stat");
+        assert!(matches!(stat, StatKey::Known(_)), "{raw} is a known stat");
+        stat
     }
 
     const FOUR_SKILLS: [Skill; 4] = [
@@ -613,7 +615,7 @@ mod tests {
                 (known("passive.perception"), 14),
                 (known("skill.athletics"), 5),
                 (known("save.cha"), 8),
-                (known("spell_dc"), 16),
+                (known("spell.dc"), 16),
             ]),
             trackers: vec![
                 (ResourceKind::SpellSlot { level: 1 }, 3),
