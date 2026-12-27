@@ -394,3 +394,31 @@ fn headers_copy_every_field_for_each_body_family() {
     let erased = AnyEntity::from(handout.clone());
     assert_header_copies_every_field(&handout, &erased, EntityKind::Handout, parent, &acl);
 }
+
+#[test]
+fn attached_files_are_written_only_when_there_are_some() {
+    let mut note = Entity::builder(
+        EntityKind::Note,
+        EntityId::new(),
+        "Session 4",
+        PlayerId::new(),
+        NoteBody {
+            text: String::new(),
+        },
+    )
+    .build()
+    .expect("a note body fits its kind");
+    let json = serde_json::to_value(&note).expect("the note serializes");
+    assert!(json.get("files").is_none());
+    let read: Entity<NoteBody> = serde_json::from_value(json).expect("an older note loads");
+    assert_eq!(read, note);
+
+    note.files = vec![AttachedFile {
+        id: FileId::new(),
+        name: "map.png".to_owned(),
+        size: 3,
+    }];
+    let json = serde_json::to_value(&note).expect("the note serializes");
+    let read: AnyEntity = serde_json::from_value(json).expect("the note loads");
+    assert_eq!(read.files(), note.files);
+}

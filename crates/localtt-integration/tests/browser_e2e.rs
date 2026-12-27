@@ -18,6 +18,12 @@ use uuid::Uuid;
 /// The WebDriver code of the Enter key.
 const ENTER: char = '\u{E007}';
 
+/// A picture 160 pixels wide.
+const PICTURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/examples/pack.home/items/ring-of-protection.png"
+);
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_login_create_and_save() {
@@ -145,6 +151,16 @@ async fn browser_acts_from_the_overview() {
         .await
         .expect("the browser-test server and browser start");
     let outcome = overview_actions(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_attaches_files() {
+    let mut journey = Journey::start("browser-files", "Browser Files")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = attached_files(&mut journey).await;
     journey.finish(outcome).await;
 }
 
@@ -1168,6 +1184,115 @@ async fn card_id(browser: &Browser, name: &str) -> anyhow::Result<String> {
         .attr("data-entity-id")
         .await?
         .with_context(|| format!("the card of {name} exposes its id"))
+}
+
+async fn attached_files(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
+    let mut player = Browser::launch(journey.server().base_url()).await?;
+    let result = attach_and_share(dm, &player, &invite_url).await;
+    if result.is_err() {
+        player.capture_failure("browser-files-player").await;
+    }
+    let shutdown = player.shutdown().await;
+    result?;
+    shutdown
+}
+
+/// The DM adds files to a letter and shares it; the player reads them.
+async fn attach_and_share(dm: &Browser, player: &Browser, invite_url: &str) -> anyhow::Result<()> {
+    let picture_drawn = "const picture = document.querySelector(\"[data-testid='pack-picture']\"); \
+                         return picture !== null && picture.naturalWidth === 160;";
+    let pictures = "[data-testid='pack-picture']";
+    let folder = tempfile::tempdir()?;
+    let picture = std::fs::read(PICTURE)?;
+    for (name, bytes) in [
+        ("The map.png", picture.as_slice()),
+        ("story.md", b"# Born at sea\n\n- one\n- two"),
+        ("sheet.pdf", b"%PDF-1.4"),
+    ] {
+        std::fs::write(folder.path().join(name), bytes)?;
+    }
+    let add = async |name: &str| {
+        let path = folder.path().join(name);
+        let path = path.to_str().context("the path is text")?;
+        dm.attach("[data-testid='file-input']", path).await?;
+        dm.wait_text("[data-testid='files']", name)
+            .await
+            .with_context(|| format!("{name} is on the page"))?;
+        dm.wait_idle().await
+    };
+
+    flows::create_page(dm, "Letter", "Dear Bea", true).await?;
+    add("The map.png").await?;
+    dm.wait_js(picture_drawn)
+        .await
+        .context("an attached picture shows under the text")?;
+    add("story.md").await?;
+    add("sheet.pdf").await?;
+    dm.wait_count("[data-testid='file']", 3).await?;
+    dm.click_text("[data-testid='file-open']", "sheet.pdf")
+        .await?;
+    dm.close_new_tab()
+        .await
+        .context("a PDF opens in its own tab")?;
+
+    // The text can place the picture; it then shows there and only there.
+    dm.click("[data-testid='edit-button']").await?;
+    ensure!(
+        dm.count("[data-testid='file-input']").await? == 0,
+        "a file can be added while the page is edited"
+    );
+    let embed = dm.text("[data-testid='file-embed']").await?;
+    dm.fill("[data-testid='edit-text']", &format!("Dear Bea {embed}"))
+        .await?;
+    dm.click("[data-testid='edit-save']").await?;
+    dm.wait_for(&format!(
+        "[data-testid='entity-detail'] .content-text {pictures}"
+    ))
+    .await
+    .context("the text shows the picture")?;
+    dm.wait_count(pictures, 1).await?;
+    dm.wait_idle().await?;
+
+    dm.click("[data-testid='share-summary']").await?;
+    dm.click("[data-testid='share-read']").await?;
+    dm.wait_idle().await?;
+    player.open(invite_url).await?;
+    player
+        .wait_attr("[data-testid='shell']", "data-state", "ready")
+        .await?;
+    flows::show_screen(player, "papers").await?;
+    player
+        .click_text("[data-testid='entity-row']", "Letter")
+        .await?;
+    player
+        .wait_js(picture_drawn)
+        .await
+        .context("the player sees the picture")?;
+    ensure!(
+        player.count("[data-testid='file-input']").await? == 0
+            && player.count("[data-testid='file-remove-button']").await? == 0,
+        "a reader can change the files"
+    );
+    player.click("[data-testid='file-text'] summary").await?;
+    player
+        .wait_text("[data-testid='file-text'] h4", "Born at sea")
+        .await
+        .context("a text file opens in the page, with its formatting")?;
+
+    // Files go one by one, after a question.
+    dm.scroll_to("[data-testid='files']").await?;
+    dm.click("[data-testid='file-remove-button']").await?;
+    dm.wait_text("[data-testid='files']", "Delete The map.png for good?")
+        .await?;
+    dm.click("[data-testid='file-remove-confirm']").await?;
+    dm.wait_count("[data-testid='file']", 2).await?;
+    player
+        .wait_count("[data-testid='file']", 2)
+        .await
+        .context("the file is gone for the player as well")
 }
 
 async fn overview_actions(journey: &mut Journey) -> anyhow::Result<()> {
@@ -2396,6 +2521,9 @@ async fn roster_invite_lifecycle(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("a loopback invite warns that it is machine-local")?;
     let first_url = dm.input_value("[data-testid='invite-url']").await?;
+    // The link shows before the list has been fetched again.
+    dm.wait_for("[data-testid='roster-row'][data-role='player']")
+        .await?;
     let first_id = dm
         .optional_attr(
             "[data-testid='roster-row'][data-role='player']",

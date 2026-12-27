@@ -14,6 +14,7 @@ use localtt_core::types::{
     Abilities,
     Ability,
     AclEntry,
+    AttachedFile,
     AttackEntry,
     Audience,
     Biography,
@@ -77,6 +78,9 @@ pub struct EntityViewDto {
     /// Visible plugin bucket; absent when `Ext` is hidden.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ext: Option<Ext>,
+    /// The attached files; absent when `Notes` is hidden.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<AttachedFile>>,
     /// The visible body family; absent when no carrier section is visible.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<EntityViewBodyDto>,

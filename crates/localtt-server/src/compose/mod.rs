@@ -11,9 +11,9 @@
 //! campaign lock, opens the store and starts the actor. [`start_http`] resolves
 //! the DM key, LAN access and the listener on top of a session.
 
-use std::{fs, io, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{fs, io, net::SocketAddr, path::PathBuf, sync::Arc, time::SystemTime};
 
-use localtt_adapter::store::{SqliteOptions, SqliteStore};
+use localtt_adapter::store::{FileStore, SqliteOptions, SqliteStore};
 use localtt_core::types::{PlayerId, TokenHash};
 use localtt_engine::{
     commands::CommandEnv,
@@ -24,7 +24,7 @@ use thiserror::Error;
 
 use crate::{
     app::AppHandle,
-    config::{CampaignLock, DataPaths, dm_key_path},
+    config::{CampaignLock, DataPaths, dm_key_path, files_path},
     http::{ServeError, ServerConfig, ServerHandle, serve},
     identity::{DmSeat, resolve_dm_key},
     net::{LanAccess, NetError},
@@ -253,6 +253,16 @@ pub fn open_session(options: SessionOptions) -> Result<Session, ComposeError> {
     };
 
     let mut warnings = Vec::new();
+    let files = FileStore::new(files_path(&campaign));
+    let used = started
+        .snapshot()
+        .entities
+        .iter()
+        .flat_map(|entity| entity.files().iter().map(|file| file.id))
+        .collect();
+    if let Err(fault) = files.sweep(&used, SystemTime::now()) {
+        warnings.push(format!("attached files: {fault}"));
+    }
     let content = match content {
         Some(content) => content,
         None => {
@@ -266,7 +276,7 @@ pub fn open_session(options: SessionOptions) -> Result<Session, ComposeError> {
         None => ServerEnv::new(Arc::clone(&content)),
     });
     let (snapshot, actor) = started.into_parts();
-    let app = AppHandle::start(store, snapshot, env, content)?;
+    let app = AppHandle::start(store, snapshot, env, content)?.with_files(files);
     Ok(Session {
         app,
         actor,
@@ -431,6 +441,8 @@ pub async fn start_http(
 #[cfg(test)]
 mod tests {
     use localtt_adapter::reference::FixtureSource;
+    use localtt_core::types::{AnyEntity, Entity, EntityId, EntityKind, NoteBody};
+    use localtt_engine::commands::Command;
     use tempfile::tempdir;
 
     use super::*;
@@ -512,6 +524,55 @@ mod tests {
         assert_eq!(http.token.expose(), "dm");
         http.server.stop();
         session.app().shutdown().await.expect("the actor stops");
+    }
+
+    #[tokio::test]
+    async fn attached_files_sit_next_to_the_campaign_and_outlive_a_restart() {
+        let dir = tempdir().expect("a temporary directory");
+        let session = open_session(options(dir.path())).expect("the campaign is created");
+        let campaign = session.campaign_path().to_owned();
+        let (dm, entity) = (session.actor(), EntityId::new());
+        let body = NoteBody {
+            text: String::new(),
+        };
+        let page = Entity::builder(EntityKind::Note, entity, "Plot", dm, body)
+            .build()
+            .expect("a note body fits its kind");
+        let create = Command::CreateEntity {
+            entity: Box::new(AnyEntity::from(page)),
+        };
+        let app = session.app();
+        app.execute(dm, create).await.expect("the page is created");
+        app.attach_file(dm, entity, "map.png".to_owned(), b"map".to_vec())
+            .await
+            .expect("the file is attached");
+        let refused = app
+            .attach_file(dm, entity, "/".to_owned(), b"map".to_vec())
+            .await;
+        assert!(refused.is_err());
+        app.shutdown().await.expect("the actor stops");
+        drop(session);
+
+        let session = open_session(
+            SessionOptions::new()
+                .data(dir.path())
+                .backup(false)
+                .content(Arc::new(FixtureSource::new())),
+        )
+        .expect("the campaign reopens");
+
+        let app = session.app();
+        let view = app.get_entity(dm, entity).await.expect("the page is kept");
+        let files = view.files.expect("the DM sees the files");
+        let (_, bytes) = app
+            .attached_file(dm, entity, files[0].id)
+            .await
+            .expect("the file reads")
+            .expect("the file is kept");
+        assert_eq!(bytes, b"map");
+        let stored = fs::read_dir(files_path(&campaign)).expect("the directory exists");
+        assert_eq!(stored.count(), 1, "a refused file is not kept");
+        app.shutdown().await.expect("the actor stops");
     }
 
     #[tokio::test]

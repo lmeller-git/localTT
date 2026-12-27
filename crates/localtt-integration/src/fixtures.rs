@@ -15,6 +15,7 @@ use localtt_core::{
         Abilities,
         Ability,
         AnyEntity,
+        AttachedFile,
         Audience,
         Biography,
         Campaign,
@@ -78,6 +79,7 @@ const COMPANION_SEED: u64 = 20;
 const FAMILIAR_SEED: u64 = 21;
 const NOTE_SEED: u64 = 22;
 const HANDOUT_SEED: u64 = 23;
+const FILE_SEED: u64 = 24;
 
 /// A fixed timestamp every fixture shares, so snapshots never depend on a
 /// clock.
@@ -601,6 +603,11 @@ pub fn party() -> Party {
             },
         },
     )
+    .files(vec![AttachedFile {
+        id: fixture_id(FILE_SEED),
+        name: "vault-key.png".to_owned(),
+        size: 48_213,
+    }])
     .created_at(UnixTime::from_seconds(FIXED_TIME))
     .updated_at(UnixTime::from_seconds(FIXED_TIME))
     .build()

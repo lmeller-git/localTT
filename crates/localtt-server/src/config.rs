@@ -90,10 +90,22 @@ impl DataPaths {
 #[must_use]
 #[inline]
 pub(crate) fn dm_key_path(campaign: &Path) -> PathBuf {
+    beside(campaign, ".dm.key")
+}
+
+/// `<campaign>.files`, the directory of the files attached to documents.
+#[must_use]
+#[inline]
+pub(crate) fn files_path(campaign: &Path) -> PathBuf {
+    beside(campaign, ".files")
+}
+
+/// The campaign's own name with `suffix`, next to the campaign file.
+fn beside(campaign: &Path, suffix: &str) -> PathBuf {
     let mut name = campaign
         .file_name()
         .map_or_else(|| "campaign".into(), |name| name.to_os_string());
-    name.push(".dm.key");
+    name.push(suffix);
     campaign.with_file_name(name)
 }
 

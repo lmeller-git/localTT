@@ -186,6 +186,15 @@ impl TryFrom<CommandDto> for Command {
                 acl,
                 expected_rev,
             }),
+            CommandDto::RemoveFile {
+                entity,
+                file,
+                expected_rev,
+            } => Ok(Self::RemoveFile {
+                entity,
+                file,
+                expected_rev,
+            }),
             CommandDto::DeleteEntity {
                 entity,
                 expected_rev,

@@ -7,11 +7,12 @@ use localtt_protocol::{CommandDto, EntityViewBodyDto};
 use super::{
     api::{execute_command, select_entity},
     edit::{DeleteButton, EditForm, PageDrafts},
+    files::FileSection,
     inventory::ItemName,
     share::SharePanel,
     sheet::StatblockPanel,
     state::{AppState, is_paper},
-    text::typed_text,
+    text::{entity_text, typed_text},
 };
 use crate::format;
 
@@ -151,7 +152,7 @@ fn EntityPage(
             };
             view! {
                 <div class="content-text written">
-                    {move || text().map(|text| typed_text(state, &text))}
+                    {move || text().map(|text| entity_text(state, entity_id, text))}
                 </div>
             }
             .into_any()
@@ -166,7 +167,7 @@ fn EntityPage(
             });
             (move || match content.get()? {
                 HandoutContent::Text { text } => Some(
-                    view! { <div class="content-text">{typed_text(state, &text)}</div> }.into_any(),
+                    view! { <div class="content-text">{entity_text(state, entity_id, text)}</div> }.into_any(),
                 ),
                 HandoutContent::Item { item } => Some(
                     view! {
@@ -249,6 +250,8 @@ fn EntityPage(
             {move || manages.get().then(|| view! { <SharePanel state entity_id /> })}
             {move || editing.get().then(|| view! { <EditForm state entity_id editing /> })}
             <div hidden=move || editing.get()>{content}</div>
+            {(body != DetailBody::Hidden)
+                .then(|| view! { <FileSection state entity_id writable entity editing /> })}
         </article>
     }
 }

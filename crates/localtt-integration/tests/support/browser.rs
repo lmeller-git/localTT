@@ -443,6 +443,29 @@ impl Browser {
         Ok(self.find_all(css).await?.len())
     }
 
+    /// Waits until the page has opened one more tab, and closes that tab.
+    pub(crate) async fn close_new_tab(&self) -> anyhow::Result<()> {
+        let client = self.client();
+        let page = client.window().await?;
+        let deadline = Instant::now() + ELEMENT_TIMEOUT;
+        loop {
+            let tabs = client.windows().await?;
+            if let Some(tab) = tabs.into_iter().find(|tab| *tab != page) {
+                client.switch_to_window(tab).await?;
+                client.close_window().await?;
+                client.switch_to_window(page).await?;
+                return Ok(());
+            }
+            ensure!(Instant::now() < deadline, "no new tab opened");
+            sleep(WAIT_PERIOD).await;
+        }
+    }
+
+    /// Picks the file at `path` in a file box.
+    pub(crate) async fn attach(&self, css: &str, path: &str) -> anyhow::Result<()> {
+        Ok(self.wait_element(css).await?.send_keys(path).await?)
+    }
+
     /// Waits until exactly `expected` elements match `css`.
     pub(crate) async fn wait_count(&self, css: &str, expected: usize) -> anyhow::Result<()> {
         let deadline = Instant::now() + ELEMENT_TIMEOUT;

@@ -8,6 +8,7 @@
 pub mod combat;
 pub mod commands;
 pub mod editing;
+pub mod files;
 pub mod format;
 pub mod giving;
 pub mod markup;

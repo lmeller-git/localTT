@@ -7,7 +7,11 @@
 use std::{collections::BTreeMap, iter::Peekable};
 
 use localtt_core::types::RefId;
-use localtt_protocol::ContentEntryDto;
+use localtt_protocol::{
+    ContentEntryDto,
+    EntityViewDto,
+    endpoint::{entity_file_path, reference_file_path},
+};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag};
 
 /// Text nested deeper than this shows as it was typed.
@@ -45,19 +49,28 @@ pub enum Inline {
     Emphasis(Vec<Inline>),
     /// A link to a website or mail address.
     Web(String, Vec<Inline>),
-    /// A link to a file of a pack, by served path.
-    File(String, Vec<Inline>),
-    /// A picture of a pack, by served path, with the text that describes it.
-    Picture(String, String),
+    /// A link to a file of the pack or the document.
+    File(FileRef, Vec<Inline>),
+    /// A picture of the pack or the document, with the text that describes it.
+    Picture(FileRef, String),
     /// A line break.
     Break,
+}
+
+/// A file that a text can show or link to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileRef {
+    /// The request path that answers with the bytes.
+    pub path: String,
+    /// The file name.
+    pub name: String,
 }
 
 /// Where a text comes from, which decides how it is read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TextSource {
-    /// Each link that names a file, with the served path it stands for.
-    files: BTreeMap<String, String>,
+    /// Each link target that names a file, with that file.
+    files: BTreeMap<String, FileRef>,
     /// Whether a single line break only wraps the line.
     wrapped: bool,
 }
@@ -74,11 +87,41 @@ impl TextSource {
             .iter()
             .find(|(namespace, _)| namespace.as_str() == "src.pack")
             .and_then(|(_, facts)| facts.get("files"))
-            .and_then(|files| serde_json::from_value(files.clone()).ok())
+            .and_then(|files| {
+                serde_json::from_value::<BTreeMap<String, String>>(files.clone()).ok()
+            })
             .unwrap_or_default();
+        let files = files.into_iter().map(|(link, path)| {
+            let name = path.rsplit('/').next().unwrap_or_default().to_owned();
+            let path = reference_file_path(&path);
+            (link, FileRef { path, name })
+        });
         Self {
-            files,
+            files: files.collect(),
             wrapped: is_pack(&entry.id),
+        }
+    }
+
+    /// The source of a text in a document, which can use the files attached to it.
+    #[must_use]
+    pub fn of_entity(entity: &EntityViewDto) -> Self {
+        let files = entity.files.iter().flatten().map(|file| {
+            let path = entity_file_path(entity.id, file.id);
+            let name = file.name.clone();
+            (file.name.clone(), FileRef { path, name })
+        });
+        Self {
+            files: files.collect(),
+            wrapped: false,
+        }
+    }
+
+    /// The same source for a text from a file, whose lines are wrapped.
+    #[must_use]
+    pub fn wrapped(self) -> Self {
+        Self {
+            wrapped: true,
+            ..self
         }
     }
 }
@@ -364,11 +407,18 @@ mod tests {
         parse(raw, &TextSource::default())
     }
 
+    fn file(name: &str) -> FileRef {
+        FileRef {
+            path: format!("/files/{name}"),
+            name: name.to_owned(),
+        }
+    }
+
     fn pack() -> TextSource {
         TextSource {
             files: BTreeMap::from([
-                ("ring.png".to_owned(), "pack.home/items/ring.png".to_owned()),
-                ("map.pdf".to_owned(), "pack.home/items/map.pdf".to_owned()),
+                ("ring.png".to_owned(), file("ring.png")),
+                ("map.pdf".to_owned(), file("map.pdf")),
             ]),
             wrapped: true,
         }
@@ -519,10 +569,51 @@ mod tests {
                 &pack()
             ),
             [Block::Paragraph(vec![
-                Inline::Picture("pack.home/items/ring.png".to_owned(), "The ring".to_owned()),
-                Inline::File("pack.home/items/map.pdf".to_owned(), vec![text("Map")]),
+                Inline::Picture(file("ring.png"), "The ring".to_owned()),
+                Inline::File(file("map.pdf"), vec![text("Map")]),
                 Inline::Web("https://example.com/a.png".to_owned(), vec![text("Far")]),
             ])]
+        );
+    }
+
+    #[test]
+    fn a_page_shows_its_own_files() {
+        let entity: EntityViewDto = serde_json::from_value(serde_json::json!({
+            "id": "018f0000-0000-7000-8000-000000000001",
+            "kind": "note",
+            "owner": "018f0000-0000-7000-8000-000000000002",
+            "parent": null,
+            "rev": 1,
+            "writable": true,
+            "hidden": [],
+            "files": [{
+                "id": "018f0000-0000-7000-8000-000000000003",
+                "name": "The map.png",
+                "size": 3,
+            }],
+        }))
+        .expect("an entity view");
+        let blocks = parse(
+            "![Crypt](<The map.png>)\n![](other.png)",
+            &TextSource::of_entity(&entity),
+        );
+        let Block::Paragraph(pieces) = &blocks[0] else {
+            panic!("one paragraph");
+        };
+        let Inline::Picture(map, about) = &pieces[0] else {
+            panic!("a picture: {pieces:?}");
+        };
+        assert_eq!(about, "Crypt");
+        assert_eq!(map.name, "The map.png");
+        assert_eq!(
+            map.path,
+            "/api/v1/entities/018f0000-0000-7000-8000-000000000001\
+             /files/018f0000-0000-7000-8000-000000000003"
+        );
+        assert!(
+            !pieces[1..]
+                .iter()
+                .any(|piece| matches!(piece, Inline::Picture(..)))
         );
     }
 

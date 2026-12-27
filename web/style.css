@@ -1189,6 +1189,50 @@ small {
   margin: 0.4rem auto;
 }
 
+.files {
+  clear: both;
+  margin-top: 1.2rem;
+}
+
+.file {
+  padding: 0.35rem 0;
+}
+
+.file .line {
+  align-items: baseline;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.7rem;
+}
+
+.file .line > :last-child:not(small, .file-link) {
+  margin-left: auto;
+}
+
+/* The browser's own file box cannot be styled, so its label is the button. */
+.file-add {
+  display: inline-block;
+  position: relative;
+  margin-top: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--field);
+  cursor: pointer;
+}
+
+.file-add input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-add:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .file-link {
   padding: 0;
   border: none;

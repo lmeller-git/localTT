@@ -67,12 +67,7 @@ impl Sender {
         let state = self.state;
         let outcome =
             http::post::<endpoint::Commands>(endpoint::Commands::ROUTE, &self.token, command).await;
-        if !active(state, &self.token) {
-            return Err(Stop::SessionEnded);
-        }
-        let outcome = outcome?;
-        let events = outcome.executed.events.len();
-        let applied = apply_outcome(state, outcome);
+        let (applied, events) = self.take(outcome)?;
         state.update(|state| {
             if let CommandDto::ApplyDamage { entity, amount, .. } = command
                 && *amount > 0
@@ -83,6 +78,26 @@ impl Sender {
             state.note(format!("command applied ({events} events)"));
         });
         Ok(applied)
+    }
+
+    /// Attaches a file to a document and folds the outcome into the state.
+    pub(super) async fn upload(&self, entity: EntityId, file: &web_sys::File) -> Result<(), Stop> {
+        let path = endpoint::attach_file_path(entity, &file.name());
+        self.take(http::upload(&path, &self.token, file).await)?;
+        Ok(())
+    }
+
+    /// Folds an answer into the state, with the number of events it had.
+    fn take(
+        &self,
+        outcome: Result<CommandOutcomeDto, http::WebError>,
+    ) -> Result<(Applied, usize), Stop> {
+        if !active(self.state, &self.token) {
+            return Err(Stop::SessionEnded);
+        }
+        let outcome = outcome?;
+        let events = outcome.executed.events.len();
+        Ok((apply_outcome(self.state, outcome), events))
     }
 }
 

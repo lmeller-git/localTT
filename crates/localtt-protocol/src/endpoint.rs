@@ -14,7 +14,7 @@
 
 use std::fmt::Write as _;
 
-use localtt_core::types::{EntityId, FeedEntryId, PlayerId, RefId};
+use localtt_core::types::{EntityId, FeedEntryId, FileId, PlayerId, RefId};
 
 use crate::{
     CampaignViewDto,
@@ -186,6 +186,35 @@ pub const REFERENCE_FILE_ROUTE: &str = "/api/v1/reference/files/{*path}";
 pub fn reference_file_path(path: &str) -> String {
     let encoded: Vec<String> = path.split('/').map(encode_query).collect();
     format!("/api/v1/reference/files/{}", encoded.join("/"))
+}
+
+/// `POST /api/v1/entities/{id}/files?name=`: attaches the request body to a
+/// document and answers like a command. Not an [`Endpoint`], because the body is
+/// the file itself.
+pub const ENTITY_FILES_ROUTE: &str = "/api/v1/entities/{id}/files";
+
+/// `GET /api/v1/entities/{id}/files/{file}`: the bytes of an attached file, for
+/// viewers who may read the document.
+pub const ENTITY_FILE_ROUTE: &str = "/api/v1/entities/{id}/files/{file}";
+
+/// The largest file that can be attached, in bytes.
+pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
+
+/// The request path that attaches a file called `name`.
+#[must_use]
+#[inline]
+pub fn attach_file_path(entity: EntityId, name: &str) -> String {
+    format!(
+        "/api/v1/entities/{entity}/files?name={}",
+        encode_query(name)
+    )
+}
+
+/// The request path for one attached file.
+#[must_use]
+#[inline]
+pub fn entity_file_path(entity: EntityId, file: FileId) -> String {
+    format!("/api/v1/entities/{entity}/files/{file}")
 }
 
 impl RosterReissueInvite {

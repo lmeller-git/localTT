@@ -5,6 +5,8 @@
 
 mod support;
 
+use std::path::Path;
+
 use anyhow::{Context, ensure};
 use support::{
     browser::Browser,
@@ -12,6 +14,12 @@ use support::{
     scenario::{DESKTOP, MOBILE, Scenario},
     server::TestServer,
 };
+
+/// A picture to attach to a page.
+const PICTURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/examples/pack.home/items/ring-of-protection.png"
+);
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just ui-shot`"]
@@ -386,7 +394,34 @@ async fn open_handout(browser: &Browser, scenario: &mut Scenario) -> anyhow::Res
         true,
     )
     .await?;
-    Ok(())
+    let folder = tempfile::tempdir()?;
+    let story = folder.path().join("The first vault.md");
+    std::fs::write(&story, "# The first vault\n\nBuilt in the year of the owl.")?;
+    for path in [Path::new(PICTURE), &story] {
+        let name = path.file_name().and_then(|name| name.to_str());
+        browser
+            .attach(
+                "[data-testid='file-input']",
+                path.to_str().context("the path is text")?,
+            )
+            .await?;
+        browser
+            .wait_text(
+                "[data-testid='files']",
+                name.context("the file has a name")?,
+            )
+            .await?;
+        browser.wait_idle().await?;
+    }
+    browser
+        .wait_for("[data-testid='pack-picture']")
+        .await
+        .context("the attached picture shows")?;
+    browser.click("[data-testid='file-text'] summary").await?;
+    browser
+        .wait_for("[data-testid='file-text'] h4")
+        .await
+        .context("the attached text shows")
 }
 
 async fn add_item(

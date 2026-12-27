@@ -362,6 +362,8 @@ fn classify(command: &Command) -> Requirement {
         } => Requirement::Read(*id),
         Command::Roll { entity: None, .. } => Requirement::Member,
         Command::RenameEntity { entity, .. }
+        | Command::AttachFile { entity, .. }
+        | Command::RemoveFile { entity, .. }
         | Command::EditText { entity, .. }
         | Command::EditStatblock { entity, .. }
         | Command::SetOverride { entity, .. }
@@ -437,6 +439,7 @@ mod tests {
             AclEntry,
             AclLevel,
             AnyEntity,
+            AttachedFile,
             Campaign,
             CampaignTime,
             Coins,
@@ -447,6 +450,7 @@ mod tests {
             EntityKind,
             Ext,
             FeedEntry,
+            FileId,
             Formula,
             InlineItem,
             InventoryEntryId,
@@ -1200,6 +1204,25 @@ mod tests {
                 Requirement::Owner(id),
             ),
             (
+                Command::AttachFile {
+                    entity: id,
+                    file: AttachedFile {
+                        id: FileId::new(),
+                        name: "map.png".to_owned(),
+                        size: 1,
+                    },
+                },
+                Requirement::Write(id),
+            ),
+            (
+                Command::RemoveFile {
+                    entity: id,
+                    file: FileId::new(),
+                    expected_rev: None,
+                },
+                Requirement::Write(id),
+            ),
+            (
                 Command::DeleteEntity {
                     entity: id,
                     expected_rev: None,
@@ -1543,7 +1566,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            51,
+            53,
             "one case per variant, plus the second spellings of Roll and AddInventoryItem"
         );
 

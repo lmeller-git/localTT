@@ -37,6 +37,7 @@ pub use self::{
     dice::{DiceExpr, DiceResult, DieResult, Keep, Roll, RollContext, RollKind, TermResult},
     entity::{
         AnyEntity,
+        AttachedFile,
         Body,
         BodyKind,
         Entity,
@@ -69,6 +70,7 @@ pub use self::{
         EntityId,
         FeatureEntryId,
         FeedEntryId,
+        FileId,
         Id,
         InventoryEntryId,
         PlayerId,

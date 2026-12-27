@@ -18,6 +18,7 @@ use serde_json::Value;
 use crate::load;
 
 pub mod export;
+pub mod files;
 #[cfg(feature = "testing")]
 pub mod memory;
 pub mod sqlite;
@@ -28,6 +29,7 @@ pub(crate) mod schema;
 
 pub use backup::StoreBackup;
 pub use export::{ExportBundle, decode_bundle, import_into};
+pub use files::{FileFault, FileStore};
 #[cfg(feature = "testing")]
 pub use memory::MemoryStore;
 pub use sqlite::{SqliteOptions, SqliteStore};

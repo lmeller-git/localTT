@@ -22,6 +22,7 @@ mod editing;
 #[cfg(any(test, feature = "testing"))]
 mod entities;
 mod env;
+mod files;
 mod hp;
 mod initiative;
 mod inventory;

@@ -5,11 +5,14 @@ use std::{path::PathBuf, time::Duration};
 use axum::{
     Json,
     Router,
+    body::Bytes,
     extract::{
         DefaultBodyLimit,
         Extension,
+        FromRequest,
         Path,
         Query,
+        Request,
         State,
         rejection::{JsonRejection, PathRejection, QueryRejection},
     },
@@ -36,7 +39,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{any, delete, get, post},
 };
-use localtt_core::types::{EntityId, EntityKind, FeedEntryId, PlayerId, RefId, Role};
+use localtt_core::types::{EntityId, EntityKind, FeedEntryId, FileId, PlayerId, RefId, Role};
 use localtt_engine::{commands::Command, content::ContentKind};
 use serde::Deserialize;
 use tower_http::{
@@ -77,12 +80,15 @@ use crate::{
             Campaign,
             Commands,
             Diagnostics,
+            ENTITY_FILE_ROUTE,
+            ENTITY_FILES_ROUTE,
             Endpoint,
             Entities,
             EntityDetail,
             EntitySheet,
             Feed,
             Health,
+            MAX_FILE_BYTES,
             REFERENCE_FILE_ROUTE,
             ReferenceEntry,
             ReferenceSearch,
@@ -181,6 +187,13 @@ fn api_router(state: ApiState) -> Router {
         .route(Entities::ROUTE, get(entities).options(preflight))
         .route(EntityDetail::ROUTE, get(entity).options(preflight))
         .route(EntitySheet::ROUTE, get(entity_sheet).options(preflight))
+        .route(
+            ENTITY_FILES_ROUTE,
+            post(attach_file)
+                .options(preflight)
+                .layer(DefaultBodyLimit::max(MAX_FILE_BYTES)),
+        )
+        .route(ENTITY_FILE_ROUTE, get(attached_file).options(preflight))
         .route(Commands::ROUTE, post(command).options(preflight))
         .route(Feed::ROUTE, get(feed).options(preflight))
         .route(
@@ -567,18 +580,81 @@ async fn reference_file(
         .await
         .map_err(ErrorResponse::from)?
         .ok_or_else(ProtocolErrorResponse::not_found)?;
-    let (media_type, disposition) = media_type(&path);
-    Ok((
+    Ok(file_response(&path, bytes))
+}
+
+#[derive(Debug, Deserialize)]
+struct AttachQuery {
+    name: String,
+}
+
+/// Attaches the request body to a document.
+///
+/// Whether the viewer may write is settled before the body is read, so nobody
+/// else can make the server take in a large one.
+async fn attach_file(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<String>, PathRejection>,
+    query: Result<Query<AttachQuery>, QueryRejection>,
+    request: Request,
+) -> Result<Json<CommandOutcomeDto>, ErrorResponse> {
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let entity = parse_entity_id(&raw)?;
+    let Query(AttachQuery { name }) = query.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let view = state
+        .app
+        .get_entity(viewer.id, entity)
+        .await
+        .map_err(ErrorResponse::from)?;
+    if !view.writable {
+        return Err(ProtocolErrorResponse::forbidden().into());
+    }
+    let bytes = Bytes::from_request(request, &state)
+        .await
+        .map_err(|rejection| body_rejection(rejection.status()))?;
+    let outcome = state
+        .app
+        .attach_file(viewer.id, entity, name, bytes.into())
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(outcome.into()))
+}
+
+async fn attached_file(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<(String, String)>, PathRejection>,
+) -> Result<Response, ErrorResponse> {
+    let Path((entity, file)) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let entity = parse_entity_id(&entity)?;
+    let file = Uuid::parse_str(&file)
+        .map(FileId::from_uuid)
+        .map_err(|_| ProtocolErrorResponse::malformed())?;
+    let (file, bytes) = state
+        .app
+        .attached_file(viewer.id, entity, file)
+        .await
+        .map_err(ErrorResponse::from)?
+        .ok_or_else(ProtocolErrorResponse::not_found)?;
+    Ok(file_response(&file.name, bytes))
+}
+
+/// Answers with the bytes of the file called `name`.
+fn file_response(name: &str, bytes: Vec<u8>) -> Response {
+    let (media_type, disposition) = media_type(name);
+    (
         [
             (CONTENT_TYPE, media_type),
             (CONTENT_DISPOSITION, disposition),
+            (X_CONTENT_TYPE_OPTIONS, "nosniff"),
         ],
         bytes,
     )
-        .into_response())
+        .into_response()
 }
 
-/// The media type of a pack file by its ending, and whether a browser may show
+/// The media type of a file by its ending, and whether a browser may show
 /// it. Anything that could carry a script is a download.
 fn media_type(path: &str) -> (&'static str, &'static str) {
     let ending = path.rsplit('.').next().unwrap_or_default();
@@ -636,7 +712,11 @@ fn parse_content_kinds(raw: Option<&str>) -> Result<Vec<ContentKind>, ErrorRespo
 }
 
 fn json_rejection(rejection: JsonRejection) -> ErrorResponse {
-    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+    body_rejection(rejection.status())
+}
+
+fn body_rejection(status: StatusCode) -> ErrorResponse {
+    if status == StatusCode::PAYLOAD_TOO_LARGE {
         ProtocolErrorResponse::payload_too_large()
     } else {
         ProtocolErrorResponse::malformed()

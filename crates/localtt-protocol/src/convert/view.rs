@@ -46,6 +46,7 @@ impl From<EntityView> for EntityViewDto {
             hidden: view.hidden,
             name: view.name,
             ext: view.ext,
+            files: view.files,
             body: view.body.map(EntityViewBodyDto::from),
         }
     }

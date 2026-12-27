@@ -803,7 +803,7 @@ pub(super) fn ClearFallen(state: RwSignal<AppState>) -> impl IntoView {
 
 /// A button that asks before it acts.
 #[component]
-fn Confirm(
+pub(super) fn Confirm(
     state: RwSignal<AppState>,
     label: Oco<'static, str>,
     question: Signal<String>,

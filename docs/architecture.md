@@ -311,6 +311,8 @@ auth failures and unknown API paths.
 | `GET /api/v1/entities?kind=` | `list_entities` for the viewer |
 | `GET /api/v1/entities/{id}` | `get_entity` view |
 | `GET /api/v1/entities/{id}/sheet` | derived sheet |
+| `POST /api/v1/entities/{id}/files?name=` | attaches the body as a file, up to 20 MB; the document must be writable, which is checked before the body is read; returns `CommandOutcomeDto` |
+| `GET /api/v1/entities/{id}/files/{file}` | the bytes of an attached file, for viewers who may read the document's notes; pictures inline, the rest as a download |
 | `POST /api/v1/commands` | tagged `CommandDto`; returns `CommandOutcomeDto` |
 | `GET /api/v1/feed?after=&limit=` | `FeedPageDto` with `trimmed_before`; default limit 100, capped at 500 |
 | `GET /api/v1/reference/search?q=&kind=&limit=` | content summaries; comma-separated kinds, default limit 20, capped at 100 |
@@ -357,6 +359,11 @@ each start. `--lan` is the only way to bind a non-loopback address.
   it; a newer minor is accepted and its unknown fields dropped; a loaded document
   is re-stamped at the build's version. Migrations are pure functions over the
   JSON.
+- **Attached files** lie in `<campaign file>.files/`, named by id and owner-only; the
+  document holds only id, name and size (`STORE-18`). All of a campaign's files may
+  take 1 GiB. Every start deletes the ones no document has used for 30 days, so a
+  startup backup that names one keeps working. An export bundle lists files but does
+  not contain them.
 - Reference data (SRD and packs) lives outside the campaign file. Export/import to
   plain JSON is the escape hatch.
 

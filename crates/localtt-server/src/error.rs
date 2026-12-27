@@ -1,5 +1,6 @@
 //! The server's failure type (`docs/architecture.md` section 6).
 
+use localtt_adapter::store::FileFault;
 use localtt_engine::{content::ContentFault, error::EngineError, ports::store::StoreFault};
 use thiserror::Error;
 
@@ -24,6 +25,12 @@ pub enum AppError {
     /// A blocking content read failed to join or panicked.
     #[error("the content reader stopped unexpectedly")]
     ContentTask,
+    /// An attached file could not be stored or read.
+    #[error(transparent)]
+    File(#[from] FileFault),
+    /// This session has no place to keep files.
+    #[error("this session keeps no files")]
+    NoFiles,
     /// The actor thread is gone; the session is over.
     #[error("the server actor is gone")]
     ActorGone,
@@ -49,6 +56,12 @@ impl From<&AppError> for ErrorResponse {
             AppError::ContentTask => {
                 Self::new(HttpStatus::ServiceUnavailable, ErrorCode::ContentTaskFailed)
             }
+            AppError::File(FileFault::Full { .. }) => {
+                Self::new(HttpStatus::PayloadTooLarge, ErrorCode::FilesFull)
+            }
+            AppError::File(_) | AppError::NoFiles => {
+                Self::new(HttpStatus::ServiceUnavailable, ErrorCode::StoreUnavailable)
+            }
             AppError::ActorGone => Self::new(HttpStatus::ServiceUnavailable, ErrorCode::ActorGone),
             AppError::Unauthorized => Self::unauthorized(),
         }
@@ -57,7 +70,7 @@ impl From<&AppError> for ErrorResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::AppError;
+    use super::{AppError, FileFault};
     use crate::protocol::{ErrorCode, ErrorResponse, HttpStatus};
 
     #[test]
@@ -69,6 +82,10 @@ mod tests {
         let gone = ErrorResponse::from(&AppError::ActorGone);
         assert_eq!(gone.status, HttpStatus::ServiceUnavailable);
         assert_eq!(gone.body.code, ErrorCode::ActorGone);
+
+        let full = ErrorResponse::from(&AppError::File(FileFault::Full { limit: 1 }));
+        assert_eq!(full.status, HttpStatus::PayloadTooLarge);
+        assert_eq!(full.body.code, ErrorCode::FilesFull);
 
         let stale = ErrorResponse::from(&AppError::Unauthorized);
         assert_eq!(stale.status, HttpStatus::Unauthorized);

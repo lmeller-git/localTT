@@ -10,7 +10,7 @@ use super::{
     api::{execute_command, open_content},
     rolling::roll_check,
     state::AppState,
-    text::typed_text,
+    text::entity_text,
     write::WriteBox,
 };
 use crate::{
@@ -24,9 +24,9 @@ pub(super) fn PaperLines(
     state: RwSignal<AppState>,
     testid: &'static str,
     lines: Memo<Vec<PaperLine>>,
-    /// Whether the lines hold running text, with links and paragraphs.
+    /// The sheet the lines are running text of, with its links and pictures.
     #[prop(optional)]
-    prose: bool,
+    prose: Option<EntityId>,
 ) -> impl IntoView {
     let line = move |line: PaperLine| {
         let text = match line.link {
@@ -41,13 +41,15 @@ pub(super) fn PaperLines(
                 </button>
             }
             .into_any(),
-            None if prose => typed_text(state, &line.text),
-            None => line.text.into_any(),
+            None => match prose {
+                Some(sheet) => entity_text(state, sheet, line.text),
+                None => line.text.into_any(),
+            },
         };
         view! {
             <div>
                 <dt>{line.label}</dt>
-                <dd class="written" class:content-text=prose>{text}</dd>
+                <dd class="written" class:content-text=prose.is_some()>{text}</dd>
             </div>
         }
     };
@@ -265,7 +267,11 @@ pub(super) fn write_edit(
 
 /// One feature: its name, and its text a click away.
 #[component]
-pub(super) fn FeatureRow(state: RwSignal<AppState>, feature: FeatureEntry) -> impl IntoView {
+pub(super) fn FeatureRow(
+    state: RwSignal<AppState>,
+    entity_id: EntityId,
+    feature: FeatureEntry,
+) -> impl IntoView {
     let category = format::feature_category_label(feature.category);
     let name = match feature.reference {
         Some(reference) => {
@@ -295,7 +301,7 @@ pub(super) fn FeatureRow(state: RwSignal<AppState>, feature: FeatureEntry) -> im
         Some(text) => view! {
             <details class="feature-row" data-testid="feature-row">
                 <summary>{head}</summary>
-                <div class="content-text written">{typed_text(state, &text)}</div>
+                <div class="content-text written">{entity_text(state, entity_id, text)}</div>
             </details>
         }
         .into_any(),

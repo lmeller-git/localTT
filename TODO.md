@@ -22,7 +22,7 @@ Nothing is queued. Pick from the list below when its trigger comes up.
 | Weapon proficiency in derived attacks | manual attack lines prove insufficient |
 | Homebrew item editor for weapon and armor properties | manual attack lines and overrides prove insufficient |
 | Refill, restore and clamp for non-constant `Resource::max` (they warn and skip today) | a client can create such a resource |
-| Convert a character to and from the printed sheet as a fillable PDF | the sheet has every printed box |
+| Convert a character to and from the printed sheet as a fillable PDF; a sheet can already hold the PDF as an attached file | the sheet has every printed box |
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |
 | QR codes for join links | players join on phones; links are enough on tablets and laptops |
 | Browser tests for accessibility and narrow layouts | the steps above settle the layout |

@@ -23,6 +23,7 @@ use localtt_core::types::{
     DiceExpr,
     EntityId,
     FeatureEntry,
+    FileId,
     Formula,
     Identity,
     InventoryEntryId,
@@ -269,6 +270,17 @@ pub enum CommandDto {
         entity: EntityId,
         /// The complete new grant list; empty shares with nobody.
         acl: Vec<AclEntry>,
+        /// Optional compare-and-swap on the entity's revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_rev: Option<u64>,
+    },
+    /// Takes a file off a document. A file is added by uploading it, see
+    /// [`ENTITY_FILES_ROUTE`](crate::endpoint::ENTITY_FILES_ROUTE).
+    RemoveFile {
+        /// The document that has the file.
+        entity: EntityId,
+        /// The file to remove.
+        file: FileId,
         /// Optional compare-and-swap on the entity's revision.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,

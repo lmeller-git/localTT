@@ -1113,6 +1113,12 @@ model is in [`docs/architecture.md`](architecture.md) section 7.
 - **STORE-17: a backup has the campaign file's mode.** -- SQLite creates files other
   users can read, so backing up a private campaign exposed it. The copy is owner-only
   while it is written. Unix only. -- Accepted (2026-12-26).
+- **STORE-18: attached files lie in a directory next to the campaign file.** -- In
+  SQLite every startup backup would copy them, five times over. Bytes are written
+  before the document names them, and deleted only at startup, 30 days after a start
+  last used them, so an older backup still opens with its files. The price: the
+  directory has to be copied along with the campaign, and the JSON export leaves the
+  bytes out. -- Accepted (2026-12-27).
 
 ## Content and reference data
 
@@ -1407,11 +1413,11 @@ Design and rationale: the approved content design; the as-built pipeline is in
   and text handouts are one "Page" form, because they differ only in looks. Rests are
   hidden from players, who experience them as the DM saying so; the engine still accepts
   a player's rest. -- Accepted (2026-12-26).
-- **ARCH-44: text kept in other documents is linked, not imported.** --
-  Backstories and notes often live in a PDF or an online document. The formats cannot be
-  foreseen, and storing uploads needs its own rules for size, secrecy and export. A bare
-  web address in any written text is therefore a link. `file:` addresses are not:
-  browsers refuse to open them from a page. A local file goes next to a pack entry.
+- **ARCH-44: text kept in other documents is linked or attached, not converted.** --
+  Backstories and notes often live in a PDF or an online document, in formats that
+  cannot be foreseen. A bare web address in any written text is a link (`file:` is not:
+  browsers refuse to open it from a page), and any file can be attached to a document.
+  Pictures and Markdown show in place, a PDF opens in its own tab, the rest downloads.
   -- Accepted (2026-12-27).
 - **ARCH-43: a sheet is written on in play, and Edit keeps its layout.** --
   Read-only numbers sat in the same pale boxes as real fields, and the edit form was a
@@ -1420,6 +1426,12 @@ Design and rationale: the approved content design; the as-built pipeline is in
   stray press cannot change them. `EditStatblock` gained `hp_current` and `hp_temp`,
   which overwrite without counting as damage or healing: a correction must not trigger a
   concentration save. Race and background link to the reference as classes do.
+  -- Accepted (2026-12-27).
+- **ENG-78: a file belongs to one document and has its access (schema `1.9`).** --
+  A shared library of files would need its own sharing rules, and a DM would have to
+  remember them. Whoever reads the document's notes opens its files; whoever writes the
+  document adds and removes them. Knowing a file's id must not be enough to read it, so
+  no client command can name one that the document does not already have.
   -- Accepted (2026-12-27).
 - **ENG-77: a rest is time passing for the table.** --
   The DM lets eight hours pass and whoever slept recovers, so `Rest` moves the clock once
