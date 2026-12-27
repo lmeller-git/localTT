@@ -19,6 +19,7 @@ mod command;
 mod content;
 #[cfg(feature = "engine")]
 mod convert;
+mod creation;
 mod diagnostics;
 pub mod endpoint;
 mod error;
@@ -64,6 +65,27 @@ pub use self::{
         SpellSummaryDto,
         SubclassDataDto,
         SubclassSpellsDto,
+    },
+    creation::{
+        BackgroundOfferDto,
+        CharacterDraftDto,
+        CreationPlanDto,
+        EquipmentOfferDto,
+        EquipmentOptionDto,
+        EquipmentPickDto,
+        KnownRaceDto,
+        NewCharacterDto,
+        OriginDto,
+        PersonDto,
+        RaceCantripDto,
+        RaceOfferDto,
+        StartingEquipmentDto,
+        SupplyDto,
+        TrainingKindDto,
+        TrainingOfferDto,
+        TrainingPickDto,
+        TraitOptionsDto,
+        UndecidedDto,
     },
     diagnostics::{ActorStatsDto, DiagnosticsDto},
     error::{ErrorBody, ErrorCode, ErrorResponse, HttpStatus},

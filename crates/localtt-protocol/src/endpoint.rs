@@ -18,6 +18,7 @@ use localtt_core::types::{EntityId, FeedEntryId, FileId, PlayerId, RefId};
 
 use crate::{
     CampaignViewDto,
+    CharacterDraftDto,
     CommandDto,
     CommandOutcomeDto,
     ContentEntryDto,
@@ -31,6 +32,7 @@ use crate::{
     InviteDto,
     LevelUpDto,
     LevelUpPlanDto,
+    NewCharacterDto,
     RosterAdminEntryDto,
     SheetCheckDto,
     SheetViewDto,
@@ -167,6 +169,11 @@ endpoint!(
     /// `POST /api/v1/entities/{id}/level-up`: what one more level with these
     /// choices would change. Nothing is stored.
     EntityLevelUp, Post, "/api/v1/entities/{id}/level-up", LevelUpDto => LevelUpPlanDto
+);
+endpoint!(
+    /// `POST /api/v1/characters/draft`: the sheet of a new character with these
+    /// choices, and what is still open. Nothing is stored.
+    CharacterDraft, Post, "/api/v1/characters/draft", NewCharacterDto => CharacterDraftDto
 );
 endpoint!(
     /// `POST /api/v1/commands`: execute one command as the viewer.

@@ -11,7 +11,7 @@ use localtt_core::types::{
 
 use crate::{
     authz::{self, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
-    content::{ContentSummary, ReferenceSource, materialize_content, weapon_named},
+    content::{ReferenceSource, materialize_content, weapon_named},
     error::EngineError,
     level_up::{self, LevelUp, LevelUpPlan},
     rules::{self, DerivedSheet, Named, RulesContext, SheetCheck, WrittenNumbers},
@@ -246,11 +246,7 @@ pub fn level_up_plan(
     let now = state.campaign().clock.now_s;
     let mut plan = level_up_draft(&statblock, choices, reference, now)?;
     if !authz::dm(state.campaign(), viewer) {
-        let open = |known: &ContentSummary| !reference.is_dm_only(&known.id);
-        plan.offers.feats.retain(open);
-        if let Some(offer) = &mut plan.offers.subclass {
-            offer.known.retain(open);
-        }
+        level_up::hide_from_players(&mut plan, reference);
     }
     Ok(plan)
 }

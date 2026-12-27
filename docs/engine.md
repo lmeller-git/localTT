@@ -24,6 +24,7 @@ authority where this document and the implementation disagree.
 - `authz/` - access predicates, entity/campaign views and feed visibility.
 - `import` - reads the fields of a filled-in sheet into a draft (section 6.1).
 - `level_up` - one more level: the choices, the new sheet and the plan (section 4.7).
+- `creation` - a new character: the choices, its sheet and the plan (section 6.2).
 - `services` - list/get/campaign/roster/sheet/check/level-up/feed reads over a
   `WorkingSet`.
 - `content` - the engine-owned content model, the `ReferenceSource` port,
@@ -344,7 +345,7 @@ with numbers someone wrote down.
 |---|---|
 | Written values, slots and hit dice | must equal the calculated ones |
 | To-hit bonus of a written attack | the weapon with exactly that name, with the proficiency bonus unless the sheet does not cover it, plus up to 3 for magic |
-| Maximum hit points | must be possible with the hit dice and Constitution |
+| Maximum hit points | must be possible with the hit dice, Constitution and what the race and subclass add |
 | Saves | those of one of the classes; more are expected from level 14 |
 | Skills | class, subclass and two from the background, plus 2 for species and feats; as many from the list of one class as it lets one choose |
 | Expertise | as many skills as the classes give, less one for the thieves' tools |
@@ -353,6 +354,8 @@ with numbers someone wrote down.
 | Cantrips and spells | what the class knows or can prepare, plus 2 cantrips and the spells a subclass has always prepared; a class that prepares may list more than it has ready, but not fewer than it could; a spell without a level may be the missing one |
 | Spell levels | no higher than the highest slot, except with Pact Magic |
 | Spell lists | a spell that the reference knows is on the list of a class here or its subclass, less those that may come from any class |
+
+The spells in a block named after the race are not compared: they are on no class's list.
 
 A sheet has no box for a chosen option, so `rules::choices` looks for it among the
 features: an entry with its name (`Defense`), or one that names the feature and the option
@@ -517,10 +520,13 @@ something else than the command does.
 - The level goes to a class line, or to a class by name. A name that is on the sheet
   already means that line. 20 levels are the end, in one class or together.
 - Hit points: the die (the average, rounded up, or a given roll; all of it at the first
-  level) plus the Constitution modifier, at least 1. A higher Constitution modifier also
-  counts for every earlier level. Current hit points rise with the maximum, except at 0.
+  level) plus the Constitution modifier, at least 1, and what the race and the subclass
+  add. A higher Constitution modifier also counts for every earlier level. Current hit
+  points rise with the maximum, except at 0.
 - Features and trackers follow the class lines as in `EditStatblock`. The first class
-  brings its saves. A second class adds its multiclassing proficiencies to the text boxes.
+  brings its saves, armor, weapons, tools and languages; a second class adds its
+  multiclassing proficiencies, and a subclass its own. A box only gets the names it does
+  not have.
 - Choices: a subclass, up to two points on ability scores (not above 20), a feat, skills,
   expertise, options of class features, spells, a spell to trade, and overrides to give up.
   Any level takes them; the plan says which ones this level offers. A subclass or option
@@ -739,6 +745,34 @@ that is not yet in the campaign (`ENG-81`). The adapter reads the fields out of 
 - Spent slots and hit dice become trackers with the calculated maximum.
 - Races, backgrounds, spells and items are linked by exact name. `5 javelins` is a count
   only because a javelin is an item; long sentences in the equipment box go to the notes.
+
+### 6.2 A new character
+
+`creation::create` turns the choices in `NewCharacter` into a sheet that is not yet in the
+campaign, its calculated numbers and a `CreationPlan` (`ENG-87`). Everything can stay open,
+so the same call serves the empty form and the finished one.
+
+- A subrace brings what its race has. Fixed and freely chosen points go on top of the
+  scores that were sent. Traits become features linked to the entry that describes them,
+  and a chosen option goes into the name: `Draconic Ancestry: Black (acid)`.
+- The first level is `level_up` (section 4.7) on that sheet, with the plan inside this one.
+- Skills of race and background are one count. A skill or tool that two sources give may be
+  another one instead. A class skill that is there already does not use up a choice.
+- Tools and languages are chosen for each source that gives them. A name that is there
+  already does not count.
+- Equipment has lines with options, and an option can leave the item open (`any martial
+  weapon`); `groups` lists what fits. A line with one option needs no choice. Packs are
+  written as what is inside them. Weapons, the first armor and the first shield are
+  equipped. Coins can take the place of all of it.
+- The cantrips of a race get a spell block of their own behind the one of the class,
+  because the first block gives the spell save DC.
+- A background without data is the player's own: two skills, two tools or languages, a
+  feature by name. A race or class without data takes whatever is written in.
+- `missing` lists what is open. A choice that is not offered, such as one left over from
+  another race, does not count and is no error.
+
+`Malformed` is left for a score outside 1 to 30, a reference of another kind, and what
+`level_up` refuses.
 
 ## 7. Deferred engine work
 

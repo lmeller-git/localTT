@@ -1787,6 +1787,59 @@ async fn a_level_is_previewed_before_it_is_added() {
 }
 
 #[tokio::test]
+async fn a_character_is_drafted_before_it_is_created() {
+    let fixture = fixture();
+    let path = "/api/v1/characters/draft";
+    let entities = "/api/v1/entities";
+    let choices = json!({
+        "name": "Ada",
+        "scores": { "str": 15, "dex": 14, "con": 13, "int": 12, "wis": 10, "cha": 8 },
+        "race": "Moon Moth",
+        "class": { "class": { "type": "class", "class": "Fighter" } },
+    });
+
+    let (status, draft) = send(&fixture.router, auth_json(path, choices.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{draft}");
+    assert_eq!(draft["sheet"]["name"], "Ada");
+    assert_eq!(draft["sheet"]["owner"], json!(fixture.actor));
+    // The die and Constitution.
+    assert_eq!(draft["sheet"]["body"]["hp"]["max"], 11);
+    assert_eq!(draft["plan"]["class"]["total_level"], 1);
+    assert_eq!(draft["plan"]["missing"], json!([{ "type": "background" }]));
+    let (_, before) = send(&fixture.router, auth_request(Method::GET, entities)).await;
+
+    let command = json!({ "type": "create_entity", "entity": draft["sheet"] });
+    let (status, body) = send(&fixture.router, auth_json("/api/v1/commands", command)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, after) = send(&fixture.router, auth_request(Method::GET, entities)).await;
+    let count = |list: &Value| list.as_array().expect("a list").len();
+    assert_eq!(
+        count(&after),
+        count(&before) + 1,
+        "only the command stores it"
+    );
+
+    let mut player = auth_json(path, choices);
+    player.headers_mut().insert(
+        AUTHORIZATION,
+        format!("Bearer {PLAYER_TOKEN}")
+            .parse()
+            .expect("a header value"),
+    );
+    let (status, draft) = send(&fixture.router, player).await;
+    assert_eq!(status, StatusCode::OK, "{draft}");
+    assert_ne!(draft["sheet"]["owner"], json!(fixture.actor));
+
+    let refused = json!({
+        "scores": { "str": 99, "dex": 14, "con": 13, "int": 12, "wis": 10, "cha": 8 },
+    });
+    let (status, body) = send(&fixture.router, auth_json(path, refused)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
 async fn the_admin_roster_lists_invites_and_is_dm_only() {
     // Arrange
     let fixture = fixture();
@@ -2183,6 +2236,7 @@ async fn a_configured_web_dir_must_contain_an_index() {
 async fn every_endpoint_is_mounted_under_its_method_and_template() {
     use crate::protocol::endpoint::{
         Campaign,
+        CharacterDraft,
         Commands,
         Diagnostics,
         Endpoint,
@@ -2246,6 +2300,11 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         (
             EntityLevelUp::METHOD,
             EntityLevelUp::path(fixture.entity),
+            true,
+        ),
+        (
+            CharacterDraft::METHOD,
+            CharacterDraft::ROUTE.to_owned(),
             true,
         ),
         (Commands::METHOD, Commands::ROUTE.to_owned(), true),

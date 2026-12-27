@@ -1454,6 +1454,17 @@ Design and rationale: the approved content design; the as-built pipeline is in
   decides. The form is only in the expanded view, because the app does the bookkeeping; in
   the simple view Edit does the same by hand, as on paper. A choice that was left open is
   not listed on the sheet afterwards; "Check this sheet" finds it. -- Accepted (2026-12-27).
+- **ENG-87: a new character is calculated by the server and created with the normal command.** --
+  The choices for race, class, background and equipment depend on each other: a skill can
+  come from two sides, and the race adds to scores that the hit points need. One function
+  makes the sheet and says what is open; the first level is the level-up itself, so there
+  is one rule for each. The client sends the finished sheet back as `CreateEntity`, as it
+  does with a PDF sheet (ENG-81), so there is still one way to create a character. Choices
+  left over from another race are ignored rather than refused, because switching back and
+  forth is how people choose. Packs are written out, since a sheet lists rope and not a
+  pack. The cantrips of a race stand in their own spell block, so that they neither use up
+  those of the class nor look foreign to it. Every race with every class, all choices made,
+  raises no question in the check; a scenario plays all 108. -- Accepted (2026-12-27).
 - **ENG-83: a level-up is one command, and its preview is the same calculation.** --
   Editing the class level already moved features and trackers, but hit points, scores and
   choices were separate edits, each with a chance to forget one. One command adds all of

@@ -313,6 +313,7 @@ auth failures and unknown API paths.
 | `GET /api/v1/entities/{id}/sheet` | derived sheet |
 | `GET /api/v1/entities/{id}/check` | `SheetCheckDto`: how a character compares with the rules; the access of the derived sheet |
 | `POST /api/v1/entities/{id}/level-up` | `LevelUpDto`; answers `LevelUpPlanDto`: what one more level with these choices would change and what is still to choose; stores nothing; the access of the derived sheet |
+| `POST /api/v1/characters/draft` | `NewCharacterDto`; answers `CharacterDraftDto`: the sheet of a new character with these choices, its numbers and what is still to choose; stores nothing |
 | `POST /api/v1/entities/{id}/files?name=` | attaches the body as a file, up to 20 MB; the document must be writable, which is checked before the body is read; returns `CommandOutcomeDto` |
 | `GET /api/v1/entities/{id}/files/{file}` | the bytes of an attached file, for viewers who may read the document's notes; pictures inline, the rest as a download |
 | `POST /api/v1/import/sheet` | reads the filled-in 2014 character sheet (PDF, up to 20 MB) in the body; answers `ImportedSheetDto`, or `null` for another file; stores nothing |

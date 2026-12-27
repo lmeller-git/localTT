@@ -687,7 +687,7 @@ impl ReferenceSource for EmptyReference {
 const SAME_NAME_HITS: usize = 32;
 
 /// Materializes the entries a statblock's derivation reads: one per item
-/// reference, and the class and subclass of each class line.
+/// reference, the race, and the class and subclass of each class line.
 ///
 /// This is the content-resolution step of derivation, shared by the command
 /// handlers and the read services. A missing entry is omitted, because
@@ -709,26 +709,52 @@ pub(crate) fn materialize_content(
             content.insert(item.id.clone(), resolved);
         }
     }
-    for line in &entity.body.levels {
-        let class = Some((ContentKind::Class, &line.class));
-        let subclass = line
-            .subclass
-            .as_ref()
-            .map(|subclass| (ContentKind::Subclass, subclass));
-        for (kind, named) in class.into_iter().chain(subclass) {
-            if let Some((id, entry)) =
-                linked_or_named(kind, named, reference).map_err(EngineError::Content)?
-            {
-                content.insert(id, entry);
-            }
+    let classes = entity.body.levels.iter().flat_map(|line| {
+        let subclass = line.subclass.as_ref();
+        let subclass = subclass.map(|subclass| (ContentKind::Subclass, subclass));
+        [(ContentKind::Class, &line.class)]
+            .into_iter()
+            .chain(subclass)
+    });
+    if let Some(race) = &entity.body.identity.race {
+        content.extend(races_of(race, reference).map_err(EngineError::Content)?);
+    }
+    for (kind, named) in classes {
+        if let Some((id, entry)) =
+            linked_or_named(kind, named, reference).map_err(EngineError::Content)?
+        {
+            content.insert(id, entry);
         }
     }
     Ok(content)
 }
 
+/// The entries behind a race: the race that a subrace belongs to, then the one
+/// itself. None when nothing describes it.
+pub(crate) fn races_of(
+    race: &RefOrText,
+    reference: &dyn ReferenceSource,
+) -> Result<Vec<(RefId, ContentEntry)>, ContentFault> {
+    let Some((id, entry)) = linked_or_named(ContentKind::Race, race, reference)? else {
+        return Ok(Vec::new());
+    };
+    let parent = match &entry.data {
+        ContentData::Race(RaceData {
+            of: Some(parent), ..
+        }) => linked_or_named(
+            ContentKind::Race,
+            &RefOrText::Text(parent.clone()),
+            reference,
+        )?,
+        _ => None,
+    };
+    let parent = parent.filter(|(parent, _)| *parent != id);
+    Ok(parent.into_iter().chain([(id, entry)]).collect())
+}
+
 /// The entry a box stands for: the linked one, or for a typed name the
 /// best-ranked one with exactly that name, ignoring case and surrounding space.
-fn linked_or_named(
+pub(crate) fn linked_or_named(
     kind: ContentKind,
     named: &RefOrText,
     reference: &dyn ReferenceSource,

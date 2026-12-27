@@ -8,10 +8,8 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Rework creating a character** on the same choices. A new character is a species, a
-   background, ability scores, starting equipment and a first level, which `level_up`
-   already plans. The reference has to know the first three as data; then the form asks with
-   the steps of the level-up screen (`app/level_choices.rs`).
+1. **Rework the form for a new character.** The server plans it (`ENG-87`); the form asks
+   with the steps of the level-up screen (`app/level_choices.rs`).
 
 ## Later
 
