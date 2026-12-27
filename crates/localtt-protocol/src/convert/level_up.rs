@@ -1,31 +1,41 @@
 //! Conversions of the level-up choices and their plan.
 
-use localtt_engine::level_up::{
-    HitPointGain,
-    KeptNumber,
-    LevelIn,
-    LevelUp,
-    LevelUpPlan,
-    Missing,
-    NumberChange,
-    Offers,
-    Requirement,
-    SpellCounts,
-    SubclassOffer,
-    TrackerChange,
+use localtt_engine::{
+    level_up::{
+        HitPointGain,
+        KeptNumber,
+        Learns,
+        LevelIn,
+        LevelUp,
+        LevelUpPlan,
+        Missing,
+        NumberChange,
+        Offers,
+        OptionPick,
+        Requirement,
+        SpellOffer,
+        SpellPool,
+        SubclassOffer,
+        TrackerChange,
+    },
+    rules::OptionPool,
 };
 
 use crate::{
     HitPointGainDto,
     KeptNumberDto,
+    LearnsDto,
     LevelInDto,
     LevelUpDto,
     LevelUpPlanDto,
     MissingDto,
     NumberChangeDto,
     OffersDto,
+    OptionPickDto,
+    OptionPoolDto,
     RequirementDto,
-    SpellCountsDto,
+    SpellOfferDto,
+    SpellPoolDto,
     SubclassOfferDto,
     TrackerChangeDto,
 };
@@ -44,7 +54,10 @@ impl From<LevelUpDto> for LevelUp {
             abilities: dto.abilities,
             feat: dto.feat,
             skills: dto.skills,
+            expertise: dto.expertise,
+            options: all(dto.options),
             spells: all(dto.spells),
+            forget: dto.forget,
             release: dto.release,
         }
     }
@@ -151,7 +164,33 @@ impl From<Offers> for OffersDto {
         Self {
             subclass: offers.subclass.map(Into::into),
             ability_points: offers.ability_points,
+            feats: all(offers.feats),
             skills: offers.skills.map(Into::into),
+            expertise: offers.expertise,
+            options: all(offers.options),
+        }
+    }
+}
+
+impl From<OptionPickDto> for OptionPick {
+    #[inline]
+    fn from(dto: OptionPickDto) -> Self {
+        Self {
+            feature: dto.feature,
+            name: dto.name,
+        }
+    }
+}
+
+impl From<OptionPool> for OptionPoolDto {
+    #[inline]
+    fn from(pool: OptionPool) -> Self {
+        Self {
+            feature: pool.feature,
+            source: pool.source,
+            total: pool.total,
+            chosen: pool.chosen,
+            open: all(pool.open),
         }
     }
 }
@@ -166,15 +205,35 @@ impl From<SubclassOffer> for SubclassOfferDto {
     }
 }
 
-impl From<SpellCounts> for SpellCountsDto {
+impl From<SpellOffer> for SpellOfferDto {
     #[inline]
-    fn from(counts: SpellCounts) -> Self {
+    fn from(offer: SpellOffer) -> Self {
         Self {
-            ability: counts.ability,
-            cantrips: counts.cantrips,
-            learned: counts.learned,
-            prepared: counts.prepared,
-            highest_level: counts.highest_level,
+            ability: offer.ability,
+            class: offer.class,
+            also: offer.also,
+            highest_level: offer.highest_level,
+            cantrips: offer.cantrips.into(),
+            spells: offer.spells.into(),
+            learns: match offer.learns {
+                Learns::Known => LearnsDto::Known,
+                Learns::Spellbook => LearnsDto::Spellbook,
+                Learns::Prepared => LearnsDto::Prepared,
+            },
+            prepared: offer.prepared,
+            any_class: offer.any_class,
+            always: offer.always,
+            trade: offer.trade,
+        }
+    }
+}
+
+impl From<SpellPool> for SpellPoolDto {
+    #[inline]
+    fn from(pool: SpellPool) -> Self {
+        Self {
+            have: pool.have,
+            total: pool.total,
         }
     }
 }
@@ -190,16 +249,28 @@ impl From<Missing> for MissingDto {
             Missing::Skills(count) => Self::Skills { count },
             Missing::Cantrips(count) => Self::Cantrips { count },
             Missing::Spells(count) => Self::Spells { count },
+            Missing::Prepared(count) => Self::Prepared { count },
+            Missing::Expertise(count) => Self::Expertise { count },
+            Missing::Options { feature, count } => Self::Options { feature, count },
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::{Ability, ClassLevelId, RefOrText, ResourceKind, Skill, StatKey};
+    use localtt_core::types::{
+        Ability,
+        ClassLevelId,
+        RefId,
+        RefOrText,
+        ResourceKind,
+        Skill,
+        SpellEntryId,
+        StatKey,
+    };
     use localtt_engine::{
         commands::{Command, NewSpell},
-        content::SkillChoice,
+        content::{ChoiceOption, ContentKind, ContentSummary, SkillChoice},
     };
 
     use super::*;
@@ -212,6 +283,7 @@ mod tests {
     #[test]
     fn every_choice_reaches_the_engine() {
         let line = ClassLevelId::new();
+        let traded = SpellEntryId::new();
         let sent = serde_json::json!({
             "type": "level_up",
             "entity": localtt_core::types::EntityId::new(),
@@ -222,7 +294,10 @@ mod tests {
                 "abilities": { "str": 1, "wis": 1 },
                 "feat": "Grappler",
                 "skills": ["nature"],
+                "expertise": ["stealth"],
+                "options": [{ "feature": "Fighting Style", "name": "Defense" }],
                 "spells": [{ "name": "Light", "level": 0, "prepared": true }],
+                "forget": traded,
                 "release": ["proficiency_bonus"],
             },
         });
@@ -241,12 +316,18 @@ mod tests {
                 abilities: [(Ability::Strength, 1), (Ability::Wisdom, 1)].into(),
                 feat: Some(RefOrText::Text("Grappler".to_owned())),
                 skills: [Skill::Nature].into(),
+                expertise: [Skill::Stealth].into(),
+                options: vec![OptionPick {
+                    feature: "Fighting Style".to_owned(),
+                    name: "Defense".to_owned(),
+                }],
                 spells: vec![NewSpell {
                     name: "Light".to_owned(),
                     reference: None,
                     level: Some(0),
                     prepared: true,
                 }],
+                forget: Some(traded),
                 release: [stat("proficiency_bonus")].into(),
             }
         );
@@ -316,17 +397,40 @@ mod tests {
                     known: Vec::new(),
                 }),
                 ability_points: 2,
+                feats: vec![ContentSummary {
+                    id: RefId::parse("srd2014:feat/grappler").expect("a literal reference"),
+                    kind: ContentKind::Feat,
+                    name: "Grappler".to_owned(),
+                }],
+                expertise: 2,
+                options: vec![OptionPool {
+                    feature: "Fighting Style".to_owned(),
+                    source: RefId::parse("srd2014:class/ranger").expect("a literal reference"),
+                    total: 2,
+                    chosen: vec!["Archery".to_owned()],
+                    open: vec![ChoiceOption {
+                        name: "Defense".to_owned(),
+                        level: Some(2),
+                        needs: Some("a shield".to_owned()),
+                    }],
+                }],
                 skills: Some(SkillChoice {
                     choose: 1,
                     from: vec![Skill::Nature],
                 }),
             },
-            spells: Some(SpellCounts {
+            spells: Some(SpellOffer {
                 ability: Ability::Wisdom,
-                cantrips: 1,
-                learned: 2,
-                prepared: Some(3),
+                class: "Ranger".to_owned(),
+                also: vec!["Command".to_owned()],
                 highest_level: 1,
+                cantrips: SpellPool { have: 1, total: 2 },
+                spells: SpellPool { have: 2, total: 3 },
+                learns: Learns::Known,
+                prepared: Some(3),
+                any_class: 1,
+                always: vec!["Bless".to_owned()],
+                trade: true,
             }),
             missing: vec![
                 Missing::HitPoints,
@@ -336,6 +440,12 @@ mod tests {
                 Missing::Skills(1),
                 Missing::Cantrips(1),
                 Missing::Spells(2),
+                Missing::Prepared(2),
+                Missing::Expertise(1),
+                Missing::Options {
+                    feature: "Fighting Style".to_owned(),
+                    count: 1,
+                },
             ],
         };
 
@@ -345,6 +455,8 @@ mod tests {
         assert_eq!(sent["requirements"][0]["met"], false);
         assert_eq!(sent["hit_points"]["gained"], 16);
         assert_eq!(sent["offers"]["skills"]["choose"], 1);
+        assert_eq!(sent["offers"]["options"][0]["open"][0]["name"], "Defense");
+        assert_eq!(sent["spells"]["learns"], "known");
         assert_eq!(
             sent["missing"][3],
             serde_json::json!({ "type": "ability_points", "count": 2 })

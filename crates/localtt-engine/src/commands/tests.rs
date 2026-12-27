@@ -3381,6 +3381,7 @@ fn spell_content(reference: &str, name: &str, level: u8, concentration: bool) ->
             school: "Evocation".to_owned(),
             concentration,
             ritual: false,
+            classes: Vec::new(),
         }),
         provenance: Provenance {
             namespace: Namespace::parse("test").expect("a literal namespace"),

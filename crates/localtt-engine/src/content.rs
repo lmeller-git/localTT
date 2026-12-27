@@ -159,6 +159,10 @@ pub struct SpellData {
     pub concentration: bool,
     /// Whether the spell can be cast as a ritual.
     pub ritual: bool,
+    /// The names of the classes that have it on their spell list. A class that
+    /// gets it only through a subclass is not among them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub classes: Vec<String>,
 }
 
 /// The minimal U2 monster payload.
@@ -214,6 +218,10 @@ pub struct ClassData {
     /// What each level brings, in level order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<ClassFeature>,
+    /// What the player chooses on the way, besides skills, the subclass and
+    /// ability scores.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<ClassChoice>,
     /// Taking the class as a further one; `None` when the source does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiclass: Option<Multiclass>,
@@ -227,6 +235,112 @@ pub struct SubclassData {
     /// What each class level brings, in level order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<ClassFeature>,
+    /// What the player chooses on the way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<ClassChoice>,
+    /// Spells that are always prepared, in level order. They do not count
+    /// against what the class can prepare.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spells: Vec<SubclassSpells>,
+    /// Names of spells that count as being on the list of the class.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spell_list: Vec<String>,
+}
+
+/// Something a class or subclass lets the player choose, such as a fighting
+/// style.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassChoice {
+    /// The feature it belongs to.
+    pub feature: String,
+    /// What is chosen.
+    #[serde(default, skip_serializing_if = "ClassChoiceKind::is_option")]
+    pub kind: ClassChoiceKind,
+    /// How many there are in all, per class level, the first for level 1.
+    pub counts: Vec<u8>,
+    /// The options; empty for the other kinds, for anything a player writes,
+    /// and in a subclass for one more from the choice of the class with the
+    /// same name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub from: Vec<ChoiceOption>,
+}
+
+impl ClassChoice {
+    /// How many there are in all at a class level; the last count holds for
+    /// every level after it.
+    #[must_use]
+    #[inline]
+    pub fn count_at(&self, level: i32) -> usize {
+        count_at(&self.counts, level)
+    }
+}
+
+/// How many `counts` gives at a class level, where the first is for level 1 and
+/// the last holds for every level after it.
+#[must_use]
+#[inline]
+pub fn count_at(counts: &[u8], level: i32) -> usize {
+    usize::try_from(level.saturating_sub(1))
+        .ok()
+        .and_then(|index| counts.get(index).or(counts.last()))
+        .copied()
+        .unwrap_or(0)
+        .into()
+}
+
+/// What a [`ClassChoice`] is about.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClassChoiceKind {
+    /// Named options, which go to the features.
+    #[default]
+    Option,
+    /// Skill proficiencies.
+    Skill,
+    /// Skills the character is proficient in, to double the bonus.
+    Expertise,
+    /// Cantrips beyond those the class table counts.
+    Cantrip,
+    /// Spells beyond those the class table counts.
+    Spell,
+    /// How many of the spells may come from the list of another class. It adds
+    /// none.
+    AnyClass,
+}
+
+impl ClassChoiceKind {
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde passes a reference to skip_serializing_if"
+    )]
+    fn is_option(&self) -> bool {
+        *self == Self::Option
+    }
+}
+
+/// One option of a [`ClassChoice`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChoiceOption {
+    /// Its name; also the heading of its text, where the source has one.
+    pub name: String,
+    /// The lowest class level that can take it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<u8>,
+    /// What else it asks for, as the source says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<String>,
+}
+
+/// Spells a subclass has always prepared from a class level on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubclassSpells {
+    /// The class level.
+    pub level: u8,
+    /// The names of the spells.
+    pub spells: Vec<String>,
+    /// The chosen option that brings them; `None` when they come anyway.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub option: Option<String>,
 }
 
 /// What it takes to add a class to another one, and what it then gives.
@@ -322,6 +436,10 @@ pub struct ClassSpellcasting {
     /// How many spells the class knows; empty for a class that prepares them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spells: Vec<u8>,
+    /// How many spells the class has written into its spellbook by itself, to
+    /// prepare from; empty for a class without one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spellbook: Vec<u8>,
 }
 
 /// Provenance of one imported snapshot, recorded per entry and reported by
@@ -352,6 +470,17 @@ pub struct ContentSummary {
     pub kind: ContentKind,
     /// Display name.
     pub name: String,
+}
+
+/// A spell as lists of spells show it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpellSummary {
+    /// The reference id.
+    pub id: RefId,
+    /// Display name.
+    pub name: String,
+    /// What the rules know about it.
+    pub data: SpellData,
 }
 
 /// One search or autocomplete request.
@@ -448,6 +577,22 @@ pub trait ReferenceSource: Send + Sync {
     /// A source without subclass data has none.
     #[inline]
     fn subclasses(&self, _class: &str) -> Result<Vec<ContentSummary>, ContentFault> {
+        Ok(Vec::new())
+    }
+
+    /// Every entry of a kind, ordered by name.
+    ///
+    /// A source that cannot list its entries has none.
+    #[inline]
+    fn list(&self, _kind: ContentKind) -> Result<Vec<ContentSummary>, ContentFault> {
+        Ok(Vec::new())
+    }
+
+    /// Every spell, ordered by name.
+    ///
+    /// A source without spell data has none.
+    #[inline]
+    fn spells(&self) -> Result<Vec<SpellSummary>, ContentFault> {
         Ok(Vec::new())
     }
 
@@ -648,6 +793,59 @@ pub(crate) mod test_classes {
         }
     }
 
+    /// A source with the classes that have choices, two spells and a feat.
+    pub(crate) struct Choosing;
+
+    impl ReferenceSource for Choosing {
+        fn get(&self, id: &RefId) -> Result<Option<ContentEntry>, ContentFault> {
+            Ok(choosing().remove(id))
+        }
+
+        fn search(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
+            TestClasses.search(query)
+        }
+
+        fn autocomplete(
+            &self,
+            query: &SearchQuery<'_>,
+        ) -> Result<Vec<ContentSummary>, ContentFault> {
+            TestClasses.autocomplete(query)
+        }
+
+        fn list(&self, kind: ContentKind) -> Result<Vec<ContentSummary>, ContentFault> {
+            let feat = ContentSummary {
+                id: RefId::parse("test:feat/grappler").expect("a literal reference"),
+                kind: ContentKind::Feat,
+                name: "Grappler".to_owned(),
+            };
+            Ok(if kind == ContentKind::Feat {
+                vec![feat]
+            } else {
+                Vec::new()
+            })
+        }
+
+        fn spells(&self) -> Result<Vec<SpellSummary>, ContentFault> {
+            let spell = |name: &str, level| SpellSummary {
+                id: RefId::parse(&format!("test:spell/{}", name.to_lowercase()))
+                    .expect("a literal reference"),
+                name: name.to_owned(),
+                data: SpellData {
+                    level,
+                    school: String::new(),
+                    concentration: false,
+                    ritual: false,
+                    classes: vec!["Paladin".to_owned()],
+                },
+            };
+            Ok(vec![spell("Aid", 2), spell("Bless", 1)])
+        }
+
+        fn sources(&self) -> Vec<Provenance> {
+            Vec::new()
+        }
+    }
+
     /// The class entries by id.
     pub(crate) fn entries() -> BTreeMap<RefId, ContentEntry> {
         [
@@ -666,6 +864,119 @@ pub(crate) mod test_classes {
         .collect()
     }
 
+    fn option(name: &str, level: Option<u8>) -> ChoiceOption {
+        ChoiceOption {
+            name: name.to_owned(),
+            level,
+            needs: None,
+        }
+    }
+
+    fn choice(
+        feature: &str,
+        kind: ClassChoiceKind,
+        counts: &[u8],
+        from: &[(&str, Option<u8>)],
+    ) -> ClassChoice {
+        ClassChoice {
+            feature: feature.to_owned(),
+            kind,
+            counts: counts.to_vec(),
+            from: from
+                .iter()
+                .map(|(name, level)| option(name, *level))
+                .collect(),
+        }
+    }
+
+    /// The class entries with choices like the real ones.
+    pub(crate) fn choosing() -> BTreeMap<RefId, ContentEntry> {
+        use ClassChoiceKind::{AnyClass, Cantrip, Option, Spell};
+
+        const STYLE: &str = "Fighting Style";
+        let mut entries = entries();
+        for entry in entries.values_mut() {
+            match &mut entry.data {
+                ContentData::Class(class) => {
+                    if entry.name == "Cleric" {
+                        class.skills = Some(SkillChoice {
+                            choose: 2,
+                            from: vec![Skill::Insight, Skill::Religion],
+                        });
+                    }
+                    class.choices = match entry.name.as_str() {
+                        "Fighter" => vec![choice(
+                            STYLE,
+                            Option,
+                            &[1],
+                            &[("Archery", None), ("Defense", None)],
+                        )],
+                        "Paladin" => vec![choice(
+                            STYLE,
+                            Option,
+                            &[0, 1],
+                            &[("Defense", None), ("Dueling", None)],
+                        )],
+                        "Warlock" => vec![
+                            choice(
+                                "Invocations",
+                                Option,
+                                &[0, 2],
+                                &[("Sight", None), ("Leap", Some(9))],
+                            ),
+                            choice(
+                                "Arcanum",
+                                Spell,
+                                &[[0; 10].as_slice(), &[1, 1, 2]].concat(),
+                                &[],
+                            ),
+                        ],
+                        "Cleric" => vec![
+                            choice("Extra", Cantrip, &[1], &[]),
+                            choice("Extra", Spell, &[2], &[]),
+                            choice("Extra", AnyClass, &[2], &[]),
+                        ],
+                        _ => Vec::new(),
+                    };
+                    if let Some(casting) = &mut class.spellcasting {
+                        (casting.cantrips, casting.spells, casting.spellbook) =
+                            match entry.name.as_str() {
+                                "Warlock" => (vec![2], vec![2, 3, 4], Vec::new()),
+                                "Wizard" => (vec![3], Vec::new(), vec![6, 8]),
+                                _ => Default::default(),
+                            };
+                    }
+                }
+                ContentData::Subclass(subclass) => {
+                    subclass.choices = vec![
+                        choice(STYLE, Option, &[&[0; 9][..], &[1]].concat(), &[]),
+                        choice("Lore", ClassChoiceKind::Skill, &[0, 0, 3], &[]),
+                        choice("Lore", ClassChoiceKind::Expertise, &[0, 0, 2], &[]),
+                        choice(
+                            "Land",
+                            Option,
+                            &[0, 0, 1],
+                            &[("Arctic", None), ("Coast", None)],
+                        ),
+                    ];
+                    let spells =
+                        |level, name: &str, option: std::option::Option<&str>| SubclassSpells {
+                            level,
+                            spells: vec![name.to_owned()],
+                            option: option.map(str::to_owned),
+                        };
+                    subclass.spells = vec![
+                        spells(3, "Bless", None),
+                        spells(3, "Blur", Some("Coast")),
+                        spells(5, "Aid", None),
+                    ];
+                }
+                _ => {}
+            }
+        }
+        entries
+    }
+
     /// The one subclass, of the fighter.
     fn subclass() -> ContentEntry {
         ContentEntry {
@@ -680,6 +991,9 @@ pub(crate) mod test_classes {
                         kind: ClassFeatureKind::Feature,
                     })
                     .into(),
+                choices: Vec::new(),
+                spells: Vec::new(),
+                spell_list: Vec::new(),
             }),
             ..class("Champion", 10, None)
         }
@@ -768,8 +1082,10 @@ pub(crate) mod test_classes {
                     } else {
                         Vec::new()
                     },
+                    spellbook: Vec::new(),
                 }),
                 features: features(name),
+                choices: Vec::new(),
                 multiclass: multiclass(name),
             }),
             provenance: Provenance {
@@ -789,7 +1105,7 @@ pub(crate) mod test_classes {
 
 #[cfg(test)]
 mod tests {
-    use super::{ContentKind, EmptyReference, ReferenceSource, SearchQuery};
+    use super::{ContentKind, EmptyReference, ReferenceSource, SearchQuery, count_at};
 
     /// The exhaustive match is the guard: adding a variant breaks this test's
     /// compilation, forcing a deliberate decision about the variant's `ALL` slot
@@ -837,6 +1153,16 @@ mod tests {
     }
 
     #[test]
+    fn counts_hold_after_the_last_level_and_start_at_the_first() {
+        let counts = [0, 2, 3];
+
+        let found = [i32::MIN, 0, 1, 2, 3, 4, 20].map(|level| count_at(&counts, level));
+
+        assert_eq!(found, [0, 0, 0, 2, 3, 3, 3]);
+        assert_eq!(count_at(&[], 5), 0);
+    }
+
+    #[test]
     fn the_empty_reference_has_no_entries() {
         let source = EmptyReference;
         let query = SearchQuery {
@@ -853,5 +1179,6 @@ mod tests {
                 .is_empty()
         );
         assert!(source.sources().is_empty());
+        assert_eq!(source.spells().expect("no spells"), []);
     }
 }

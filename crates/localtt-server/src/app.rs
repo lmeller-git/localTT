@@ -49,6 +49,7 @@ use localtt_engine::{
         Provenance,
         ReferenceSource,
         SearchQuery,
+        SpellSummary,
     },
     executor::{Executed, Executor},
     import::{ImportedSheet, read_sheet},
@@ -435,6 +436,28 @@ impl AppHandle {
             reply,
         })
         .await
+    }
+
+    /// Every spell of the reference, without entering the actor queue.
+    ///
+    /// `dm_only` includes those hidden from players.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::search_content`].
+    #[inline]
+    pub async fn spells(&self, dm_only: bool) -> Result<Vec<SpellSummary>, AppError> {
+        let content = Arc::clone(&self.inner.content);
+        tokio::task::spawn_blocking(move || {
+            let mut spells = content.spells()?;
+            if !dm_only {
+                spells.retain(|spell| !content.is_dm_only(&spell.id));
+            }
+            Ok(spells)
+        })
+        .await
+        .map_err(|_| AppError::ContentTask)?
+        .map_err(AppError::Content)
     }
 
     /// Searches reference content without entering the actor queue.

@@ -223,6 +223,12 @@ impl<'a> ClassLookup<'a> {
         class_data(class, self.content).ok().map(|(_, data)| data)
     }
 
+    /// The name of a class in the reference; `None` when nothing describes it.
+    pub(crate) fn name(self, class: &RefOrText) -> Option<&'a str> {
+        let (id, _) = class_data(class, self.content).ok()?;
+        self.content.get(id).map(|entry| entry.name.as_str())
+    }
+
     /// The data of the subclass on `line`; `None` when nothing describes it.
     pub(crate) fn subclass(self, line: &ClassLevel) -> Option<&'a SubclassData> {
         subclass_data(line, self.content).map(|(_, data)| data)
@@ -231,7 +237,7 @@ impl<'a> ClassLookup<'a> {
 
 /// The highest level of the spells a class can learn or prepare at `level`; 0
 /// before it has any.
-pub(crate) fn highest_spell_level(progression: CasterProgression, level: i32) -> u8 {
+pub(super) fn highest_spell_level(progression: CasterProgression, level: i32) -> u8 {
     if progression == CasterProgression::Pact {
         return pact_slots(level).map_or(0, |pact| pact.level);
     }

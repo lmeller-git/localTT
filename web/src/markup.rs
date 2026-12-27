@@ -169,6 +169,18 @@ pub fn section<'a>(text: &'a str, title: &str) -> Option<&'a str> {
     start.map(|(_, from)| text[from..].trim())
 }
 
+/// The text of a feature in the description of its class.
+///
+/// A chosen option has two names, such as `Fighting Style: Defense`. Its own text
+/// comes first, else that of the feature.
+#[must_use]
+pub fn feature_section<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    section(text, name).or_else(|| {
+        let (feature, option) = name.split_once(": ")?;
+        section(text, option).or_else(|| section(text, feature))
+    })
+}
+
 fn events(text: &str) -> Parser<'_> {
     Parser::new_ext(text, Options::ENABLE_TABLES)
 }
@@ -600,6 +612,22 @@ mod tests {
                 Inline::Web("https://example.com/a.png".to_owned(), vec![text("Far")]),
             ])]
         );
+    }
+
+    #[test]
+    fn a_chosen_option_opens_its_own_text_or_that_of_the_feature() {
+        let text =
+            "### Fighting Style\n\nOne of:\n\n#### Defense\n\n+1 to AC.\n\n### Smite\n\nHit.";
+
+        assert_eq!(feature_section(text, "Smite"), Some("Hit."));
+        assert_eq!(
+            feature_section(text, "Fighting Style: Defense"),
+            Some("+1 to AC.")
+        );
+        let whole = feature_section(text, "Fighting Style: Brawling").expect("the feature");
+        assert!(whole.starts_with("One of:"), "{whole}");
+        assert_eq!(feature_section(text, "Rage: Bear"), None);
+        assert_eq!(feature_section(text, "Rage"), None);
     }
 
     #[test]

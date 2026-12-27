@@ -107,7 +107,7 @@ pub(crate) fn subclass_features(text: &str, first: u8) -> Vec<ClassFeature> {
 
 /// The first level a text names, such as 3 in `At 3rd, 5th and 7th level`.
 #[cfg(feature = "convert")]
-fn named_level(text: &str) -> Option<u8> {
+pub(crate) fn named_level(text: &str) -> Option<u8> {
     let mut first = None;
     for word in text.split_whitespace() {
         let word = word.trim_matches(|sign: char| !sign.is_alphanumeric());

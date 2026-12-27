@@ -6,6 +6,7 @@ use std::{
     fs,
     io,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 use localtt_core::types::{Namespace, RefId};
@@ -18,6 +19,7 @@ use localtt_engine::content::{
     Provenance,
     ReferenceSource,
     SearchQuery,
+    SpellSummary,
 };
 use serde::Deserialize;
 
@@ -115,6 +117,8 @@ pub struct IndexedSources {
     dm_only: BTreeSet<RefId>,
     /// The files that entries link to, by served path.
     files: LinkedFiles,
+    /// Every spell by name, read when somebody first asks for them.
+    spells: OnceLock<Vec<SpellSummary>>,
 }
 
 impl IndexedSources {
@@ -213,6 +217,7 @@ impl IndexedSources {
             replaced: BTreeMap::new(),
             dm_only: rules.dm_only,
             files: rules.files,
+            spells: OnceLock::new(),
         };
         let mut notes = rules.notes;
         let order = pack_order(user, &mut skipped);
@@ -307,7 +312,33 @@ impl IndexedSources {
             replaced: BTreeMap::new(),
             dm_only: BTreeSet::new(),
             files: LinkedFiles::new(),
+            spells: OnceLock::new(),
         })
+    }
+
+    /// Reads every spell that no other entry replaces.
+    fn read_spells(&self) -> Result<Vec<SpellSummary>, ContentFault> {
+        let mut found = Vec::new();
+        for source in &self.sources {
+            let summaries = source.summaries.iter().filter(|summary| {
+                summary.kind == ContentKind::Spell && !self.replaced.contains_key(&summary.id)
+            });
+            for summary in summaries {
+                if let Some(ContentEntry {
+                    data: ContentData::Spell(data),
+                    ..
+                }) = source.reader.entry(&summary.id)?
+                {
+                    found.push(SpellSummary {
+                        id: summary.id.clone(),
+                        name: summary.name.clone(),
+                        data,
+                    });
+                }
+            }
+        }
+        found.sort_by(|left, right| (&left.name, &left.id).cmp(&(&right.name, &right.id)));
+        Ok(found)
     }
 
     /// Shared matching and ordering for `search` and `autocomplete` (see
@@ -605,6 +636,26 @@ impl ReferenceSource for IndexedSources {
         }
         found.sort_by(|left, right| (&left.name, &left.id).cmp(&(&right.name, &right.id)));
         Ok(found)
+    }
+
+    #[inline]
+    fn list(&self, kind: ContentKind) -> Result<Vec<ContentSummary>, ContentFault> {
+        let entries = self.sources.iter().flat_map(|source| &source.summaries);
+        let mut found: Vec<ContentSummary> = entries
+            .filter(|entry| entry.kind == kind && !self.replaced.contains_key(&entry.id))
+            .cloned()
+            .collect();
+        found.sort_by(|left, right| (&left.name, &left.id).cmp(&(&right.name, &right.id)));
+        Ok(found)
+    }
+
+    #[inline]
+    fn spells(&self) -> Result<Vec<SpellSummary>, ContentFault> {
+        if let Some(spells) = self.spells.get() {
+            return Ok(spells.clone());
+        }
+        let spells = self.read_spells()?;
+        Ok(self.spells.get_or_init(|| spells).clone())
     }
 
     #[inline]

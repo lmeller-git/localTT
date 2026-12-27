@@ -80,6 +80,7 @@ use crate::{
         SheetCheckDto,
         SheetViewDto,
         SourceInfoDto,
+        SpellSummaryDto,
         endpoint::{
             Campaign,
             Commands,
@@ -100,6 +101,7 @@ use crate::{
             ReferenceEntry,
             ReferenceSearch,
             ReferenceSources,
+            ReferenceSpells,
             RosterList,
             RosterReissueInvite,
             RosterRemove,
@@ -194,6 +196,10 @@ fn api_router(state: ApiState) -> Router {
         .route(
             ReferenceSearch::ROUTE,
             get(reference_search).options(preflight),
+        )
+        .route(
+            ReferenceSpells::ROUTE,
+            get(reference_spells).options(preflight),
         )
         .route(
             ReferenceSources::ROUTE,
@@ -556,6 +562,18 @@ async fn reference_search(
     Ok(Json(
         summaries.into_iter().map(ContentSummaryDto::from).collect(),
     ))
+}
+
+async fn reference_spells(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+) -> Result<Json<Vec<SpellSummaryDto>>, ErrorResponse> {
+    let spells = state
+        .app
+        .spells(viewer.role == Role::Dm)
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(spells.into_iter().map(Into::into).collect()))
 }
 
 async fn reference_sources(

@@ -2,10 +2,19 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use localtt_core::types::{Ability, ClassLevelId, RefOrText, ResourceKind, Skill, StatKey};
+use localtt_core::types::{
+    Ability,
+    ClassLevelId,
+    RefId,
+    RefOrText,
+    ResourceKind,
+    Skill,
+    SpellEntryId,
+    StatKey,
+};
 use serde::{Deserialize, Serialize};
 
-use crate::{ContentSummaryDto, NewSpellDto, SkillChoiceDto};
+use crate::{ChoiceOptionDto, ContentSummaryDto, NewSpellDto, SkillChoiceDto};
 
 /// What the player decided for a new level. Everything but the class can stay
 /// open.
@@ -28,12 +37,30 @@ pub struct LevelUpDto {
     /// Skills the character becomes proficient in.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub skills: BTreeSet<Skill>,
+    /// Skills that count the proficiency bonus twice from now on.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub expertise: BTreeSet<Skill>,
+    /// Options of class features, such as a fighting style.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<OptionPickDto>,
     /// Spells learned with this level.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spells: Vec<NewSpellDto>,
+    /// A spell that is traded for one of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forget: Option<SpellEntryId>,
     /// Overridden values that go back to the calculated number.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub release: BTreeSet<StatKey>,
+}
+
+/// One chosen option of a class feature.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OptionPickDto {
+    /// The feature, such as `Fighting Style`.
+    pub feature: String,
+    /// The option; one that the source does not list is fine.
+    pub name: String,
 }
 
 /// The class that gets a level.
@@ -84,8 +111,8 @@ pub struct LevelUpPlanDto {
     pub requirements: Vec<RequirementDto>,
     /// The choices this level offers, made or not.
     pub offers: OffersDto,
-    /// How many spells the class has, when it casts.
-    pub spells: Option<SpellCountsDto>,
+    /// The spells of the class, when it casts.
+    pub spells: Option<SpellOfferDto>,
     /// What is still to choose or to write.
     pub missing: Vec<MissingDto>,
 }
@@ -166,8 +193,29 @@ pub struct OffersDto {
     pub subclass: Option<SubclassOfferDto>,
     /// How many points to put on ability scores, or to give up for a feat.
     pub ability_points: u8,
+    /// The feats that are known, when there is one to take.
+    pub feats: Vec<ContentSummaryDto>,
     /// Skills to choose.
     pub skills: Option<SkillChoiceDto>,
+    /// How many skills to count the proficiency bonus twice for.
+    pub expertise: usize,
+    /// Options of class features that are open, without those chosen now.
+    pub options: Vec<OptionPoolDto>,
+}
+
+/// A choice of named options that the classes on a sheet give.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OptionPoolDto {
+    /// The feature it belongs to, such as `Fighting Style`.
+    pub feature: String,
+    /// The class or subclass whose text describes the options.
+    pub source: RefId,
+    /// How many the class levels give in all.
+    pub total: usize,
+    /// Those on the sheet.
+    pub chosen: Vec<String>,
+    /// The others that the class levels allow.
+    pub open: Vec<ChoiceOptionDto>,
 }
 
 /// The choice of a subclass.
@@ -179,19 +227,52 @@ pub struct SubclassOfferDto {
     pub known: Vec<ContentSummaryDto>,
 }
 
-/// How many spells a class has at its new level.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpellCountsDto {
+/// The spells a class has at its new level.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpellOfferDto {
     /// The spellcasting ability.
     pub ability: Ability,
-    /// Cantrips to learn with this level.
-    pub cantrips: usize,
-    /// Spells to learn with this level.
-    pub learned: usize,
-    /// How many spells can be prepared, for a class that prepares them.
-    pub prepared: Option<usize>,
+    /// The class whose spell list counts, by its name in the reference.
+    pub class: String,
+    /// Names of spells that the subclass adds to that list.
+    pub also: Vec<String>,
     /// The highest spell level of the class; 0 before it has any.
     pub highest_level: u8,
+    /// The cantrips.
+    pub cantrips: SpellPoolDto,
+    /// The spells from level 1 on.
+    pub spells: SpellPoolDto,
+    /// What the class does with them.
+    pub learns: LearnsDto,
+    /// How many can be ready at once, for a class that prepares them.
+    pub prepared: Option<usize>,
+    /// How many of the new ones may come from the list of another class.
+    pub any_class: usize,
+    /// Names of the spells that the subclass adds to the sheet with this level.
+    pub always: Vec<String>,
+    /// Whether the class may trade a spell it knows for another one.
+    pub trade: bool,
+}
+
+/// How many spells there are, and how many there can be.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpellPoolDto {
+    /// How many are on the sheet, with those chosen now.
+    pub have: usize,
+    /// How many the class has at the new level.
+    pub total: usize,
+}
+
+/// What a class does with its spells from level 1 on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LearnsDto {
+    /// It knows them for good.
+    Known,
+    /// It writes them into a book, and prepares some of them each day.
+    Spellbook,
+    /// It prepares them each day from its whole list.
+    Prepared,
 }
 
 /// Something a level needs that was not chosen or cannot be calculated.
@@ -225,9 +306,26 @@ pub enum MissingDto {
         /// How many.
         count: usize,
     },
-    /// Spells to learn.
+    /// Spells to learn, or to write into the spellbook.
     Spells {
         /// How many.
+        count: usize,
+    },
+    /// Spells to prepare.
+    Prepared {
+        /// How many.
+        count: usize,
+    },
+    /// Skills to choose for expertise.
+    Expertise {
+        /// How many.
+        count: usize,
+    },
+    /// Options of a class feature.
+    Options {
+        /// The feature, such as `Fighting Style`.
+        feature: String,
+        /// How many are open.
         count: usize,
     },
 }

@@ -16,16 +16,15 @@ use localtt_core::types::{
     FeatureCategory,
     FeatureEntry,
     FeatureEntryId,
-    Id,
     KnownStat,
     OverrideValue,
     Profile,
+    RefId,
     RefOrText,
     ResourceKind,
     Skill,
     SkillProficiency,
-    SpellEntry,
-    SpellcastingBlock,
+    SpellEntryId,
     StatKey,
     StatblockBody,
     StatblockEntity,
@@ -34,11 +33,13 @@ use localtt_core::types::{
 };
 
 use crate::{
-    commands::{CommandEnv, NewSpell, validated_spell_name},
+    commands::{CommandEnv, NewSpell},
     content::{
+        ClassChoiceKind,
         ClassData,
         ClassFeatureKind,
-        ClassSpellcasting,
+        ContentEntry,
+        ContentKind,
         ContentSummary,
         ReferenceSource,
         SkillChoice,
@@ -46,8 +47,13 @@ use crate::{
     },
     dice::RollPlan,
     error::EngineError,
-    rules::{self, ClassLookup, DerivedSheet, RulesContext},
+    rules::{self, ClassLookup, DerivedSheet, OptionPool, RulesContext},
 };
+
+mod spells;
+
+use spells::Side;
+pub use spells::{Learns, SpellOffer, SpellPool};
 
 /// The highest level of a character, in one class or in all together.
 const MAX_LEVEL: i32 = 20;
@@ -77,10 +83,25 @@ pub struct LevelUp {
     pub feat: Option<RefOrText>,
     /// Skills the character becomes proficient in.
     pub skills: BTreeSet<Skill>,
+    /// Skills that count the proficiency bonus twice from now on.
+    pub expertise: BTreeSet<Skill>,
+    /// Options of class features, such as a fighting style.
+    pub options: Vec<OptionPick>,
     /// Spells learned with this level.
     pub spells: Vec<NewSpell>,
+    /// A spell that is traded for one of them.
+    pub forget: Option<SpellEntryId>,
     /// Overridden values that go back to the calculated number.
     pub release: BTreeSet<StatKey>,
+}
+
+/// One chosen option of a class feature.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OptionPick {
+    /// The feature, such as `Fighting Style`.
+    pub feature: String,
+    /// The option; one that the source does not list is fine.
+    pub name: String,
 }
 
 /// The class that gets a level.
@@ -127,8 +148,8 @@ pub struct LevelUpPlan {
     pub requirements: Vec<Requirement>,
     /// The choices this level offers, made or not.
     pub offers: Offers,
-    /// How many spells the class has, when it casts.
-    pub spells: Option<SpellCounts>,
+    /// The spells of the class, when it casts.
+    pub spells: Option<SpellOffer>,
     /// What is still to choose or to write.
     pub missing: Vec<Missing>,
 }
@@ -217,8 +238,14 @@ pub struct Offers {
     pub subclass: Option<SubclassOffer>,
     /// How many points to put on ability scores, or to give up for a feat.
     pub ability_points: u8,
+    /// The feats that are known, when there is one to take.
+    pub feats: Vec<ContentSummary>,
     /// Skills to choose.
     pub skills: Option<SkillChoice>,
+    /// How many skills to count the proficiency bonus twice for.
+    pub expertise: usize,
+    /// Options of class features that are open, without those chosen now.
+    pub options: Vec<OptionPool>,
 }
 
 /// The choice of a subclass.
@@ -228,21 +255,6 @@ pub struct SubclassOffer {
     pub name: String,
     /// The subclasses that are known.
     pub known: Vec<ContentSummary>,
-}
-
-/// How many spells a class has at its new level.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SpellCounts {
-    /// The spellcasting ability.
-    pub ability: Ability,
-    /// Cantrips to learn with this level.
-    pub cantrips: usize,
-    /// Spells to learn with this level.
-    pub learned: usize,
-    /// How many spells can be prepared, for a class that prepares them.
-    pub prepared: Option<usize>,
-    /// The highest spell level of the class; 0 before it has any.
-    pub highest_level: u8,
 }
 
 /// Something a level needs that was not chosen or cannot be calculated.
@@ -258,10 +270,21 @@ pub enum Missing {
     AbilityPoints(u8),
     /// Skills to choose.
     Skills(usize),
+    /// Skills to choose for expertise.
+    Expertise(usize),
+    /// Options of a class feature.
+    Options {
+        /// The feature, such as `Fighting Style`.
+        feature: String,
+        /// How many are open.
+        count: usize,
+    },
     /// Cantrips to learn.
     Cantrips(usize),
-    /// Spells to learn.
+    /// Spells to learn, or to write into the spellbook.
     Spells(usize),
+    /// Spells to prepare.
+    Prepared(usize),
 }
 
 /// Adds the level with these choices to a copy of `before`, and says what is
@@ -313,6 +336,7 @@ pub(crate) fn apply(
         .collect();
     let old = Snapshot {
         sheet: before,
+        content: &content_before,
         classes: ClassLookup::new(&content_before),
         derived: rules::derive(
             before,
@@ -344,6 +368,8 @@ pub(crate) fn apply(
     {
         after.body.proficiencies.saves = data.saves.iter().copied().collect();
     }
+    let offers = offers(&old, &after.body, index, &content_after, env.reference())?;
+    choose_options(&mut after.body, &choices.options, &offers.options, env)?;
     for skill in &choices.skills {
         after
             .body
@@ -352,10 +378,17 @@ pub(crate) fn apply(
             .entry(*skill)
             .or_insert(SkillProficiency::Proficient);
     }
+    for skill in &choices.expertise {
+        let skills = &mut after.body.proficiencies.skills;
+        skills.insert(*skill, SkillProficiency::Expertise);
+    }
     if let Some(feat) = &choices.feat {
         after.body.features.push(feat_entry(feat, env.new_uuid()));
     }
-    learn(&mut after.body, &line, data, &choices.spells, env)?;
+    if let Some(spell) = choices.forget {
+        spells::forget(&mut after.body, spell)?;
+    }
+    spells::learn(&mut after.body, &line, classes, &choices.spells, env)?;
 
     let derived = rules::derive(
         &after,
@@ -377,11 +410,36 @@ pub(crate) fn apply(
     } else {
         Vec::new()
     };
-    let offers = offers(&old, &line, data, second, env.reference())?;
-    let spells = data
-        .and_then(|data| data.spellcasting.as_ref())
-        .map(|casting| spell_counts(casting, line.level, &derived));
-    let missing = missing(&offers, spells, &hit_points, &line, data, &classes, choices);
+    let old_line = old.line(&line);
+    let mut magic = spells::offer(
+        old_line.map(|line| Side {
+            body: &before.body,
+            line,
+            content: &content_before,
+            derived: &old.derived,
+        }),
+        Side {
+            body: &after.body,
+            line: &line,
+            content: &content_after,
+            derived: &derived,
+        },
+    );
+    if let Some(magic) = &mut magic {
+        magic.always = spells::add_always(&mut after.body, &line, classes, &magic.always, env)?;
+    }
+    let mut missing = missing(&offers, &hit_points, &line, data, &classes, choices);
+    let pools = rules::option_pools_of(&line, &after.body, &content_after);
+    missing.extend(
+        pools
+            .into_iter()
+            .filter(|pool| pool.missing() > 0)
+            .map(|pool| Missing::Options {
+                count: pool.missing(),
+                feature: pool.feature,
+            }),
+    );
+    missing.extend(magic.iter().flat_map(missing_spells));
     let (numbers, kept) = number_changes(&old.derived, &derived);
     let pact = |sheet: &DerivedSheet| sheet.slots.pact.map(|pact| pact.level);
     let plan = LevelUpPlan {
@@ -400,7 +458,7 @@ pub(crate) fn apply(
         proficiencies,
         requirements,
         offers,
-        spells,
+        spells: magic,
         missing,
     };
     Ok((after, plan))
@@ -449,8 +507,17 @@ impl CommandEnv for PreviewEnv<'_> {
 /// The character before the level.
 struct Snapshot<'a> {
     sheet: &'a StatblockEntity,
+    content: &'a BTreeMap<RefId, ContentEntry>,
     classes: ClassLookup<'a>,
     derived: DerivedSheet,
+}
+
+impl<'a> Snapshot<'a> {
+    /// A class line as it was; `None` for a new one.
+    fn line(&self, line: &ClassLevel) -> Option<&'a ClassLevel> {
+        let lines = &self.sheet.body.levels;
+        lines.iter().find(|known| known.id == line.id)
+    }
 }
 
 fn malformed(reason: impl Into<String>) -> EngineError {
@@ -619,55 +686,51 @@ fn feat_entry(feat: &RefOrText, id: Uuid) -> FeatureEntry {
     }
 }
 
-/// Writes new spells into the block of the class, which is started when there
-/// is none.
-fn learn(
+/// Adds the chosen options to the features.
+///
+/// An option that is the only one of its feature takes the place of the plain
+/// entry, so that the sheet has one line for a fighting style and not two.
+fn choose_options(
     body: &mut StatblockBody,
-    line: &ClassLevel,
-    data: Option<&ClassData>,
-    spells: &[NewSpell],
+    picks: &[OptionPick],
+    pools: &[OptionPool],
     env: &mut dyn CommandEnv,
 ) -> Result<(), EngineError> {
-    if spells.is_empty() {
-        return Ok(());
-    }
-    let mut entries = Vec::with_capacity(spells.len());
-    for spell in spells {
-        entries.push(SpellEntry {
-            id: Id::from_uuid(env.new_uuid()),
-            name: validated_spell_name(&spell.name, spell.reference.as_ref(), spell.level)?,
-            reference: spell.reference.clone(),
-            level: spell.level,
-            prepared: spell.prepared,
+    for pick in picks {
+        let (feature, option) = (pick.feature.trim(), pick.name.trim());
+        if option.is_empty() {
+            return Err(malformed(format!(
+                "the choice for `{feature}` needs a name"
+            )));
+        }
+        let pool = pools
+            .iter()
+            .find(|pool| pool.feature.eq_ignore_ascii_case(feature))
+            .ok_or_else(|| {
+                malformed(format!("this level has nothing to choose for `{feature}`"))
+            })?;
+        let name = format!("{}: {option}", pool.feature);
+        let plain = body.features.iter_mut().find(|entry| {
+            pool.total == 1
+                && entry.name == pool.feature
+                && entry.text.is_none()
+                && entry.reference.as_ref() == Some(&pool.source)
+        });
+        if let Some(entry) = plain {
+            entry.name = name;
+            continue;
+        }
+        body.features.push(FeatureEntry {
+            id: FeatureEntryId::from_uuid(env.new_uuid()),
+            category: FeatureCategory::Class,
+            name,
+            reference: Some(pool.source.clone()),
+            text: None,
+            resource_id: None,
+            modifiers: Vec::new(),
+            ext: Ext::default(),
         });
     }
-    let class = rules::class_name(&line.class);
-    let blocks = &mut body.spellcasting;
-    let own = blocks.iter().position(|block| {
-        rules::class_name(&block.source)
-            .trim()
-            .eq_ignore_ascii_case(class.trim())
-    });
-    // A subclass or a homebrew class may cast without saying how; then the
-    // only block there is has to be the one.
-    let index = own.or(
-        (data.is_none_or(|data| data.spellcasting.is_none()) && blocks.len() == 1).then_some(0),
-    );
-    if let Some(index) = index {
-        blocks[index].spells.extend(entries);
-        return Ok(());
-    }
-    let Some(casting) = data.and_then(|data| data.spellcasting.as_ref()) else {
-        return Err(malformed(format!(
-            "`{class}` has no spellcasting ability; add its spells on the sheet"
-        )));
-    };
-    blocks.push(SpellcastingBlock {
-        id: Id::from_uuid(env.new_uuid()),
-        source: line.class.clone(),
-        ability: casting.ability,
-        spells: entries,
-    });
     Ok(())
 }
 
@@ -770,68 +833,75 @@ fn rows(
 
 fn offers(
     old: &Snapshot<'_>,
-    line: &ClassLevel,
-    data: Option<&ClassData>,
-    second: bool,
+    body: &StatblockBody,
+    index: usize,
+    content: &BTreeMap<RefId, ContentEntry>,
     reference: &dyn ReferenceSource,
 ) -> Result<Offers, EngineError> {
-    // One that was skipped at an earlier level is still open.
-    let open = old
-        .sheet
-        .body
-        .levels
-        .iter()
-        .find(|known| known.id == line.id)
-        .is_none_or(|known| known.subclass.is_none());
-    let choice = data
-        .into_iter()
-        .flat_map(|data| &data.features)
-        .find(|feature| feature.kind == ClassFeatureKind::Subclass)
-        .filter(|feature| open && i32::from(feature.level) <= line.level);
-    let subclass = match choice {
-        Some(feature) => Some(SubclassOffer {
-            name: feature.name.clone(),
+    let line = &body.levels[index];
+    let data = ClassLookup::new(content).class(&line.class);
+    let before = old.line(line);
+    // The choice stays on the list once it is made. One that was skipped at an
+    // earlier level is still open.
+    let undecided = ClassLevel {
+        subclass: before.and_then(|known| known.subclass.clone()),
+        ..line.clone()
+    };
+    let subclass = match rules::open_subclass(&undecided, content) {
+        Some(name) => Some(SubclassOffer {
+            name: name.to_owned(),
             known: reference
                 .subclasses(&rules::class_name(&line.class))
                 .map_err(EngineError::Content)?,
         }),
         None => None,
     };
-    let points = rows(data, line.level, ClassFeatureKind::AbilityScores).next();
-    let skills = data
-        .and_then(|data| data.multiclass.as_ref())
-        .and_then(|multiclass| multiclass.skills.clone())
-        .filter(|_| second);
+    let improves = rows(data, line.level, ClassFeatureKind::AbilityScores)
+        .next()
+        .is_some();
+    let more = |kind| {
+        let had = before.map_or(0, |known| rules::given(known, old.content, kind));
+        rules::given(line, content, kind).saturating_sub(had)
+    };
+    let own = if old.sheet.body.levels.is_empty() {
+        data.and_then(|data| data.skills.clone())
+    } else if before.is_none() {
+        data.and_then(|data| data.multiclass.as_ref()?.skills.clone())
+    } else {
+        None
+    };
     Ok(Offers {
         subclass,
-        ability_points: points.map_or(0, |_| ABILITY_POINTS),
-        skills,
+        ability_points: if improves { ABILITY_POINTS } else { 0 },
+        feats: if improves {
+            let feats = reference.list(ContentKind::Feat);
+            feats.map_err(EngineError::Content)?
+        } else {
+            Vec::new()
+        },
+        skills: with_free_skills(own, more(ClassChoiceKind::Skill)),
+        expertise: more(ClassChoiceKind::Expertise),
+        options: rules::option_pools_of(line, body, content)
+            .into_iter()
+            .filter(|pool| pool.missing() > 0)
+            .collect(),
     })
 }
 
-fn spell_counts(casting: &ClassSpellcasting, level: i32, derived: &DerivedSheet) -> SpellCounts {
-    let at = |counts: &[u8], level: i32| {
-        usize::try_from(level - 1)
-            .ok()
-            .and_then(|index| counts.get(index).or(counts.last()))
-            .map_or(0, |count| usize::from(*count))
-    };
-    let new = |counts: &[u8]| at(counts, level).saturating_sub(at(counts, level - 1));
-    SpellCounts {
-        ability: casting.ability,
-        cantrips: new(&casting.cantrips),
-        learned: new(&casting.spells),
-        prepared: casting
-            .spells
-            .is_empty()
-            .then(|| rules::prepared_spells(level, casting, derived)),
-        highest_level: rules::highest_spell_level(casting.progression, level),
+/// Adds skills that a subclass leaves free to those from the list of the class.
+fn with_free_skills(own: Option<SkillChoice>, free: usize) -> Option<SkillChoice> {
+    if free == 0 {
+        return own;
     }
+    let free = u8::try_from(free).unwrap_or(u8::MAX);
+    Some(SkillChoice {
+        choose: own.map_or(0, |own| own.choose).saturating_add(free),
+        from: Vec::new(),
+    })
 }
 
 fn missing(
     offers: &Offers,
-    spells: Option<SpellCounts>,
     hit_points: &HitPointGain,
     line: &ClassLevel,
     data: Option<&ClassData>,
@@ -865,22 +935,24 @@ fn missing(
     if skills > 0 {
         missing.push(Missing::Skills(skills));
     }
-    if let Some(counts) = spells {
-        let chosen = |cantrip: bool| {
-            choices
-                .spells
-                .iter()
-                .filter(|spell| (spell.level == Some(0)) == cantrip)
-                .count()
-        };
-        let cantrips = counts.cantrips.saturating_sub(chosen(true));
-        if cantrips > 0 {
-            missing.push(Missing::Cantrips(cantrips));
-        }
-        let learned = counts.learned.saturating_sub(chosen(false));
-        if learned > 0 {
-            missing.push(Missing::Spells(learned));
-        }
+    let expertise = offers.expertise.saturating_sub(choices.expertise.len());
+    if expertise > 0 {
+        missing.push(Missing::Expertise(expertise));
+    }
+    missing
+}
+
+fn missing_spells(offer: &SpellOffer) -> Vec<Missing> {
+    let mut missing = Vec::new();
+    if offer.cantrips.missing() > 0 {
+        missing.push(Missing::Cantrips(offer.cantrips.missing()));
+    }
+    let spells = offer.spells.missing();
+    if spells > 0 {
+        missing.push(match offer.learns {
+            Learns::Known | Learns::Spellbook => Missing::Spells(spells),
+            Learns::Prepared => Missing::Prepared(spells),
+        });
     }
     missing
 }

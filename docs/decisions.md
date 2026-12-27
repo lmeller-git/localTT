@@ -1462,6 +1462,22 @@ Design and rationale: the approved content design; the as-built pipeline is in
   already evaluated it for the sheet, so a rest that skipped it with a warning contradicted
   the number on the page. Commands derive the sheet only when it has such a resource, so
   the usual rest costs nothing more. -- Accepted (2026-12-27).
+- **ENG-86: a choice is found by its name among the features.** --
+  The check asks for a missing subclass, fighting style or expertise and for spells of
+  another class, all from CONTENT-23. A field for each chosen option would need a new
+  schema and a second place to keep in step with what players write, so an option counts
+  wherever the features name it, also one from another book. A species or feat can give a
+  spell of another class; that is one line naming the spells, not one for each. The rule
+  lives in `rules::choices`, so that a level-up asks for what the check would miss.
+  -- Accepted (2026-12-27).
+- **CONTENT-23: a class says what it lets a player choose, and a spell who can learn it.** --
+  Fighting styles, invocations and the like stood only in the text, so a level-up could not
+  ask for them and a check could not miss them. The converter reads the options from the
+  text; how many there are is a table in the code, because the sentences that say it have
+  no common shape. The source names a class for a spell also when only one of its
+  subclasses gets it, so those are taken out again. Spells that a subclass has always
+  prepared are listed with it. A client gets all spells in one list, about 319, and
+  sorts and filters them itself. -- Accepted (2026-12-27).
 - **CONTENT-22: a monster brings its attacks as written lines.** --
   The converter reads name, bonus and every part of the damage from the text of each action,
   since the fields of the source leave out damage types and further dice, and some bonuses

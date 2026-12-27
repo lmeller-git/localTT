@@ -55,7 +55,12 @@ pub fn keepable(finding: &FindingDto) -> Option<String> {
         | FindingDto::Skills { .. }
         | FindingDto::Cantrips { .. }
         | FindingDto::Spells { .. }
-        | FindingDto::SpellLevel { .. } => None,
+        | FindingDto::SpellLevel { .. }
+        | FindingDto::ClassSkills { .. }
+        | FindingDto::Expertise { .. }
+        | FindingDto::Subclass { .. }
+        | FindingDto::Choice { .. }
+        | FindingDto::OtherSpells { .. } => None,
     }
 }
 
@@ -104,7 +109,12 @@ pub fn keep_command(
         | FindingDto::Skills { .. }
         | FindingDto::Cantrips { .. }
         | FindingDto::Spells { .. }
-        | FindingDto::SpellLevel { .. } => None,
+        | FindingDto::SpellLevel { .. }
+        | FindingDto::ClassSkills { .. }
+        | FindingDto::Expertise { .. }
+        | FindingDto::Subclass { .. }
+        | FindingDto::Choice { .. }
+        | FindingDto::OtherSpells { .. } => None,
     }
 }
 

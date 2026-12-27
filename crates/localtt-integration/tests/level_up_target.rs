@@ -21,6 +21,8 @@ use localtt_core::{
         EntityKind,
         PlayerId,
         RefOrText,
+        Skill,
+        SkillProficiency,
         StatblockEntity,
         UnixTime,
         Uuid,
@@ -31,13 +33,37 @@ use localtt_engine::{
     content::ReferenceSource,
     dice::RollPlan,
     error::EngineError,
-    level_up::{LevelIn, LevelUp, LevelUpPlan, Missing},
+    level_up::{Learns, LevelIn, LevelUp, LevelUpPlan, Missing, OptionPick},
     ports::store::{CampaignStore, StatePatch},
-    rules::{Finding, WrittenNumbers},
+    rules::WrittenNumbers,
     services::{check_draft, level_up_draft, level_up_plan},
     state::LoadedCampaign,
     testing::BoundExecutor,
 };
+
+/// The skills of the background of every tester.
+const BACKGROUND: [Skill; 2] = [Skill::SleightOfHand, Skill::Medicine];
+
+const ALL_SKILLS: [Skill; 18] = [
+    Skill::Acrobatics,
+    Skill::AnimalHandling,
+    Skill::Arcana,
+    Skill::Athletics,
+    Skill::Deception,
+    Skill::History,
+    Skill::Insight,
+    Skill::Intimidation,
+    Skill::Investigation,
+    Skill::Medicine,
+    Skill::Nature,
+    Skill::Perception,
+    Skill::Performance,
+    Skill::Persuasion,
+    Skill::Religion,
+    Skill::SleightOfHand,
+    Skill::Stealth,
+    Skill::Survival,
+];
 
 /// The classes of the source, with the level at which each chooses a subclass.
 const CLASSES: [(&str, i32); 12] = [
@@ -82,22 +108,33 @@ impl CommandEnv for Env {
     }
 }
 
-/// A character at level 1 with the features and saves a new sheet gets.
-fn beginner(class: &str, owner: PlayerId) -> StatblockEntity {
+/// A character at level 1 with the features and saves a new sheet gets, or with
+/// no class yet. The background gives two skills.
+fn beginner(class: Option<&str>, owner: PlayerId) -> StatblockEntity {
     let mut builder = StatblockBuilder::character();
+    builder.abilities(Abilities::all(14));
+    for skill in BACKGROUND {
+        builder.skill(skill, SkillProficiency::Proficient);
+    }
+    match class {
+        Some(class) => {
+            builder
+                .hp(10, 10)
+                .class_level(RefOrText::Text(class.to_owned()), 1, None);
+        }
+        None => {
+            builder.hp(0, 0);
+        }
+    }
     builder
-        .abilities(Abilities::all(14))
-        .hp(10, 10)
-        .class_level(RefOrText::Text(class.to_owned()), 1, None);
-    builder
-        .build_entity(EntityKind::Pc, EntityId::new(), class, owner)
+        .build_entity(EntityKind::Pc, EntityId::new(), "Tester", owner)
         .expect("a valid character")
 }
 
 /// Runs `next` on the character until it has no more choices, and gives every
 /// plan on the way with the sheet at the end.
 fn play(
-    class: &str,
+    class: Option<&str>,
     mut next: impl FnMut(&StatblockEntity) -> Option<LevelUp>,
 ) -> (StatblockEntity, Vec<LevelUpPlan>) {
     let source = shipped();
@@ -163,45 +200,134 @@ fn level_in(class: &str) -> LevelUp {
         abilities: BTreeMap::new(),
         feat: None,
         skills: BTreeSet::new(),
+        expertise: BTreeSet::new(),
+        options: Vec::new(),
         spells: Vec::new(),
+        forget: None,
         release: BTreeSet::new(),
     }
 }
 
-/// Takes the first known subclass and learns what the plan asks for.
-fn complete(plan: &LevelUpPlan, choices: LevelUp) -> LevelUp {
-    let count = |of: fn(&Missing) -> usize| plan.missing.iter().map(of).sum::<usize>();
-    let spells = |level: u8, count: usize| {
-        (0..count).map(move |_| NewSpell {
-            name: "Spell".to_owned(),
-            reference: None,
-            level: Some(level),
-            prepared: false,
-        })
-    };
-    let cantrips = count(|missing| match missing {
-        Missing::Cantrips(count) => *count,
-        _ => 0,
-    });
-    let learned = count(|missing| match missing {
-        Missing::Spells(count) => *count,
-        _ => 0,
-    });
-    LevelUp {
-        subclass: plan.offers.subclass.as_ref().map(|offer| {
-            let known = offer.known.first().expect("the source has a subclass");
-            RefOrText::Text(known.name.clone())
-        }),
-        feat: (plan.offers.ability_points > 0).then(|| RefOrText::Text("Grappler".to_owned())),
-        spells: spells(0, cantrips).chain(spells(1, learned)).collect(),
-        ..choices
+/// Makes the first choice that is left for everything the plan asks for.
+fn complete(
+    sheet: &StatblockEntity,
+    plan: &LevelUpPlan,
+    source: &IndexedSources,
+    mut choices: LevelUp,
+) -> LevelUp {
+    if let Some(offer) = &plan.offers.subclass {
+        let known = offer.known.first().expect("the source has a subclass");
+        let name = RefOrText::Text(known.name.clone());
+        choices.subclass = Some(name);
     }
+    if let Some(feat) = plan.offers.feats.first() {
+        choices.feat = Some(RefOrText::Text(feat.name.clone()));
+    }
+    let known = &sheet.body.proficiencies.skills;
+    for missing in &plan.missing {
+        match missing {
+            Missing::Skills(count) => {
+                let offer = plan.offers.skills.as_ref().expect("skills are offered");
+                let from = if offer.from.is_empty() {
+                    ALL_SKILLS.to_vec()
+                } else {
+                    offer.from.clone()
+                };
+                let taken = choices.skills.clone();
+                let open = from
+                    .into_iter()
+                    .filter(|skill| !known.contains_key(skill) && !taken.contains(skill));
+                choices.skills.extend(open.take(*count));
+            }
+            Missing::Expertise(count) => {
+                let open = known
+                    .iter()
+                    .filter(|(_, level)| **level == SkillProficiency::Proficient)
+                    .map(|(skill, _)| *skill)
+                    .chain(choices.skills.clone());
+                choices.expertise.extend(open.take(*count));
+            }
+            Missing::Options { feature, count } => {
+                let mut pools = plan.offers.options.iter();
+                let pool = pools
+                    .find(|pool| pool.feature == *feature)
+                    .expect("the options are offered");
+                let picked = pool.open.iter().take(*count).map(|option| OptionPick {
+                    feature: feature.clone(),
+                    name: option.name.clone(),
+                });
+                choices.options.extend(picked);
+            }
+            Missing::Cantrips(count) => {
+                let new = pick_spells(sheet, plan, source, &choices, (true, *count));
+                choices.spells.extend(new);
+            }
+            Missing::Spells(count) | Missing::Prepared(count) => {
+                let new = pick_spells(sheet, plan, source, &choices, (false, *count));
+                choices.spells.extend(new);
+            }
+            Missing::HitPoints
+            | Missing::Subclass(_)
+            | Missing::SubclassFeature(_)
+            | Missing::AbilityPoints(_) => {}
+        }
+    }
+    choices
+}
+
+/// Spells from the list of the class that are not on the sheet yet.
+fn pick_spells(
+    sheet: &StatblockEntity,
+    plan: &LevelUpPlan,
+    source: &IndexedSources,
+    choices: &LevelUp,
+    (cantrips, count): (bool, usize),
+) -> Vec<NewSpell> {
+    let offer = plan.spells.as_ref().expect("the class casts");
+    let written = sheet.body.spellcasting.iter();
+    let known: BTreeSet<&str> = written
+        .flat_map(|block| &block.spells)
+        .map(|spell| spell.name.as_str())
+        .chain(choices.spells.iter().map(|spell| spell.name.as_str()))
+        .chain(offer.always.iter().map(String::as_str))
+        .collect();
+    source
+        .spells()
+        .expect("the source works")
+        .into_iter()
+        .filter(|spell| spell.data.classes.contains(&offer.class))
+        .filter(|spell| (spell.data.level == 0) == cantrips)
+        .filter(|spell| spell.data.level <= offer.highest_level)
+        .filter(|spell| !known.contains(spell.name.as_str()))
+        .take(count)
+        .map(|spell| NewSpell {
+            name: spell.name,
+            reference: Some(spell.id),
+            level: Some(spell.data.level),
+            prepared: offer.learns != Learns::Spellbook,
+        })
+        .collect()
+}
+
+/// Fills in a level until nothing is left to choose.
+fn finish(sheet: &StatblockEntity, class: &str, source: &IndexedSources) -> LevelUp {
+    let mut choices = level_in(class);
+    // A subclass brings choices of its own, and one of them can bring spells.
+    for _ in 0..4 {
+        let plan = level_up_draft(sheet, &choices, source, CampaignTime::from_seconds(0))
+            .expect("the plan is made");
+        if plan.missing.is_empty() {
+            break;
+        }
+        choices = complete(sheet, &plan, source, choices);
+    }
+    choices
 }
 
 #[test]
 fn every_class_reaches_level_20_one_level_at_a_time() {
     for (class, subclass_level) in CLASSES {
-        let (sheet, plans) = play(class, |sheet| {
+        let (sheet, plans) = play(Some(class), |sheet| {
             (sheet.body.levels[0].level < 20).then(|| level_in(class))
         });
 
@@ -231,28 +357,17 @@ fn every_class_reaches_level_20_one_level_at_a_time() {
 
 #[test]
 fn a_character_that_makes_every_choice_passes_the_check() {
+    let source = shipped();
     for (class, _) in CLASSES {
-        let source = shipped();
-        let (sheet, plans) = play(class, |sheet| {
-            if sheet.body.levels[0].level >= 20 {
-                return None;
-            }
-            // The plan without choices says what the level asks for.
-            let plan = level_up_draft(
-                sheet,
-                &level_in(class),
-                &source,
-                CampaignTime::from_seconds(0),
-            )
-            .expect("the plan is made");
-            Some(complete(&plan, level_in(class)))
+        let (sheet, plans) = play(None, |sheet| {
+            let level = sheet.body.levels.first().map_or(0, |line| line.level);
+            (level < 20).then(|| finish(sheet, class, &source))
         });
 
-        assert_eq!(plans.len(), 19, "{class}");
+        assert_eq!(plans.len(), 20, "{class}");
         for plan in &plans {
             assert_eq!(plan.missing, [], "{class} {}", plan.class_level);
         }
-        assert!(sheet.body.levels[0].subclass.is_some(), "{class}");
         let check = check_draft(
             &sheet,
             &WrittenNumbers::default(),
@@ -261,6 +376,7 @@ fn a_character_that_makes_every_choice_passes_the_check() {
         )
         .expect("the source answers");
         assert_eq!(check.unknown_classes, Vec::<String>::new());
+        assert_eq!(check.findings, [], "{class}");
         let names: BTreeSet<&str> = sheet
             .body
             .features
@@ -268,16 +384,102 @@ fn a_character_that_makes_every_choice_passes_the_check() {
             .map(|feature| feature.name.as_str())
             .collect();
         assert!(names.len() >= 10, "{class}: {names:?}");
-        // Level 1 was not taken here, so its skills and spells are missing.
-        for finding in &check.findings {
-            let (Finding::Skills(count) | Finding::Cantrips(count) | Finding::Spells(count)) =
-                finding
-            else {
-                panic!("{class}: {finding:?}");
-            };
-            assert!(count.written < count.lowest, "{class}: {finding:?}");
-        }
     }
+}
+
+#[test]
+fn a_paladin_is_asked_for_every_choice_up_to_level_7() {
+    let mut open = Vec::new();
+    let source = shipped();
+
+    let (sheet, plans) = play(Some("Paladin"), |sheet| {
+        let level = sheet.body.levels[0].level;
+        let mut choices = level_in("Paladin");
+        if level == 2 {
+            choices.subclass = Some(RefOrText::Text("Oath of Devotion".to_owned()));
+        }
+        (level < 7).then_some(choices)
+    });
+
+    for plan in &plans {
+        let offer = plan.spells.as_ref().expect("a paladin casts");
+        assert_eq!(offer.cantrips.total, 0, "paladins have no cantrips");
+        open.push((
+            plan.class_level,
+            offer.spells.missing(),
+            offer.highest_level,
+        ));
+    }
+    // Half the level and two for Charisma.
+    assert_eq!(
+        open,
+        [
+            (2, 3, 1),
+            (3, 3, 1),
+            (4, 4, 1),
+            (5, 4, 2),
+            (6, 5, 2),
+            (7, 5, 2)
+        ]
+    );
+    let style = Missing::Options {
+        feature: "Fighting Style".to_owned(),
+        count: 1,
+    };
+    assert!(plans.iter().all(|plan| plan.missing.contains(&style)));
+    // The spells of the oath come by themselves and stay out of the count.
+    let always = |level: usize| {
+        plans[level - 2]
+            .spells
+            .as_ref()
+            .map(|spells| &spells.always)
+    };
+    let first = ["Protection from Evil and Good", "Sanctuary"].map(str::to_owned);
+    assert_eq!(always(3), Some(&first.to_vec()));
+    assert_eq!(always(4), Some(&Vec::new()));
+    let written = &sheet.body.spellcasting[0].spells;
+    let names: Vec<&str> = written.iter().map(|spell| spell.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Protection from Evil and Good",
+            "Sanctuary",
+            "Lesser Restoration",
+            "Zone of Truth"
+        ]
+    );
+    let all = source.spells().expect("the source works");
+    assert!(written.iter().all(|spell| {
+        let entry = all.iter().find(|entry| entry.name == spell.name);
+        spell.prepared
+            && spell.reference.as_ref() == entry.map(|entry| &entry.id)
+            && spell.level == entry.map(|entry| entry.data.level)
+    }));
+}
+
+#[test]
+fn a_new_character_chooses_skills_from_the_list_of_the_class() {
+    let source = shipped();
+    let rogue = |class: Option<&str>| {
+        let sheet = beginner(class, PlayerId::new());
+        let plan = level_up_draft(
+            &sheet,
+            &level_in("Rogue"),
+            &source,
+            CampaignTime::from_seconds(0),
+        );
+        plan.expect("the plan is made").offers
+    };
+
+    let first = rogue(None);
+    let second = rogue(Some("Fighter"));
+
+    let list = first.skills.expect("a first class gives skills");
+    assert_eq!((list.choose, list.from.len()), (4, 11));
+    assert!(list.from.contains(&Skill::Stealth) && !list.from.contains(&Skill::Arcana));
+    let list = second.skills.expect("a rogue also gives one later");
+    assert_eq!((list.choose, list.from.len()), (1, 11));
+    assert_eq!((first.expertise, second.expertise), (2, 2));
 }
 
 #[test]
@@ -285,7 +487,7 @@ fn a_fighter_who_becomes_a_wizard_is_told_what_it_takes() {
     let order = ["Fighter", "Wizard", "Wizard", "Fighter"];
     let mut taken = 0;
 
-    let (sheet, plans) = play("Fighter", |_| {
+    let (sheet, plans) = play(Some("Fighter"), |_| {
         let class = order.get(taken)?;
         taken += 1;
         Some(level_in(class))
@@ -305,7 +507,11 @@ fn a_fighter_who_becomes_a_wizard_is_told_what_it_takes() {
             ("Wizard", vec![Ability::Intelligence], true),
         ]
     );
-    assert_eq!(plans[1].missing, [Missing::Cantrips(3)]);
+    assert_eq!(
+        plans[1].missing,
+        [Missing::Cantrips(3), Missing::Spells(6)],
+        "the fighter's style is not a choice of the wizard"
+    );
     assert!(plans[2].requirements.is_empty() && plans[3].requirements.is_empty());
     // 10 at level 1, then 6 and 4 on average, each with 2 for Constitution.
     assert_eq!(sheet.body.hp.max, 10 + 8 + 6 + 6 + 8);

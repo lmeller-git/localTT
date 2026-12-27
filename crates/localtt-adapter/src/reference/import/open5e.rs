@@ -50,8 +50,14 @@ use localtt_engine::{
 use serde_json::Value;
 
 use crate::reference::{
-    class_table::{class_features, subclass_features},
-    import::{ImportError, ImportReport, Importer, monster_attacks},
+    class_table::{MAX_LEVEL, class_features, subclass_features},
+    import::{
+        ImportError,
+        ImportReport,
+        Importer,
+        choices::{class_choices, spell_classes, subclass_choices, subclass_spells},
+        monster_attacks,
+    },
     measures::{cost, digits, weight_oz},
     snapshot::SourceSnapshot,
 };
@@ -243,6 +249,10 @@ impl Catalog {
         let material = optional_text(record, "material").filter(|material| !material.is_empty());
         let duration = text(record, file, "duration")?;
         let desc = text(record, file, "desc")?;
+        let classes = spell_classes(
+            &optional_text(record, "class").unwrap_or_default(),
+            &optional_text(record, "archetype").unwrap_or_default(),
+        );
         let higher_level =
             optional_text(record, "higher_level").filter(|text| !text.trim().is_empty());
 
@@ -279,6 +289,7 @@ impl Catalog {
                     school,
                     concentration,
                     ritual,
+                    classes,
                 }),
                 notes: Vec::new(),
             },
@@ -480,7 +491,7 @@ impl Catalog {
                 )
             })?;
         let mut notes = Vec::new();
-        let mut data = class_data(features, &mut notes);
+        let mut data = class_data(&name, features, &mut notes);
         if let Some(data) = &mut data
             && !self.multiclassing.is_empty()
         {
@@ -509,17 +520,24 @@ impl Catalog {
             let printed = text(subtype, file, "name")?;
             let misnamed = printed == MISNAMED_OATH;
             let description = text(subtype, file, "desc")?;
+            let name = if misnamed { OATH.to_owned() } else { printed };
             let features = subclass_features(&description, first);
+            let choices = subclass_choices(&name, &description);
+            let (spells, spell_list) =
+                subclass_spells(&description, |name| self.spell_name(file, name));
             self.push(
                 file,
                 subtype,
                 Mapped {
-                    name: if misnamed { OATH.to_owned() } else { printed },
+                    name,
                     kind: ContentKind::Subclass,
                     description,
                     data: ContentData::Subclass(SubclassData {
                         class: class.clone(),
                         features,
+                        choices,
+                        spells,
+                        spell_list,
                     }),
                     notes: Vec::new(),
                 },
@@ -627,6 +645,16 @@ impl Catalog {
                 notes: Vec::new(),
             },
         )
+    }
+
+    /// The name of the spell that a table writes in small letters; as written
+    /// when there is no such spell.
+    fn spell_name(&self, file: &str, name: &str) -> String {
+        let id = self.entry_id(file, ContentKind::Spell, name).ok();
+        self.entries
+            .iter()
+            .find(|entry| Some(&entry.id) == id.as_ref())
+            .map_or_else(|| name.to_owned(), |entry| entry.name.clone())
     }
 
     /// The id of the entry called `name`.
@@ -804,7 +832,7 @@ const LONGEST_SKILL: usize = 3;
 
 /// The parts of a class the rules compute with; `None` with a note when the hit
 /// die is missing or unreadable.
-fn class_data(features: &Value, notes: &mut Vec<String>) -> Option<ClassData> {
+fn class_data(class: &str, features: &Value, notes: &mut Vec<String>) -> Option<ClassData> {
     let raw = optional_text(features, "hit-dice").unwrap_or_default();
     let Some(hit_die) = raw
         .strip_prefix("1d")
@@ -820,6 +848,14 @@ fn class_data(features: &Value, notes: &mut Vec<String>) -> Option<ClassData> {
         skills: class_skills(features, notes),
         spellcasting: class_spellcasting(features, notes),
         features: class_table_features(features),
+        choices: class_choices(
+            class,
+            &optional_text(features, "desc").unwrap_or_default(),
+            known_column(
+                &optional_text(features, "table").unwrap_or_default(),
+                "Invocations Known",
+            ),
+        ),
         multiclass: None,
     })
 }
@@ -1008,6 +1044,7 @@ fn class_spellcasting(features: &Value, notes: &mut Vec<String>) -> Option<Class
         notes.push("the class table has no known spell slot progression".to_owned());
         return None;
     };
+    let text = optional_text(features, "desc").unwrap_or_default();
     let mut cantrips = known_column(&table, "Cantrips Known");
     let mut spells = known_column(&table, "Spells Known");
     // The bard's two columns are swapped at the source. No class ends up with
@@ -1020,6 +1057,11 @@ fn class_spellcasting(features: &Value, notes: &mut Vec<String>) -> Option<Class
         progression,
         cantrips,
         spells,
+        spellbook: if text.contains("spellbook containing six") {
+            (0..MAX_LEVEL).map(|level| 6 + 2 * level).collect()
+        } else {
+            Vec::new()
+        },
     })
 }
 
@@ -1766,6 +1808,7 @@ mod tests {
                 school: "Evocation".to_owned(),
                 concentration: false,
                 ritual: false,
+                classes: Vec::new(),
             })
         );
         assert_eq!(fireball.ext[&ext_key()]["name"], "Fireball");
@@ -1878,6 +1921,7 @@ mod tests {
                 school: "Evocation".to_owned(),
                 concentration: true,
                 ritual: true,
+                classes: Vec::new(),
             })
         );
     }
@@ -2256,7 +2300,8 @@ mod tests {
         ];
 
         for (ability, table, progression) in cases {
-            let class = class_data(&features(ability, table), &mut notes).expect("a class payload");
+            let class =
+                class_data("Test", &features(ability, table), &mut notes).expect("a class payload");
 
             assert_eq!(class.hit_die, 8);
             assert_eq!(class.saves, [Ability::Wisdom, Ability::Charisma]);
@@ -2267,6 +2312,7 @@ mod tests {
                     progression,
                     cantrips: Vec::new(),
                     spells: Vec::new(),
+                    spellbook: Vec::new(),
                 })
             );
         }
@@ -2277,6 +2323,7 @@ mod tests {
     fn a_class_table_gives_skills_features_and_known_spells() {
         let mut notes = Vec::new();
         let class = class_data(
+            "Test",
             &json!({
                 "hit-dice": "1d8",
                 "prof-skills": "Choose two skills from Animal, Handling, Sleight of Hand, and Stealth",
@@ -2337,6 +2384,7 @@ mod tests {
     #[test]
     fn the_multiclassing_tables_say_what_a_class_asks_for_and_gives() {
         let data = class_data(
+            "Test",
             &json!({
                 "hit-dice": "1d10",
                 "prof-skills": "Choose three from Stealth and Survival",
@@ -2461,11 +2509,15 @@ mod tests {
     fn unreadable_class_fields_become_review_notes() {
         let mut notes = Vec::new();
 
-        assert_eq!(class_data(&json!({"hit-dice": "2d6"}), &mut notes), None);
+        assert_eq!(
+            class_data("Test", &json!({"hit-dice": "2d6"}), &mut notes),
+            None
+        );
         assert_eq!(notes.len(), 1);
 
         notes.clear();
         let class = class_data(
+            "Test",
             &json!({
                 "hit-dice": "1d6",
                 "prof-saving-throws": "Luck, Wisdom",
