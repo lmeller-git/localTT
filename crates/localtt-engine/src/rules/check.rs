@@ -8,13 +8,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use localtt_core::types::{
     Ability,
     AttackEntryId,
-    CasterProgression,
+    ClassLevel,
     Formula,
     KnownStat,
     OverrideValue,
     Profile,
     ResourceKind,
+    Skill,
+    SkillProficiency,
     SpellEntry,
+    SpellEntryId,
     StatKey,
     StatblockEntity,
     WeaponProperties,
@@ -23,12 +26,13 @@ use localtt_core::types::{
 use super::{
     DerivedSheet,
     RulesContext,
+    choices::{self, SpellTotals},
     derive,
-    tables::{self, class_data},
+    tables::{self, class_data, subclass_data},
     weapon_proficiency,
     weapons,
 };
-use crate::content::{ClassData, ClassSpellcasting};
+use crate::content::{ClassChoiceKind, ClassData, SkillChoice, SpellData, SubclassData};
 
 /// Every background gives two skills.
 const BACKGROUND_SKILLS: usize = 2;
@@ -39,8 +43,12 @@ const EXTRA_SKILLS: usize = 2;
 /// How many cantrips species and feats commonly add.
 const EXTRA_CANTRIPS: usize = 2;
 
-/// A subclass can prepare this many more spells per spell level, up to
-/// [`SUBCLASS_SPELL_LEVELS`].
+/// How many of the skills with expertise can be something else, such as the
+/// thieves' tools of a rogue.
+const OTHER_EXPERTISE: usize = 1;
+
+/// A subclass without data may prepare this many more spells per spell level,
+/// up to [`SUBCLASS_SPELL_LEVELS`].
 const SUBCLASS_SPELLS: usize = 2;
 
 /// The highest spell level with spells from a subclass.
@@ -63,6 +71,17 @@ pub struct WrittenNumbers {
     pub stats: BTreeMap<StatKey, i32>,
     /// Written maximums of slots and hit dice.
     pub trackers: Vec<(ResourceKind, i32)>,
+}
+
+/// What the lines of a sheet are named after, as far as the reference knows it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Named {
+    /// The weapons of attack lines.
+    pub weapons: BTreeMap<AttackEntryId, WeaponProperties>,
+    /// The spells of spell lines.
+    pub spells: BTreeMap<SpellEntryId, SpellData>,
+    /// The classes that have a list of spells.
+    pub spell_lists: BTreeSet<String>,
 }
 
 /// What a check found, and what it could not look at.
@@ -123,6 +142,36 @@ pub enum Finding {
     ExtraSaves(Vec<Ability>),
     /// More or fewer skills than class and background give.
     Skills(Count),
+    /// Fewer skills from the list of the class than it lets one choose.
+    ClassSkills {
+        /// The class.
+        class: String,
+        /// How many of its skills are on the sheet.
+        written: usize,
+        /// How many it gives.
+        given: usize,
+        /// The skills to choose from.
+        from: Vec<Skill>,
+    },
+    /// Fewer skills with expertise than the classes give.
+    Expertise(Count),
+    /// The class has the level for a subclass, and none is chosen.
+    Subclass {
+        /// The class.
+        class: String,
+        /// What it calls the choice, such as `Sacred Oath`.
+        choice: String,
+    },
+    /// Fewer options of a feature than the classes give, such as fighting
+    /// styles.
+    Choice {
+        /// The feature.
+        feature: String,
+        /// How many of its options are on the sheet.
+        written: usize,
+        /// How many the classes give.
+        given: usize,
+    },
     /// More or fewer cantrips than the classes know.
     Cantrips(Count),
     /// More spells than the classes know or prepare, or fewer than they know.
@@ -135,6 +184,13 @@ pub enum Finding {
         level: u8,
         /// The highest level there is a slot for.
         highest: u8,
+    },
+    /// Spells that are on the list of no class here.
+    OtherSpells {
+        /// The names of the spells.
+        spells: Vec<String>,
+        /// The classes that cast.
+        classes: Vec<String>,
     },
 }
 
@@ -157,28 +213,19 @@ impl Count {
 
 /// One class line with its data.
 struct Line<'a> {
+    line: &'a ClassLevel,
+    /// The name of the class in the reference.
+    class: &'a str,
     level: i32,
     hit_die: i32,
     data: &'a ClassData,
-}
-
-impl Line<'_> {
-    /// The entry for this level in a list that starts with level 1.
-    fn at(&self, counts: &[u8]) -> usize {
-        let index = usize::try_from(self.level.saturating_sub(1)).unwrap_or_default();
-        counts
-            .get(index)
-            .or(counts.last())
-            .copied()
-            .unwrap_or(0)
-            .into()
-    }
+    subclass: Option<&'a SubclassData>,
 }
 
 /// Compares a character with the rules. A creature has nothing to compare.
 ///
-/// `written` are numbers to compare with the calculated ones. `weapons` holds
-/// the weapon each attack line is named after, where one is known.
+/// `written` are numbers to compare with the calculated ones. `named` holds
+/// what the attack and spell lines stand for, where that is known.
 ///
 /// Damage is not compared, because fighting styles and feats change it. A stat
 /// that is overridden was changed on purpose and is only compared when it is in
@@ -188,7 +235,7 @@ impl Line<'_> {
 pub fn check(
     entity: &StatblockEntity,
     written: &WrittenNumbers,
-    weapons: &BTreeMap<AttackEntryId, WeaponProperties>,
+    named: &Named,
     ctx: &RulesContext<'_>,
 ) -> SheetCheck {
     if entity.body.profile != Profile::Character {
@@ -199,24 +246,29 @@ pub fn check(
     let mut lines = Vec::with_capacity(entity.body.levels.len());
     for line in &entity.body.levels {
         match class_data(&line.class, ctx.content) {
-            Ok((_, data)) => lines.push(Line {
+            Ok((id, data)) => lines.push(Line {
+                line,
+                class: ctx.content.get(id).map_or("", |entry| entry.name.as_str()),
                 level: line.level.clamp(0, MAX_LEVEL),
                 hit_die: line.hit_die.unwrap_or(data.hit_die).into(),
                 data,
+                subclass: subclass_data(line, ctx.content).map(|(_, data)| data),
             }),
             Err(_) => unknown_classes.push(tables::class_name(&line.class)),
         }
     }
 
     let mut findings = values(written, &sheet);
-    findings.extend(attacks(entity, weapons, &sheet));
+    findings.extend(attacks(entity, &named.weapons, &sheet));
     // One class without data leaves every total open.
     if unknown_classes.is_empty() && !lines.is_empty() {
         findings.extend(trackers(entity, written, &sheet));
         findings.extend(hit_points(entity.body.hp.max, &lines, &sheet));
         findings.extend(saves(entity, &lines));
-        findings.extend(skills(entity, &lines));
-        findings.extend(spells(entity, &lines, &sheet));
+        findings.extend(skills(entity, &lines, ctx));
+        findings.extend(expertise(entity, &lines, ctx));
+        findings.extend(options(entity, &lines, ctx));
+        findings.extend(spells(entity, &lines, &sheet, named, ctx));
     }
     SheetCheck {
         findings,
@@ -272,9 +324,9 @@ fn attacks(
 ) -> Vec<Finding> {
     let scores: BTreeMap<Ability, i32> = super::ABILITIES
         .into_iter()
-        .map(|ability| (ability, value(sheet, KnownStat::AbilityScore(ability))))
+        .map(|ability| (ability, stat_value(sheet, KnownStat::AbilityScore(ability))))
         .collect();
-    let proficiency = value(sheet, KnownStat::ProficiencyBonus);
+    let proficiency = stat_value(sheet, KnownStat::ProficiencyBonus);
     entity
         .body
         .attacks
@@ -298,7 +350,7 @@ fn attacks(
 }
 
 /// What the sheet counts with; 0 for a stat it does not derive.
-fn value(sheet: &DerivedSheet, stat: KnownStat) -> i32 {
+pub(crate) fn stat_value(sheet: &DerivedSheet, stat: KnownStat) -> i32 {
     let value = sheet.values.get(&StatKey::Known(stat));
     match value.map(|value| (&value.effective, value.computed)) {
         Some((Some(OverrideValue::Int(effective)), _)) => *effective,
@@ -308,7 +360,7 @@ fn value(sheet: &DerivedSheet, stat: KnownStat) -> i32 {
 }
 
 fn hit_points(written: i32, lines: &[Line<'_>], sheet: &DerivedSheet) -> Option<Finding> {
-    let constitution = value(sheet, KnownStat::AbilityModifier(Ability::Constitution));
+    let constitution = stat_value(sheet, KnownStat::AbilityModifier(Ability::Constitution));
     let level: i32 = lines.iter().map(|line| line.level).sum();
     let bonus = constitution.saturating_mul(level);
     let rolled: i32 = lines.iter().map(|line| line.hit_die * line.level).sum();
@@ -355,113 +407,242 @@ fn saves(entity: &StatblockEntity, lines: &[Line<'_>]) -> Vec<Finding> {
     findings
 }
 
-fn skills(entity: &StatblockEntity, lines: &[Line<'_>]) -> Option<Finding> {
+fn skills(entity: &StatblockEntity, lines: &[Line<'_>], ctx: &RulesContext<'_>) -> Option<Finding> {
     let choices = lines
         .iter()
-        .map(|line| Some(usize::from(line.data.skills.as_ref()?.choose)))
-        .collect::<Option<Vec<usize>>>()?;
+        .map(|line| Some((line, line.data.skills.as_ref()?)))
+        .collect::<Option<Vec<_>>>()?;
+    let number = |line: &(&Line<'_>, &SkillChoice)| usize::from(line.1.choose);
+    let subclasses: usize = lines
+        .iter()
+        .map(|line| choices::given(line.line, ctx.content, ClassChoiceKind::Skill))
+        .sum();
+    let written = &entity.body.proficiencies.skills;
     let count = Count {
-        written: entity.body.proficiencies.skills.len(),
-        lowest: choices.iter().min()? + BACKGROUND_SKILLS,
+        written: written.len(),
+        lowest: choices.iter().map(number).min()? + BACKGROUND_SKILLS + subclasses,
         // Some classes also give a skill when they are taken later.
-        highest: choices.iter().max()? + BACKGROUND_SKILLS + EXTRA_SKILLS + lines.len() - 1,
+        highest: choices.iter().map(number).max()?
+            + BACKGROUND_SKILLS
+            + EXTRA_SKILLS
+            + subclasses
+            + lines.len()
+            - 1,
     };
-    count.outside().then_some(Finding::Skills(count))
+    if count.outside() {
+        return Some(Finding::Skills(count));
+    }
+    // Only the first class gives its skills, and the lines may be in any order.
+    let mut short = Vec::with_capacity(choices.len());
+    for (line, choice) in choices {
+        let given = usize::from(choice.choose);
+        let own = |skill: &&Skill| choice.from.is_empty() || choice.from.contains(skill);
+        let written = written.keys().filter(own).count();
+        if written >= given {
+            return None;
+        }
+        short.push(Finding::ClassSkills {
+            class: line.class.to_owned(),
+            written,
+            given,
+            from: choice.from.clone(),
+        });
+    }
+    short.into_iter().next()
 }
 
-fn spells(entity: &StatblockEntity, lines: &[Line<'_>], sheet: &DerivedSheet) -> Vec<Finding> {
-    let casters: Vec<_> = lines
+fn expertise(
+    entity: &StatblockEntity,
+    lines: &[Line<'_>],
+    ctx: &RulesContext<'_>,
+) -> Option<Finding> {
+    let highest: usize = lines
         .iter()
-        .filter_map(|line| Some((line, line.data.spellcasting.as_ref()?)))
+        .map(|line| choices::given(line.line, ctx.content, ClassChoiceKind::Expertise))
+        .sum();
+    let skills = entity.body.proficiencies.skills.values();
+    let count = Count {
+        written: skills
+            .filter(|skill| **skill == SkillProficiency::Expertise)
+            .count(),
+        lowest: highest.saturating_sub(OTHER_EXPERTISE),
+        highest,
+    };
+    (count.written < count.lowest).then_some(Finding::Expertise(count))
+}
+
+/// The choices that the levels give and the sheet does not show.
+fn options(entity: &StatblockEntity, lines: &[Line<'_>], ctx: &RulesContext<'_>) -> Vec<Finding> {
+    let subclasses = lines.iter().filter_map(|line| {
+        Some(Finding::Subclass {
+            class: line.class.to_owned(),
+            choice: choices::open_subclass(line.line, ctx.content)?.to_owned(),
+        })
+    });
+    let pools = choices::option_pools(&entity.body, ctx.content);
+    let options = pools
+        .into_iter()
+        .filter(|pool| pool.missing() > 0)
+        .map(|pool| Finding::Choice {
+            written: pool.chosen.len(),
+            given: pool.total,
+            feature: pool.feature,
+        });
+    subclasses.chain(options).collect()
+}
+
+fn spells(
+    entity: &StatblockEntity,
+    lines: &[Line<'_>],
+    sheet: &DerivedSheet,
+    named: &Named,
+    ctx: &RulesContext<'_>,
+) -> Vec<Finding> {
+    let casters: Vec<(&Line<'_>, SpellTotals)> = lines
+        .iter()
+        .filter_map(|line| {
+            let totals = choices::spell_totals(line.line, &entity.body, ctx.content, sheet)?;
+            Some((line, totals))
+        })
         .collect();
     if casters.is_empty() {
         return Vec::new();
     }
-    let listed: Vec<&SpellEntry> = entity
-        .body
-        .spellcasting
-        .iter()
+    let blocks = entity.body.spellcasting.iter();
+    let listed: Vec<Listed<'_>> = blocks
         .flat_map(|block| &block.spells)
+        .map(|spell| {
+            let data = named.spells.get(&spell.id);
+            Listed {
+                spell,
+                level: spell.level.or(data.map(|data| data.level)),
+                data,
+            }
+        })
         .collect();
-    let count =
-        |counts: fn(&SpellEntry) -> bool| listed.iter().filter(|spell| counts(spell)).count();
-    // A spell without a level can be the one that seems to be missing.
-    let unknown = count(|spell| spell.level.is_none());
-    let mut findings = Vec::new();
-
-    let cantrips: usize = casters
-        .iter()
-        .map(|(line, casting)| line.at(&casting.cantrips))
-        .sum();
-    let cantrips = Count {
-        written: count(|spell| spell.level == Some(0)),
-        lowest: cantrips.saturating_sub(unknown),
-        highest: cantrips + EXTRA_CANTRIPS,
-    };
-    if cantrips.outside() {
-        findings.push(Finding::Cantrips(cantrips));
-    }
-
-    let known: usize = casters
-        .iter()
-        .map(|(line, casting)| line.at(&casting.spells))
-        .sum();
-    let prepared: Vec<usize> = casters
-        .iter()
-        .filter(|(_, casting)| casting.spells.is_empty())
-        .map(|(line, casting)| prepared_spells(line.level, casting, sheet))
-        .collect();
-    let leveled = if prepared.is_empty() {
-        Count {
-            written: count(|spell| spell.level.is_some_and(|level| level > 0)),
-            lowest: known.saturating_sub(unknown),
-            highest: known,
-        }
-    } else {
-        // A class that prepares spells may list all it could prepare.
-        Count {
-            written: count(|spell| spell.prepared && spell.level.is_some_and(|level| level > 0)),
-            lowest: 0,
-            highest: known
-                + prepared.iter().sum::<usize>()
-                + sheet.slots.spell.len().min(SUBCLASS_SPELL_LEVELS) * SUBCLASS_SPELLS,
-        }
-    };
-    if leveled.outside() {
-        findings.push(Finding::Spells(leveled));
-    }
+    let mut findings = spell_counts(&listed, &casters, sheet);
 
     // A pact class gets single spells above its slots.
     if sheet.slots.pact.is_none()
         && let Some(&highest) = sheet.slots.spell.keys().last()
     {
-        findings.extend(listed.iter().filter_map(|spell| {
-            let level = spell.level.filter(|level| *level > highest)?;
+        findings.extend(listed.iter().filter_map(|listed| {
+            let level = listed.level.filter(|level| *level > highest)?;
             Some(Finding::SpellLevel {
-                name: spell.name.clone(),
+                name: listed.spell.name.clone(),
                 level,
                 highest,
             })
         }));
     }
+    let others = lines
+        .iter()
+        .any(|line| line.line.caster.is_some() && line.data.spellcasting.is_none());
+    if !others {
+        findings.extend(other_spells(&listed, &casters, &named.spell_lists));
+    }
     findings
 }
 
-/// How many spells a class that prepares them can have ready.
-fn prepared_spells(level: i32, casting: &ClassSpellcasting, sheet: &DerivedSheet) -> usize {
-    let levels = match casting.progression {
-        CasterProgression::Full | CasterProgression::Pact => level,
-        CasterProgression::Half => level / 2,
-        CasterProgression::Third => level / 3,
+/// A spell on the sheet with what the reference knows about it.
+struct Listed<'a> {
+    spell: &'a SpellEntry,
+    level: Option<u8>,
+    data: Option<&'a SpellData>,
+}
+
+fn spell_counts(
+    listed: &[Listed<'_>],
+    casters: &[(&Line<'_>, SpellTotals)],
+    sheet: &DerivedSheet,
+) -> Vec<Finding> {
+    let count = |counts: fn(&Listed<'_>) -> bool| listed.iter().filter(|one| counts(one)).count();
+    let sum = |number: fn(&SpellTotals) -> usize| -> usize {
+        casters.iter().map(|(_, totals)| number(totals)).sum()
     };
-    // A half caster has no spells at level 1, and any caster has at least one.
-    if levels == 0 {
-        return 0;
+    // A spell without a level can be the one that seems to be missing.
+    let unknown = count(|one| one.level.is_none());
+    let leveled = count(|one| one.level.is_some_and(|level| level > 0));
+    let ready = count(|one| one.spell.prepared && one.level.is_some_and(|level| level > 0));
+
+    let cantrips = sum(|totals| totals.cantrips);
+    let cantrips = Count {
+        written: count(|one| one.level == Some(0)),
+        lowest: cantrips.saturating_sub(unknown),
+        highest: cantrips + EXTRA_CANTRIPS,
+    };
+
+    let known = sum(|totals| totals.known.unwrap_or(0));
+    let given = known + sum(|totals| totals.prepared.unwrap_or(0));
+    let prepares = casters.iter().any(|(_, totals)| totals.prepared.is_some());
+    // A subclass that nobody described may prepare some of its own.
+    let undescribed = casters
+        .iter()
+        .any(|(line, totals)| totals.prepared.is_some() && line.subclass.is_none());
+    let always = if undescribed {
+        sheet.slots.spell.len().min(SUBCLASS_SPELL_LEVELS) * SUBCLASS_SPELLS
+    } else {
+        sum(|totals| totals.always.len())
+    };
+    // A class that prepares spells may list all it could prepare, so the ready
+    // ones are too many and all of them too few.
+    let short = leveled + unknown < given;
+    let spells = Count {
+        written: if prepares && !short { ready } else { leveled },
+        lowest: if prepares && !short {
+            0
+        } else {
+            given.saturating_sub(unknown)
+        },
+        highest: given + if prepares { always } else { 0 },
+    };
+
+    let mut findings = Vec::new();
+    if cantrips.outside() {
+        findings.push(Finding::Cantrips(cantrips));
     }
-    let modifier = value(sheet, KnownStat::AbilityModifier(casting.ability));
-    usize::try_from(levels.saturating_add(modifier))
-        .unwrap_or(0)
-        .max(1)
+    if spells.outside() {
+        findings.push(Finding::Spells(spells));
+    }
+    findings
+}
+
+/// The spells that no class here has on its list. `lists` are the classes that
+/// have one; a homebrew class without a list may take any spell.
+fn other_spells(
+    listed: &[Listed<'_>],
+    casters: &[(&Line<'_>, SpellTotals)],
+    lists: &BTreeSet<String>,
+) -> Option<Finding> {
+    if casters.iter().any(|(line, _)| !lists.contains(line.class)) {
+        return None;
+    }
+    let subclass = |name: &str| {
+        casters.iter().any(|(line, totals)| {
+            let list = line.subclass.into_iter().flat_map(|data| &data.spell_list);
+            let mut names = list.chain(&totals.always);
+            names.any(|known| known.eq_ignore_ascii_case(name.trim()))
+        })
+    };
+    let spells: Vec<String> = listed
+        .iter()
+        .filter(|one| {
+            let on_list = |data: &SpellData| {
+                let mut classes = data.classes.iter();
+                classes.any(|class| casters.iter().any(|(line, _)| line.class == class))
+            };
+            one.data.is_some_and(|data| !on_list(data)) && !subclass(&one.spell.name)
+        })
+        .map(|one| one.spell.name.clone())
+        .collect();
+    let any_class: usize = casters.iter().map(|(_, totals)| totals.any_class).sum();
+    (spells.len() > any_class).then(|| Finding::OtherSpells {
+        spells,
+        classes: casters
+            .iter()
+            .map(|(line, _)| line.class.to_owned())
+            .collect(),
+    })
 }
 
 #[cfg(test)]
@@ -490,7 +671,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::content::{ContentData, ContentEntry, SkillChoice, test_classes};
+    use crate::content::{ContentData, ContentEntry, test_classes};
 
     /// The test classes with the numbers of the real ones.
     fn classes() -> BTreeMap<RefId, ContentEntry> {
@@ -526,7 +707,8 @@ mod tests {
         let mut builder = StatblockBuilder::character();
         builder.abilities(abilities).hp(hp, hp);
         for (class, level) in lines {
-            builder.class_level(RefOrText::Text((*class).to_owned()), *level, None);
+            let subclass = RefOrText::Text("From another book".to_owned());
+            builder.class_level(RefOrText::Text((*class).to_owned()), *level, Some(subclass));
         }
         builder
     }
@@ -549,7 +731,11 @@ mod tests {
             now: CampaignTime::from_seconds(0),
             content: &classes(),
         };
-        check(&entity, written, &weapons, &context)
+        let named = Named {
+            weapons,
+            ..Named::default()
+        };
+        check(&entity, written, &named, &context)
     }
 
     fn findings(builder: StatblockBuilder) -> Vec<Finding> {
@@ -855,6 +1041,71 @@ mod tests {
         );
 
         assert_eq!(findings(builder), []);
+    }
+
+    #[test]
+    fn skills_come_from_the_list_of_one_class() {
+        let list = [Skill::Athletics, Skill::Survival];
+        let skill_findings = |lines: &[(&str, i32)], skills: &[Skill]| {
+            let mut content = classes();
+            for entry in content.values_mut() {
+                if let ContentData::Class(class) = &mut entry.data
+                    && let Some(choice) = &mut class.skills
+                    && entry.name != "Wizard"
+                {
+                    choice.from = list.to_vec();
+                }
+            }
+            let mut builder = hero(lines, Abilities::all(10), 10);
+            proficient(
+                &mut builder,
+                [Ability::Strength, Ability::Constitution],
+                skills,
+            );
+            let entity = builder
+                .build_entity(EntityKind::Pc, EntityId::new(), "Tester", PlayerId::new())
+                .expect("a valid character");
+            let context = RulesContext {
+                now: CampaignTime::from_seconds(0),
+                content: &content,
+            };
+            let check = check(
+                &entity,
+                &WrittenNumbers::default(),
+                &Named::default(),
+                &context,
+            );
+            let about = |finding: &Finding| matches!(finding, Finding::ClassSkills { .. });
+            check.findings.into_iter().find(about)
+        };
+        let one = [
+            Skill::Athletics,
+            Skill::Arcana,
+            Skill::Insight,
+            Skill::Persuasion,
+        ];
+        let two = [
+            Skill::Athletics,
+            Skill::Survival,
+            Skill::Insight,
+            Skill::Persuasion,
+        ];
+
+        assert_eq!(
+            skill_findings(&[("Fighter", 1)], &one),
+            Some(Finding::ClassSkills {
+                class: "Fighter".to_owned(),
+                written: 1,
+                given: 2,
+                from: list.to_vec(),
+            })
+        );
+        assert_eq!(skill_findings(&[("Fighter", 1)], &two), None);
+        assert_eq!(
+            skill_findings(&[("Fighter", 1), ("Wizard", 1)], &one),
+            None,
+            "a wizard may start with any of these"
+        );
     }
 
     #[test]

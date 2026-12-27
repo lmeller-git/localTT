@@ -207,6 +207,18 @@ pub(super) fn subclass_data<'a>(
     }
 }
 
+/// The highest level of the spells a class can learn or prepare at `level`; 0
+/// before it has any.
+pub(crate) fn highest_spell_level(progression: CasterProgression, level: i32) -> u8 {
+    if progression == CasterProgression::Pact {
+        return pact_slots(level).map_or(0, |pact| pact.level);
+    }
+    let mut own = CasterLevels::default();
+    own.add(String::new(), progression, level);
+    let slots = spell_slots(own.combined());
+    slots.keys().last().copied().unwrap_or(0)
+}
+
 /// Levels in classes that grant spell slots.
 #[derive(Default)]
 struct CasterLevels {

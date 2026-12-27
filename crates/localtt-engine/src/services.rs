@@ -1,7 +1,5 @@
 //! Read-only services over the working set (see `docs/engine.md` section 5).
 
-use std::collections::BTreeMap;
-
 use localtt_core::types::{
     AnyEntity,
     CampaignTime,
@@ -15,7 +13,7 @@ use crate::{
     authz::{self, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
     content::{ReferenceSource, materialize_content, weapon_named},
     error::EngineError,
-    rules::{self, DerivedSheet, RulesContext, SheetCheck, WrittenNumbers},
+    rules::{self, DerivedSheet, Named, RulesContext, SheetCheck, WrittenNumbers},
     state::WorkingSet,
 };
 
@@ -179,17 +177,50 @@ pub fn check_draft(
     now: CampaignTime,
 ) -> Result<SheetCheck, EngineError> {
     let content = materialize_content(draft, reference)?;
-    let mut weapons = BTreeMap::new();
+    let mut named = spells_named(draft, reference)?;
     for line in &draft.body.attacks {
         if let Some(weapon) = weapon_named(&line.name, reference)? {
-            weapons.insert(line.id, weapon);
+            named.weapons.insert(line.id, weapon);
         }
     }
     let context = RulesContext {
         now,
         content: &content,
     };
-    Ok(rules::check(draft, written, &weapons, &context))
+    Ok(rules::check(draft, written, &named, &context))
+}
+
+/// The spells a sheet links to or names, and the classes that have a list.
+///
+/// As with every typed name, one that only the DM can see needs a link.
+fn spells_named(
+    draft: &StatblockEntity,
+    reference: &dyn ReferenceSource,
+) -> Result<Named, EngineError> {
+    let mut named = Named::default();
+    let mut blocks = draft.body.spellcasting.iter();
+    if blocks.all(|block| block.spells.is_empty()) {
+        return Ok(named);
+    }
+    let known = reference.spells().map_err(EngineError::Content)?;
+    let written = draft.body.spellcasting.iter();
+    for spell in written.flat_map(|block| &block.spells) {
+        let found = known.iter().find(|known| match &spell.reference {
+            Some(id) => known.id == *id,
+            None => {
+                known.name.eq_ignore_ascii_case(spell.name.trim())
+                    && !reference.is_dm_only(&known.id)
+            }
+        });
+        if let Some(found) = found {
+            named.spells.insert(spell.id, found.data.clone());
+        }
+    }
+    named.spell_lists = known
+        .into_iter()
+        .flat_map(|spell| spell.data.classes)
+        .collect();
+    Ok(named)
 }
 
 /// A statblock that `viewer` may read in full.

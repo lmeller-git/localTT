@@ -60,6 +60,34 @@ pub fn finding_text(finding: &FindingDto) -> String {
             count.written,
             range(count)
         ),
+        FindingDto::ClassSkills {
+            class,
+            written,
+            given,
+            from,
+        } => format!(
+            "{class} gives {given} skills of its list; the sheet has {}. The list: {}.",
+            some(*written),
+            from.iter()
+                .map(|skill| skill_name(*skill))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        FindingDto::Expertise { count } => format!(
+            "{} skills with expertise; the class gives {}.",
+            count.written, count.highest
+        ),
+        FindingDto::Subclass { class, choice } => {
+            format!("{class}: no subclass chosen ({choice}).")
+        }
+        FindingDto::Choice {
+            feature,
+            written,
+            given,
+        } => format!(
+            "{feature}: {} chosen among the features; the class gives {given}.",
+            some(*written)
+        ),
         FindingDto::Cantrips { count } => {
             format!(
                 "{} cantrips; the class knows {}.",
@@ -77,6 +105,11 @@ pub fn finding_text(finding: &FindingDto) -> String {
             level,
             highest,
         } => format!("{name} is a level {level} spell; the highest slot is level {highest}."),
+        FindingDto::OtherSpells { spells, classes } => format!(
+            "Not on the {} spell list: {}.",
+            classes.join(" or "),
+            spells.join(", ")
+        ),
     }
 }
 
@@ -163,6 +196,13 @@ fn ability_name(ability: Ability) -> &'static str {
 fn ability_names(abilities: &[Ability]) -> String {
     let names: Vec<_> = abilities.iter().copied().map(ability_name).collect();
     names.join(" and ")
+}
+
+fn some(count: usize) -> String {
+    match count {
+        0 => "none".to_owned(),
+        count => count.to_string(),
+    }
 }
 
 fn range(count: &CountDto) -> String {
@@ -288,6 +328,48 @@ mod tests {
                     highest: 1,
                 },
                 "Web is a level 2 spell; the highest slot is level 1.",
+            ),
+            (
+                FindingDto::ClassSkills {
+                    class: "Fighter".to_owned(),
+                    written: 1,
+                    given: 2,
+                    from: vec![Skill::Athletics, Skill::AnimalHandling],
+                },
+                "Fighter gives 2 skills of its list; the sheet has 1. \
+                 The list: Athletics, Animal Handling.",
+            ),
+            (
+                FindingDto::Expertise {
+                    count: CountDto {
+                        written: 0,
+                        lowest: 1,
+                        highest: 2,
+                    },
+                },
+                "0 skills with expertise; the class gives 2.",
+            ),
+            (
+                FindingDto::Subclass {
+                    class: "Paladin".to_owned(),
+                    choice: "Sacred Oath".to_owned(),
+                },
+                "Paladin: no subclass chosen (Sacred Oath).",
+            ),
+            (
+                FindingDto::Choice {
+                    feature: "Fighting Style".to_owned(),
+                    written: 0,
+                    given: 1,
+                },
+                "Fighting Style: none chosen among the features; the class gives 1.",
+            ),
+            (
+                FindingDto::OtherSpells {
+                    spells: vec!["Fireball".to_owned(), "Light".to_owned()],
+                    classes: vec!["Paladin".to_owned(), "Warlock".to_owned()],
+                },
+                "Not on the Paladin or Warlock spell list: Fireball, Light.",
             ),
         ] {
             assert_eq!(finding_text(&finding), expected);
