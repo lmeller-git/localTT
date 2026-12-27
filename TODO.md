@@ -21,7 +21,7 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 | Browser cast dialog that picks a spell and slot level | part of that flow |
 | Spell data beyond level, school, concentration and ritual (upcast text, damage) | that flow needs it |
 | Homebrew item editor for weapon and armor properties | manual attack lines and overrides prove insufficient |
-| Refill, restore and clamp for non-constant `Resource::max` (they warn and skip today) | a client can create such a resource |
+| Trackers that calculate their maximum from the sheet (`CHA`, proficiency bonus, level) in the tracker form; the engine refills them (`ENG-85`) | adjusting a tracker after a level or a new score is forgotten |
 | Handwritten sheets: show each box as a picture, type the numbers by hand; no text recognition | there is an exported example with ink |
 | Write a character into the printed sheet as a PDF | someone wants to print one |
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |

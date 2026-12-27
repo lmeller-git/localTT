@@ -26,6 +26,7 @@ mod files;
 mod hp;
 mod initiative;
 mod inventory;
+mod maxima;
 mod players;
 mod resources;
 mod rests;

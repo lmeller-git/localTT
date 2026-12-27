@@ -226,8 +226,9 @@ behavioural contract is in [`docs/engine.md`](engine.md).
   to U4+; the rest target is always rewritten as a checkpoint and a target that is also
   dawn-refilled stays one revision. -- Accepted (2026-10-18).
 - **ENG-20: non-const `Formula` maxima degrade loudly (`FormulaUnevaluated`, no silent
-  skip).** -- `Formula::Const` evaluates in U3: refills skip and warn, `RestoreResource`
-  applies unclamped and warns (OQ-2/A). -- Accepted (2026-10-18).
+  skip).** *Narrowed by ENG-85 to maxima without a value.* -- `Formula::Const` evaluates in
+  U3: refills skip and warn, `RestoreResource` applies unclamped and warns (OQ-2/A). --
+  Accepted (2026-10-18).
 - **ENG-21: the provisional helper paths (`apply_damage`, `heal`, `set_temp_hp`,
   `spend_resource`, `begin_concentration`, `level_up`, `summon_from_template`,
   `give_handout`) are a compatibility contract after the `commands/` split.** *Superseded by ENG-64.* -- The frozen
@@ -1447,6 +1448,10 @@ Design and rationale: the approved content design; the as-built pipeline is in
   the source has no table for subclasses, and the multiclassing tables from the rule of that
   name. The source calls the only paladin oath "Oaths"; it is imported as Oath of Devotion,
   and the old id is an alias. -- Accepted (2026-12-27).
+- **ENG-85: a calculated maximum refills, clamps and starts like a written one.** -- The rules
+  already evaluated it for the sheet, so a rest that skipped it with a warning contradicted
+  the number on the page. Commands derive the sheet only when it has such a resource, so
+  the usual rest costs nothing more. -- Accepted (2026-12-27).
 - **CONTENT-22: a monster brings its attacks as written lines.** --
   The converter reads name, bonus and every part of the damage from the text of each action,
   since the fields of the source leave out damage types and further dice, and some bonuses

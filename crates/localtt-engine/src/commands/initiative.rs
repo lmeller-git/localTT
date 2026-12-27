@@ -201,7 +201,7 @@ pub(super) fn advance_initiative_command(
         });
     };
     let to = CampaignTime::from_seconds(seconds);
-    let Some(mut moved) = super::clock::clock_move(state, old, to)? else {
+    let Some(mut moved) = super::clock::clock_move(state, old, to, env.reference())? else {
         let mut campaign = campaign.clone();
         campaign.initiative.current = Some(next);
         campaign.initiative.round = round;
