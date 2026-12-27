@@ -602,6 +602,12 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn a_state_update_keeps_the_shell_and_its_typed_input() {
+        // Each view starts with its own form for a new character.
+        keeps_typed_text(detail::Detail::Simple, "character-name").await;
+        keeps_typed_text(detail::Detail::Expanded, "guide-name").await;
+    }
+
+    async fn keeps_typed_text(detail: detail::Detail, field: &str) {
         // Arrange: a signed-in shell with a half-typed character name.
         let document = window()
             .and_then(|window| window.document())
@@ -615,14 +621,14 @@ mod tests {
         let root: web_sys::HtmlElement = root.unchecked_into();
         let state = RwSignal::new(AppState {
             session: Session::Ready,
-            detail: detail::Detail::Expanded,
+            detail,
             ..state_for(Role::Dm)
         });
         let _shell = mount_to(root.clone(), move || {
             view! { <Frame state token_input=RwSignal::new(String::new()) /> }
         });
         let name = || {
-            root.query_selector("[data-testid='character-name']")
+            root.query_selector(&format!("[data-testid='{field}']"))
                 .expect("the selector is valid")
                 .expect("the character form is mounted")
                 .unchecked_into::<web_sys::HtmlInputElement>()
