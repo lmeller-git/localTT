@@ -81,6 +81,7 @@ use localtt_engine::{
         ContentKind,
         ContentSummary,
         FeatureData,
+        MonsterAttack,
         MonsterData,
         Multiclass,
         Provenance,
@@ -2741,6 +2742,11 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
             challenge_rating: ChallengeRating::parse("1/4").expect("a valid rating"),
             armor_class: 15,
             hit_points: 7,
+            attacks: vec![MonsterAttack {
+                name: "Scimitar".to_owned(),
+                bonus: 4,
+                damage: "1d6 + 2 slashing".to_owned(),
+            }],
         }),
         ContentData::Feature(FeatureData {
             category: FeatureCategory::Class,

@@ -51,7 +51,7 @@ use serde_json::Value;
 
 use crate::reference::{
     class_table::{class_features, subclass_features},
-    import::{ImportError, ImportReport, Importer},
+    import::{ImportError, ImportReport, Importer, monster_attacks},
     measures::{cost, digits, weight_oz},
     snapshot::SourceSnapshot,
 };
@@ -307,6 +307,7 @@ impl Catalog {
         let hit_points = int32(record, file, "hit_points")?;
 
         let mut description = String::new();
+        let mut attacks = Vec::new();
         for key in [
             "special_abilities",
             "actions",
@@ -322,6 +323,7 @@ impl Catalog {
                 if !description.is_empty() {
                     description.push_str("\n\n");
                 }
+                attacks.extend(monster_attacks::attacks(&ability_name, &ability_desc));
                 description.push_str(&format!("**{ability_name}.** {}", ability_desc.trim_end()));
             }
         }
@@ -338,6 +340,7 @@ impl Catalog {
                     challenge_rating,
                     armor_class,
                     hit_points,
+                    attacks,
                 }),
                 notes: Vec::new(),
             },

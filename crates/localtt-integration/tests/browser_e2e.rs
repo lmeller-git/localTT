@@ -2154,6 +2154,14 @@ async fn dm_battle(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text("[data-testid='entity-name']", "Goblin 1")
         .await
         .context("a sheet opens beside the tracker")?;
+    browser
+        .click("[data-testid='manual-attack-damage']")
+        .await?;
+    browser
+        .wait_text("[data-testid='roll-slip']", "Scimitar, damage")
+        .await
+        .context("a goblin from the reference rolls its own attack")?;
+    browser.wait_idle().await?;
     browser.click("[data-testid='detail-close']").await?;
     browser
         .wait_count("[data-testid='entity-detail']", 0)
