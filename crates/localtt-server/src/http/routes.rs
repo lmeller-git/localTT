@@ -74,6 +74,7 @@ use crate::{
         HealthDto,
         InviteDto,
         RosterAdminEntryDto,
+        SheetCheckDto,
         SheetViewDto,
         SourceInfoDto,
         endpoint::{
@@ -84,6 +85,7 @@ use crate::{
             ENTITY_FILES_ROUTE,
             Endpoint,
             Entities,
+            EntityCheck,
             EntityDetail,
             EntitySheet,
             Feed,
@@ -187,6 +189,7 @@ fn api_router(state: ApiState) -> Router {
         .route(Entities::ROUTE, get(entities).options(preflight))
         .route(EntityDetail::ROUTE, get(entity).options(preflight))
         .route(EntitySheet::ROUTE, get(entity_sheet).options(preflight))
+        .route(EntityCheck::ROUTE, get(entity_check).options(preflight))
         .route(
             ENTITY_FILES_ROUTE,
             post(attach_file)
@@ -459,6 +462,21 @@ async fn entity_sheet(
         .await
         .map_err(ErrorResponse::from)?;
     Ok(Json(SheetViewDto::from(sheet)))
+}
+
+async fn entity_check(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Json<SheetCheckDto>, ErrorResponse> {
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let id = parse_entity_id(&raw)?;
+    let check = state
+        .app
+        .check(viewer.id, id)
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(SheetCheckDto::from(check)))
 }
 
 async fn command(

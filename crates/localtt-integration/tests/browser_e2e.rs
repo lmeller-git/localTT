@@ -1873,6 +1873,10 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         browser.count("details.derived").await? == 0,
         "the simple view shows the derived values"
     );
+    ensure!(
+        browser.count("[data-testid='check-sheet']").await? == 0,
+        "the simple view offers to check the sheet"
+    );
 
     // The row is narrow now; its damage box must still be on the page.
     let inside = browser
@@ -2797,6 +2801,14 @@ async fn classes(journey: &mut Journey) -> anyhow::Result<()> {
         .context("the features of the old class are gone")?;
     browser.wait_idle().await?;
 
+    browser.show_detail("expanded").await?;
+    browser.click("[data-testid='check-sheet']").await?;
+    browser
+        .wait_text("[data-testid='finding']", "which no class here starts with")
+        .await
+        .context("the check finds the saves of the old class")?;
+    browser.show_detail("simple").await?;
+
     browser.click("[data-testid='edit-button']").await?;
     browser
         .fill("[data-testid='edit-class']", "Gunslinger")
@@ -2826,6 +2838,16 @@ async fn classes(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_count("[data-testid='slot-entry'][data-kind='spell-3']", 0)
         .await
         .context("the wizard's slots are gone")?;
+    browser.wait_idle().await?;
+    browser.show_detail("expanded").await?;
+    browser.click("[data-testid='check-sheet']").await?;
+    browser
+        .wait_text(
+            "[data-testid='check-result']",
+            "Nothing is known about Gunslinger",
+        )
+        .await
+        .context("the check says what it could not look at")?;
     Ok(())
 }
 

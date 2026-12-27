@@ -27,6 +27,7 @@ use localtt_protocol::{
 
 use super::{
     api::{execute_command, open_content},
+    check::SheetCheck,
     detail::ExpandedOnly,
     edit::OverrideForm,
     entries::{Features, ManualAttacks},
@@ -187,6 +188,15 @@ pub(super) fn StatblockPanel(
         entity
             .as_ref()
             .is_some_and(|entity| entity.kind == EntityKind::Pc)
+    });
+    // The server checks a sheet only for someone who can read all of it.
+    let checkable = Memo::new(move |_| {
+        is_character
+            && entity.with(|entity| {
+                entity
+                    .as_ref()
+                    .is_some_and(|entity| entity.hidden.is_empty())
+            })
     });
     let ability_boxes = move || {
         abilities.get().map_or_else(
@@ -421,6 +431,9 @@ pub(super) fn StatblockPanel(
         <SpellPanel state entity_id writable spellcasting resources sheet />
 
         <ExpandedOnly state>
+            {move || {
+                checkable.get().then(|| view! { <SheetCheck state entity_id /> })
+            }}
             {warnings}
             <details class="derived">
                 <summary>"Derived values"</summary>

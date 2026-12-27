@@ -254,16 +254,22 @@ fn divisor(progression: CasterProgression) -> i32 {
 impl ClassTables {
     /// How many of `kind` the classes grant; `None` when they grant none.
     fn capacity(&self, kind: ResourceKind) -> Option<i32> {
-        match kind {
-            ResourceKind::SpellSlot { level } => {
-                self.spell.get(&u8::try_from(level).ok()?).copied()
-            }
-            ResourceKind::PactSlot => self.pact.map(|pact| pact.count),
-            ResourceKind::HitDie { sides } => {
-                self.hit_dice.get(&u8::try_from(sides).ok()?).copied()
-            }
-            ResourceKind::Feature | ResourceKind::Item | ResourceKind::Other => None,
-        }
+        capacity(&self.spell, self.pact, &self.hit_dice, kind)
+    }
+}
+
+/// How many of `kind` there are in these class totals; `None` for none.
+pub(super) fn capacity(
+    spell: &BTreeMap<u8, i32>,
+    pact: Option<PactSlots>,
+    hit_dice: &BTreeMap<u8, i32>,
+    kind: ResourceKind,
+) -> Option<i32> {
+    match kind {
+        ResourceKind::SpellSlot { level } => spell.get(&u8::try_from(level).ok()?).copied(),
+        ResourceKind::PactSlot => pact.map(|pact| pact.count),
+        ResourceKind::HitDie { sides } => hit_dice.get(&u8::try_from(sides).ok()?).copied(),
+        ResourceKind::Feature | ResourceKind::Item | ResourceKind::Other => None,
     }
 }
 
@@ -369,7 +375,7 @@ fn pact_slots(level: i32) -> Option<PactSlots> {
 }
 
 /// The class name snapshot: the reference's display name or the inline text.
-fn class_name(class: &RefOrText) -> String {
+pub(super) fn class_name(class: &RefOrText) -> String {
     match class {
         RefOrText::Ref(reference) => reference.name.clone(),
         RefOrText::Text(text) => text.clone(),

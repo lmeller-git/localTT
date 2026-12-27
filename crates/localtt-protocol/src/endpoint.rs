@@ -30,6 +30,7 @@ use crate::{
     HealthDto,
     InviteDto,
     RosterAdminEntryDto,
+    SheetCheckDto,
     SheetViewDto,
     SourceInfoDto,
 };
@@ -156,6 +157,10 @@ endpoint!(
     EntitySheet, Get, "/api/v1/entities/{id}/sheet", () => SheetViewDto
 );
 endpoint!(
+    /// `GET /api/v1/entities/{id}/check`: how a character compares with the rules.
+    EntityCheck, Get, "/api/v1/entities/{id}/check", () => SheetCheckDto
+);
+endpoint!(
     /// `POST /api/v1/commands`: execute one command as the viewer.
     Commands, Post, "/api/v1/commands", CommandDto => CommandOutcomeDto
 );
@@ -262,6 +267,15 @@ impl EntitySheet {
     }
 }
 
+impl EntityCheck {
+    /// The request path for comparing one character with the rules.
+    #[must_use]
+    #[inline]
+    pub fn path(id: EntityId) -> String {
+        format!("/api/v1/entities/{id}/check")
+    }
+}
+
 impl Feed {
     /// The request path for one feed page, optionally after a cursor.
     #[must_use]
@@ -352,6 +366,11 @@ mod tests {
             (
                 EntitySheet::path(entity),
                 EntitySheet::ROUTE,
+                entity.to_string(),
+            ),
+            (
+                EntityCheck::path(entity),
+                EntityCheck::ROUTE,
                 entity.to_string(),
             ),
             (

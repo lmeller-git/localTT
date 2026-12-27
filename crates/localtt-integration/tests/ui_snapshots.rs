@@ -163,6 +163,14 @@ async fn run_scenario(
             .capture_scrolled(browser, "features", size, "[data-testid='features']")
             .await?;
     }
+    browser.click("[data-testid='check-sheet']").await?;
+    browser
+        .wait_for("[data-testid='check-result']")
+        .await
+        .context("the check answers")?;
+    scenario
+        .capture_scrolled(browser, "check", MOBILE, "[data-testid='sheet-check']")
+        .await?;
 
     browser
         .set_window_size(DESKTOP.width(), DESKTOP.height())

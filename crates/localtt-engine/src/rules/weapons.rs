@@ -155,6 +155,11 @@ fn ability_for(weapon: &WeaponProperties, scores: &BTreeMap<Ability, i32>) -> Ab
     Ability::Strength
 }
 
+/// The ability modifier and the weapon's own bonus, without proficiency.
+pub(super) fn plain_bonus(weapon: &WeaponProperties, scores: &BTreeMap<Ability, i32>) -> i32 {
+    formula::ability_modifier(scores[&ability_for(weapon, scores)]).saturating_add(weapon.bonus)
+}
+
 /// The contribution key an attack kind stages against.
 fn attack_key(kind: WeaponAttackKind) -> StatKey {
     StatKey::Known(KnownStat::Attack(match kind {

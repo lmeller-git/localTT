@@ -5,12 +5,15 @@ use localtt_engine::{
         Contribution,
         ContributionOp,
         ContributionSource,
+        Count,
         DerivedAttack,
         DerivedResource,
         DerivedSheet,
         DerivedValue,
+        Finding,
         PactSlots,
         RollHint,
+        SheetCheck,
         SlotMaxima,
         WeaponAttackKind,
     },
@@ -21,12 +24,15 @@ use crate::{
     ContributionDto,
     ContributionOpDto,
     ContributionSourceDto,
+    CountDto,
     DerivedAttackDto,
     DerivedResourceDto,
     DerivedSheetDto,
     DerivedValueDto,
+    FindingDto,
     PactSlotsDto,
     RollHintDto,
+    SheetCheckDto,
     SheetViewDto,
     SlotMaximaDto,
     WarningDto,
@@ -184,6 +190,93 @@ impl From<DerivedAttack> for DerivedAttackDto {
             range_ft: attack.range_ft,
             hint: attack.hint.into(),
             breakdown: attack.breakdown.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<SheetCheck> for SheetCheckDto {
+    #[inline]
+    fn from(check: SheetCheck) -> Self {
+        Self {
+            findings: check.findings.into_iter().map(Into::into).collect(),
+            unknown_classes: check.unknown_classes,
+        }
+    }
+}
+
+impl From<Finding> for FindingDto {
+    #[inline]
+    fn from(finding: Finding) -> Self {
+        match finding {
+            Finding::Value {
+                stat,
+                written,
+                calculated,
+            } => Self::Value {
+                stat,
+                written,
+                calculated,
+            },
+            Finding::Tracker {
+                kind,
+                written,
+                calculated,
+            } => Self::Tracker {
+                kind,
+                written,
+                calculated,
+            },
+            Finding::HitPoints {
+                written,
+                lowest,
+                highest,
+            } => Self::HitPoints {
+                written,
+                lowest,
+                highest,
+            },
+            Finding::Attack {
+                id,
+                name,
+                written,
+                calculated,
+            } => Self::Attack {
+                id,
+                name,
+                written,
+                calculated,
+            },
+            Finding::MissingSaves(saves) => Self::MissingSaves { saves },
+            Finding::ExtraSaves(saves) => Self::ExtraSaves { saves },
+            Finding::Skills(count) => Self::Skills {
+                count: count.into(),
+            },
+            Finding::Cantrips(count) => Self::Cantrips {
+                count: count.into(),
+            },
+            Finding::Spells(count) => Self::Spells {
+                count: count.into(),
+            },
+            Finding::SpellLevel {
+                name,
+                level,
+                highest,
+            } => Self::SpellLevel {
+                name,
+                level,
+                highest,
+            },
+        }
+    }
+}
+
+impl From<Count> for CountDto {
+    #[inline]
+    fn from(count: Count) -> Self {
+        Self {
+            written: count.written,
+            lowest: count.lowest,
+            highest: count.highest,
         }
     }
 }

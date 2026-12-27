@@ -1427,6 +1427,13 @@ Design and rationale: the approved content design; the as-built pipeline is in
   which overwrite without counting as damage or healing: a correction must not trigger a
   concentration save. Race and background link to the reference as classes do.
   -- Accepted (2026-12-27).
+- **ENG-80: a check asks, it does not correct.** --
+  Feats, items and a DM's word break the rules on purpose, so a finding names both
+  numbers and changes nothing. Totals that species, feats and subclasses add to have
+  room before they are reported: a check that nags about a correct sheet is ignored soon.
+  What cannot be judged is left out, and the reader is told which class has no data. An
+  override counts as deliberate. The check runs on demand, not with every read, because
+  it is a look at the sheet and not part of play. -- Accepted (2026-12-27).
 - **ENG-79: class features follow the class lines.** --
   A class entry says what each level brings, so a new sheet starts with its features and a
   new level adds its own. An entry on the sheet refers to the class and has no text of its

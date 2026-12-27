@@ -72,7 +72,7 @@ DM browser stays open.
 | `browser_screens_follow_the_address` | an address for every screen, sheet and entry, a reload opening the same entry, Back returning to a sheet with half-typed text still in it, and the "New..." list |
 | `browser_handout_give` | an item prepared from a searched weapon, a magic bonus and a look, giving it to the only statblock and the recipient inventory |
 | `browser_gives_items_and_coins` | the DM making a player the owner of a sheet, giving part of an item line and some coins to it, and that player taking the rest from a shared sheet in a second browser |
-| `browser_picks_and_writes_a_class` | a typed class name counting on its own with its features and saves, a feature unfolding to its text, picking a class for its hit dice, slots and features in place of the old ones, and a homebrew class with both set by hand, in the simple view |
+| `browser_picks_and_writes_a_class` | a typed class name counting on its own with its features and saves, a feature unfolding to its text, picking a class for its hit dice, slots and features in place of the old ones, and a homebrew class with both set by hand, in the simple view; checking the sheet finds the saves of the old class and names a class without data |
 | `browser_hides_an_ambush` | a goblin hidden as it joins, a player in a second browser seeing neither its row, its name nor its turn, and both appearing without a reload once it is shown |
 | `browser_initiative_queue` | adding a participant, starting the encounter without a clock tick, advancing through the first turn, wrapping into the next round, and clearing the order |
 | `browser_dm_runs_a_battle` | a quick player from a paper sheet, typed initiative, two goblins from the reference rolled in, damage and healing from a row, one amount on several rows with half for a save, a timed status running out after a round, the concentration save prompt, a player going from dying to stable and back, and a sheet opening beside the tracker |
@@ -108,7 +108,8 @@ runs one scenario against a fresh campaign:
 4. capture the populated desktop sheet;
 5. capture the narrow layout from the top and again with the detail pane
    scrolled into view;
-6. capture the attack panel and an unfolded class feature at desktop and narrow widths;
+6. capture the attack panel and an unfolded class feature at desktop and narrow widths, and
+   the check of the sheet;
 7. follow a link into the reference, write a letter, prepare an unidentified magic item
    and capture each with the "New..." list, the papers and the log;
 8. open the debug panel and capture the diagnostics snapshot on desktop;

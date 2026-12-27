@@ -6,6 +6,7 @@
 //! (see `docs/engine.md` section 3).
 
 mod armor;
+mod check;
 mod class_features;
 mod collect;
 mod formula;
@@ -14,6 +15,7 @@ mod weapons;
 
 use std::collections::BTreeMap;
 
+pub use check::{Count, Finding, SheetCheck, WrittenNumbers, check};
 pub(crate) use class_features::{fill_from_classes, follow_class_features};
 use localtt_core::types::{
     Abilities,
