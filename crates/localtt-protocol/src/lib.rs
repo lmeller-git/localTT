@@ -82,6 +82,7 @@ pub use self::{
         SlotMaximaDto,
         UnreadDto,
         WeaponAttackKindDto,
+        WeaponProficiencyDto,
     },
     view::{
         CampaignSettingsViewDto,

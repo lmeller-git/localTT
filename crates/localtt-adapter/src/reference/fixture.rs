@@ -21,6 +21,7 @@ use localtt_core::types::{
     ItemProperties,
     Namespace,
     RefId,
+    WeaponCategory,
     WeaponProperties,
     WeaponTag,
 };
@@ -251,6 +252,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     ..Coins::default()
                 }),
                 properties: Some(ItemProperties::Weapon(WeaponProperties {
+                    category: Some(WeaponCategory::Martial),
                     damage: Some(DiceExpr::Roll {
                         count: 1,
                         sides: 8,

@@ -310,6 +310,9 @@ quantity warns `ZeroQuantity` like any other contributing item.
 Ammunition weapons are ranged and use the Dexterity modifier; other weapons are
 melee. A finesse weapon uses the higher of the final Strength and Dexterity
 modifiers, with a tie keeping Strength; every other melee weapon uses Strength.
+The proficiency bonus is left out when the sheet lists weapon proficiencies and none
+covers the weapon by name or category; what the text does not settle counts as proficient,
+and `proficiency` says which it was (`ENG-84`).
 The attack bonus is `Set(ability modifier)` plus `Add(proficiency bonus)` staged
 against `attack.melee` or `attack.ranged`, so matching modifiers and the
 `Attack` group apply with the usual staging rules, and advantage or disadvantage
@@ -335,7 +338,7 @@ with numbers someone wrote down.
 | Compared | How |
 |---|---|
 | Written values, slots and hit dice | must equal the calculated ones |
-| To-hit bonus of a written attack | the weapon with exactly that name, plus up to 3 for magic |
+| To-hit bonus of a written attack | the weapon with exactly that name, with the proficiency bonus unless the sheet does not cover it, plus up to 3 for magic |
 | Maximum hit points | must be possible with the hit dice and Constitution |
 | Saves | those of one of the classes; more are expected from level 14 |
 | Skills | class and two from the background, plus 2 for species and feats |

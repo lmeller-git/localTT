@@ -21,7 +21,6 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 | Browser cast dialog that picks a spell and slot level | part of that flow |
 | Spell data beyond level, school, concentration and ritual (upcast text, damage) | that flow needs it |
 | Monster attacks from `ext["src.open5e"]` as prefilled manual attack lines | manual attack lines exist |
-| Weapon proficiency in derived attacks | manual attack lines prove insufficient |
 | Homebrew item editor for weapon and armor properties | manual attack lines and overrides prove insufficient |
 | Refill, restore and clamp for non-constant `Resource::max` (they warn and skip today) | a client can create such a resource |
 | Handwritten sheets: show each box as a picture, type the numbers by hand; no text recognition | there is an exported example with ink |

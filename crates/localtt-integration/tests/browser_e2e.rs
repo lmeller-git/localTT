@@ -3386,6 +3386,21 @@ async fn item_attack(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the next damage is a normal one again")?;
     browser.wait_idle().await?;
+    for (weapons, bonus, untrained) in [("Daggers", "+3", 1), ("Martial weapons", "+6", 0)] {
+        browser.click("[data-testid='edit-button']").await?;
+        browser
+            .fill("[data-testid='edit-weapons']", weapons)
+            .await?;
+        browser.click("[data-testid='edit-save']").await?;
+        browser.wait_idle().await?;
+        browser
+            .wait_text("[data-testid='attack-bonus']", bonus)
+            .await
+            .with_context(|| format!("{weapons} decide the longsword's bonus"))?;
+        browser
+            .wait_count("[data-testid='attack-untrained']", untrained)
+            .await?;
+    }
 
     browser
         .click("[data-testid='inventory-item-link']")

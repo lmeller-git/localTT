@@ -24,6 +24,7 @@ use localtt_core::types::{
     RefId,
     ShieldProperties,
     Skill,
+    WeaponCategory,
     WeaponProperties,
     WeaponTag,
 };
@@ -707,6 +708,21 @@ impl Catalog {
     }
 }
 
+/// Reads simple or martial from a category like `"Martial Melee Weapons"`.
+fn weapon_category(record: &Value, notes: &mut Vec<String>) -> Option<WeaponCategory> {
+    let category = category(record)?;
+    match category.split_whitespace().next() {
+        Some("Simple") => Some(WeaponCategory::Simple),
+        Some("Martial") => Some(WeaponCategory::Martial),
+        _ => {
+            notes.push(format!(
+                "category {category:?} is neither simple nor martial"
+            ));
+            None
+        }
+    }
+}
+
 /// Maps one weapon record's damage, damage type, tags and extracted range or
 /// versatile dice, appending a note for every value that did not parse.
 fn weapon_properties(record: &Value, notes: &mut Vec<String>) -> ItemProperties {
@@ -714,6 +730,7 @@ fn weapon_properties(record: &Value, notes: &mut Vec<String>) -> ItemProperties 
     let damage_type = weapon_damage_type(record, notes);
     let (tags, range_ft, versatile_damage) = weapon_tags(record, notes);
     ItemProperties::Weapon(WeaponProperties {
+        category: weapon_category(record, notes),
         damage,
         damage_type,
         range_ft,
@@ -1474,6 +1491,7 @@ mod tests {
         RefId,
         ShieldProperties,
         Skill,
+        WeaponCategory,
         WeaponProperties,
         WeaponTag,
     };
@@ -1897,9 +1915,12 @@ mod tests {
         );
 
         let sword = weapon_of(&entries, "srd2014:item/longsword");
+        let dagger = weapon_of(&entries, "srd2014:item/dagger");
+        assert_eq!(dagger.category, Some(WeaponCategory::Simple));
         assert_eq!(
             sword,
             &WeaponProperties {
+                category: Some(WeaponCategory::Martial),
                 damage: Some(dice("1d8")),
                 damage_type: Some(DamageType::Slashing),
                 range_ft: None,
