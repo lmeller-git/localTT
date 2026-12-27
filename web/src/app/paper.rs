@@ -355,7 +355,7 @@ fn ClassFeatureRow(
     let text = move || {
         entry.with(|entry| {
             let entry = entry.as_ref()?;
-            let text = markup::section(&entry.description, &title)?;
+            let text = markup::feature_section(&entry.description, &title)?;
             Some(formatted_text(state, text, &TextSource::of_entry(entry)))
         })
     };

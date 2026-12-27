@@ -344,9 +344,18 @@ with numbers someone wrote down.
 | To-hit bonus of a written attack | the weapon with exactly that name, with the proficiency bonus unless the sheet does not cover it, plus up to 3 for magic |
 | Maximum hit points | must be possible with the hit dice and Constitution |
 | Saves | those of one of the classes; more are expected from level 14 |
-| Skills | class and two from the background, plus 2 for species and feats |
-| Cantrips and spells | what the class knows or can prepare, plus 2 cantrips and the spells a subclass prepares; a spell without a level may be the missing one |
+| Skills | class, subclass and two from the background, plus 2 for species and feats; as many from the list of one class as it lets one choose |
+| Expertise | as many skills as the classes give, less one for the thieves' tools |
+| Subclass | chosen once the class has the level for it |
+| Options, such as fighting styles | as many as the classes give (see below) |
+| Cantrips and spells | what the class knows or can prepare, plus 2 cantrips and the spells a subclass has always prepared; a class that prepares may list more than it has ready, but not fewer than it could; a spell without a level may be the missing one |
 | Spell levels | no higher than the highest slot, except with Pact Magic |
+| Spell lists | a spell that the reference knows is on the list of a class here or its subclass, less those that may come from any class |
+
+A sheet has no box for a chosen option, so `rules::choices` looks for it among the
+features: an entry with its name (`Defense`), or one that names the feature and the option
+in its name or text (`Fighting Style: Defense`). What follows the name of the feature counts
+too when no source lists it. Two classes that give the same choice share one total.
 
 An overridden stat was changed on purpose and is not reported. Damage is not compared,
 because fighting styles and feats change it. When a class has no data, only written

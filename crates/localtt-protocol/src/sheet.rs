@@ -18,6 +18,7 @@ use localtt_core::types::{
     OverrideValue,
     ResourceId,
     ResourceKind,
+    Skill,
     StatKey,
     StatblockEntity,
     StatusId,
@@ -288,6 +289,39 @@ pub enum FindingDto {
         /// How many there are, and should be.
         count: CountDto,
     },
+    /// Fewer skills from the list of the class than it lets one choose.
+    ClassSkills {
+        /// The class.
+        class: String,
+        /// How many of its skills are on the sheet.
+        written: usize,
+        /// How many it gives.
+        given: usize,
+        /// The skills to choose from.
+        from: Vec<Skill>,
+    },
+    /// Fewer skills with expertise than the classes give.
+    Expertise {
+        /// How many there are, and should be.
+        count: CountDto,
+    },
+    /// The class has the level for a subclass, and none is chosen.
+    Subclass {
+        /// The class.
+        class: String,
+        /// What it calls the choice, such as `Sacred Oath`.
+        choice: String,
+    },
+    /// Fewer options of a feature than the classes give, such as fighting
+    /// styles.
+    Choice {
+        /// The feature.
+        feature: String,
+        /// How many of its options are on the sheet.
+        written: usize,
+        /// How many the classes give.
+        given: usize,
+    },
     /// More or fewer cantrips than the classes know.
     Cantrips {
         /// How many there are, and should be.
@@ -306,6 +340,13 @@ pub enum FindingDto {
         level: u8,
         /// The highest level there is a slot for.
         highest: u8,
+    },
+    /// Spells that are on the list of no class here.
+    OtherSpells {
+        /// The names of the spells.
+        spells: Vec<String>,
+        /// The classes that cast.
+        classes: Vec<String>,
     },
 }
 

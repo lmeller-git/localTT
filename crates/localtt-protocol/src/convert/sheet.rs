@@ -268,6 +268,30 @@ impl From<Finding> for FindingDto {
             Finding::Skills(count) => Self::Skills {
                 count: count.into(),
             },
+            Finding::ClassSkills {
+                class,
+                written,
+                given,
+                from,
+            } => Self::ClassSkills {
+                class,
+                written,
+                given,
+                from,
+            },
+            Finding::Expertise(count) => Self::Expertise {
+                count: count.into(),
+            },
+            Finding::Subclass { class, choice } => Self::Subclass { class, choice },
+            Finding::Choice {
+                feature,
+                written,
+                given,
+            } => Self::Choice {
+                feature,
+                written,
+                given,
+            },
             Finding::Cantrips(count) => Self::Cantrips {
                 count: count.into(),
             },
@@ -283,6 +307,7 @@ impl From<Finding> for FindingDto {
                 level,
                 highest,
             },
+            Finding::OtherSpells { spells, classes } => Self::OtherSpells { spells, classes },
         }
     }
 }
@@ -321,7 +346,7 @@ impl From<Unread> for UnreadDto {
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::{Ability, AttackEntryId, KnownStat, ResourceKind, StatKey};
+    use localtt_core::types::{Ability, AttackEntryId, KnownStat, ResourceKind, Skill, StatKey};
     use serde_json::{Value, json};
 
     use super::*;
@@ -407,6 +432,47 @@ mod tests {
                     highest: 1,
                 },
                 json!({"type": "spell_level", "name": "Web", "level": 2, "highest": 1}),
+            ),
+            (
+                Finding::ClassSkills {
+                    class: "Rogue".to_owned(),
+                    written: 1,
+                    given: 4,
+                    from: vec![Skill::Stealth],
+                },
+                json!({
+                    "type": "class_skills",
+                    "class": "Rogue",
+                    "written": 1,
+                    "given": 4,
+                    "from": ["stealth"],
+                }),
+            ),
+            (
+                Finding::Expertise(count),
+                json!({"type": "expertise", "count": &sent}),
+            ),
+            (
+                Finding::Subclass {
+                    class: "Paladin".to_owned(),
+                    choice: "Sacred Oath".to_owned(),
+                },
+                json!({"type": "subclass", "class": "Paladin", "choice": "Sacred Oath"}),
+            ),
+            (
+                Finding::Choice {
+                    feature: "Metamagic".to_owned(),
+                    written: 1,
+                    given: 2,
+                },
+                json!({"type": "choice", "feature": "Metamagic", "written": 1, "given": 2}),
+            ),
+            (
+                Finding::OtherSpells {
+                    spells: vec!["Fireball".to_owned()],
+                    classes: vec!["Paladin".to_owned()],
+                },
+                json!({"type": "other_spells", "spells": ["Fireball"], "classes": ["Paladin"]}),
             ),
         ];
         let (findings, expected): (Vec<_>, Vec<_>) = cases.into_iter().unzip();
