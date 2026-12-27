@@ -152,8 +152,9 @@ pub enum ContentDataDto {
     Feature(FeatureDataDto),
     /// A class.
     Class(ClassDataDto),
-    /// Text-only content: conditions, rules, classes, races, backgrounds,
-    /// feats.
+    /// A subclass.
+    Subclass(SubclassDataDto),
+    /// Text-only content: conditions, rules, races, backgrounds, feats.
     Text,
 }
 
@@ -208,6 +209,48 @@ pub struct ClassDataDto {
     /// What each level brings, in level order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<ClassFeatureDto>,
+    /// Taking the class as a further one, when the source says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multiclass: Option<MulticlassDto>,
+}
+
+/// The parts of a subclass the rules compute with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubclassDataDto {
+    /// The name of the class it belongs to.
+    pub class: String,
+    /// What each class level brings, in level order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<ClassFeatureDto>,
+}
+
+/// What it takes to add a class to another one, and what it then gives.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MulticlassDto {
+    /// The scores to have; all of them count.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<ScoreRequirementDto>,
+    /// Armor proficiencies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub armor: Vec<String>,
+    /// Weapon proficiencies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weapons: Vec<String>,
+    /// Tool proficiencies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<String>,
+    /// The skills to choose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<SkillChoiceDto>,
+}
+
+/// An ability score that has to be reached.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScoreRequirementDto {
+    /// The abilities of which one has to reach it.
+    pub any_of: Vec<Ability>,
+    /// The lowest score that will do.
+    pub minimum: u8,
 }
 
 /// A choice of skill proficiencies.

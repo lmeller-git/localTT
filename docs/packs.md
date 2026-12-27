@@ -1,6 +1,6 @@
 # Homebrew packs
 
-A pack adds your own classes and items beside the SRD, or puts them in its place. It is a
+A pack adds your own classes, subclasses and items beside the SRD, or puts them in its place. It is a
 folder of text files in `<data>/reference`. The folder's name is its namespace, such as
 `pack.home`. The files are read when the server starts, so restart it after a change.
 
@@ -10,6 +10,7 @@ folder of text files in `<data>/reference`. The folder's name is its namespace, 
 pack.home/
 ├── pack.toml                    # who made it
 ├── classes/gunslinger.md        # becomes pack.home:class/gunslinger
+├── subclasses/deadeye.md        # becomes pack.home:subclass/deadeye
 └── items/ring-of-protection.md  # becomes pack.home:item/ring-of-protection
 ```
 
@@ -18,7 +19,8 @@ pack.home/
   and dashes; a `README.md` is ignored.
 - The facts the app computes with are TOML between two `+++` lines. Everything below is the
   description, in Markdown.
-- Only `name` is required. A class or item without the rest is text you can look up.
+- Only `name` is required, and `class` for a subclass. A class or item without the rest is
+  text you can look up.
 - A file with a mistake is left out, and the server says at startup which file and why. The
   rest of the pack still loads.
 
@@ -33,7 +35,9 @@ pack.home/
 | `saves` | class | two of `str dex con int wis cha` |
 | `skills` | class | how many to `choose`, and `from` which; without `from` any skill |
 | `spellcasting` | class | `ability`, and `slots`: `full`, `half`, `third` or `pact`; `cantrips` and `spells` say how many are known from a level on, such as `{ 1 = 2, 4 = 3 }` |
-| `features` | class | what each level brings (see Class features) |
+| `features` | class, subclass | what each level brings (see Class features) |
+| `multiclass` | class | what it takes and gives as a second class (see Multiclassing) |
+| `class` | subclass | the name of its class; every subclass needs it |
 | `kind` | item | `weapon armor shield wondrous gear other` |
 | `attunement` | item | `true` when it needs attunement |
 | `weight`, `cost` | item | such as `"3 lb"` and `"15 gp"` |
@@ -61,6 +65,30 @@ pack.home/
 - Three kinds of names are not put on the sheet: `Ability Score Improvement`, a choice of
   subclass (`Gun Order`, because a later row says `Gun Order feature`), and a name that was
   there before, which stands for the same feature getting better.
+
+A subclass has the same table with the class levels it brings something at. Every name in
+it goes onto the sheet of a character with that subclass:
+
+```toml
+name = "Deadeye"
+class = "Gunslinger"
+
+[features]
+3 = ["Steady Aim"]
+7 = ["Ricochet"]
+```
+
+## Multiclassing
+
+```toml
+[multiclass]
+requires = ["dex"]
+weapons = ["firearms"]
+```
+
+`requires` lists the abilities that need a score of 13. `any = true` asks for only one of
+them, and `minimum` for another score. `armor`, `weapons`, `tools` and `skills` (as for the
+class) are what somebody gains who takes this class as a second one.
 
 ## Conditions
 

@@ -10,8 +10,12 @@ use localtt_engine::content::{
     ContentSummary,
     FeatureData,
     MonsterData,
+    Multiclass,
     Provenance,
+    ScoreRequirement,
+    SkillChoice,
     SpellData,
+    SubclassData,
 };
 
 use crate::{
@@ -25,9 +29,12 @@ use crate::{
     ContentSummaryDto,
     FeatureDataDto,
     MonsterDataDto,
+    MulticlassDto,
+    ScoreRequirementDto,
     SkillChoiceDto,
     SourceInfoDto,
     SpellDataDto,
+    SubclassDataDto,
 };
 
 impl From<ContentKind> for ContentKindDto {
@@ -102,6 +109,7 @@ impl From<ContentData> for ContentDataDto {
             ContentData::Monster(data) => Self::Monster(data.into()),
             ContentData::Feature(data) => Self::Feature(data.into()),
             ContentData::Class(data) => Self::Class(data.into()),
+            ContentData::Subclass(data) => Self::Subclass(data.into()),
             ContentData::Text => Self::Text,
         }
     }
@@ -137,10 +145,7 @@ impl From<ClassData> for ClassDataDto {
         Self {
             hit_die: data.hit_die,
             saves: data.saves,
-            skills: data.skills.map(|skills| SkillChoiceDto {
-                choose: skills.choose,
-                from: skills.from,
-            }),
+            skills: data.skills.map(Into::into),
             spellcasting: data.spellcasting.map(|casting| ClassSpellcastingDto {
                 ability: casting.ability,
                 progression: casting.progression,
@@ -148,6 +153,50 @@ impl From<ClassData> for ClassDataDto {
                 spells: casting.spells,
             }),
             features: data.features.into_iter().map(Into::into).collect(),
+            multiclass: data.multiclass.map(Into::into),
+        }
+    }
+}
+
+impl From<SkillChoice> for SkillChoiceDto {
+    #[inline]
+    fn from(skills: SkillChoice) -> Self {
+        Self {
+            choose: skills.choose,
+            from: skills.from,
+        }
+    }
+}
+
+impl From<SubclassData> for SubclassDataDto {
+    #[inline]
+    fn from(data: SubclassData) -> Self {
+        Self {
+            class: data.class,
+            features: data.features.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<Multiclass> for MulticlassDto {
+    #[inline]
+    fn from(multiclass: Multiclass) -> Self {
+        Self {
+            requires: multiclass.requires.into_iter().map(Into::into).collect(),
+            armor: multiclass.armor,
+            weapons: multiclass.weapons,
+            tools: multiclass.tools,
+            skills: multiclass.skills.map(Into::into),
+        }
+    }
+}
+
+impl From<ScoreRequirement> for ScoreRequirementDto {
+    #[inline]
+    fn from(requirement: ScoreRequirement) -> Self {
+        Self {
+            any_of: requirement.any_of,
+            minimum: requirement.minimum,
         }
     }
 }

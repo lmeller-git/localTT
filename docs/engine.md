@@ -233,7 +233,8 @@ derivation; command spend/restore semantics still apply.
 
 The engine knows no class by name. A class line gets its hit die and caster
 progression from a `ContentData::Class` entry: a linked class by id, a typed name
-from the best-ranked class entry of that name, ignoring case. The caller resolves
+from the best-ranked class entry of that name, ignoring case; a subclass is found the
+same way. The caller resolves
 both before deriving (`materialize_content`).
 
 Regular spell slots come from the 2014 multiclass table. One spellcasting class
@@ -252,9 +253,10 @@ they are.
 Class features follow the lines the same way (`ENG-79`). When `EditStatblock` changes
 the lines, features that are newly granted are added as entries that refer to the class,
 and those no longer granted are removed, unless someone wrote on them. A name that is on
-the sheet is not added twice, and a feature removed by hand does not return. Subclass
-features, ability score increases and improvements of an earlier feature are in the class
-data but not put on the sheet. `CreateEntity` does the same for a sheet that lists no
+the sheet is not added twice, and a feature removed by hand does not return. A subclass
+brings its own features in the same way. The choice of a subclass, ability score
+increases and improvements of an earlier feature are in the class data but not put on the
+sheet. `CreateEntity` does the same for a sheet that lists no
 features, and gives a sheet without saves those of its first class.
 
 A line can also set its own `hit_die` (2 to 20 sides) and `caster` progression. They

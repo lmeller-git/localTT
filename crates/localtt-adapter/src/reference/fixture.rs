@@ -27,7 +27,6 @@ use localtt_core::types::{
 use localtt_engine::content::{
     ClassData,
     ClassFeature,
-    ClassFeatureKind,
     ClassSpellcasting,
     ContentData,
     ContentEntry,
@@ -36,13 +35,20 @@ use localtt_engine::content::{
     ContentSummary,
     FeatureData,
     MonsterData,
+    Multiclass,
     Provenance,
     ReferenceSource,
+    ScoreRequirement,
     SearchQuery,
     SpellData,
+    SubclassData,
 };
 
-use crate::reference::{index::IndexedSources, source::SnapshotReader};
+use crate::reference::{
+    class_table::class_features,
+    index::IndexedSources,
+    source::SnapshotReader,
+};
 
 /// An in-memory [`ReferenceSource`] over the fixed fixture catalog.
 pub struct FixtureSource {
@@ -114,13 +120,7 @@ impl ReferenceSource for FixtureSource {
 
 /// Class features by the level that brings them.
 fn features(rows: &[(u8, &str)]) -> Vec<ClassFeature> {
-    rows.iter()
-        .map(|&(level, name)| ClassFeature {
-            level,
-            name: name.to_owned(),
-            kind: ClassFeatureKind::Feature,
-        })
-        .collect()
+    class_features(rows.iter().copied(), "")
 }
 
 /// The fixture's pinned provenance.
@@ -332,7 +332,23 @@ fn catalog_entries() -> Vec<ContentEntry> {
                 saves: vec![Ability::Strength, Ability::Constitution],
                 skills: None,
                 spellcasting: None,
-                features: features(&[(1, "Second Wind"), (2, "Action Surge"), (5, "Extra Attack")]),
+                features: features(&[
+                    (1, "Second Wind"),
+                    (2, "Action Surge"),
+                    (3, "Martial Archetype"),
+                    (4, "Ability Score Improvement"),
+                    (5, "Extra Attack"),
+                    (7, "Martial Archetype feature"),
+                ]),
+                multiclass: Some(Multiclass {
+                    requires: vec![ScoreRequirement {
+                        any_of: vec![Ability::Strength, Ability::Dexterity],
+                        minimum: 13,
+                    }],
+                    armor: vec!["light armor".to_owned(), "shields".to_owned()],
+                    weapons: vec!["simple weapons".to_owned()],
+                    ..Multiclass::default()
+                }),
             }),
         ),
         entry(
@@ -352,15 +368,34 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     cantrips: Vec::new(),
                     spells: Vec::new(),
                 }),
-                features: features(&[(1, "Spellcasting"), (1, "Arcane Recovery")]),
+                features: features(&[
+                    (1, "Spellcasting"),
+                    (1, "Arcane Recovery"),
+                    (2, "Arcane Tradition"),
+                    (4, "Ability Score Improvement"),
+                    (6, "Arcane Tradition feature"),
+                ]),
+                multiclass: Some(Multiclass {
+                    requires: vec![ScoreRequirement {
+                        any_of: vec![Ability::Intelligence],
+                        minimum: 13,
+                    }],
+                    ..Multiclass::default()
+                }),
             }),
         ),
         entry(
             ContentKind::Subclass,
             "champion",
             "Champion",
-            "The archetypal Champion focuses on raw physical power.",
-            ContentData::Text,
+            "The archetypal Champion focuses on raw physical power.\n\n\
+             ##### Improved Critical\n\nBeginning at 3rd level, you score a critical hit on a \
+             roll of 19 or 20.\n\n\
+             ##### Remarkable Athlete\n\nStarting at 7th level, you jump farther.",
+            ContentData::Subclass(SubclassData {
+                class: "Fighter".to_owned(),
+                features: features(&[(3, "Improved Critical"), (7, "Remarkable Athlete")]),
+            }),
         ),
         entry(
             ContentKind::Race,

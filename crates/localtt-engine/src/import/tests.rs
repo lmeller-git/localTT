@@ -183,7 +183,7 @@ fn classes_are_linked_and_a_missing_level_is_asked_for() {
     assert_eq!(fighter.class, class("test:class/fighter", "Fighter"));
     assert_eq!(
         fighter.subclass,
-        Some(RefOrText::Text("champion".to_owned()))
+        Some(class("test:subclass/champion", "Champion"))
     );
     assert_eq!((fighter.level, gunslinger.level), (3, 2));
     assert_eq!(gunslinger.class, RefOrText::Text("Gunslinger".to_owned()));

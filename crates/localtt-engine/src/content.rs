@@ -142,8 +142,9 @@ pub enum ContentData {
     Feature(FeatureData),
     /// A class.
     Class(ClassData),
-    /// Text-only content: conditions, rules, subclasses, races, backgrounds,
-    /// feats.
+    /// A subclass.
+    Subclass(SubclassData),
+    /// Text-only content: conditions, rules, races, backgrounds, feats.
     Text,
 }
 
@@ -198,6 +199,48 @@ pub struct ClassData {
     /// What each level brings, in level order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<ClassFeature>,
+    /// Taking the class as a further one; `None` when the source does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multiclass: Option<Multiclass>,
+}
+
+/// The parts of a subclass the rules compute with.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubclassData {
+    /// The name of the class it belongs to.
+    pub class: String,
+    /// What each class level brings, in level order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<ClassFeature>,
+}
+
+/// What it takes to add a class to another one, and what it then gives.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Multiclass {
+    /// The scores to have; all of them count.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<ScoreRequirement>,
+    /// Armor proficiencies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub armor: Vec<String>,
+    /// Weapon proficiencies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weapons: Vec<String>,
+    /// Tool proficiencies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<String>,
+    /// The skills to choose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<SkillChoice>,
+}
+
+/// An ability score that has to be reached.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScoreRequirement {
+    /// The abilities of which one has to reach it.
+    pub any_of: Vec<Ability>,
+    /// The lowest score that will do.
+    pub minimum: u8,
 }
 
 /// A choice of skill proficiencies.
@@ -422,7 +465,7 @@ impl ReferenceSource for EmptyReference {
 const SAME_NAME_HITS: usize = 32;
 
 /// Materializes the entries a statblock's derivation reads: one per item
-/// reference and one per class line.
+/// reference, and the class and subclass of each class line.
 ///
 /// This is the content-resolution step of derivation, shared by the command
 /// handlers and the read services. A missing entry is omitted, because
@@ -445,22 +488,37 @@ pub(crate) fn materialize_content(
         }
     }
     for line in &entity.body.levels {
-        let id = match &line.class {
-            RefOrText::Ref(class) => Some(class.id.clone()),
-            RefOrText::Text(name) => class_named(name, reference).map_err(EngineError::Content)?,
-        };
-        let Some(id) = id else { continue };
-        if let Some(resolved) = reference.get(&id).map_err(EngineError::Content)? {
-            content.insert(id, resolved);
+        let class = Some((ContentKind::Class, &line.class));
+        let subclass = line
+            .subclass
+            .as_ref()
+            .map(|subclass| (ContentKind::Subclass, subclass));
+        for (kind, named) in class.into_iter().chain(subclass) {
+            if let Some((id, entry)) =
+                linked_or_named(kind, named, reference).map_err(EngineError::Content)?
+            {
+                content.insert(id, entry);
+            }
         }
     }
     Ok(content)
 }
 
-/// The class a typed name stands for: the best-ranked one with exactly that
-/// name, ignoring case and surrounding space.
-fn class_named(name: &str, reference: &dyn ReferenceSource) -> Result<Option<RefId>, ContentFault> {
-    Ok(entry_named(ContentKind::Class, name, reference)?.map(|entry| entry.id))
+/// The entry a box stands for: the linked one, or for a typed name the
+/// best-ranked one with exactly that name, ignoring case and surrounding space.
+fn linked_or_named(
+    kind: ContentKind,
+    named: &RefOrText,
+    reference: &dyn ReferenceSource,
+) -> Result<Option<(RefId, ContentEntry)>, ContentFault> {
+    let id = match named {
+        RefOrText::Ref(link) => link.id.clone(),
+        RefOrText::Text(name) => match entry_named(kind, name, reference)? {
+            Some(entry) => entry.id,
+            None => return Ok(None),
+        },
+    };
+    Ok(reference.get(&id)?.map(|entry| (id, entry)))
 }
 
 /// The best-ranked entry of `kind` with exactly this name, ignoring case and
@@ -538,6 +596,7 @@ pub(crate) mod test_classes {
             let text = query.text.to_lowercase();
             Ok(entries()
                 .into_values()
+                .filter(|entry| query.kinds.is_empty() || query.kinds.contains(&entry.kind))
                 .filter(|entry| entry.name.to_lowercase().starts_with(&text))
                 .map(|entry| ContentSummary {
                     id: entry.id,
@@ -564,11 +623,29 @@ pub(crate) mod test_classes {
             ("Fighter", 10, None),
         ]
         .into_iter()
-        .map(|(name, hit_die, progression)| {
-            let entry = class(name, hit_die, progression);
-            (entry.id.clone(), entry)
-        })
+        .map(|(name, hit_die, progression)| class(name, hit_die, progression))
+        .chain([subclass()])
+        .map(|entry| (entry.id.clone(), entry))
         .collect()
+    }
+
+    /// The one subclass, of the fighter.
+    fn subclass() -> ContentEntry {
+        ContentEntry {
+            id: RefId::parse("test:subclass/champion").expect("a literal reference"),
+            kind: ContentKind::Subclass,
+            data: ContentData::Subclass(SubclassData {
+                class: "Fighter".to_owned(),
+                features: [(3, "Improved Critical"), (7, "Remarkable Athlete")]
+                    .map(|(level, name)| ClassFeature {
+                        level,
+                        name: name.to_owned(),
+                        kind: ClassFeatureKind::Feature,
+                    })
+                    .into(),
+            }),
+            ..class("Champion", 10, None)
+        }
     }
 
     /// The fighter and the ranger share a feature, as in the real tables.
@@ -619,6 +696,7 @@ pub(crate) mod test_classes {
                     spells: Vec::new(),
                 }),
                 features: features(name),
+                multiclass: None,
             }),
             provenance: Provenance {
                 namespace: Namespace::parse("test").expect("a literal namespace"),

@@ -7,6 +7,7 @@ use localtt_core::types::{
     Ability,
     CasterProgression,
     ChallengeRating,
+    ClassLevel,
     Formula,
     Profile,
     RefId,
@@ -18,7 +19,7 @@ use localtt_core::types::{
 
 use super::PactSlots;
 use crate::{
-    content::{ClassData, ContentData, ContentEntry, ContentKind},
+    content::{ClassData, ContentData, ContentEntry, ContentKind, SubclassData},
     error::{Warning, WarningCode},
 };
 
@@ -186,6 +187,24 @@ pub(super) fn class_data<'a>(
             class_name(class)
         ),
     ))
+}
+
+/// The subclass data a class line stands for, found as [`class_data`] finds the
+/// class. A subclass without data is common and no reason to warn.
+pub(super) fn subclass_data<'a>(
+    line: &ClassLevel,
+    content: &'a BTreeMap<RefId, ContentEntry>,
+) -> Option<(&'a RefId, &'a SubclassData)> {
+    let (id, entry) = match line.subclass.as_ref()? {
+        RefOrText::Ref(link) => content.get_key_value(&link.id)?,
+        RefOrText::Text(name) => content.iter().find(|(_, entry)| {
+            entry.kind == ContentKind::Subclass && entry.name.eq_ignore_ascii_case(name.trim())
+        })?,
+    };
+    match &entry.data {
+        ContentData::Subclass(data) => Some((id, data)),
+        _ => None,
+    }
 }
 
 /// Levels in classes that grant spell slots.
