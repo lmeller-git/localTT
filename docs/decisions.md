@@ -1450,8 +1450,10 @@ Design and rationale: the approved content design; the as-built pipeline is in
   tried and dropped, because editing the sheet does that. Points and a feat exclude each
   other in the form, although some feats bring one point; the engine takes both. Cantrips
   and spells are separate counts. Another class can always be picked and names the scores
-  it asks for. The form is in the expanded view, because the app does the bookkeeping; in
-  the simple view Edit does the same by hand, as on paper. -- Proposed (2026-12-27).
+  it asks for: rules are warnings here and never a reason to refuse, because the table
+  decides. The form is only in the expanded view, because the app does the bookkeeping; in
+  the simple view Edit does the same by hand, as on paper. A choice that was left open is
+  not listed on the sheet afterwards; "Check this sheet" finds it. -- Accepted (2026-12-27).
 - **ENG-83: a level-up is one command, and its preview is the same calculation.** --
   Editing the class level already moved features and trackers, but hit points, scores and
   choices were separate edits, each with a chance to forget one. One command adds all of

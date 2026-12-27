@@ -8,9 +8,7 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Try the level-up screen at a table** (`ARCH-45`). Open: whether it belongs in the
-   simple view, and whether choices that were left open should stay listed on the sheet.
-2. **Rework creating a character** on the same choices. A new character is a first level:
+1. **Rework creating a character** on the same choices. A new character is a first level:
    skills from the list of the class, cantrips and spells by pool, a fighting style, with
    the background before it. `level_up` already plans a first level, so the form should
    ask with the steps of the level-up screen (`app/level_choices.rs`).
