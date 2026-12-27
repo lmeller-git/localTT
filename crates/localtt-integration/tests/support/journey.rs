@@ -48,9 +48,26 @@ impl Journey {
         Self::with_server(name, server).await
     }
 
+    /// As [`Self::start`], in a window as narrow as a phone.
+    pub(crate) async fn start_phone(name: &'static str, campaign: &str) -> anyhow::Result<Self> {
+        let server = TestServer::start(campaign)
+            .await
+            .with_context(|| format!("starting the {campaign} server"))?;
+        let browser = Browser::launch_phone(server.base_url()).await;
+        Self::with_browser(name, server, browser).await
+    }
+
     async fn with_server(name: &'static str, server: TestServer) -> anyhow::Result<Self> {
-        let mut server = server;
-        let browser = match Browser::launch(server.base_url()).await {
+        let browser = Browser::launch(server.base_url()).await;
+        Self::with_browser(name, server, browser).await
+    }
+
+    async fn with_browser(
+        name: &'static str,
+        mut server: TestServer,
+        browser: anyhow::Result<Browser>,
+    ) -> anyhow::Result<Self> {
+        let browser = match browser {
             Ok(browser) => browser,
             Err(error) => {
                 let _ = server.shutdown().await;

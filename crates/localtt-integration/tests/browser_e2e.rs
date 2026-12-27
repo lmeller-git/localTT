@@ -56,6 +56,16 @@ async fn browser_screens_follow_the_address() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_fits_a_phone_and_names_its_controls() {
+    let mut journey = Journey::start_phone("browser-phone", "Browser Phone")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = phone(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_handout_give() {
     let mut journey = Journey::start("browser-handout", "Browser Handout")
         .await
@@ -380,6 +390,86 @@ async fn session_smoke(journey: &mut Journey) -> anyhow::Result<()> {
         )
         .await
         .context("the debug ring records errors")?;
+    Ok(())
+}
+
+/// Opens every screen on a phone and collects what does not fit or has no name.
+async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
+    let browser = journey.browser();
+    let mut found = Vec::new();
+    let mut check = async |place: &str| {
+        // What is folded away counts too.
+        browser
+            .wait_js(
+                "window.unfolded = [...document.querySelectorAll('details:not([open])')]; \
+                 window.unfolded.forEach((fold) => { fold.open = true; }); return true;",
+            )
+            .await?;
+        let problems = browser.audit().await?;
+        browser
+            .wait_js("window.unfolded.forEach((fold) => { fold.open = false; }); return true;")
+            .await?;
+        found.extend(
+            problems
+                .into_iter()
+                .map(|problem| format!("{place}: {problem}")),
+        );
+        anyhow::Ok(())
+    };
+    browser.wait_for("[data-testid='token-input']").await?;
+    check("login").await?;
+    browser.enter_campaign(journey.server().token()).await?;
+    check("empty overview").await?;
+    browser.click_menu("menu-new-button").await?;
+    check("the list of new things").await?;
+    browser.click("[data-testid='popover-close']").await?;
+
+    let hero = Character::new("Aria of the Very Long Name")
+        .class("Wizard")
+        .level(5)
+        .max_hp(27)
+        .abilities("8,14,14,18,12,10");
+    flows::create_character(browser, &hero).await?;
+    check("a sheet").await?;
+    browser.click("[data-testid='edit-button']").await?;
+    check("editing a sheet").await?;
+    browser.click("[data-testid='edit-cancel']").await?;
+    browser.show_detail("simple").await?;
+    check("a sheet in the simple view").await?;
+    browser.show_detail("expanded").await?;
+    browser.click("[data-testid='detail-close']").await?;
+
+    browser
+        .click("[data-testid='battle-setup'] summary")
+        .await?;
+    flows::add_goblins_to_battle(browser, "2").await?;
+    browser
+        .click("[data-testid='battle-setup'] summary")
+        .await?;
+    browser.click("[data-testid='initiative-advance']").await?;
+    browser.wait_idle().await?;
+    check("a battle").await?;
+    browser.click("[data-testid='initiative-select']").await?;
+    check("a selection").await?;
+
+    browser.click("[data-testid='clock']").await?;
+    check("the clock").await?;
+    browser.click("[data-testid='popover-close']").await?;
+    browser.click("[data-testid='dice-button']").await?;
+    check("the dice").await?;
+    browser.click("[data-testid='popover-close']").await?;
+    for screen in ["reference", "papers", "log"] {
+        flows::show_screen(browser, screen).await?;
+        check(screen).await?;
+    }
+    flows::create_page(browser, "Letter", "A".repeat(80).as_str(), true).await?;
+    check("a page").await?;
+    for form in ["new-character", "new-creature", "new-item"] {
+        flows::open_new(browser, form).await?;
+        check(form).await?;
+        browser.click("[data-testid='popover-close']").await?;
+    }
+    ensure!(found.is_empty(), "{}", found.join("\n"));
     Ok(())
 }
 

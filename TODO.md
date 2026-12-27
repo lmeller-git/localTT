@@ -26,5 +26,4 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 | Write a character into the printed sheet as a PDF | someone wants to print one |
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |
 | QR codes for join links | players join on phones; links are enough on tablets and laptops |
-| Browser tests for accessibility and narrow layouts | the steps above settle the layout |
 | Remove the TUI | it gets in the way of a change (`ARCH-41`) |

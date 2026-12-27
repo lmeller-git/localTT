@@ -17,22 +17,68 @@ use fantoccini::{
     wd::Capabilities,
 };
 use serde_json::json;
+use tempfile::TempDir;
 use tokio::time::sleep;
 
 use super::artifact_root;
 
 const ELEMENT_TIMEOUT: Duration = Duration::from_secs(15);
+/// The width of a small phone in CSS pixels.
+const PHONE_WIDTH: u32 = 360;
 const WAIT_PERIOD: Duration = Duration::from_millis(100);
 
 /// A browser session and the geckodriver process that owns it.
 pub(crate) struct Browser {
     client: Option<Client>,
     driver: Option<Child>,
+    /// Lives as long as the browser that writes into it.
+    profile: Option<TempDir>,
 }
 
 impl Browser {
     /// Starts geckodriver and opens `base_url` in headless Firefox.
     pub(crate) async fn launch(base_url: &str) -> anyhow::Result<Self> {
+        Self::launch_with(base_url, json!({"args": ["-headless"]})).await
+    }
+
+    /// As [`Self::launch`], as narrow as a phone.
+    ///
+    /// The toolbars of Firefox keep a window from getting narrower than 500
+    /// pixels, so a profile takes their width away.
+    pub(crate) async fn launch_phone(base_url: &str) -> anyhow::Result<Self> {
+        let profile = tempfile::tempdir().context("creating a browser profile")?;
+        let chrome = profile.path().join("chrome");
+        fs::create_dir_all(&chrome).context("creating the browser styles")?;
+        fs::write(
+            chrome.join("userChrome.css"),
+            "* { min-width: 0 !important; }",
+        )
+        .context("writing the browser styles")?;
+        let options = json!({
+            "args": ["-headless", "-profile", profile.path()],
+            "prefs": {"toolkit.legacyUserProfileCustomizations.stylesheets": true},
+        });
+        let mut browser = Self::launch_with(base_url, options).await?;
+        browser.profile = Some(profile);
+        if let Err(error) = browser.narrow_to_phone().await {
+            // Dropping stops the driver only, which leaves Firefox behind.
+            let _ = browser.shutdown().await;
+            return Err(error);
+        }
+        Ok(browser)
+    }
+
+    async fn narrow_to_phone(&self) -> anyhow::Result<()> {
+        self.set_window_size(PHONE_WIDTH, 800).await?;
+        let (width, _) = self.viewport_size().await?;
+        ensure!(
+            width == PHONE_WIDTH,
+            "the window is {width} pixels wide, not {PHONE_WIDTH}"
+        );
+        Ok(())
+    }
+
+    async fn launch_with(base_url: &str, options: serde_json::Value) -> anyhow::Result<Self> {
         let port = free_port().context("reserving a geckodriver port")?;
         let mut driver = spawn_driver(port).context("starting geckodriver")?;
         if let Err(error) = wait_for_driver(port, &mut driver).await {
@@ -43,10 +89,7 @@ impl Browser {
 
         let mut capabilities = Capabilities::new();
         capabilities.insert("browserName".to_owned(), json!("firefox"));
-        capabilities.insert(
-            "moz:firefoxOptions".to_owned(),
-            json!({"args": ["-headless"]}),
-        );
+        capabilities.insert("moz:firefoxOptions".to_owned(), options);
 
         let mut builder = ClientBuilder::native();
         builder.capabilities(capabilities);
@@ -68,6 +111,7 @@ impl Browser {
         Ok(Self {
             client: Some(client),
             driver: Some(driver),
+            profile: None,
         })
     }
 
@@ -372,8 +416,14 @@ impl Browser {
         let deadline = Instant::now() + ELEMENT_TIMEOUT;
         loop {
             let element = self.wait_element(css).await?;
-            match element.click().await {
-                Ok(()) => return Ok(()),
+            // A click on a greyed out control is lost without an error.
+            let clicked = match element.is_enabled().await {
+                Ok(true) => element.click().await.map(|()| true),
+                other => other,
+            };
+            match clicked {
+                Ok(true) => return Ok(()),
+                Ok(false) => {}
                 Err(CmdError::Standard(error))
                     if error.error == ErrorStatus::StaleElementReference => {}
                 Err(error) => return Err(error.into()),
@@ -500,6 +550,17 @@ impl Browser {
             );
             sleep(WAIT_PERIOD).await;
         }
+    }
+
+    /// Lists what is wrong with the page as it is shown: sideways scrolling,
+    /// controls and pictures without a name, and ids that do not match.
+    pub(crate) async fn audit(&self) -> anyhow::Result<Vec<String>> {
+        let found = self
+            .client()
+            .execute(include_str!("audit.js"), Vec::new())
+            .await
+            .context("checking the page")?;
+        serde_json::from_value(found).context("the check answers with a list of problems")
     }
 
     /// Reads an input's current `value` property.

@@ -92,6 +92,7 @@ pub(super) fn ItemFields(state: RwSignal<AppState>, draft: RwSignal<ItemDraft>) 
                 name="query"
                 data-testid="item-search"
                 placeholder="Search items"
+                aria-label="Search items"
                 prop:value=move || draft.with(|draft| draft.query.clone())
                 on:input=move |event| draft.update(|draft| draft.query = event_target_value(&event))
                 on:keydown=move |event| {

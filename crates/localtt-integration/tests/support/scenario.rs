@@ -141,6 +141,8 @@ pub(crate) struct Scenario {
     name: String,
     output: PathBuf,
     captures: Vec<Capture>,
+    /// What [`Browser::audit`] found on the captured pages.
+    problems: Vec<String>,
     error: Option<String>,
 }
 
@@ -161,6 +163,7 @@ impl Scenario {
             name: name.to_owned(),
             output,
             captures: Vec::new(),
+            problems: Vec::new(),
             error: None,
         })
     }
@@ -186,6 +189,11 @@ impl Scenario {
     ) -> anyhow::Result<()> {
         self.capture_with_focus(browser, label, viewport, Some(focus))
             .await
+    }
+
+    /// What was wrong with the captured pages, one line per problem.
+    pub(crate) fn problems(&self) -> &[String] {
+        &self.problems
     }
 
     /// Records why the scenario stopped early; included in the report.
@@ -228,6 +236,13 @@ impl Scenario {
 
         let actual = browser.viewport_size().await?;
         let state = UiState::read(browser).await?;
+        let problems = browser.audit().await?;
+        let size = viewport.name;
+        self.problems.extend(
+            problems
+                .iter()
+                .map(|found| format!("{label} ({size}): {found}")),
+        );
         let pixels = browser.screenshot().await?;
         let index = self.captures.len() + 1;
         let screenshot = format!("{index:02}-{label}-{}.png", viewport.name);
