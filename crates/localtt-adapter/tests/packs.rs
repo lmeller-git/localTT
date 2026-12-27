@@ -27,6 +27,7 @@ use localtt_engine::content::{
     ContentEntry,
     ReferenceSource,
     SearchQuery,
+    TrainingKind,
 };
 use tempfile::TempDir;
 
@@ -163,6 +164,9 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
     assert_eq!(multiclass.requires[0].any_of, [Ability::Dexterity]);
     assert_eq!(multiclass.requires[0].minimum, 13);
     assert_eq!(multiclass.weapons, ["firearms"]);
+    assert_eq!(class.training.tools, ["tinker's tools"]);
+    assert_eq!(class.equipment.len(), 3);
+    assert_eq!(class.equipment[0].options[0].items[1].count, 20);
     let casting = class.spellcasting.expect("it casts");
     assert!(casting.cantrips.is_empty());
     assert_eq!(casting.spells[..5], [0, 2, 3, 3, 4]);
@@ -176,6 +180,7 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
         panic!("a subclass with data");
     };
     assert_eq!(order.class, "Gunslinger");
+    assert_eq!(order.hit_points, 1);
     let gained: Vec<_> = order
         .features
         .iter()
@@ -218,6 +223,82 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
         hits(&source, "ring of protection"),
         ["pack.home:item/ring-of-protection"]
     );
+}
+
+#[test]
+fn a_pack_can_bring_races_backgrounds_and_feats() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples");
+    let source = load(&examples).source;
+
+    let ContentData::Race(race) = get(&source, "pack.home:race/ridge-dwarf")
+        .expect("the race")
+        .data
+    else {
+        panic!("a race with data");
+    };
+    assert_eq!(race.of.as_deref(), Some("Dwarf"));
+    assert_eq!(race.abilities.get(&Ability::Dexterity), Some(&1));
+    assert_eq!(race.hit_points, 1);
+    assert_eq!(race.traits, ["Sure Footing", "Clan Mark"]);
+    assert_eq!(race.options[0].from, ["Eagle", "Goat"]);
+    assert_eq!(race.cantrips[0].class.as_deref(), Some("Druid"));
+    assert_eq!(race.training.weapons, ["slings"]);
+    assert_eq!(race.training.choices[0].kind, TrainingKind::Language);
+    assert_eq!(race.training.choices[0].choose, 1);
+
+    let ContentData::Background(background) = get(&source, "pack.home:background/ferry-keeper")
+        .expect("the background")
+        .data
+    else {
+        panic!("a background with data");
+    };
+    assert_eq!(background.feature, "Known at Every Landing");
+    assert_eq!(background.coins.gp, 12);
+    assert_eq!(background.training.skills.len(), 2);
+    assert_eq!(background.characteristics.flaws.len(), 1);
+    let [fixed, choice] = &background.equipment[..] else {
+        panic!("two lines, got {:?}", background.equipment);
+    };
+    let items = &fixed.options[0].items;
+    assert_eq!(items.len(), 3);
+    assert_eq!((items[2].name.as_str(), items[2].count), ("sacks", 2));
+    assert_eq!(choice.options.len(), 2);
+    assert!(choice.options[1].items[0].any);
+
+    let feat = get(&source, "pack.home:feat/steady-hands").expect("the feat");
+    assert_eq!(feat.data, ContentData::Text);
+    assert_eq!(feat.name, "Steady Hands");
+}
+
+#[test]
+fn a_mistake_in_a_race_or_background_is_reported() {
+    for (file, facts, expected) in [
+        ("races/a.md", "abilities = { luck = 1 }", "luck"),
+        ("races/a.md", "choices = { Mark = [] }", "Mark"),
+        (
+            "races/a.md",
+            "cantrips = [{ ability = \"wis\" }]",
+            "cantrips",
+        ),
+        ("races/a.md", "size = \"roomy\"", "roomy"),
+        ("backgrounds/a.md", "coins = \"rich\"", "coins"),
+        ("backgrounds/a.md", "equipment = [[]]", "no options"),
+        (
+            "backgrounds/a.md",
+            "equipment = [[\"0 sacks\"]]",
+            "equipment",
+        ),
+        ("backgrounds/a.md", "training = { luck = 1 }", "luck"),
+        ("feats/a.md", "level = 4", "level"),
+    ] {
+        let text = format!("+++\nname = \"Thing\"\n{facts}\n+++\n");
+        let path = format!("pack.home/{file}");
+        let root = user_root(&[("pack.home/pack.toml", "name = \"Home\"\n"), (&path, &text)]);
+        let skipped = load(root.path()).skipped;
+        assert_eq!(skipped.len(), 1, "{facts}");
+        let message = skipped[0].fault.to_string();
+        assert!(message.contains(expected), "{facts}: {message}");
+    }
 }
 
 #[test]

@@ -1,6 +1,7 @@
 +++
 name = "Deadeye"
 class = "Gunslinger"
+hit_points = 1
 
 [features]
 3 = ["Steady Aim"]

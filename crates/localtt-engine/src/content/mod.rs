@@ -30,8 +30,21 @@ use thiserror::Error;
 
 use crate::error::EngineError;
 
+mod origins;
 mod supplies;
 
+pub use origins::{
+    BackgroundData,
+    Characteristics,
+    EquipmentLine,
+    EquipmentOption,
+    RaceCantrip,
+    RaceData,
+    Training,
+    TrainingChoice,
+    TrainingKind,
+    TraitOptions,
+};
 pub use supplies::{ItemFacts, ItemSummary, Supply, item_named, item_words, singular};
 
 /// Closed set of reference kinds (the `<kind>` segment of a `RefId`).
@@ -151,7 +164,12 @@ pub enum ContentData {
     Class(ClassData),
     /// A subclass.
     Subclass(SubclassData),
-    /// Text-only content: conditions, rules, races, backgrounds, feats.
+    /// A race or subrace.
+    Race(RaceData),
+    /// A background.
+    Background(BackgroundData),
+    /// Text-only content: conditions, rules and feats, and whatever its source
+    /// has no numbers for.
     Text,
 }
 
@@ -232,6 +250,13 @@ pub struct ClassData {
     /// Taking the class as a further one; `None` when the source does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiclass: Option<Multiclass>,
+    /// What the class is proficient in as the first one, besides saves and
+    /// skills.
+    #[serde(default, skip_serializing_if = "Training::is_empty")]
+    pub training: Training,
+    /// The starting equipment, a line for each choice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub equipment: Vec<EquipmentLine>,
 }
 
 /// The parts of a subclass the rules compute with.
@@ -252,6 +277,20 @@ pub struct SubclassData {
     /// Names of spells that count as being on the list of the class.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spell_list: Vec<String>,
+    /// What somebody becomes proficient in who takes it.
+    #[serde(default, skip_serializing_if = "Training::is_empty")]
+    pub training: Training,
+    /// Hit points added at every level of the class.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hit_points: u8,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference to skip_serializing_if"
+)]
+const fn is_zero(value: &u8) -> bool {
+    *value == 0
 }
 
 /// Something a class or subclass lets the player choose, such as a fighting
@@ -1009,6 +1048,8 @@ pub(crate) mod test_classes {
                 choices: Vec::new(),
                 spells: Vec::new(),
                 spell_list: Vec::new(),
+                training: Training::default(),
+                hit_points: 0,
             }),
             ..class("Champion", 10, None)
         }
@@ -1102,6 +1143,8 @@ pub(crate) mod test_classes {
                 features: features(name),
                 choices: Vec::new(),
                 multiclass: multiclass(name),
+                training: Training::default(),
+                equipment: Vec::new(),
             }),
             provenance: Provenance {
                 namespace: Namespace::parse("test").expect("a literal namespace"),

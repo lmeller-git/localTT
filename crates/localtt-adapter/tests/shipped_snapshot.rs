@@ -37,6 +37,8 @@ use localtt_engine::{
         ClassData,
         ClassFeatureKind,
         ContentData,
+        ContentKind,
+        EquipmentLine,
         MonsterData,
         ReferenceSource,
         SubclassData,
@@ -731,4 +733,96 @@ fn the_shipped_gear_has_a_price_and_a_weight() {
     assert_eq!(rope.weight_oz, Some(160));
     assert_eq!(rope.value.map(|value| value.gp), Some(1));
     assert!(rope.description.contains("2 hit points"));
+}
+
+/// Every line of starting equipment that a class or background offers.
+fn equipment(source: &IndexedSources) -> Vec<(String, Vec<EquipmentLine>)> {
+    let mut found = Vec::new();
+    for kind in [ContentKind::Class, ContentKind::Background] {
+        for summary in source.list(kind).expect("the source works") {
+            let entry = source.get(&summary.id).expect("a lookup").expect("it is");
+            let lines = match entry.data {
+                ContentData::Class(data) => data.equipment,
+                ContentData::Background(data) => data.equipment,
+                other => panic!("{} has data, got {other:?}", summary.name),
+            };
+            found.push((summary.name, lines));
+        }
+    }
+    found
+}
+
+#[test]
+fn every_class_starts_with_equipment_that_is_known() {
+    let source = shipped();
+    let items = source.items().expect("the source works");
+    let lines = equipment(&source);
+    assert_eq!(lines.len(), 13);
+
+    let mut unknown = Vec::new();
+    for (name, lines) in &lines {
+        assert!(lines.len() >= 2, "{name} has {} lines", lines.len());
+        for supply in lines
+            .iter()
+            .flat_map(|line| &line.options)
+            .flat_map(|option| &option.items)
+        {
+            let known = if supply.any {
+                items.iter().any(|item| item.is_any(&supply.name))
+            } else {
+                item_named(&items, &supply.name).is_some()
+            };
+            if !known {
+                unknown.push(supply.name.as_str());
+            }
+        }
+    }
+    assert_eq!(unknown, ["Prayer wheel", "Stick of incense", "Vestments"]);
+}
+
+#[test]
+fn every_class_says_what_it_is_trained_in() {
+    let source = shipped();
+    let training = |name: &str| class_payload(&source, name).training;
+
+    for class in source.list(ContentKind::Class).expect("the source works") {
+        let training = class_payload(&source, &class.id.to_string()).training;
+        assert!(!training.weapons.is_empty(), "{}", class.name);
+    }
+    let monk = training("srd2014:class/monk");
+    assert_eq!(
+        monk.choices[0].from,
+        ["artisan's tools", "musical instrument"]
+    );
+    assert_eq!(training("srd2014:class/rogue").languages, ["Thieves' Cant"]);
+    let life = subclass_payload(&source, "srd2014:subclass/life-domain");
+    assert_eq!(life.training.armor, ["heavy armor"]);
+    let dragon = subclass_payload(&source, "srd2014:subclass/draconic-bloodline");
+    assert_eq!(dragon.hit_points, 1);
+}
+
+#[test]
+fn every_race_has_scores_languages_and_traits_with_a_text() {
+    let source = shipped();
+    let races = source.list(ContentKind::Race).expect("the source works");
+    assert_eq!(races.len(), 13);
+
+    for summary in &races {
+        let entry = source.get(&summary.id).expect("a lookup").expect("it is");
+        let ContentData::Race(race) = entry.data else {
+            panic!("{} has data", summary.name);
+        };
+        assert!(!race.abilities.is_empty(), "{}", summary.name);
+        for name in &race.traits {
+            let heading = format!("### {name}\n");
+            assert!(entry.description.contains(&heading), "{name}");
+        }
+        match &race.of {
+            Some(parent) => assert!(races.iter().any(|race| race.name == *parent)),
+            None => {
+                assert!(race.size.is_some() && race.speed_ft.is_some());
+                assert_eq!(race.training.languages[0], "Common", "{}", summary.name);
+            }
+        }
+    }
 }

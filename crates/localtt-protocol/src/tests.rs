@@ -94,6 +94,7 @@ use localtt_engine::{
         SpellData,
         SubclassData,
         SubclassSpells,
+        Training,
     },
     error::{ElementRef, EngineError, Warning, WarningCode},
     ports::store::StoreFault,
@@ -2823,6 +2824,8 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
                     from: Vec::new(),
                 }),
             }),
+            training: Training::default(),
+            equipment: Vec::new(),
         }),
         ContentData::Class(ClassData {
             hit_die: 12,
@@ -2832,6 +2835,8 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
             features: Vec::new(),
             choices: Vec::new(),
             multiclass: None,
+            training: Training::default(),
+            equipment: Vec::new(),
         }),
         ContentData::Subclass(SubclassData {
             class: "Fighter".to_owned(),
@@ -2847,6 +2852,8 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
                 option: Some("Arctic".to_owned()),
             }],
             spell_list: vec!["Command".to_owned()],
+            training: Training::default(),
+            hit_points: 0,
         }),
         ContentData::Text,
     ];

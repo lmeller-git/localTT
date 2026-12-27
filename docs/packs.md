@@ -1,7 +1,7 @@
 # Homebrew packs
 
-A pack adds your own classes, subclasses and items beside the SRD, or puts them in its place. It is a
-folder of text files in `<data>/reference`. The folder's name is its namespace, such as
+A pack adds your own classes, subclasses, races, backgrounds, feats and items beside the SRD,
+or puts them in its place. It is a folder of text files in `<data>/reference`. The folder's name is its namespace, such as
 `pack.home`. The files are read when the server starts, so restart it after a change.
 
 [`examples/pack.home`](examples/pack.home) is a working pack to copy.
@@ -11,6 +11,9 @@ pack.home/
 ├── pack.toml                    # who made it
 ├── classes/gunslinger.md        # becomes pack.home:class/gunslinger
 ├── subclasses/deadeye.md        # becomes pack.home:subclass/deadeye
+├── races/ridge-dwarf.md         # becomes pack.home:race/ridge-dwarf
+├── backgrounds/ferry-keeper.md  # becomes pack.home:background/ferry-keeper
+├── feats/steady-hands.md        # becomes pack.home:feat/steady-hands
 └── items/ring-of-protection.md  # becomes pack.home:item/ring-of-protection
 ```
 
@@ -19,8 +22,8 @@ pack.home/
   and dashes; a `README.md` is ignored.
 - The facts the app computes with are TOML between two `+++` lines. Everything below is the
   description, in Markdown.
-- Only `name` is required, and `class` for a subclass. A class or item without the rest is
-  text you can look up.
+- Only `name` is required, and `class` for a subclass. An entry without the rest is text you
+  can look up. A feat never has more: write what it asks for into the text.
 - A file with a mistake is left out, and the server says at startup which file and why. The
   rest of the pack still loads.
 
@@ -40,6 +43,18 @@ pack.home/
 | `spells` | subclass | spells that are always prepared, by class level, such as `{ 3 = ["Bless"] }` |
 | `spell_list` | subclass | names of spells that count as being on the list of the class |
 | `multiclass` | class | what it takes and gives as a second class (see Multiclassing) |
+| `training` | class, subclass, race, background | proficiencies and languages (see Training) |
+| `equipment` | class, background | what a new character starts with (see Starting equipment) |
+| `coins` | background | the money in the pouch, such as `"15 gp"` |
+| `feature` | background | the name of its feature |
+| `personality`, `ideals`, `bonds`, `flaws` | background | suggestions for these boxes, a list each |
+| `race` | race | the race this is a kind of, such as `"Dwarf"`; everything that one gives counts too |
+| `abilities`, `free_abilities` | race | points on scores, such as `{ dex = 2 }`, and how many other scores the player raises by one |
+| `size`, `speed`, `senses` | race | such as `"small"`, `25` and `"darkvision 60 ft."` |
+| `traits` | race | the names that go onto the sheet; `choices` gives one of them options, such as `"Clan Mark" = ["Eagle", "Goat"]` |
+| `cantrips` | race | each with the `ability` it is cast with, and a `name`, or a `class` whose list the player chooses from |
+| `hit_points` | race, subclass | how many come with every level, on top of the hit die |
+| `feat` | race | `true` when the player also takes a feat |
 | `class` | subclass | the name of its class; every subclass needs it |
 | `kind` | item | `weapon armor shield wondrous gear other` |
 | `attunement` | item | `true` when it needs attunement |
@@ -102,6 +117,43 @@ from = ["Hip Fire", { name = "Long Watch", level = 10, needs = "a rifle" }]
   come from the list of another class. These have no `from`.
 - A subclass that gives one more of a choice of its class uses the same name without `from`.
 - The skills of a new character, the subclass and ability scores have their own fields above.
+
+## Training
+
+What somebody is proficient in, and the languages they speak:
+
+```toml
+[training]
+skills = ["athletics", "insight"]
+armor = ["light armor", "shields"]
+weapons = ["simple weapons", "longswords"]
+tools = ["water vehicles"]
+languages = ["Dwarvish"]
+choose = [{ kind = "tool", from = ["musical instrument", "gaming set"] }, { kind = "language", count = 2 }]
+```
+
+- `choose` is for tools and languages the player picks; `kind` is `tool`, `language` or
+  `tool_or_language`. `from` lists names, and a `group` stands for all its items. Without
+  `from` any will do.
+- `choose_skills` takes a count and a list like the `skills` of a class. A class has its own
+  field for them, and its saves.
+
+## Starting equipment
+
+A list for each choice, with its options. A choice with one option is given to everybody:
+
+```toml
+equipment = [
+    ["chain mail", "leather armor + longbow + 20 arrows"],
+    ["any martial weapon + shield", "2 any martial weapon"],
+    ["explorer's pack"],
+]
+```
+
+- An item is a name with a count before it. A name that the loaded sources know links to that
+  entry; word order, plurals and what is in parentheses do not matter, so `hempen rope` finds
+  "Rope, Hempen (50 feet)". Any other name is written onto the sheet as it is.
+- `any` before a group lets the player pick one of its items.
 
 ## Multiclassing
 

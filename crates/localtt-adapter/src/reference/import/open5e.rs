@@ -64,6 +64,16 @@ use crate::reference::{
         choices::{class_choices, spell_classes, subclass_choices, subclass_spells},
         gear::{Gear, packs, read_gear},
         monster_attacks,
+        origins::{
+            background_data,
+            background_text,
+            class_equipment,
+            class_training,
+            race_data,
+            race_text,
+            subclass_hit_points,
+            subclass_training,
+        },
         supplies::Names,
     },
     measures::{cost, digits, weight_oz},
@@ -163,6 +173,7 @@ impl Importer for Open5eImporter {
                 catalog.gear("sections.json", pack)?;
             }
         }
+        catalog.names = Names::new(&catalog.entries);
 
         for record in &read_records(input, "classes")? {
             catalog.class("classes.json", record)?;
@@ -171,7 +182,7 @@ impl Importer for Open5eImporter {
             catalog.race("races.json", record)?;
         }
         for record in &read_records(input, "backgrounds")? {
-            catalog.text("backgrounds.json", ContentKind::Background, record)?;
+            catalog.background("backgrounds.json", record)?;
         }
         for record in &read_records(input, "feats")? {
             catalog.feat("feats.json", record)?;
@@ -247,6 +258,8 @@ struct Catalog {
     aliases: Vec<(RefId, RefId)>,
     /// The text of the multiclassing rule, whose tables belong to the classes.
     multiclassing: String,
+    /// The items that starting equipment can name.
+    names: Names,
 }
 
 impl Catalog {
@@ -267,6 +280,7 @@ impl Catalog {
             review: BTreeMap::new(),
             aliases: Vec::new(),
             multiclassing: String::new(),
+            names: Names::new(&[]),
         }
     }
 
@@ -554,6 +568,10 @@ impl Catalog {
             })?;
         let mut notes = Vec::new();
         let mut data = class_data(&name, features, &mut notes);
+        if let Some(data) = &mut data {
+            let equipment = optional_text(features, "equipment").unwrap_or_default();
+            data.equipment = class_equipment(&equipment, &self.names);
+        }
         if let Some(data) = &mut data
             && !self.multiclassing.is_empty()
         {
@@ -586,6 +604,8 @@ impl Catalog {
             let name = if misnamed { OATH.to_owned() } else { printed };
             let features = subclass_features(&description, first);
             let choices = subclass_choices(&name, &description);
+            let training = subclass_training(&description);
+            let hit_points = subclass_hit_points(&description);
             let (spells, spell_list) =
                 subclass_spells(&description, |name| self.spell_name(file, name));
             self.push(
@@ -601,6 +621,8 @@ impl Catalog {
                         choices,
                         spells,
                         spell_list,
+                        training,
+                        hit_points,
                     }),
                     item: ItemFacts::default(),
                     notes: Vec::new(),
@@ -622,13 +644,10 @@ impl Catalog {
             file,
             record,
             Mapped {
-                name,
+                name: name.clone(),
                 kind: ContentKind::Race,
-                description: combined_traits(
-                    &text(record, file, "desc")?,
-                    optional_text(record, "traits").as_deref(),
-                ),
-                data: ContentData::Text,
+                description: race_text(&text(record, file, "desc")?, record),
+                data: ContentData::Race(race_data(record, None)),
                 item: ItemFacts::default(),
                 notes: Vec::new(),
             },
@@ -641,11 +660,8 @@ impl Catalog {
                 Mapped {
                     name: text(subtype, file, "name")?,
                     kind: ContentKind::Race,
-                    description: combined_traits(
-                        &text(subtype, file, "desc")?,
-                        optional_text(subtype, "traits").as_deref(),
-                    ),
-                    data: ContentData::Text,
+                    description: race_text(&text(subtype, file, "desc")?, subtype),
+                    data: ContentData::Race(race_data(subtype, Some(&name))),
                     item: ItemFacts::default(),
                     notes: Vec::new(),
                 },
@@ -697,8 +713,24 @@ impl Catalog {
         )
     }
 
-    /// Maps a text-only record: `conditions.json`, `backgrounds.json` or
-    /// `sections.json`.
+    /// Maps one `backgrounds.json` record.
+    fn background(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
+        let data = background_data(record, &self.names);
+        self.push(
+            file,
+            record,
+            Mapped {
+                name: text(record, file, "name")?,
+                kind: ContentKind::Background,
+                description: background_text(record),
+                data: ContentData::Background(data),
+                item: ItemFacts::default(),
+                notes: Vec::new(),
+            },
+        )
+    }
+
+    /// Maps a text-only record: `conditions.json` or `sections.json`.
     fn text(&mut self, file: &str, kind: ContentKind, record: &Value) -> Result<(), ImportError> {
         let name = text(record, file, "name")?;
         self.push(
@@ -944,6 +976,8 @@ fn class_data(class: &str, features: &Value, notes: &mut Vec<String>) -> Option<
             ),
         ),
         multiclass: None,
+        training: class_training(features),
+        equipment: Vec::new(),
     })
 }
 
@@ -1172,7 +1206,7 @@ fn caster_progression(table: &str) -> Option<CasterProgression> {
 }
 
 /// Maps a full ability name, case-insensitively.
-fn ability_named(raw: &str) -> Option<Ability> {
+pub(super) fn ability_named(raw: &str) -> Option<Ability> {
     match raw.to_ascii_lowercase().as_str() {
         "strength" => Some(Ability::Strength),
         "dexterity" => Some(Ability::Dexterity),
@@ -1482,14 +1516,6 @@ fn ordinal_suffix(number: u8) -> &'static str {
     }
 }
 
-/// The `desc` plus `traits`, as two paragraphs.
-fn combined_traits(desc: &str, traits: Option<&str>) -> String {
-    match traits.filter(|traits| !traits.trim().is_empty()) {
-        Some(traits) => format!("{}\n\n{}", desc.trim_end(), traits.trim()),
-        None => desc.trim_end().to_owned(),
-    }
-}
-
 /// Lowercases the first character, for the `Concentration, up to ...` line.
 fn lowercase_first(text: &str) -> String {
     let mut characters = text.chars();
@@ -1556,7 +1582,7 @@ fn text(value: &Value, file: &str, key: &str) -> Result<String, ImportError> {
 }
 
 /// An optional string field; absent and `null` both read as `None`.
-fn optional_text(value: &Value, key: &str) -> Option<String> {
+pub(super) fn optional_text(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 

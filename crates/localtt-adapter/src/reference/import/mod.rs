@@ -16,6 +16,7 @@ mod choices;
 mod gear;
 mod monster_attacks;
 pub mod open5e;
+mod origins;
 mod supplies;
 
 pub use open5e::Open5eImporter;

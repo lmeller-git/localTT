@@ -47,6 +47,7 @@ use localtt_engine::content::{
     SpellData,
     SpellSummary,
     SubclassData,
+    Training,
 };
 
 use crate::reference::{
@@ -384,6 +385,8 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     weapons: vec!["simple weapons".to_owned()],
                     ..Multiclass::default()
                 }),
+                training: Training::default(),
+                equipment: Vec::new(),
             }),
         ),
         entry(
@@ -419,6 +422,8 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     }],
                     ..Multiclass::default()
                 }),
+                training: Training::default(),
+                equipment: Vec::new(),
             }),
         ),
         entry(
@@ -435,6 +440,8 @@ fn catalog_entries() -> Vec<ContentEntry> {
                 choices: Vec::new(),
                 spells: Vec::new(),
                 spell_list: Vec::new(),
+                training: Training::default(),
+                hit_points: 0,
             }),
         ),
         entry(

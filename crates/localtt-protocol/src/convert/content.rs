@@ -122,7 +122,8 @@ impl From<ContentData> for ContentDataDto {
             ContentData::Feature(data) => Self::Feature(data.into()),
             ContentData::Class(data) => Self::Class(data.into()),
             ContentData::Subclass(data) => Self::Subclass(data.into()),
-            ContentData::Text => Self::Text,
+            // The plan for a new character says what these give.
+            ContentData::Race(_) | ContentData::Background(_) | ContentData::Text => Self::Text,
         }
     }
 }
