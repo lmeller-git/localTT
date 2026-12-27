@@ -24,6 +24,9 @@ pub(super) fn PaperLines(
     state: RwSignal<AppState>,
     testid: &'static str,
     lines: Memo<Vec<PaperLine>>,
+    /// Whether the lines hold running text, with links and paragraphs.
+    #[prop(optional)]
+    prose: bool,
 ) -> impl IntoView {
     let line = move |line: PaperLine| {
         let text = match line.link {
@@ -38,12 +41,13 @@ pub(super) fn PaperLines(
                 </button>
             }
             .into_any(),
+            None if prose => typed_text(state, &line.text),
             None => line.text.into_any(),
         };
         view! {
             <div>
                 <dt>{line.label}</dt>
-                <dd class="written">{text}</dd>
+                <dd class="written" class:content-text=prose>{text}</dd>
             </div>
         }
     };

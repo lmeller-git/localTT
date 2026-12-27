@@ -1407,6 +1407,12 @@ Design and rationale: the approved content design; the as-built pipeline is in
   and text handouts are one "Page" form, because they differ only in looks. Rests are
   hidden from players, who experience them as the DM saying so; the engine still accepts
   a player's rest. -- Accepted (2026-12-26).
+- **ARCH-44: text kept in other documents is linked, not imported.** --
+  Backstories and notes often live in a PDF or an online document. The formats cannot be
+  foreseen, and storing uploads needs its own rules for size, secrecy and export. A bare
+  web address in any written text is therefore a link. `file:` addresses are not:
+  browsers refuse to open them from a page. A local file goes next to a pack entry.
+  -- Accepted (2026-12-27).
 - **ARCH-43: a sheet is written on in play, and Edit keeps its layout.** --
   Read-only numbers sat in the same pale boxes as real fields, and the edit form was a
   separate web form above the sheet. Now a box means it can be changed. What moves during

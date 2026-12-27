@@ -1718,7 +1718,8 @@ button.danger {
 }
 
 .table-column {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 0.8rem;
   min-width: 0;
   container: table / inline-size;
@@ -1796,7 +1797,7 @@ button.danger {
 
 .pile-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
   gap: 0.3rem 0.8rem;
   margin-top: 0.4rem;
 }
@@ -1836,8 +1837,32 @@ button.danger {
 }
 
 .desk-card {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.4rem;
+  border: 1px solid transparent;
+}
+
+.desk-card.selected {
+  border-color: var(--rule);
+  background: var(--row);
+}
+
+.desk-card > .entity-row {
+  flex: 1;
   gap: 0.15rem;
-  padding: 0.35rem 0.5rem;
+  min-width: 0;
+  padding: 0.35rem 0.2rem;
+}
+
+.hp-entry input {
+  width: 4.6rem;
+}
+
+/* Whatever takes the focus scrolls clear of the bar for the selection. */
+.table-column :is(input, button, summary) {
+  scroll-margin-bottom: 9rem;
 }
 
 .desk-card-head {
@@ -2021,10 +2046,12 @@ button.pip.filled {
 
 .selection-bar {
   position: sticky;
-  z-index: 2;
-  top: 0.4rem;
-  display: grid;
-  gap: 0.5rem;
+  z-index: 3;
+  bottom: 0.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  order: 2;
+  gap: 0.4rem 1.6rem;
   padding: 0.5rem 0.6rem;
   background: var(--paper-2);
   box-shadow: 0 0 0 1px var(--gold), 0 2px 6px var(--shadow);
@@ -2035,6 +2062,30 @@ button.pip.filled {
   padding: 0;
   border: 0;
   background: none;
+}
+
+.selected-head {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.selection-bar .status-toggle {
+  display: none;
+}
+
+.selected-names {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selected-names strong {
+  margin-right: 0.5rem;
 }
 
 .selection-bar .status-name input {
@@ -2079,7 +2130,8 @@ input[type="checkbox"] {
   outline-offset: -2px;
 }
 
-.battle-select {
+.select-box {
+  flex: none;
   width: 1.25rem;
   height: 1.25rem;
 }
@@ -2109,10 +2161,6 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-}
-
-.battle-hp input {
-  width: 4.6rem;
 }
 
 .battle-row > .chips {
@@ -2431,6 +2479,11 @@ input[type="checkbox"] {
   font-size: 1.1rem;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.paper-lines dd.content-text {
+  margin: 0;
+  white-space: normal;
 }
 
 .sheet-side > .paper-lines {
@@ -3090,6 +3143,18 @@ div.turn > button {
 
   .roll-slip-place {
     bottom: 4.8rem;
+  }
+
+  .selection-bar {
+    bottom: 3.9rem;
+  }
+
+  .selection-bar .status-toggle {
+    display: inline-block;
+  }
+
+  .selection-bar .status-form:not(.open) {
+    display: none;
   }
 
   .edit-bar {

@@ -140,6 +140,16 @@ async fn browser_dm_runs_a_battle() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_acts_from_the_overview() {
+    let mut journey = Journey::start("browser-overview", "Browser Overview")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = overview_actions(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_edits_and_deletes_documents() {
     let mut journey = Journey::start("browser-editing", "Browser Editing")
         .await
@@ -1160,6 +1170,117 @@ async fn card_id(browser: &Browser, name: &str) -> anyhow::Result<String> {
         .with_context(|| format!("the card of {name} exposes its id"))
 }
 
+async fn overview_actions(journey: &mut Journey) -> anyhow::Result<()> {
+    let browser = journey.browser();
+    browser.enter_campaign(journey.server().token()).await?;
+    flows::add_paper_player(browser, "Aria", "12", "20", "11").await?;
+    flows::add_paper_player(browser, "Borin", "18", "30", "13").await?;
+    let aria = card_id(browser, "Aria").await?;
+    let borin = card_id(browser, "Borin").await?;
+    if browser.count("[data-testid='detail-close']").await? > 0 {
+        browser.click("[data-testid='detail-close']").await?;
+    }
+    let card = |id: &str, part: &str| {
+        format!("[data-testid='desk-card'][data-entity-id='{id}'] [data-testid='{part}']")
+    };
+
+    // One creature, straight from its card, which stays closed.
+    browser
+        .fill(&card(&aria, "card-hp"), &format!("5{ENTER}"))
+        .await?;
+    browser
+        .wait_text(&card(&aria, "overview-hp"), "15/20")
+        .await
+        .context("a plain number on a card deals damage")?;
+    browser
+        .fill(&card(&aria, "card-hp"), &format!("+2{ENTER}"))
+        .await?;
+    browser
+        .wait_text(&card(&aria, "overview-hp"), "17/20")
+        .await
+        .context("a plus on a card heals")?;
+    ensure!(
+        browser.count("[data-testid='detail-panel']").await? == 0,
+        "writing on a card opens its sheet"
+    );
+
+    // Everyone who is selected, without a battle.
+    browser.click(&card(&aria, "card-select")).await?;
+    browser.click(&card(&borin, "card-select")).await?;
+    browser
+        .wait_text("[data-testid='selection-names']", "2 selected")
+        .await?;
+    browser
+        .fill("[data-testid='selection-amount']", "4")
+        .await?;
+    browser.click("[data-testid='selection-damage']").await?;
+    browser
+        .wait_text(&card(&aria, "overview-hp"), "13/20")
+        .await?;
+    browser
+        .wait_text(&card(&borin, "overview-hp"), "26/30")
+        .await
+        .context("the damage reaches everyone selected")?;
+    browser.wait_idle().await?;
+
+    // The same people get an item from the rules.
+    let form = |part: &str| format!("[data-testid='give-form'] [data-testid='{part}']");
+    browser.click("[data-testid='selection-give']").await?;
+    let names = browser.wait_text(&form("give-names"), "Aria").await?;
+    ensure!(
+        names.text().await?.contains("Borin"),
+        "the form names everyone who gets the item"
+    );
+    browser.fill(&form("item-search"), "longsword").await?;
+    browser.click(&form("item-search-button")).await?;
+    browser.click_text(&form("item-hit"), "Longsword").await?;
+    browser
+        .wait_text(&form("item-reference"), "item/longsword")
+        .await?;
+    browser.click(&form("give-button")).await?;
+    browser
+        .wait_count("[data-testid='shade']", 0)
+        .await
+        .context("the form closes once the item is given")?;
+    browser.wait_idle().await?;
+    for (id, name) in [(&aria, "Aria"), (&borin, "Borin")] {
+        browser.click(&card(id, "entity-row")).await?;
+        browser
+            .wait_text("[data-testid='entity-name']", name)
+            .await?;
+        browser
+            .wait_text("[data-testid='inventory-item-link']", "Longsword")
+            .await
+            .with_context(|| format!("{name} has the sword, linked to its entry"))?;
+        browser
+            .wait_count("[data-testid='inventory-row']", 1)
+            .await
+            .with_context(|| format!("{name} got one sword"))?;
+    }
+    browser.click("[data-testid='selection-none']").await?;
+    browser
+        .wait_count("[data-testid='selection-bar']", 0)
+        .await?;
+
+    // Text kept somewhere else is one press away.
+    flows::create_page(
+        browser,
+        "Backstory",
+        "Borin: https://example.com/borin_story.pdf.",
+        false,
+    )
+    .await?;
+    browser
+        .wait_attr(
+            "[data-testid='entity-detail'] .content-text a",
+            "href",
+            "https://example.com/borin_story.pdf",
+        )
+        .await
+        .context("a pasted web address becomes a link")?;
+    Ok(())
+}
+
 async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
     let browser = journey.browser();
     browser.enter_campaign(journey.server().token()).await?;
@@ -1307,6 +1428,12 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
     browser
         .fill("[data-testid='edit-bonds']", "The clan forge")
         .await?;
+    browser
+        .fill(
+            "[data-testid='edit-backstory']",
+            "All of it: https://example.com/borin_story.pdf",
+        )
+        .await?;
     browser.click("[data-testid='edit-save']").await?;
     for (part, text) in [
         ("identity", "Fighter 3"),
@@ -1321,6 +1448,14 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
             .await
             .with_context(|| format!("the sheet shows {text}"))?;
     }
+    browser
+        .wait_attr(
+            "[data-testid='story'] a",
+            "href",
+            "https://example.com/borin_story.pdf",
+        )
+        .await
+        .context("a web address in the backstory is a link")?;
 
     browser
         .wait_for("[data-stat='skill.acrobatics'] .mark.filled")
@@ -1517,6 +1652,8 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         .await?;
     for hidden in [
         "initiative-select",
+        "card-select",
+        "give-form",
         "turn-card",
         "clock-form",
         "new-character",

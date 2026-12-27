@@ -437,6 +437,18 @@ impl ItemDraft {
         })
     }
 
+    /// Builds the command that gives the item to `entity`.
+    ///
+    /// # Errors
+    ///
+    /// A display message when the name is empty or the quantity is not at least one.
+    pub fn give_command(&self, entity: EntityId) -> Result<CommandDto, String> {
+        if parse_quantity(&self.qty)? == 0 {
+            return Err("give at least one".to_owned());
+        }
+        self.add_command(entity)
+    }
+
     /// Builds an add-inventory command for `entity`.
     ///
     /// # Errors
@@ -1143,6 +1155,20 @@ mod tests {
             PlayerId::new(),
             RulesetId::parse("5e-2014").expect("a valid ruleset"),
         )
+    }
+
+    #[test]
+    fn giving_needs_at_least_one() {
+        let entity = EntityId::new();
+        let mut draft = ItemDraft {
+            name: "Torch".to_owned(),
+            qty: "0".to_owned(),
+            ..ItemDraft::default()
+        };
+        assert!(draft.give_command(entity).is_err());
+
+        draft.qty = "2".to_owned();
+        assert_eq!(draft.give_command(entity), draft.add_command(entity));
     }
 
     #[test]

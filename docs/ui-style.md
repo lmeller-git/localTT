@@ -54,6 +54,8 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Edit is the same sheet with its other boxes open.** Keep every field where the sheet shows it, and do not repeat there what play already writes.
 - **Rests are time passing.** They live with the clock, where the DM picks how long and who sleeps; never on a sheet. Players only see their hit points and slots come back.
 - The overview sorts the party by player. A group folds to one line that still has the hit points.
+- **Cards and battle rows act alike.** Both have the box for damage (`8`) and healing (`+5`), and both share one `Selection`. What applies to several people goes in the selection bar, which sits at the bottom so that ticking someone moves nothing. The box on an overview holds a change, so it is empty; the box on a sheet holds the number itself.
+- **Long text can point elsewhere.** A pasted web address becomes a link; put `LinkHint` under every box for long text.
 - **Every roll shows its result on the page** in the roll slip, whatever screen is open. The log is for looking back.
 - Light is day, candles, or game time, which follows the campaign clock and its dawn hour.
 - **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view.

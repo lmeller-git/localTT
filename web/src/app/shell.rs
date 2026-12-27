@@ -8,7 +8,7 @@ use super::{
     battle::{BattlePanel, is_typing},
     debug::DebugPanel,
     desk::Desk,
-    detail::expanded,
+    detail::{ExpandedOnly, expanded},
     edit::PageDrafts,
     entities::{EntityDetail, SheetTabs},
     initiative::TurnLine,
@@ -18,6 +18,7 @@ use super::{
     rolling::RollSlip,
     roster::{RosterPanel, load_roster},
     screens::{self, ScreenTabs},
+    selection::{Selection, SelectionBar},
     state::AppState,
     table::FeedPanel,
     theme::Theme,
@@ -85,6 +86,7 @@ pub(super) fn Shell(
     });
 
     PageDrafts::provide();
+    Selection::provide(state);
     screens::follow(state);
     let screen = Memo::new(move |_| state.with(|state| state.screen));
     let shortcuts = window_event_listener(leptos::ev::keydown, move |event| {
@@ -306,6 +308,7 @@ fn Overview(state: RwSignal<AppState>) -> impl IntoView {
             <div class="table-column">
                 <BattlePanel state />
                 <Desk state />
+                <ExpandedOnly state><SelectionBar state /></ExpandedOnly>
             </div>
             <Show when=move || open.get()>
                 <section class="panel detail" data-testid="detail-panel">

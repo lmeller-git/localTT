@@ -134,9 +134,11 @@ impl Reader<'_> {
             let block = match event {
                 Event::End(_) => break,
                 Event::Rule => Block::Rule,
-                Event::Start(Tag::Paragraph | Tag::HtmlBlock) => Block::Paragraph(self.line()),
+                Event::Start(Tag::Paragraph | Tag::HtmlBlock) => {
+                    Block::Paragraph(linked(self.line()))
+                }
                 Event::Start(Tag::Heading { level, .. }) => {
-                    Block::Heading(heading(level), self.line())
+                    Block::Heading(heading(level), linked(self.line()))
                 }
                 Event::Start(Tag::BlockQuote(_)) => Block::Quote(self.blocks()),
                 Event::Start(Tag::CodeBlock(_)) => {
@@ -170,7 +172,7 @@ impl Reader<'_> {
         while let Some(Event::Start(_)) = self.events.next() {
             let mut cells = Vec::new();
             while let Some(Event::Start(_)) = self.events.next() {
-                cells.push(self.line());
+                cells.push(linked(self.line()));
             }
             rows.push(cells);
         }
@@ -243,8 +245,85 @@ impl Reader<'_> {
 
 fn flush(loose: &mut Vec<Inline>, blocks: &mut Vec<Block>) {
     if !loose.is_empty() {
-        blocks.push(Block::Paragraph(std::mem::take(loose)));
+        blocks.push(Block::Paragraph(linked(std::mem::take(loose))));
     }
+}
+
+/// Turns the web addresses in plain text into links.
+///
+/// The parser cuts text at characters such as `_`, so the parts are joined first.
+fn linked(pieces: Vec<Inline>) -> Vec<Inline> {
+    let mut out = Vec::with_capacity(pieces.len());
+    let mut run = String::new();
+    for piece in pieces {
+        let piece = match piece {
+            Inline::Text(text) => {
+                run.push_str(&text);
+                continue;
+            }
+            Inline::Strong(inner) => Inline::Strong(linked(inner)),
+            Inline::Emphasis(inner) => Inline::Emphasis(linked(inner)),
+            other => other,
+        };
+        split_links(&std::mem::take(&mut run), &mut out);
+        out.push(piece);
+    }
+    split_links(&run, &mut out);
+    out
+}
+
+/// Adds `text` to `out`, with a link for each web address in it.
+fn split_links(text: &str, out: &mut Vec<Inline>) {
+    // Text before `plain` is in `out` already; the search goes on from `from`.
+    let mut plain = 0;
+    let mut from = 0;
+    while let Some(start) = next_address(text, from) {
+        let address = address(&text[start..]);
+        from = start + address.len();
+        // The scheme alone is no address, nor is one inside a word.
+        let inside_word = text[..start].ends_with(char::is_alphanumeric);
+        if inside_word || address.ends_with("://") {
+            continue;
+        }
+        if plain < start {
+            out.push(Inline::Text(text[plain..start].to_owned()));
+        }
+        out.push(Inline::Web(
+            address.to_owned(),
+            vec![Inline::Text(address.to_owned())],
+        ));
+        plain = from;
+    }
+    if plain < text.len() {
+        out.push(Inline::Text(text[plain..].to_owned()));
+    }
+}
+
+/// Where the next web address at or after `from` starts.
+fn next_address(text: &str, from: usize) -> Option<usize> {
+    ["https://", "http://"]
+        .iter()
+        .filter_map(|scheme| text[from..].find(scheme))
+        .min()
+        .map(|at| from + at)
+}
+
+/// The address `text` starts with, without the punctuation of the sentence.
+fn address(text: &str) -> &str {
+    let scheme = text.find("://").map_or(0, |at| at + 3);
+    let end = text
+        .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"'))
+        .unwrap_or(text.len());
+    let mut address = &text[..end];
+    while address.len() > scheme {
+        let closes =
+            address.ends_with(')') && address.matches(')').count() > address.matches('(').count();
+        if !closes && !address.ends_with(['.', ',', ';', ':', '!', '?', '\'', '*']) {
+            break;
+        }
+        address = &address[..address.len() - 1];
+    }
+    address
 }
 
 fn heading(level: HeadingLevel) -> u8 {
@@ -303,7 +382,7 @@ mod tests {
         );
         assert_eq!(
             parse("a\nb", &pack()),
-            [Block::Paragraph(vec![text("a"), text(" "), text("b")])]
+            [Block::Paragraph(vec![text("a b")])]
         );
     }
 
@@ -372,11 +451,63 @@ mod tests {
             typed("[a](https://example.com) [b](javascript:alert(1)) [c](map.pdf)"),
             [Block::Paragraph(vec![
                 Inline::Web("https://example.com".to_owned(), vec![text("a")]),
-                text(" "),
-                text("b"),
-                text(" "),
-                text("c"),
+                text(" b c"),
             ])]
+        );
+    }
+
+    /// The link a bare address becomes.
+    fn bare(address: &str) -> Inline {
+        Inline::Web(address.to_owned(), vec![text(address)])
+    }
+
+    #[test]
+    fn a_bare_web_address_becomes_a_link() {
+        assert_eq!(
+            typed("Read https://example.com/my_back_story.pdf, then rest."),
+            [Block::Paragraph(vec![
+                text("Read "),
+                bare("https://example.com/my_back_story.pdf"),
+                text(", then rest."),
+            ])]
+        );
+        assert_eq!(
+            typed("(see http://a.example/x_(y)) **https://b.example?q=1&r=2**"),
+            [Block::Paragraph(vec![
+                text("(see "),
+                bare("http://a.example/x_(y)"),
+                text(") "),
+                Inline::Strong(vec![bare("https://b.example?q=1&r=2")]),
+            ])]
+        );
+        assert_eq!(
+            typed("- https://a.example\n- b"),
+            [Block::List(
+                None,
+                vec![
+                    vec![Block::Paragraph(vec![bare("https://a.example")])],
+                    vec![Block::Paragraph(vec![text("b")])],
+                ]
+            )]
+        );
+    }
+
+    #[test]
+    fn what_is_no_address_stays_text() {
+        for raw in [
+            "https:// alone",
+            "xhttps://a.example",
+            "file:///home/me/story.pdf",
+            "javascript:alert(1)",
+        ] {
+            assert_eq!(typed(raw), [Block::Paragraph(vec![text(raw)])], "{raw}");
+        }
+        assert_eq!(
+            typed("[https://a.example](https://b.example)"),
+            [Block::Paragraph(vec![Inline::Web(
+                "https://b.example".to_owned(),
+                vec![text("https://a.example")]
+            )])]
         );
     }
 
