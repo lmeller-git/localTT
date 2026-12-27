@@ -55,6 +55,7 @@ use localtt_core::{
 };
 
 use crate::{
+    commands::MAX_ENTITY_NAME,
     content::{
         ContentData,
         ContentKind,
@@ -224,9 +225,9 @@ impl Reader<'_> {
     /// The document with what every sheet needs: a name, scores, hit points.
     fn outline(&mut self, owner: PlayerId) -> StatblockEntity {
         let mut name = self.fields.take("CharacterName");
-        if name.is_empty() {
-            self.unread("Character name", "");
-            "Unnamed".clone_into(&mut name);
+        if name.is_empty() || name.chars().count() > MAX_ENTITY_NAME {
+            self.unread("Character name", name);
+            name = "Unnamed".to_owned();
         }
         let [
             strength,
@@ -299,9 +300,12 @@ impl Reader<'_> {
         sheet.body.identity.race = self.link(ContentKind::Race, race)?;
         sheet.body.identity.background = self.link(ContentKind::Background, background)?;
         sheet.body.identity.alignment = self.fields.take("Alignment");
-        let experience = self.number("XP", "Experience points").unwrap_or_default();
-        sheet.body.identity.experience =
-            u32::try_from(experience).ok().filter(|points| *points > 0);
+        let label = "Experience points";
+        let experience = self.number("XP", label).unwrap_or_default();
+        match u32::try_from(experience) {
+            Ok(points) => sheet.body.identity.experience = (points > 0).then_some(points),
+            Err(_) => self.unread(label, experience.to_string()),
+        }
         Ok(())
     }
 

@@ -61,6 +61,18 @@ fn an_empty_form_gives_a_sheet_that_says_what_is_missing() {
 }
 
 #[test]
+fn a_name_no_document_can_have_is_listed() {
+    let novel = "Aria ".repeat(50);
+
+    let imported = read(&[("CharacterName", &novel), ("XP", "-5")], &[]);
+
+    assert_eq!(imported.sheet.name, "Unnamed");
+    assert_eq!(listed(&imported, "Character name"), [novel.trim()]);
+    assert_eq!(imported.sheet.body.identity.experience, None);
+    assert_eq!(listed(&imported, "Experience points"), ["-5"]);
+}
+
+#[test]
 fn score_and_modifier_may_be_in_either_box() {
     let imported = read(
         &[
