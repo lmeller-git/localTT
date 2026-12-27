@@ -401,7 +401,7 @@ pub(super) fn StatblockPanel(
                 <ExpandedOnly state>
                     <section><h3>"Resources"</h3>{resource_lines}</section>
                 </ExpandedOnly>
-                <PaperLines state testid="story" lines=story />
+                <PaperLines state testid="story" lines=story prose=true />
                 {move || {
                     notes
                         .get()

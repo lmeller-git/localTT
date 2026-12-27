@@ -2481,6 +2481,11 @@ input[type="checkbox"] {
   white-space: pre-wrap;
 }
 
+.paper-lines dd.content-text {
+  margin: 0;
+  white-space: normal;
+}
+
 .sheet-side > .paper-lines {
   flex-direction: column;
   margin-top: 0;

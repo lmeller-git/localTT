@@ -1428,6 +1428,12 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
     browser
         .fill("[data-testid='edit-bonds']", "The clan forge")
         .await?;
+    browser
+        .fill(
+            "[data-testid='edit-backstory']",
+            "All of it: https://example.com/borin_story.pdf",
+        )
+        .await?;
     browser.click("[data-testid='edit-save']").await?;
     for (part, text) in [
         ("identity", "Fighter 3"),
@@ -1442,6 +1448,14 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
             .await
             .with_context(|| format!("the sheet shows {text}"))?;
     }
+    browser
+        .wait_attr(
+            "[data-testid='story'] a",
+            "href",
+            "https://example.com/borin_story.pdf",
+        )
+        .await
+        .context("a web address in the backstory is a link")?;
 
     browser
         .wait_for("[data-stat='skill.acrobatics'] .mark.filled")
