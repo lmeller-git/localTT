@@ -31,6 +31,7 @@ use localtt_core::types::{
     InventoryEntry,
     InventoryItem,
     ItemKind,
+    ItemLook,
     OverrideValue,
     PlayerId,
     Profile,
@@ -480,9 +481,27 @@ fn body_of(entity: &AnyEntity, visible: &BTreeSet<ViewField>, dm: bool) -> Optio
         }),
         AnyEntity::Handout(document) => visible.contains(&ViewField::Notes).then(|| {
             EntityViewBody::Handout(HandoutView {
-                content: document.body.content.clone(),
+                content: known_content(&document.body.content, dm),
             })
         }),
+    }
+}
+
+/// The handout as the viewer knows it; see [`known`].
+fn known_content(content: &HandoutContent, dm: bool) -> HandoutContent {
+    match content {
+        HandoutContent::Loot {
+            qty,
+            unidentified: Some(look),
+            ..
+        } if !dm => HandoutContent::Loot {
+            item: look_item(look.clone()),
+            qty: *qty,
+            unidentified: None,
+        },
+        HandoutContent::Text { .. } | HandoutContent::Item { .. } | HandoutContent::Loot { .. } => {
+            content.clone()
+        }
     }
 }
 
@@ -494,20 +513,25 @@ fn known(entry: &InventoryEntry, dm: bool) -> InventoryEntry {
         return entry;
     }
     if let Some(look) = entry.unidentified.take() {
-        entry.item = InventoryItem::Inline(InlineItem {
-            name: look.name,
-            description: look.text,
-            kind: ItemKind::Other,
-            requires_attunement: false,
-            weight_oz: None,
-            value: None,
-            properties: None,
-            modifiers: Vec::new(),
-            resource: None,
-            ext: Ext::default(),
-        });
+        entry.item = look_item(look);
     }
     entry
+}
+
+/// The plain item a player takes an unidentified one for.
+fn look_item(look: ItemLook) -> InventoryItem {
+    InventoryItem::Inline(InlineItem {
+        name: look.name,
+        description: look.text,
+        kind: ItemKind::Other,
+        requires_attunement: false,
+        weight_oz: None,
+        value: None,
+        properties: None,
+        modifiers: Vec::new(),
+        resource: None,
+        ext: Ext::default(),
+    })
 }
 
 /// One statblock body per the section map (5.3): each carrier appears iff

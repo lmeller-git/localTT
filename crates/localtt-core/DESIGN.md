@@ -186,7 +186,7 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   `Speed { walk_ft, fly_ft, ..., hover }`; `DeathSaves { successes, failures }`;
   `Coins { cp, sp, ep, gp, pp }`; `OverrideValue::{Int, Bool, Text}` (untagged).
 - `NoteBody { text }` and `HandoutBody { content }` with
-  `HandoutContent::{Text { text }, Item { item }}` (internally tagged `type`).
+  `HandoutContent::{Text { text }, Item { item }, Loot { item, qty, unidentified }}` (internally tagged `type`).
   "Give" means the item lands in the recipient's inventory as their own inline
   copy; read-only sharing stays an ACL concern.
 
@@ -200,7 +200,8 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
 - `ItemProperties::{Weapon, Armor, Shield}` with `WeaponProperties`,
   `ArmorProperties`, `ShieldProperties`; `WeaponTag`, `DamageType`.
 - Decisions: weight is integer ounces (exact, no floats; display converts);
-  magic `+1` bonuses are not a field -- they belong to the modifier pipeline.
+  magic `+1` bonuses belong to the modifier pipeline, except a weapon's own
+  `WeaponProperties::bonus`, which counts for that weapon only (`ENG-76`).
 
 ### 3.7 Attacks, features, spellcasting
 

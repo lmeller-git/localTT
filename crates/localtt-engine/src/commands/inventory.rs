@@ -19,9 +19,8 @@ use localtt_core::types::{
 use super::{CommandEnv, Transition, load_statblock, load_target, one_upsert, stamp};
 use crate::{error::EngineError, state::WorkingSet};
 
-/// Gives a handout: a [`HandoutContent::Item`] becomes a fresh
-/// [`InventoryItem::Inline`] entry owned by the recipient, and its id is
-/// returned.
+/// Gives a handout: a [`HandoutContent::Item`] or [`HandoutContent::Loot`]
+/// becomes a fresh entry owned by the recipient, and its id is returned.
 ///
 /// A [`HandoutContent::Text`] handout has no inventory effect (the client just
 /// shows the text), so it returns `None`.
@@ -42,20 +41,46 @@ fn give_handout_as(
     recipient: &mut StatblockEntity,
     id: InventoryEntryId,
 ) -> Option<InventoryEntryId> {
-    let HandoutContent::Item { item } = &handout.body.content else {
-        return None;
+    let (item, qty, unidentified) = match &handout.body.content {
+        HandoutContent::Text { .. } => return None,
+        HandoutContent::Item { item } => (InventoryItem::Inline(item.clone()), 1, None),
+        HandoutContent::Loot {
+            item,
+            qty,
+            unidentified,
+        } => (item.clone(), *qty, unidentified.clone()),
     };
     recipient.body.inventory.push(InventoryEntry {
         id,
-        item: InventoryItem::Inline(item.clone()),
-        qty: 1,
+        item,
+        qty,
         state: ItemState::Carried,
         attuned: false,
         notes: String::new(),
-        unidentified: None,
+        unidentified,
     });
     Some(id)
 }
+
+/// Checks the treasure of a new handout, so that giving it cannot fail later.
+pub(super) fn validate_loot(content: &HandoutContent) -> Result<(), EngineError> {
+    let HandoutContent::Loot {
+        item,
+        qty,
+        unidentified,
+    } = content
+    else {
+        return Ok(());
+    };
+    if *qty < 1 {
+        return Err(EngineError::Malformed {
+            reason: format!("a handout must give at least one item, not {qty}"),
+        });
+    }
+    validate_item(item)?;
+    unidentified.as_ref().map_or(Ok(()), validate_look)
+}
+
 /// The fields of one [`super::Command::AddInventoryItem`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct NewItem {
@@ -684,6 +709,72 @@ mod tests {
             &mut FixedEnv,
         )
         .expect("an item reference is accepted even when the source is absent");
+    }
+
+    #[test]
+    fn loot_keeps_its_link_amount_and_look_when_given() {
+        let (campaign, dm, player) = campaign();
+        let recipient = character(player);
+        let recipient_id = recipient.id();
+        let linked = InventoryItem::Ref(ContentRef {
+            id: RefId::parse("srd2014:item/ring-of-protection").expect("a literal id"),
+            name: "Ring of Protection".to_owned(),
+        });
+        let look = ItemLook {
+            name: "Plain ring".to_owned(),
+            text: "It feels warm.".to_owned(),
+        };
+        let loot = handout(
+            dm,
+            HandoutContent::Loot {
+                item: linked.clone(),
+                qty: 3,
+                unidentified: Some(look.clone()),
+            },
+        );
+        let loot_id = loot.id();
+        let state = state_with(campaign, vec![recipient, loot]);
+
+        let transition = give_handout_command(&state, loot_id, recipient_id, None, &mut FixedEnv)
+            .expect("the DM gives the loot");
+
+        let AnyEntity::Statblock(statblock) = &transition.upserts[0] else {
+            panic!("the recipient is a statblock");
+        };
+        let entry = &statblock.body.inventory[0];
+        assert_eq!((&entry.item, entry.qty), (&linked, 3));
+        assert_eq!(entry.unidentified, Some(look));
+    }
+
+    #[test]
+    fn loot_is_checked_when_it_is_prepared() {
+        let linked = |id: &str| {
+            InventoryItem::Ref(ContentRef {
+                id: RefId::parse(id).expect("a literal id"),
+                name: "Thing".to_owned(),
+            })
+        };
+        let loot = |item, qty, name: Option<&str>| HandoutContent::Loot {
+            item,
+            qty,
+            unidentified: name.map(|name| ItemLook {
+                name: name.to_owned(),
+                text: String::new(),
+            }),
+        };
+        let ring = "srd2014:item/ring-of-protection";
+
+        assert!(validate_loot(&loot(linked(ring), 1, Some("Plain ring"))).is_ok());
+        for bad in [
+            loot(linked("srd2014:spell/shield"), 1, None),
+            loot(linked(ring), 0, None),
+            loot(linked(ring), 1, Some(" ")),
+        ] {
+            assert!(matches!(
+                validate_loot(&bad),
+                Err(EngineError::Malformed { .. })
+            ));
+        }
     }
 
     #[test]

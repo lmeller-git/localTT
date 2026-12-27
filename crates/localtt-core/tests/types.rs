@@ -63,6 +63,7 @@ use localtt_core::types::{
     InventoryEntryId,
     InventoryItem,
     ItemKind,
+    ItemLook,
     ItemProperties,
     ItemState,
     KnownStat,
@@ -306,6 +307,7 @@ fn sample_statblock() -> StatblockBody {
                         range_ft: Some((20, 60)),
                         versatile_damage: None,
                         tags: vec![WeaponTag::Finesse, WeaponTag::Light, WeaponTag::Thrown],
+                        bonus: 0,
                     })),
                     modifiers: Vec::new(),
                     resource: None,
@@ -493,7 +495,7 @@ fn pc_round_trips_and_pins_the_json_shape() {
     // Header.
     assert_eq!(value["kind"], json!("pc"));
     assert_eq!(value["rev"], json!(3));
-    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 7}));
+    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 8}));
     assert_eq!(
         value["ext"]["com.example.tracker"]["quest"],
         json!("open the vault")
@@ -722,6 +724,35 @@ fn handout_give_carries_an_inline_item_copy() {
 }
 
 #[test]
+fn loot_pins_its_json_shape() {
+    let loot = |unidentified| HandoutContent::Loot {
+        item: InventoryItem::Ref(ContentRef {
+            id: RefId::parse("srd2014:item/longsword").expect("a literal id"),
+            name: "Longsword".to_owned(),
+        }),
+        qty: 2,
+        unidentified,
+    };
+    let known = json!({
+        "type": "loot",
+        "item": {"type": "ref", "id": "srd2014:item/longsword", "name": "Longsword"},
+        "qty": 2,
+    });
+    assert_eq!(serde_json::to_value(loot(None)).expect("serializes"), known);
+
+    let hidden = loot(Some(ItemLook {
+        name: "Old sword".to_owned(),
+        text: String::new(),
+    }));
+    let value = serde_json::to_value(&hidden).expect("serializes");
+    assert_eq!(value["unidentified"]["name"], json!("Old sword"));
+    assert_eq!(
+        serde_json::from_value::<HandoutContent>(value).expect("reads back"),
+        hidden
+    );
+}
+
+#[test]
 fn stat_key_known_and_custom_round_trip() {
     let ac = StatKey::parse("ac").expect("ac is a known stat");
     assert_eq!(ac, StatKey::Known(KnownStat::Ac));
@@ -797,8 +828,8 @@ fn combined_conditions_pin_their_json_shape() {
 
 #[test]
 fn schema_version_gate_is_major_only() {
-    assert_eq!(SchemaVersion::CURRENT, SchemaVersion { major: 1, minor: 7 });
-    assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 1, minor: 7 }));
+    assert_eq!(SchemaVersion::CURRENT, SchemaVersion { major: 1, minor: 8 });
+    assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 1, minor: 8 }));
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 0, minor: 9 }));
     assert!(!SchemaVersion::CURRENT.accepts(SchemaVersion { major: 2, minor: 0 }));
     assert!(!SchemaVersion::CURRENT.accepts(SchemaVersion {

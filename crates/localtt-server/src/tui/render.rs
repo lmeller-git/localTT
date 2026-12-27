@@ -182,6 +182,13 @@ fn detail_lines(entity: &EntityView) -> Vec<Line<'static>> {
             HandoutContent::Item { item } => {
                 lines.push(Line::from(format!("handout item: {}", item.name)));
             }
+            HandoutContent::Loot { item, qty, .. } => {
+                let name = match item {
+                    InventoryItem::Ref(reference) => &reference.name,
+                    InventoryItem::Inline(item) => &item.name,
+                };
+                lines.push(Line::from(format!("handout item: {name} x{qty}")));
+            }
         },
         None => lines.push(Line::from("no visible body")),
     }

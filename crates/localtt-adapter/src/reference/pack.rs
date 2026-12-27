@@ -169,6 +169,8 @@ struct WeaponFacts {
     range: Option<(i32, i32)>,
     #[serde(default)]
     tags: Vec<WeaponTag>,
+    #[serde(default)]
+    bonus: i32,
 }
 
 /// The armor table of an item.
@@ -569,6 +571,7 @@ fn properties(
             range_ft: weapon.range,
             versatile_damage: roll("versatile", weapon.versatile)?,
             tags: weapon.tags,
+            bonus: weapon.bonus,
         })),
         (None, Some(armor), None) => Some(ItemProperties::Armor(ArmorProperties {
             base_ac: armor.ac,

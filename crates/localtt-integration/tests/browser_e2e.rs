@@ -415,10 +415,33 @@ async fn handout_give(journey: &mut Journey) -> anyhow::Result<()> {
         .select_value("[data-testid='handout-kind']", "item")
         .await?;
     browser
-        .fill("[data-testid='handout-name']", "Healing Draught")
+        .fill("[data-testid='handout-name']", "From the chest")
+        .await?;
+    let form = "[data-testid='handout-form']";
+    browser
+        .fill(&format!("{form} [data-testid='item-search']"), "longsword")
         .await?;
     browser
-        .fill("[data-testid='handout-content']", "Potion of Healing")
+        .click(&format!("{form} [data-testid='item-search-button']"))
+        .await?;
+    browser
+        .click_text(&format!("{form} [data-testid='item-hit']"), "Longsword")
+        .await
+        .context("an item handout searches the rules")?;
+    browser
+        .select_value(&format!("{form} [data-testid='inventory-item-plus']"), "1")
+        .await
+        .context("a weapon can be made magic")?;
+    browser
+        .click(&format!(
+            "{form} [data-testid='inventory-item-unidentified']"
+        ))
+        .await?;
+    browser
+        .fill(
+            &format!("{form} [data-testid='inventory-look-name']"),
+            "Old sword",
+        )
         .await?;
     browser
         .click("[data-testid='create-handout-button']")
@@ -426,9 +449,15 @@ async fn handout_give(journey: &mut Journey) -> anyhow::Result<()> {
         .context("the handout is submitted")?;
     browser.wait_idle().await?;
     browser
-        .wait_text("[data-testid='entity-name']", "Healing Draught")
+        .wait_text("[data-testid='entity-name']", "From the chest")
         .await
         .context("the created handout is selected")?;
+    browser
+        .wait_text("[data-testid='loot']", "Longsword +1")
+        .await?;
+    browser
+        .wait_text("[data-testid='loot-look']", "Players see: Old sword")
+        .await?;
 
     browser
         .click("[data-testid='give-button']")
@@ -445,9 +474,16 @@ async fn handout_give(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the recipient sheet is selected")?;
     browser
-        .wait_text("[data-testid='inventory-section']", "Potion of Healing")
+        .wait_text("[data-testid='inventory-section']", "Longsword +1")
         .await
         .context("the given item reaches the recipient inventory")?;
+    browser
+        .wait_text(
+            "[data-testid='inventory-unidentified']",
+            "Players see: Old sword",
+        )
+        .await
+        .context("the given item stays unidentified")?;
 
     browser
         .wait_attr("[data-testid='shell']", "data-error", "false")
@@ -761,7 +797,7 @@ async fn handout_sharing(journey: &mut Journey) -> anyhow::Result<()> {
     dm.enter_simple_campaign(journey.server().token()).await?;
     let invite_url = invite_bea(dm).await?;
 
-    create_handout(dm, "item", "Healing Draught", "Potion of Healing").await?;
+    create_handout(dm, "item", "From the chest", "Potion of Healing").await?;
     create_handout(dm, "text", "Sealed Letter", "Meet me at the old mill.").await?;
 
     let mut player = Browser::launch(journey.server().base_url()).await?;
@@ -794,9 +830,11 @@ async fn create_handout(
         .select_value("[data-testid='handout-kind']", kind)
         .await?;
     browser.fill("[data-testid='handout-name']", name).await?;
-    browser
-        .fill("[data-testid='handout-content']", content)
-        .await?;
+    let field = match kind {
+        "item" => "[data-testid='handout-form'] [data-testid='inventory-item-name']",
+        _ => "[data-testid='handout-content']",
+    };
+    browser.fill(field, content).await?;
     browser
         .click("[data-testid='create-handout-button']")
         .await?;
@@ -867,15 +905,15 @@ async fn share_and_withdraw(
     player.wait_for("[data-testid='detail-empty']").await?;
 
     // An item handout can be shown without offering the DM's give form.
-    dm.click_text("[data-testid='entity-row']", "Healing Draught")
+    dm.click_text("[data-testid='entity-row']", "From the chest")
         .await?;
-    dm.wait_text("[data-testid='entity-name']", "Healing Draught")
+    dm.wait_text("[data-testid='entity-name']", "From the chest")
         .await?;
     dm.wait_for("[data-testid='give-panel']").await?;
     dm.click("[data-testid='share-summary']").await?;
     dm.click("[data-testid='share-read']").await?;
     player
-        .click_text("[data-testid='entity-row']", "Healing Draught")
+        .click_text("[data-testid='entity-row']", "From the chest")
         .await?;
     player
         .wait_text("[data-testid='entity-detail']", "Potion of Healing")

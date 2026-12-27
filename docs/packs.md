@@ -35,7 +35,7 @@ pack.home/
 | `kind` | item | `weapon armor shield wondrous gear other` |
 | `attunement` | item | `true` when it needs attunement |
 | `weight`, `cost` | item | such as `"3 lb"` and `"15 gp"` |
-| `weapon` | item | `damage`, `type`, `versatile`, `range`, `tags` |
+| `weapon` | item | `damage`, `type`, `versatile`, `range`, `tags`, and `bonus`: what a +1 weapon adds to its own attack and damage |
 | `armor`, `shield` | item | `ac`, `max_dex`, `strength`, `stealth_disadvantage`; a shield's `ac` is its bonus |
 | `unidentified` | item | the plain `name` and `text` to suggest while nobody knows the item |
 | `bonus` | item | one block per bonus: `to`, `add`, and `when` (see Conditions) |
@@ -107,8 +107,14 @@ The DM ticks "Not identified" when adding an item to a sheet. The form starts fr
   name too, also when the DM rolls.
 - Nothing says that something is hidden. A `dm_only` entry stays closed to the player.
 
-Mark the item when you add it: a player who has already seen its name knows it. An item in a
-handout is always known.
+Mark the item when you add it: a player who has already seen its name knows it.
+
+## Treasure prepared ahead
+
+An item handout holds an item from the rules, from a pack, or written by hand, with a
+quantity. It can be marked "Not identified" as above. It stays with the DM until they give
+it, and it can be given more than once. A player the handout is shared with sees what they
+would see on their sheet, and can open the entry it links to, also a `dm_only` one.
 
 ## Replacing entries
 

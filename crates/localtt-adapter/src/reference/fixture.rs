@@ -251,6 +251,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                         keep: None,
                     }),
                     tags: vec![WeaponTag::Versatile],
+                    bonus: 0,
                 })),
                 modifiers: Vec::new(),
                 resource: None,

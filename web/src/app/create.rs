@@ -9,11 +9,12 @@ use super::{
     battle::join_battle,
     classes::ClassField,
     detail::ExpandedOnly,
+    inventory::ItemFields,
     state::AppState,
 };
 use crate::{
     combat::{CreatureDraft, NoteDraft, QuickPlayerDraft, Seat},
-    commands::{CharacterDraft, HandoutDraft, HandoutKind},
+    commands::{CharacterDraft, HandoutDraft, HandoutKind, ItemDraft},
     format,
 };
 
@@ -74,6 +75,7 @@ pub(super) fn DraftField<D>(
     testid: &'static str,
     #[prop(default = "text")] kind: &'static str,
     #[prop(default = "")] placeholder: &'static str,
+    #[prop(default = "")] class: &'static str,
     read: fn(&D) -> &String,
     write: fn(&mut D) -> &mut String,
 ) -> impl IntoView
@@ -81,7 +83,7 @@ where
     D: Send + Sync + 'static,
 {
     view! {
-        <label>
+        <label class=class>
             <span>{label}</span>
             <input
                 type=kind
@@ -444,15 +446,18 @@ pub(super) fn CharacterForm(state: RwSignal<AppState>) -> impl IntoView {
 #[component]
 pub(super) fn HandoutForm(state: RwSignal<AppState>) -> impl IntoView {
     let draft = RwSignal::new(HandoutDraft::default());
+    let item = RwSignal::new(ItemDraft::default());
+    let gives_item = Memo::new(move |_| draft.with(|draft| draft.kind == HandoutKind::Item));
     let submit = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         let Some((actor, ruleset)) = session_context(state) else {
             state.update(|state| state.fail("the campaign is not loaded"));
             return;
         };
-        match draft.get().command(actor, &ruleset) {
+        match draft.get().command(&item.get(), actor, &ruleset) {
             Ok(command) => execute_command_then(state, command, move || {
                 draft.set(HandoutDraft::default());
+                item.set(ItemDraft::default());
             }),
             Err(message) => state.update(|state| state.fail(message)),
         }
@@ -477,7 +482,7 @@ pub(super) fn HandoutForm(state: RwSignal<AppState>) -> impl IntoView {
                 </select>
             </label>
             <label>
-                <span>"Name"</span>
+                <span>{move || if gives_item.get() { "Title (optional)" } else { "Name" }}</span>
                 <input
                     type="text"
                     name="name"
@@ -486,16 +491,29 @@ pub(super) fn HandoutForm(state: RwSignal<AppState>) -> impl IntoView {
                     on:input=move |event| draft.update(|draft| draft.name = event_target_value(&event))
                 />
             </label>
-            <label>
-                <span>{move || if draft.get().kind == HandoutKind::Item { "Item name" } else { "Text" }}</span>
-                <textarea
-                    name="content"
-                    data-testid="handout-content"
-                    rows="3"
-                    prop:value=move || draft.get().content
-                    on:input=move |event| draft.update(|draft| draft.content = event_target_value(&event))
-                ></textarea>
-            </label>
+            <Show
+                when=move || gives_item.get()
+                fallback=move || {
+                    view! {
+                        <label>
+                            <span>"Text"</span>
+                            <textarea
+                                name="content"
+                                data-testid="handout-content"
+                                rows="3"
+                                prop:value=move || draft.get().content
+                                on:input=move |event| {
+                                    draft.update(|draft| draft.content = event_target_value(&event));
+                                }
+                            ></textarea>
+                        </label>
+                    }
+                }
+            >
+                <div class="command-form inventory-add">
+                    <ItemFields state draft=item />
+                </div>
+            </Show>
             <button
                 type="submit"
                 data-testid="create-handout-button"

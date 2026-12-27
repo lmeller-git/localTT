@@ -358,7 +358,7 @@ pub(super) fn search_kind(
         return;
     };
     spawn_local(async move {
-        let path = endpoint::ReferenceSearch::path(&query, Some(kind), 12);
+        let path = endpoint::ReferenceSearch::path(&query, Some(kind), 20);
         match http::get::<endpoint::ReferenceSearch>(&path, &token).await {
             Ok(results) if active(state, &token) => on_results(results),
             Ok(_) => {}

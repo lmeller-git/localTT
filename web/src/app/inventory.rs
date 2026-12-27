@@ -1,18 +1,13 @@
 //! Inventory rows and the add form.
 
 use leptos::prelude::*;
-use localtt_core::types::{EntityId, InventoryEntry, RefId};
-use localtt_protocol::{
-    ContentKindDto,
-    ContentSummaryDto,
-    endpoint::{self},
-};
-use wasm_bindgen_futures::spawn_local;
+use localtt_core::types::{EntityId, InventoryEntry, InventoryItem, RefId};
+use localtt_protocol::{ContentKindDto, ContentSummaryDto};
 
 use super::{
-    api::{execute_command, execute_command_then, load_content, open_content},
+    api::{execute_command, execute_command_then, load_content, open_content, search_kind},
+    create::DraftField,
     giving::GiveItem,
-    session::{active, handle_error},
     state::AppState,
     text::typed_text,
 };
@@ -20,60 +15,16 @@ use crate::{
     commands::{self, ItemDraft},
     format,
     giving::Recipient,
-    http::{self},
 };
 
 #[component]
 pub(super) fn InventoryAddForm(state: RwSignal<AppState>, entity_id: EntityId) -> impl IntoView {
     let draft = RwSignal::new(ItemDraft::default());
-    let query = RwSignal::new(String::new());
-    let hits = RwSignal::new(Vec::<ContentSummaryDto>::new());
-    let searching = RwSignal::new(false);
-    let search = move || {
-        let text = query.get();
-        if text.trim().is_empty() {
-            hits.set(Vec::new());
-            return;
-        }
-        let Some(token) = state.with(|state| state.token.clone()) else {
-            return;
-        };
-        searching.set(true);
-        spawn_local(async move {
-            match http::get::<endpoint::ReferenceSearch>(
-                &endpoint::ReferenceSearch::path(&text, Some(ContentKindDto::Item), 20),
-                &token,
-            )
-            .await
-            {
-                Ok(results) => {
-                    if active(state, &token) {
-                        hits.set(results);
-                    }
-                }
-                Err(error) => handle_error(state, &token, &error),
-            }
-            searching.set(false);
-        });
-    };
-    let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
-    let pick = move |id: RefId, name: String| {
-        hits.set(Vec::new());
-        draft.update(|draft| draft.pick(id.clone(), name));
-        if is_dm.get_untracked() {
-            load_content(state, id.clone(), move |entry| {
-                draft.update(|draft| draft.suggest_look(&id, &entry));
-            });
-        }
-    };
-    let reference = Memo::new(move |_| draft.with(|draft| draft.reference.clone()));
-    let clear_reference = move |_| draft.update(|draft| draft.reference = None);
     let submit = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         match draft.get().add_command(entity_id) {
             Ok(command) => execute_command_then(state, command, move || {
                 draft.set(ItemDraft::default());
-                query.set(String::new());
             }),
             Err(message) => state.update(|state| state.fail(message)),
         }
@@ -81,70 +32,7 @@ pub(super) fn InventoryAddForm(state: RwSignal<AppState>, entity_id: EntityId) -
 
     view! {
         <form class="command-form inventory-add" data-testid="inventory-add-form" on:submit=submit>
-            <div class="item-search">
-                <input
-                    type="search"
-                    name="query"
-                    data-testid="item-search"
-                    placeholder="Search items"
-                    prop:value=move || query.get()
-                    on:input=move |event| query.set(event_target_value(&event))
-                    on:keydown=move |event| {
-                        if event.key() == "Enter" {
-                            event.prevent_default();
-                            search();
-                        }
-                    }
-                />
-                <button
-                    type="button"
-                    data-testid="item-search-button"
-                    disabled=move || searching.get()
-                    on:click=move |_| search()
-                >
-                    "Search"
-                </button>
-            </div>
-            <For
-                each=move || hits.get()
-                key=|hit| hit.id.clone()
-                children=move |hit| {
-                    let id = hit.id.clone();
-                    let name = hit.name.clone();
-                    view! {
-                        <button
-                            type="button"
-                            class="hit"
-                            data-testid="item-hit"
-                            on:click=move |_| pick(id.clone(), name.clone())
-                        >
-                            {format::hit_label(&hit.name, &hit.id)}
-                        </button>
-                    }
-                }
-            />
-            <label class="grow">
-                <span>"Item"</span>
-                <input
-                    type="text"
-                    name="item"
-                    data-testid="inventory-item-name"
-                    placeholder="Item name"
-                    prop:value=move || draft.get().name
-                    on:input=move |event| draft.update(|draft| draft.name = event_target_value(&event))
-                />
-            </label>
-            <label class="narrow">
-                <span>"Qty"</span>
-                <input
-                    type="number"
-                    name="qty"
-                    data-testid="inventory-item-qty"
-                    min="0"
-                    prop:value=move || draft.get().qty
-                    on:input=move |event| draft.update(|draft| draft.qty = event_target_value(&event))
-                />
-            </label>
+            <ItemFields state draft />
             <label>
                 <span>"State"</span>
                 <select
@@ -162,68 +50,154 @@ pub(super) fn InventoryAddForm(state: RwSignal<AppState>, entity_id: EntityId) -
                     <option value="stowed">"Stowed"</option>
                 </select>
             </label>
-            {move || {
-                reference.get()
-                    .map(|reference| {
-                        view! {
-                            <p class="muted item-reference" data-testid="item-reference">
-                                {format!("Source: {}", reference.as_str())}
-                                <button
-                                    type="button"
-                                    data-testid="item-reference-clear"
-                                    on:click=clear_reference
-                                >
-                                    "Clear"
-                                </button>
-                            </p>
-                        }
-                    })
-            }}
-            <Show when=move || is_dm.get()>
-                <label class="check">
-                    <input
-                        type="checkbox"
-                        name="unidentified"
-                        data-testid="inventory-item-unidentified"
-                        prop:checked=move || draft.get().unidentified
-                        on:change=move |event| {
-                            draft.update(|draft| draft.unidentified = event_target_checked(&event));
-                        }
-                    />
-                    <span>"Not identified"</span>
-                </label>
-                <Show when=move || draft.with(|draft| draft.unidentified)>
-                    <label class="grow">
-                        <span>"Players see"</span>
-                        <input
-                            type="text"
-                            name="look-name"
-                            data-testid="inventory-look-name"
-                            placeholder="Plain silver ring"
-                            prop:value=move || draft.get().look.name
-                            on:input=move |event| {
-                                draft.update(|draft| draft.look.name = event_target_value(&event));
-                            }
-                        />
-                    </label>
-                    <label class="grow">
-                        <span>"How it looks"</span>
-                        <input
-                            type="text"
-                            name="look-text"
-                            data-testid="inventory-look-text"
-                            prop:value=move || draft.get().look.text
-                            on:input=move |event| {
-                                draft.update(|draft| draft.look.text = event_target_value(&event));
-                            }
-                        />
-                    </label>
-                </Show>
-            </Show>
             <button type="submit" data-testid="inventory-add-button" disabled=move || state.with(|state| state.busy)>
                 "Add"
             </button>
         </form>
+    }
+}
+
+/// What an item is: picked from the rules and packs, or written by hand.
+#[component]
+pub(super) fn ItemFields(state: RwSignal<AppState>, draft: RwSignal<ItemDraft>) -> impl IntoView {
+    let hits = RwSignal::new(Vec::<ContentSummaryDto>::new());
+    let search = move || {
+        let text = draft.with_untracked(|draft| draft.query.clone());
+        if text.trim().is_empty() {
+            hits.set(Vec::new());
+            return;
+        }
+        search_kind(state, text, ContentKindDto::Item, move |results| {
+            hits.set(results)
+        });
+    };
+    let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
+    let pick = move |id: RefId, name: String| {
+        hits.set(Vec::new());
+        draft.update(|draft| draft.pick(id.clone(), name));
+        load_content(state, id.clone(), move |entry| {
+            draft.update(|draft| draft.load(&id, &entry));
+        });
+    };
+    let reference = Memo::new(move |_| draft.with(|draft| draft.reference.clone()));
+    let improvable = Memo::new(move |_| draft.with(|draft| draft.base.is_some()));
+    let by_hand = Memo::new(move |_| {
+        draft.with(|draft| draft.reference.is_none() && !draft.name.trim().is_empty())
+    });
+
+    view! {
+        <div class="item-search">
+            <input
+                type="search"
+                name="query"
+                data-testid="item-search"
+                placeholder="Search items"
+                prop:value=move || draft.with(|draft| draft.query.clone())
+                on:input=move |event| draft.update(|draft| draft.query = event_target_value(&event))
+                on:keydown=move |event| {
+                    if event.key() == "Enter" {
+                        event.prevent_default();
+                        search();
+                    }
+                }
+            />
+            <button type="button" data-testid="item-search-button" on:click=move |_| search()>
+                "Search"
+            </button>
+        </div>
+        <For
+            each=move || hits.get()
+            key=|hit| hit.id.clone()
+            children=move |hit| {
+                let id = hit.id.clone();
+                let name = hit.name.clone();
+                view! {
+                    <button
+                        type="button"
+                        class="hit"
+                        data-testid="item-hit"
+                        on:click=move |_| pick(id.clone(), name.clone())
+                    >
+                        {format::hit_label(&hit.name, &hit.id)}
+                    </button>
+                }
+            }
+        />
+        <DraftField draft label="Item" testid="inventory-item-name" class="grow" read=|d| &d.name write=|d| &mut d.name />
+        <DraftField draft label="Qty" testid="inventory-item-qty" class="narrow" kind="number" read=|d| &d.qty write=|d| &mut d.qty />
+        {move || {
+            reference.get()
+                .map(|reference| {
+                    view! {
+                        <p class="muted item-reference" data-testid="item-reference">
+                            {format!("Source: {}", reference.as_str())}
+                            <button
+                                type="button"
+                                data-testid="item-reference-clear"
+                                on:click=move |_| draft.update(ItemDraft::unlink)
+                            >
+                                "Clear"
+                            </button>
+                        </p>
+                    }
+                })
+        }}
+        <Show when=move || improvable.get()>
+            <label>
+                <span>"Magic bonus"</span>
+                <select
+                    data-testid="inventory-item-plus"
+                    prop:value=move || draft.with(|draft| draft.plus.clone())
+                    on:change=move |event| draft.update(|draft| draft.plus = event_target_value(&event))
+                >
+                    <option value="0">"None"</option>
+                    <option value="1">"+1"</option>
+                    <option value="2">"+2"</option>
+                    <option value="3">"+3"</option>
+                </select>
+            </label>
+        </Show>
+        <Show when=move || by_hand.get()>
+            <DraftField draft label="Description" testid="inventory-item-description" class="grow" read=|d| &d.text write=|d| &mut d.text />
+        </Show>
+        <Show when=move || is_dm.get()>
+            <label class="check">
+                <input
+                    type="checkbox"
+                    name="unidentified"
+                    data-testid="inventory-item-unidentified"
+                    prop:checked=move || draft.with(|draft| draft.unidentified)
+                    on:change=move |event| {
+                        draft.update(|draft| draft.unidentified = event_target_checked(&event));
+                    }
+                />
+                <span>"Not identified"</span>
+            </label>
+            <Show when=move || draft.with(|draft| draft.unidentified)>
+                <DraftField draft label="Players see" testid="inventory-look-name" class="grow" read=|d| &d.look.name write=|d| &mut d.look.name />
+                <DraftField draft label="How it looks" testid="inventory-look-text" class="grow" read=|d| &d.look.text write=|d| &mut d.look.text />
+            </Show>
+        </Show>
+    }
+}
+
+/// The name of an item, which opens its entry when it has one.
+#[component]
+pub(super) fn ItemName(state: RwSignal<AppState>, item: InventoryItem) -> impl IntoView {
+    let name = format::item_name(&item);
+    match format::item_reference(&item) {
+        Some(reference) => view! {
+            <button
+                type="button"
+                class="item-link"
+                data-testid="inventory-item-link"
+                on:click=move |_| open_content(state, reference.clone())
+            >
+                {name}
+            </button>
+        }
+        .into_any(),
+        None => view! { <span class="written">{name}</span> }.into_any(),
     }
 }
 
@@ -236,21 +210,7 @@ pub(super) fn InventoryRow(
     entry: InventoryEntry,
 ) -> impl IntoView {
     let entry_id = entry.id;
-    let name = format::item_name(&entry.item);
-    let name_view = match format::item_reference(&entry.item) {
-        Some(reference) => view! {
-            <button
-                type="button"
-                class="item-link"
-                data-testid="inventory-item-link"
-                on:click=move |_| open_content(state, reference.clone())
-            >
-                {name.clone()}
-            </button>
-        }
-        .into_any(),
-        None => view! { <span class="written">{name.clone()}</span> }.into_any(),
-    };
+    let name_view = view! { <ItemName state item=entry.item.clone() /> };
     let text = format::item_text(&entry.item).map(|text| {
         view! {
             <div class="content-text small-text muted" data-testid="inventory-item-text">

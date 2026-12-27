@@ -157,6 +157,7 @@ async fn run_scenario(
             "[data-testid='reference-panel'] .entry",
         )
         .await?;
+    prepare_loot(browser, scenario).await?;
     browser
         .click_menu("debug-button")
         .await
@@ -310,6 +311,56 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
         .click_text("[data-testid='initiative-open']", "Aria Vale")
         .await?;
     browser.wait_idle().await
+}
+
+/// Prepares a magic item nobody has identified: the filled form, then the page.
+async fn prepare_loot(browser: &Browser, scenario: &mut Scenario) -> anyhow::Result<()> {
+    let form = |field: &str| format!("[data-testid='handout-form'] [data-testid='{field}']");
+    if browser
+        .optional_attr("[data-testid='handout-create']", "open")
+        .await?
+        .is_none()
+    {
+        browser
+            .click("[data-testid='handout-create'] summary")
+            .await?;
+    }
+    browser
+        .select_value("[data-testid='handout-kind']", "item")
+        .await?;
+    browser.fill(&form("item-search"), "longsword").await?;
+    browser.click(&form("item-search-button")).await?;
+    browser
+        .click_text(&form("item-hit"), "Longsword")
+        .await
+        .context("the item is found")?;
+    browser
+        .select_value(&form("inventory-item-plus"), "1")
+        .await
+        .context("a weapon can be made magic")?;
+    browser.click(&form("inventory-item-unidentified")).await?;
+    browser
+        .fill(&form("inventory-look-name"), "Old sword")
+        .await?;
+    scenario
+        .capture_scrolled(
+            browser,
+            "loot-form",
+            DESKTOP,
+            "[data-testid='handout-form']",
+        )
+        .await?;
+    browser
+        .click("[data-testid='create-handout-button']")
+        .await?;
+    browser.wait_idle().await?;
+    browser
+        .wait_text("[data-testid='entity-name']", "Old sword")
+        .await
+        .context("an untitled item is named after what players see")?;
+    scenario
+        .capture_scrolled(browser, "loot", DESKTOP, "[data-testid='entity-detail']")
+        .await
 }
 
 /// Creates a text handout and opens a reference entry beside it.

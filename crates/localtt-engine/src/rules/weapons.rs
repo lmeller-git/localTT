@@ -49,11 +49,13 @@ pub struct DerivedAttack {
     pub kind: WeaponAttackKind,
     /// The ability that adds its modifier to attack and damage.
     pub ability: Ability,
-    /// Ability modifier plus proficiency plus applicable attack modifiers.
+    /// Ability modifier, proficiency and the weapon's own bonus, plus
+    /// applicable attack modifiers.
     pub attack_bonus: i32,
     /// The weapon's damage dice, without the ability modifier.
     pub damage: DiceExpr,
-    /// The ability modifier added to each damage line.
+    /// The ability modifier and the weapon's own bonus, added to each damage
+    /// line.
     pub damage_bonus: i32,
     /// The versatile damage dice, when the weapon has them.
     pub versatile_damage: Option<DiceExpr>,
@@ -93,10 +95,18 @@ pub(super) fn derive(
         let kind = kind_of(weapon);
         let ability = ability_for(weapon, scores);
         let modifier = formula::ability_modifier(scores[&ability]);
-        let base = vec![
+        let mut base = vec![
             labeled_base(ContributionOp::Set, modifier, ability_label(ability)),
             labeled_base(ContributionOp::Add, proficiency_bonus, "Proficiency"),
         ];
+        if weapon.bonus != 0 {
+            base.push(Contribution {
+                source: ContributionSource::Item(source.entry.id),
+                label: source.entry.known_name().to_owned(),
+                op: ContributionOp::Add,
+                value: Some(weapon.bonus),
+            });
+        }
         let staged = stage_key(&attack_key(kind), base, pendings, resolved);
         attacks.push(DerivedAttack {
             entry: source.entry.id,
@@ -105,7 +115,7 @@ pub(super) fn derive(
             ability,
             attack_bonus: staged.computed.expect("the attack base stages a `Set`"),
             damage: damage.clone(),
-            damage_bonus: modifier,
+            damage_bonus: modifier.saturating_add(weapon.bonus),
             versatile_damage: weapon.versatile_damage.clone(),
             damage_type: weapon.damage_type,
             range_ft: weapon.range_ft,
@@ -258,6 +268,7 @@ mod tests {
             range_ft,
             versatile_damage,
             tags,
+            bonus: 0,
         })
     }
 
@@ -420,6 +431,44 @@ mod tests {
                     value: Some(3),
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn a_weapons_own_bonus_counts_for_that_weapon_only() {
+        let mut builder = character(abilities(16, 10), 5);
+        let blade = |bonus| {
+            let mut properties = weapon(
+                Some(dice_pool(1, 8)),
+                Some(DamageType::Slashing),
+                None,
+                None,
+                Vec::new(),
+            );
+            if let ItemProperties::Weapon(weapon) = &mut properties {
+                weapon.bonus = bonus;
+            }
+            inline("Blade", ItemKind::Weapon, Some(properties))
+        };
+        let magic = builder.item(blade(2), 1, ItemState::Equipped, false);
+        builder.item(blade(0), 1, ItemState::Equipped, false);
+
+        let sheet = derive_sheet(&hero(builder));
+
+        let bonuses = sheet
+            .attacks
+            .iter()
+            .map(|attack| (attack.attack_bonus, attack.damage_bonus))
+            .collect::<Vec<_>>();
+        assert_eq!(bonuses, vec![(8, 5), (6, 3)]);
+        assert_eq!(
+            sheet.attacks[0].breakdown.last(),
+            Some(&Contribution {
+                source: ContributionSource::Item(magic),
+                label: "Blade".to_owned(),
+                op: ContributionOp::Add,
+                value: Some(2),
+            })
         );
     }
 

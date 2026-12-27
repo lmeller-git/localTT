@@ -19,6 +19,7 @@ use localtt_adapter::store::StoreBackup;
 use localtt_core::types::{
     EntityId,
     FeedEntryId,
+    HandoutContent,
     InventoryItem,
     PlayerId,
     RefId,
@@ -26,7 +27,15 @@ use localtt_core::types::{
     TokenHash,
 };
 use localtt_engine::{
-    authz::{self, CampaignView, EntityView, EntityViewBody, FeedEntryView, RosterAdminEntry},
+    authz::{
+        self,
+        CampaignView,
+        EntityView,
+        EntityViewBody,
+        FeedEntryView,
+        HandoutView,
+        RosterAdminEntry,
+    },
     commands::{Command, CommandEnv, Event},
     content::{
         ContentEntry,
@@ -97,10 +106,18 @@ pub struct ContentQuery {
     pub dm_only: bool,
 }
 
-/// The entries a sheet lists as items or classes.
+/// The entries a sheet lists as items or classes, or that a handout gives.
 fn links_of(entity: &EntityView) -> Vec<RefId> {
-    let Some(EntityViewBody::Statblock(sheet)) = &entity.body else {
-        return Vec::new();
+    let sheet = match &entity.body {
+        Some(EntityViewBody::Statblock(sheet)) => sheet,
+        Some(EntityViewBody::Handout(HandoutView {
+            content:
+                HandoutContent::Loot {
+                    item: InventoryItem::Ref(reference),
+                    ..
+                },
+        })) => return vec![reference.id.clone()],
+        Some(EntityViewBody::Handout(_) | EntityViewBody::Note(_)) | None => return Vec::new(),
     };
     let items = sheet
         .inventory
@@ -370,7 +387,9 @@ impl AppHandle {
         }
         let mut links = Vec::new();
         for entity in self.list_entities(viewer).await? {
-            if entity.owner == viewer {
+            // Sharing a handout shows what it links to; sharing a sheet does not.
+            let handout = matches!(entity.body, Some(EntityViewBody::Handout(_)));
+            if entity.owner == viewer || handout {
                 links.extend(links_of(&entity));
             }
         }

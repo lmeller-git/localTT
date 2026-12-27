@@ -119,6 +119,12 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
         .expect("the suggested look");
     assert_eq!(look["name"], "Plain silver ring");
 
+    let dagger = item(&source, "pack.home:item/frost-dagger");
+    let Some(ItemProperties::Weapon(weapon)) = dagger.properties else {
+        panic!("a weapon, got {:?}", dagger.properties);
+    };
+    assert_eq!(weapon.bonus, 1);
+
     let ring = item(&source, SRD_RING);
     assert!(ring.requires_attunement);
     assert_eq!(ring.modifiers.len(), 2);
