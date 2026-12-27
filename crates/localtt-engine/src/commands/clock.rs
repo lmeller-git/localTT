@@ -13,18 +13,26 @@ use localtt_core::types::{
     FeedEntry,
     FeedEntryId,
     FeedPayload,
-    Formula,
     PlayerId,
     Recharge,
+    Resource,
     ResourceKind,
     StatblockEntity,
     StatusDuration,
     StatusId,
 };
 
-use super::{CommandEnv, Event, Transition, cap_feed, stamp};
+use super::{
+    CommandEnv,
+    Event,
+    Transition,
+    cap_feed,
+    maxima::{Maxima, no_maximum},
+    stamp,
+};
 use crate::{
-    error::{ElementRef, EngineError, Warning, WarningCode},
+    content::ReferenceSource,
+    error::{EngineError, Warning, WarningCode},
     state::WorkingSet,
 };
 
@@ -42,7 +50,7 @@ pub(super) fn advance_clock_command(
         });
     };
     let to = CampaignTime::from_seconds(seconds);
-    match clock_move(state, old, to)? {
+    match clock_move(state, old, to, env.reference())? {
         Some(moved) => Ok(finish(state, moved, env)),
         None => Ok(Transition::empty()),
     }
@@ -56,7 +64,7 @@ pub(super) fn set_clock_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let old = state.campaign().clock.now_s;
-    match clock_move(state, old, to)? {
+    match clock_move(state, old, to, env.reference())? {
         Some(moved) => Ok(finish(state, moved, env)),
         None => Ok(Transition::empty()),
     }
@@ -90,11 +98,13 @@ pub(super) struct ExpiredStatus {
 }
 
 /// Runs the move from `old` to `to`; `None` when they are equal (5.2: an
-/// empty transition). Errors only propagate from the working set.
+/// empty transition). Errors only propagate from the working set and from
+/// `reference`.
 pub(super) fn clock_move(
     state: &dyn WorkingSet,
     old: CampaignTime,
     to: CampaignTime,
+    reference: &dyn ReferenceSource,
 ) -> Result<Option<ClockMove>, EngineError> {
     if to == old {
         return Ok(None);
@@ -124,7 +134,12 @@ pub(super) fn clock_move(
             let AnyEntity::Statblock(mut statblock) = document else {
                 continue;
             };
-            if refill_resources(&mut statblock, Recharge::Dawn, &mut warnings) {
+            let dawn = |resource: &Resource| resource.recharge == Recharge::Dawn;
+            if !statblock.body.resources.iter().any(dawn) {
+                continue;
+            }
+            let maxima = Maxima::read(&statblock, to, reference)?;
+            if refill_resources(&mut statblock, Recharge::Dawn, &maxima, &mut warnings) {
                 touched.insert(header.id, statblock);
             }
         }
@@ -250,12 +265,13 @@ fn newly_expired(
 }
 
 /// Refills one recharge class of `statblock` to its maximum; returns whether
-/// anything changed. A non-constant maximum is skipped and warns
+/// anything changed. A maximum without a value is skipped and warns
 /// `FormulaUnevaluated` (OQ-2). Long-recharge hit dice are skipped: they
 /// regain half on a long rest (see `docs/engine.md` section 3.8), not to full.
 pub(super) fn refill_resources(
     statblock: &mut StatblockEntity,
     recharge: Recharge,
+    maxima: &Maxima,
     warnings: &mut Vec<Warning>,
 ) -> bool {
     let id = statblock.id;
@@ -267,22 +283,14 @@ pub(super) fn refill_resources(
         if recharge == Recharge::Long && matches!(resource.kind, ResourceKind::HitDie { .. }) {
             continue;
         }
-        match resource.max {
-            Formula::Const(max) => {
+        match maxima.of(resource) {
+            Some(max) => {
                 if resource.current != max {
                     resource.current = max;
                     changed = true;
                 }
             }
-            Formula::Expr(_) => warnings.push(Warning {
-                code: WarningCode::FormulaUnevaluated,
-                message: format!(
-                    "{} was not refilled: its maximum needs the rules unit",
-                    resource.name
-                ),
-                entity: Some(id),
-                element: Some(ElementRef::Resource(resource.id)),
-            }),
+            None => warnings.push(no_maximum(id, resource, "was not refilled")),
         }
     }
     changed

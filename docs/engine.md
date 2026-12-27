@@ -276,8 +276,11 @@ recharges and additionally:
 - sets `hp.current = hp.max`, leaving temporary HP untouched;
 - resets death saves to 0/0;
 - reduces exhaustion by one (saturating);
-- regains `max(1, max / 2)` dice per hit-die resource, clamped to its maximum;
-  a non-constant maximum is skipped with `FormulaUnevaluated`.
+- regains `max(1, max / 2)` dice per hit-die resource, clamped to its maximum.
+
+A maximum that is a formula counts with the value the sheet shows for it, never below
+zero (`ENG-85`). One without a value, such as a division by zero, is skipped with
+`FormulaUnevaluated`.
 
 An optional clock advance is applied as part of the same transition. A rest
 target that is also dawn-refilled stays one revision.
@@ -444,9 +447,8 @@ of the client-editable fields, so clearing the reference or level stores `None`.
 `AddResource`, `EditResource` and `RemoveResource` manage tracked resources. A
 name is trimmed and must be non-empty; a spell-slot level must be `1..=9`, a hit
 die's sides `4..=12`, and a constant maximum non-negative. A new resource starts
-at the constant maximum, or at zero for an expression maximum. `EditResource` is
-partial, cannot change the kind, and clamps `current` to a newly lowered constant
-maximum unless `current` is supplied too. Casting from the browser remains a
+at its maximum, calculated or not. `EditResource` is partial, cannot change the kind,
+and clamps `current` to a new maximum unless `current` is supplied too. Casting from the browser remains a
 follow-up; the engine already supports it.
 
 `BeginConcentration` replaces every existing concentration status and appends
@@ -690,6 +692,5 @@ that is not yet in the campaign (`ENG-81`). The adapter reads the fields out of 
 
 ## 7. Deferred engine work
 
-Next steps and deferred work are in [`TODO.md`](../TODO.md). For the engine they
-are non-constant resource maxima, and weapon proficiency with magic-weapon bonuses.
+Next steps and deferred work are in [`TODO.md`](../TODO.md).
 Dropped ideas are in the decision log (`PROC-8`).
