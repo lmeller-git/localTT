@@ -9,7 +9,7 @@ use super::{
     create::DraftField,
     paper::FeatureRow,
     rolling::RollValue,
-    sheet::{attack_roll, damage_roll},
+    sheet::{AttackLine, CriticalSwitch},
     state::AppState,
 };
 use crate::{
@@ -128,9 +128,15 @@ fn ManualAttack(
             </details>
         }
     });
+    let critical = RwSignal::new(false);
+    let line = AttackLine {
+        state,
+        entity: entity_id,
+        name: attack.name.clone(),
+        critical,
+    };
     let bonus = attack.bonus.map(|bonus| {
-        let to_hit =
-            rollable.then(|| attack_roll(state, entity_id, &attack.name, AttackKind::Melee, bonus));
+        let to_hit = rollable.then(|| line.attack(AttackKind::Melee, bonus));
         view! {
             <strong class="written">
                 <RollValue state title="Roll to hit" testid="manual-attack-bonus" on_roll=to_hit>
@@ -139,9 +145,19 @@ fn ManualAttack(
             </strong>
         }
     });
-    let damage = combat::written_damage(&attack.damage_text)
-        .filter(|_| rollable)
-        .map(|expr| damage_roll(state, entity_id, &attack.name, expr, None));
+    let dice = combat::written_damage(&attack.damage_text).filter(|_| rollable);
+    let twice = dice
+        .as_ref()
+        .map(|dice| format::dice_expr(&combat::critical(dice)));
+    let switch = dice
+        .is_some()
+        .then(|| view! { <CriticalSwitch critical /> });
+    let damage = dice.map(|dice| line.damage(dice, None));
+    let written = attack.damage_text;
+    let shown = move || match &twice {
+        Some(twice) if critical.get() => twice.clone(),
+        _ => written.clone(),
+    };
     view! {
         <div class="attack-row" data-testid="manual-attack-row" data-attack-id=id.to_string()>
             <div class="attack-head">
@@ -150,8 +166,9 @@ fn ManualAttack(
             </div>
             <div class="attack-detail written">
                 <RollValue state title="Roll damage" testid="manual-attack-damage" on_roll=damage>
-                    {attack.damage_text}
+                    {shown}
                 </RollValue>
+                {switch}
             </div>
             {edit}
         </div>

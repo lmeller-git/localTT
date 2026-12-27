@@ -17,7 +17,6 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 | Item | Pick it up when |
 |---|---|
-| Doubled dice for a critical hit | rolling damage twice gets in the way |
 | Attack and cast flow on the turn card: pick targets, roll to hit or ask for saves, apply damage, spend the slot, start concentration. One flow, not separate buttons; needs its own spec. | rolling from an attack line has been used in play |
 | Browser cast dialog that picks a spell and slot level | part of that flow |
 | Spell data beyond level, school, concentration and ritual (upcast text, damage) | that flow needs it |

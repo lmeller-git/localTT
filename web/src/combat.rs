@@ -20,10 +20,12 @@ use localtt_core::{
         EntityId,
         EntityKind,
         FeedPayload,
+        Keep,
         KnownStat,
         OverrideValue,
         PlayerId,
         Roll,
+        RollKind,
         RulesetId,
         SECONDS_PER_ROUND,
         StatKey,
@@ -232,6 +234,46 @@ pub fn damage(
     })
 }
 
+/// The damage of a critical hit: every die is rolled twice, and what is added
+/// counts once.
+#[must_use]
+pub fn critical(damage: &DiceExpr) -> DiceExpr {
+    let twice = |expr: &DiceExpr| Box::new(critical(expr));
+    match damage {
+        DiceExpr::Const { value } => DiceExpr::Const { value: *value },
+        DiceExpr::Roll { count, sides, keep } => DiceExpr::Roll {
+            count: count.saturating_mul(2),
+            sides: *sides,
+            keep: keep.map(|keep| match keep {
+                Keep::Highest { count } => Keep::Highest {
+                    count: count.saturating_mul(2),
+                },
+                Keep::Lowest { count } => Keep::Lowest {
+                    count: count.saturating_mul(2),
+                },
+            }),
+        },
+        DiceExpr::Advantage { inner } => DiceExpr::Advantage {
+            inner: twice(inner),
+        },
+        DiceExpr::Disadvantage { inner } => DiceExpr::Disadvantage {
+            inner: twice(inner),
+        },
+        DiceExpr::Add { lhs, rhs } => DiceExpr::Add {
+            lhs: twice(lhs),
+            rhs: twice(rhs),
+        },
+        DiceExpr::Sub { lhs, rhs } => DiceExpr::Sub {
+            lhs: twice(lhs),
+            rhs: twice(rhs),
+        },
+        DiceExpr::Mul { lhs, rhs } => DiceExpr::Mul {
+            lhs: twice(lhs),
+            rhs: twice(rhs),
+        },
+    }
+}
+
 /// Adds a flat bonus to damage dice.
 #[must_use]
 pub fn with_bonus(dice: DiceExpr, bonus: i32) -> DiceExpr {
@@ -272,6 +314,17 @@ fn has_dice(expr: &DiceExpr) -> bool {
             has_dice(lhs) || has_dice(rhs)
         }
     }
+}
+
+/// What the d20 of an attack roll shows; `None` for any other roll.
+#[must_use]
+pub fn natural(roll: &Roll) -> Option<i32> {
+    let context = roll.context.as_ref()?;
+    if context.kind != RollKind::Attack {
+        return None;
+    }
+    let first = roll.result.terms.first()?;
+    first.dice.iter().find(|die| die.kept).map(|die| die.value)
 }
 
 /// The first roll in a command's feed entries.
@@ -728,6 +781,55 @@ mod tests {
             },
             other => panic!("expected a creation, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_critical_hit_rolls_every_die_twice() {
+        let twice = |line: &str| {
+            let dice = written_damage(line).expect("the line starts with dice");
+            crate::format::dice_expr(&critical(&dice))
+        };
+
+        assert_eq!(twice("1d8+3 slashing"), "2d8+3");
+        assert_eq!(twice("2d6+1d4-1 fire"), "4d6+2d4-1");
+        assert_eq!(twice("3d6kh2"), "6d6kh4");
+        assert_eq!(twice("3d6kl1"), "6d6kl2");
+        assert_eq!(twice("2*1d6"), "2*2d6");
+    }
+
+    #[test]
+    fn only_an_attack_has_a_natural_number() {
+        let roll = |kind: serde_json::Value| -> Roll {
+            serde_json::from_value(serde_json::json!({
+                "id": EntityId::new(),
+                "roller": EntityId::new(),
+                "ts": 0,
+                "expr": { "type": "const", "value": 0 },
+                "result": {
+                    "terms": [{
+                        "dice": [
+                            { "value": 3, "kept": false },
+                            { "value": 20, "kept": true },
+                        ],
+                        "total": 20,
+                    }],
+                    "total": 20,
+                },
+                "context": kind,
+                "audience": "public",
+            }))
+            .expect("the roll parses")
+        };
+
+        assert_eq!(
+            natural(&roll(serde_json::json!({ "kind": "attack" }))),
+            Some(20)
+        );
+        assert_eq!(
+            natural(&roll(serde_json::json!({ "kind": "damage" }))),
+            None
+        );
+        assert_eq!(natural(&roll(serde_json::Value::Null)), None);
     }
 
     #[test]

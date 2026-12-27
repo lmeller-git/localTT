@@ -11,6 +11,12 @@ PROC-8 has the current verdict.
 
 ## Architecture and boundaries
 
+- **ARCH-46: a critical hit is a switch on the attack line.** -- A natural 20 sets it and the
+  next damage roll, which rolls every die twice, clears it. The person can press it too: a
+  Champion hits critically on 19, and a sleeping target takes one from close by, which the
+  app does not know. It only changes the dice that are sent, so the engine stays out of it.
+  Takes "critical hits" off the dropped list of PROC-8, because rolling damage twice by
+  hand came up. -- Accepted (2026-12-27).
 - **ARCH-1: Hexagonal layout across four crates** (`core`, `engine`, `adapter`,
   `server`), with `localtt-integration` as a leaf consumer. -- Keeps the domain
   pure and testable without I/O; lets storage, rules, reference data and transport

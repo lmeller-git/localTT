@@ -924,6 +924,17 @@ small {
   color: var(--ink-soft);
 }
 
+.attack-detail .critical {
+  padding: 0 0.4rem;
+  font-size: 0.75rem;
+}
+
+.attack-detail .critical[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
 .attack-hint {
   color: var(--ink);
   text-transform: uppercase;

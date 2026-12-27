@@ -22,7 +22,6 @@ use localtt_core::types::{
     RefOrText,
     Roll,
     RollId,
-    RollKind,
     Size,
     Speed,
     SpellEntry,
@@ -42,7 +41,7 @@ use localtt_protocol::{
     StatblockViewDto,
 };
 
-use crate::editing::SKILLS;
+use crate::{combat::natural, editing::SKILLS};
 
 /// A human-readable entity kind.
 #[must_use]
@@ -198,18 +197,9 @@ pub fn roll_slip(label: String, roll: &Roll) -> RollSlipText {
         .map(term_text)
         .collect::<Vec<_>>()
         .join(" ");
-    let is_attack = roll
-        .context
-        .as_ref()
-        .is_some_and(|context| context.kind == RollKind::Attack);
-    let first = roll
-        .result
-        .terms
-        .first()
-        .and_then(|term| term.dice.iter().find(|die| die.kept));
-    match first.map(|die| die.value) {
-        Some(20) if is_attack => detail.push_str(", natural 20"),
-        Some(1) if is_attack => detail.push_str(", natural 1"),
+    match natural(roll) {
+        Some(20) => detail.push_str(", natural 20"),
+        Some(1) => detail.push_str(", natural 1"),
         _ => {}
     }
     RollSlipText {
