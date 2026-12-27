@@ -8,15 +8,13 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Fill a new character from the official 2014 form-fillable PDF.** Best effort: fill
-   what can be read, list the rest once above the form, keep the PDF attached.
-   - Players put score and modifier in either box; the pair tells which is which.
-   - `services::check_draft` compares what is written with the rules (`ENG-80`).
+1. **Import screen for a filled-in PDF.** The server reads the official 2014 form into a
+   draft (`ENG-81`).
+   - Pick the PDF under "New character"; list once, above the form, what was not read and
+     what does not add up.
    - Where a number differs, the calculated one counts, with a button to keep the written
-     one as an override. AC and attacks are kept as written.
-   - The features box stays one text entry. Equipment is split at commas and linked by
-     exact name only.
-   - Any other PDF is only attached.
+     one as an override.
+   - The PDF stays attached to the character. Any other PDF is only attached.
 
 ## Later
 

@@ -1,6 +1,7 @@
 //! Conversions between the engine's `sheet` types and their DTOs.
 
 use localtt_engine::{
+    import::{ImportedSheet, Unread},
     rules::{
         Contribution,
         ContributionOp,
@@ -30,11 +31,13 @@ use crate::{
     DerivedSheetDto,
     DerivedValueDto,
     FindingDto,
+    ImportedSheetDto,
     PactSlotsDto,
     RollHintDto,
     SheetCheckDto,
     SheetViewDto,
     SlotMaximaDto,
+    UnreadDto,
     WarningDto,
     WeaponAttackKindDto,
 };
@@ -277,6 +280,27 @@ impl From<Count> for CountDto {
             written: count.written,
             lowest: count.lowest,
             highest: count.highest,
+        }
+    }
+}
+
+impl From<ImportedSheet> for ImportedSheetDto {
+    #[inline]
+    fn from(imported: ImportedSheet) -> Self {
+        Self {
+            sheet: Box::new(imported.sheet),
+            unread: imported.unread.into_iter().map(Into::into).collect(),
+            check: imported.check.into(),
+        }
+    }
+}
+
+impl From<Unread> for UnreadDto {
+    #[inline]
+    fn from(unread: Unread) -> Self {
+        Self {
+            label: unread.label,
+            text: unread.text,
         }
     }
 }

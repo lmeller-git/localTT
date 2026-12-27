@@ -32,7 +32,7 @@ use super::{
 use crate::{content::materialize_content, error::EngineError, rules, state::WorkingSet};
 
 /// The longest entity name, in characters after trimming.
-const MAX_ENTITY_NAME: usize = 200;
+pub(crate) const MAX_ENTITY_NAME: usize = 200;
 
 /// The longest text override, in characters.
 const MAX_OVERRIDE_TEXT: usize = 200;

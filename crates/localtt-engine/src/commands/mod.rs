@@ -73,4 +73,9 @@ pub use self::{
     inventory::give_handout,
     statuses::begin_concentration,
 };
-pub(crate) use self::{dispatch::apply_as, hp::heal, resources::spend_resource};
+pub(crate) use self::{
+    dispatch::apply_as,
+    editing::MAX_ENTITY_NAME,
+    hp::heal,
+    resources::spend_resource,
+};

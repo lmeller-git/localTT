@@ -19,6 +19,7 @@ use localtt_core::types::{
     ResourceId,
     ResourceKind,
     StatKey,
+    StatblockEntity,
     StatusId,
 };
 use serde::{Deserialize, Serialize};
@@ -300,4 +301,25 @@ pub struct CountDto {
     pub lowest: usize,
     /// The most the rules usually give.
     pub highest: usize,
+}
+
+/// A character read from a filled-in sheet. It is not in the campaign until it
+/// is sent back in a `CreateEntity` command.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportedSheetDto {
+    /// The character, as far as it could be read.
+    pub sheet: Box<StatblockEntity>,
+    /// The boxes that were not understood.
+    pub unread: Vec<UnreadDto>,
+    /// How the numbers on the sheet compare with the rules.
+    pub check: SheetCheckDto,
+}
+
+/// A box that has to be filled by hand.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnreadDto {
+    /// The box, as the sheet names it.
+    pub label: String,
+    /// What is written there; empty when something is missing.
+    pub text: String,
 }

@@ -1427,6 +1427,14 @@ Design and rationale: the approved content design; the as-built pipeline is in
   which overwrite without counting as damage or healing: a correction must not trigger a
   concentration save. Race and background link to the reference as classes do.
   -- Accepted (2026-12-27).
+- **ENG-81: an imported sheet is a draft, read by the server.** --
+  Players shorten and rearrange a sheet each in their own way, so the reader fills what it
+  can and lists the rest instead of guessing. The server reads it because the content and
+  the rules are there; it stores nothing, and the client sends the draft back as a normal
+  `CreateEntity`, so there is one way to create a character. Only the official 2014 form
+  is read: its fields have names, while any other layout would need its own mapping.
+  `lopdf` reads the PDF; it is pure Rust, limits nesting and unpacking, and runs on the
+  blocking pool where a fault cannot reach the actor. -- Accepted (2026-12-27).
 - **ENG-80: a check asks, it does not correct.** --
   Feats, items and a DM's word break the rules on purpose, so a finding names both
   numbers and changes nothing. Totals that species, feats and subclasses add to have

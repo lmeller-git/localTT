@@ -23,7 +23,7 @@ use crate::{
 };
 
 /// The eighteen skills in canonical order.
-pub(super) const SKILLS: [Skill; 18] = [
+pub(crate) const SKILLS: [Skill; 18] = [
     Skill::Acrobatics,
     Skill::AnimalHandling,
     Skill::Arcana,

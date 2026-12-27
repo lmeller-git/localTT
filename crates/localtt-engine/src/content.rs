@@ -460,17 +460,17 @@ pub(crate) fn materialize_content(
 /// The class a typed name stands for: the best-ranked one with exactly that
 /// name, ignoring case and surrounding space.
 fn class_named(name: &str, reference: &dyn ReferenceSource) -> Result<Option<RefId>, ContentFault> {
-    entry_named(ContentKind::Class, name, reference)
+    Ok(entry_named(ContentKind::Class, name, reference)?.map(|entry| entry.id))
 }
 
 /// The best-ranked entry of `kind` with exactly this name, ignoring case and
 /// surrounding space. A DM-only entry needs a link, so that guessing its name
 /// tells a player nothing.
-fn entry_named(
+pub(crate) fn entry_named(
     kind: ContentKind,
     name: &str,
     reference: &dyn ReferenceSource,
-) -> Result<Option<RefId>, ContentFault> {
+) -> Result<Option<ContentSummary>, ContentFault> {
     let name = name.trim();
     if name.is_empty() {
         return Ok(None);
@@ -482,8 +482,7 @@ fn entry_named(
     })?;
     Ok(hits
         .into_iter()
-        .find(|hit| hit.name.eq_ignore_ascii_case(name) && !reference.is_dm_only(&hit.id))
-        .map(|hit| hit.id))
+        .find(|hit| hit.name.eq_ignore_ascii_case(name) && !reference.is_dm_only(&hit.id)))
 }
 
 /// The weapon a written attack line is named after. A magic bonus in the name,
@@ -500,10 +499,12 @@ pub(crate) fn weapon_named(
         .split_whitespace()
         .filter(|word| !word.starts_with('+'))
         .collect();
-    let id = entry_named(ContentKind::Item, &words.join(" "), reference)
+    let found = entry_named(ContentKind::Item, &words.join(" "), reference)
         .map_err(EngineError::Content)?;
-    let Some(id) = id else { return Ok(None) };
-    let entry = reference.get(&id).map_err(EngineError::Content)?;
+    let Some(found) = found else {
+        return Ok(None);
+    };
+    let entry = reference.get(&found.id).map_err(EngineError::Content)?;
     Ok(entry.and_then(|entry| match entry.data {
         ContentData::Item(InlineItem {
             properties: Some(ItemProperties::Weapon(weapon)),

@@ -17,6 +17,7 @@ all-features = true
 getrandom = { version = "0.4.3", features = ["sys_rng"] }
 localtt-core = { path = "../localtt-core" }
 localtt-engine = { path = "../localtt-engine" }
+lopdf = { version = "0.48.0", default-features = false }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 rand_chacha = "0.10.0"
 rusqlite = { version = "0.40.2", features = ["backup", "bundled"] }
@@ -31,8 +32,8 @@ workspace = true
 [features]
 # The offline Open5e converter and its `localtt-content-convert` binary.
 convert = []
-# In-memory test doubles (`MemoryStore`, `FixtureSource`) for the suites of
-# other crates.
+# In-memory test doubles (`MemoryStore`, `FixtureSource`) and sample character
+# sheets for the suites of other crates.
 testing = []
 
 [[bin]]
