@@ -373,7 +373,8 @@ each start. `--lan` is the only way to bind a non-loopback address.
 
 Content is runtime data, not embedded in the binary. At startup the server layers the
 namespaces in `<data>/reference` over the shipped snapshot in
-`crates/localtt-adapter/data/srd2014/` (`CONTENT-18`):
+`crates/localtt-adapter/data/srd2014/` (`CONTENT-18`). An installed binary has that
+directory in `../share/localtt/reference` beside its own (`CONTENT-9`):
 
 - Namespaces sit side by side. One in `<data>/reference` named like a shipped one takes
   its place as a whole; the two are not merged.

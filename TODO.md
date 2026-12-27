@@ -27,5 +27,4 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |
 | QR codes for join links | players join on phones; links are enough on tablets and laptops |
 | Browser tests for accessibility and narrow layouts | the steps above settle the layout |
-| Ship `crates/localtt-adapter/data/` with an installed binary; `SHIPPED_DATA_ROOT` is a build-time path | it is distributed outside Docker |
 | Remove the TUI | it gets in the way of a change (`ARCH-41`) |

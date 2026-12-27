@@ -1171,8 +1171,9 @@ Design and rationale: the approved content design; the as-built pipeline is in
   commits the SRD snapshot as data under `crates/localtt-adapter/data/srd2014/` (fixture
   terms in its `README.md`), and `SHIPPED_DATA_ROOT` names the in-checkout root for tests
   and the workspace default; the `--data` flag and platform data directory are the
-  runtime root, and installed packaging of the shipped snapshot remains deferred
-  ([`TODO.md`](../TODO.md)). -- Data is
+  runtime root. An installed server reads the shipped snapshot from
+  `../share/localtt/reference` beside its own directory (2026-12-27), as the container
+  image has it, and the checkout otherwise. -- Data is
   user-supplied and can be swapped or re-pinned without a rebuild; the single-binary story
   is consciously relaxed to "binary + user-configured data sources". -- Accepted (the
   now-closed content spec; pre-spec decision 2026-10-17; source model corrected 2026-10-18).
