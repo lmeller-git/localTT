@@ -9,6 +9,7 @@ use localtt_engine::content::{
     ContentKind,
     ContentSummary,
     FeatureData,
+    MonsterAttack,
     MonsterData,
     Multiclass,
     Provenance,
@@ -28,6 +29,7 @@ use crate::{
     ContentKindDto,
     ContentSummaryDto,
     FeatureDataDto,
+    MonsterAttackDto,
     MonsterDataDto,
     MulticlassDto,
     ScoreRequirementDto,
@@ -135,6 +137,18 @@ impl From<MonsterData> for MonsterDataDto {
             challenge_rating: data.challenge_rating,
             armor_class: data.armor_class,
             hit_points: data.hit_points,
+            attacks: data.attacks.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<MonsterAttack> for MonsterAttackDto {
+    #[inline]
+    fn from(attack: MonsterAttack) -> Self {
+        Self {
+            name: attack.name,
+            bonus: attack.bonus,
+            damage: attack.damage,
         }
     }
 }

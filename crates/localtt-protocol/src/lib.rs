@@ -50,6 +50,7 @@ pub use self::{
         ContentKindDto,
         ContentSummaryDto,
         FeatureDataDto,
+        MonsterAttackDto,
         MonsterDataDto,
         MulticlassDto,
         ScoreRequirementDto,

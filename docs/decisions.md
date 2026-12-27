@@ -1447,6 +1447,13 @@ Design and rationale: the approved content design; the as-built pipeline is in
   the source has no table for subclasses, and the multiclassing tables from the rule of that
   name. The source calls the only paladin oath "Oaths"; it is imported as Oath of Devotion,
   and the old id is an alias. -- Accepted (2026-12-27).
+- **CONTENT-22: a monster brings its attacks as written lines.** --
+  The converter reads name, bonus and every part of the damage from the text of each action,
+  since the fields of the source leave out damage types and further dice, and some bonuses
+  are wrong. A creature made from the reference gets them as the attack lines that a person
+  would write; nothing links them back. Damage with several parts rolls as one sum, and
+  resistance to one of them stays with the DM. What follows a hit is in the notes, as text.
+  -- Accepted (2026-12-27).
 - **ENG-84: weapon proficiency is read from the text on the sheet (schema `1.10`).** --
   Weapons say whether they are simple or martial, and the box "weapon proficiencies" says
   who can use them, as on paper; no second list to keep. Only a clear answer drops the

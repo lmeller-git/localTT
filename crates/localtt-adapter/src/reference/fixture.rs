@@ -35,6 +35,7 @@ use localtt_engine::content::{
     ContentKind,
     ContentSummary,
     FeatureData,
+    MonsterAttack,
     MonsterData,
     Multiclass,
     Provenance,
@@ -312,6 +313,11 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     .expect("a literal challenge rating"),
                 armor_class: 15,
                 hit_points: 7,
+                attacks: vec![MonsterAttack {
+                    name: "Scimitar".to_owned(),
+                    bonus: 4,
+                    damage: "1d6 + 2 slashing plus 1d4 poison".to_owned(),
+                }],
             }),
         ),
         entry(
