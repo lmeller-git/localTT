@@ -12,6 +12,7 @@ mod entities;
 mod entries;
 mod files;
 mod giving;
+mod import;
 mod initiative;
 mod inventory;
 mod links;

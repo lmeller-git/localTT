@@ -1,6 +1,7 @@
 //! Browser steps shared by more than one journey.
 
 use anyhow::Context;
+use localtt_adapter::pdf::sample::character_sheet;
 
 use super::browser::Browser;
 
@@ -238,4 +239,39 @@ pub(crate) async fn add_goblins_to_battle(browser: &Browser, count: &str) -> any
         .await
         .context("the goblins are submitted")?;
     browser.wait_idle().await
+}
+
+/// A made-up sheet of a level 3 wizard as a PDF. The initiative and the level 2
+/// slots are off by one, and the level 1 slots hold two numbers.
+pub(crate) fn filled_in_sheet() -> Vec<u8> {
+    character_sheet(
+        &[
+            ("CharacterName", "Mira"),
+            ("ClassLevel", "Wizard 3"),
+            ("Race ", "High Elf"),
+            ("Background", "Sage"),
+            ("STR", "8"),
+            ("DEX", "14"),
+            ("CON", "13"),
+            ("INT", "16"),
+            ("WIS", "12"),
+            ("CHA", "10"),
+            ("AC", "12"),
+            ("Initiative", "+3"),
+            ("HPMax", "17"),
+            ("HPCurrent", "17"),
+            ("SlotsTotal 19", "3p | 2w"),
+            ("SlotsTotal 20", "3"),
+            ("Equipment", "Quarterstaff, spellbook"),
+        ],
+        // Intelligence and Wisdom saves, Arcana, History, Insight, Investigation.
+        &[
+            "Check Box 20",
+            "Check Box 21",
+            "Check Box 25",
+            "Check Box 28",
+            "Check Box 29",
+            "Check Box 31",
+        ],
+    )
 }

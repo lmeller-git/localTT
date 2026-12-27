@@ -11,6 +11,7 @@ use localtt_protocol::{
     EntityViewBodyDto,
     EventDto,
     FeedEntryViewDto,
+    ImportedSheetDto,
     endpoint::{self, Endpoint as _},
 };
 use wasm_bindgen_futures::spawn_local;
@@ -85,6 +86,18 @@ impl Sender {
         let path = endpoint::attach_file_path(entity, &file.name());
         self.take(http::upload(&path, &self.token, file).await)?;
         Ok(())
+    }
+
+    /// Reads a filled-in character sheet; `None` for any other file.
+    pub(super) async fn read_sheet(
+        &self,
+        file: &web_sys::File,
+    ) -> Result<Option<ImportedSheetDto>, Stop> {
+        let read = http::upload(endpoint::IMPORT_SHEET_ROUTE, &self.token, file).await;
+        if !active(self.state, &self.token) {
+            return Err(Stop::SessionEnded);
+        }
+        Ok(read?)
     }
 
     /// Folds an answer into the state, with the number of events it had.

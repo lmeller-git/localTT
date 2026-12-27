@@ -8,6 +8,7 @@ use super::{
     api::{execute_command, select_entity},
     edit::{DeleteButton, EditForm, PageDrafts},
     files::FileSection,
+    import::ImportList,
     inventory::ItemName,
     share::SharePanel,
     sheet::StatblockPanel,
@@ -248,6 +249,7 @@ fn EntityPage(
                 }}
             </div>
             {move || manages.get().then(|| view! { <SharePanel state entity_id /> })}
+            <ImportList state entity_id />
             {move || editing.get().then(|| view! { <EditForm state entity_id editing /> })}
             <div hidden=move || editing.get()>{content}</div>
             {(body != DetailBody::Hidden)

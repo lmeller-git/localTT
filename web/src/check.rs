@@ -29,7 +29,7 @@ pub fn finding_text(finding: &FindingDto) -> String {
             written,
             calculated,
         } => format!(
-            "{}: {written} on the sheet, {calculated} from the classes.",
+            "{}: {written} written, {calculated} from the classes.",
             tracker_name(*kind)
         ),
         FindingDto::HitPoints {
@@ -120,7 +120,7 @@ pub fn stat_name(stat: &StatKey) -> String {
 }
 
 /// A bonus with its sign, any other number plain.
-fn stat_number(stat: &StatKey, value: i32) -> String {
+pub(crate) fn stat_number(stat: &StatKey, value: i32) -> String {
     match stat {
         StatKey::Known(
             KnownStat::AbilityScore(_)
@@ -232,7 +232,7 @@ mod tests {
                 written: 3,
                 calculated: 4,
             }),
-            "Level 1 slots: 3 on the sheet, 4 from the classes."
+            "Level 1 slots: 3 written, 4 from the classes."
         );
         assert_eq!(
             finding_text(&FindingDto::MissingSaves {
