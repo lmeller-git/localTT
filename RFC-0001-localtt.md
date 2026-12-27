@@ -42,6 +42,7 @@ The main thing happens on the table. The app **MUST** stay usable as a minimal s
 
 - **Simple:** every box of the printed character sheet, readable and editable, including spell slots, hit dice and death saves as boxes to tick, and rolling dice from the sheet.
 - **Expanded:** overrides and value breakdowns, warnings, custom resources and tracker setup, selections and timed statuses, concentration, the clock.
+- **Both:** making a character and leveling up, step by step. The app does bookkeeping there, but it helps new players most, and they stay in the simple view.
 
 Both views work on the same campaign, so switching loses nothing. The simple view leaves out controls, never facts: a status or death that already affects play shows in both.
 

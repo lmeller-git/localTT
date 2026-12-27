@@ -2037,8 +2037,6 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         "give-form",
         "turn-card",
         "clock-form",
-        "new-character",
-        "character-guide",
     ] {
         ensure!(
             browser.count(&format!("[data-testid='{hidden}']")).await? == 0,
@@ -2127,10 +2125,20 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         browser.count("[data-testid='check-sheet']").await? == 0,
         "the simple view offers to check the sheet"
     );
-    ensure!(
-        browser.count("[data-testid='level-up-button']").await? == 0,
-        "the simple view offers a level-up"
-    );
+
+    // New players need the two guided forms most, so they are here too.
+    browser.click("[data-testid='level-up-button']").await?;
+    browser
+        .wait_for("[data-testid='level-up-class']")
+        .await
+        .context("a sheet without a class asks for one")?;
+    browser.click("[data-testid='level-up-cancel']").await?;
+    flows::open_new(browser, "new-character").await?;
+    browser
+        .wait_for("[data-testid='character-guide']")
+        .await
+        .context("a character is made step by step in the simple view")?;
+    browser.click("[data-testid='popover-close']").await?;
 
     // The row is narrow now; its damage box must still be on the page.
     let inside = browser

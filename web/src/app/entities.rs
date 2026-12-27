@@ -6,7 +6,6 @@ use localtt_protocol::{CommandDto, EntityViewBodyDto};
 
 use super::{
     api::{execute_command, select_entity},
-    detail::ExpandedOnly,
     edit::{DeleteButton, EditForm, PageDrafts},
     files::FileSection,
     import::ImportList,
@@ -258,15 +257,13 @@ fn EntityPage(
                         })
                 }}
                 <Show when=move || levels.get() && !editing.get() && !levelling.get()>
-                    <ExpandedOnly state>
-                        <button
-                            type="button"
-                            data-testid="level-up-button"
-                            on:click=move |_| levelling.set(true)
-                        >
-                            "Level up"
-                        </button>
-                    </ExpandedOnly>
+                    <button
+                        type="button"
+                        data-testid="level-up-button"
+                        on:click=move |_| levelling.set(true)
+                    >
+                        "Level up"
+                    </button>
                 </Show>
                 {move || {
                     manages.get().then(|| view! { <DeleteButton state entity_id /> })

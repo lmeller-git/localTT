@@ -127,14 +127,10 @@ pub(crate) async fn create_page(
     Ok(())
 }
 
-/// Opens the short form for a character. The expanded view starts with the long
-/// one.
+/// Opens the short form for a character; the long one shows first.
 pub(crate) async fn open_character_by_hand(browser: &Browser) -> anyhow::Result<()> {
     open_new(browser, "new-character").await?;
-    let by_hand = "[data-testid='character-by-hand']";
-    if browser.count(by_hand).await? > 0 {
-        browser.click(by_hand).await?;
-    }
+    browser.click("[data-testid='character-by-hand']").await?;
     browser.wait_for("[data-testid='character-form']").await
 }
 

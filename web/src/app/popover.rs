@@ -8,7 +8,7 @@ use web_sys::{HtmlElement, window};
 
 use super::{
     create::{CharacterForm, CreatureForm, ItemForm, PageForm, QuickPlayerForm},
-    detail::{ExpandedOnly, expanded},
+    detail::ExpandedOnly,
     selection::GiveForm,
     state::AppState,
     table::{ClockForm, DiceForm},
@@ -84,7 +84,7 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
                         }
                     })
             }}
-            <CharacterChoice state is_dm />
+            <Choice state form=NewForm::Character testid="new-character" name="Character" about="A full sheet, step by step or from a PDF." />
         </Frame>
         <Frame state which=Popover::New(NewForm::Page) title="New page">
             <PageForm state />
@@ -120,17 +120,6 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
         <Frame state which=Popover::Dice title="Roll dice">
             <DiceForm state />
         </Frame>
-    }
-}
-
-/// A full character is bookkeeping for the DM, and the sheet itself for a player.
-#[component]
-fn CharacterChoice(state: RwSignal<AppState>, is_dm: Memo<bool>) -> impl IntoView {
-    let expanded = expanded(state);
-    view! {
-        <Show when=move || !is_dm.get() || expanded.get()>
-            <Choice state form=NewForm::Character testid="new-character" name="Character" about="A full sheet with class, abilities and spells." />
-        </Show>
     }
 }
 

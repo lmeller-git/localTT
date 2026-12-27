@@ -18,9 +18,9 @@ PROC-8 has the current verdict.
   server works out again after every choice (`ENG-87`), with a list of what is open;
   creating is possible at any time. The class page is made of the steps of the level-up,
   which now read what the character has from signals instead of a sheet, so both forms ask
-  the same way. The form belongs to the expanded view, like the level-up. The simple view
-  keeps the short form and the PDF, and the expanded one can switch to the short form for a
-  character of a higher level. -- Proposed (2026-12-28).
+  the same way. A character starts at level 1, and "Level up" on the sheet does the rest;
+  the short form and the PDF stay for a character that already has a higher level. The form
+  is in both views (`PROC-11`). -- Accepted (2026-12-28).
 - **ARCH-46: a critical hit is a switch on the attack line.** -- A natural 20 sets it and the
   next damage roll, which rolls every die twice, clears it. The person can press it too: a
   Champion hits critically on 19, and a sleeping target takes one from close by, which the
@@ -1389,6 +1389,12 @@ Design and rationale: the approved content design; the as-built pipeline is in
   Players may create entities without DM approval; an entity uses the campaign's
   ruleset, with no mixing; maximum hit points are typed in, not computed; a rest
   moves the clock only when asked. -- Accepted (2026-12-26).
+- **PROC-11: the guided forms are in the simple view too.** -- Making a character and
+  leveling up is bookkeeping, which PROC-10 puts in the expanded view. But new players
+  profit from it most, and they are the ones who never switch. Both forms start with a
+  press on a button and never ask by themselves, so the simple view stays as calm as it
+  was. Also for the DM, so that there is one rule. Refines PROC-10 and replaces the last part
+  of ARCH-45. -- Accepted (2026-12-28).
 - **PROC-10: the paper sheet decides between the simple and the expanded view.** --
   If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for
   the person, it is in the expanded view. Spell slots, hit dice and death saves move to
@@ -1462,8 +1468,9 @@ Design and rationale: the approved content design; the as-built pipeline is in
   and spells are separate counts. Another class can always be picked and names the scores
   it asks for: rules are warnings here and never a reason to refuse, because the table
   decides. The form is only in the expanded view, because the app does the bookkeeping; in
-  the simple view Edit does the same by hand, as on paper. A choice that was left open is
-  not listed on the sheet afterwards; "Check this sheet" finds it. -- Accepted (2026-12-27).
+  the simple view Edit does the same by hand, as on paper (both views since `PROC-11`). A
+  choice that was left open is not listed on the sheet afterwards; "Check this sheet"
+  finds it. -- Accepted (2026-12-27).
 - **ENG-87: a new character is calculated by the server and created with the normal command.** --
   The choices for race, class, background and equipment depend on each other: a skill can
   come from two sides, and the race adds to scores that the hit points need. One function

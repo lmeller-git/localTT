@@ -8,7 +8,6 @@ use super::{
     api::{execute_command_then, load_content, run_task, search_kind, session_context},
     battle::join_battle,
     creation::{CreationForm, Guide},
-    detail::expanded,
     import::FillFromPdf,
     inventory::ItemFields,
     links::{CLASS_NOTE, LinkField},
@@ -449,7 +448,6 @@ pub(super) fn CharacterForm(state: RwSignal<AppState>) -> impl IntoView {
     let guide = Guide::new(state);
     let draft = RwSignal::new(CharacterDraft::default());
     let by_hand = RwSignal::new(false);
-    let expanded = expanded(state);
     let way = move |to: bool, label: &'static str, testid: &'static str| {
         view! {
             <button
@@ -464,14 +462,12 @@ pub(super) fn CharacterForm(state: RwSignal<AppState>) -> impl IntoView {
     };
     view! {
         <FillFromPdf state />
-        <Show when=move || expanded.get()>
-            <div class="choices wrap" role="group" aria-label="How to make the character">
-                {way(false, "Step by step", "character-guided")}
-                {way(true, "By hand", "character-by-hand")}
-            </div>
-        </Show>
+        <div class="choices wrap" role="group" aria-label="How to make the character">
+            {way(false, "Step by step", "character-guided")}
+            {way(true, "By hand", "character-by-hand")}
+        </div>
         <Show
-            when=move || expanded.get() && !by_hand.get()
+            when=move || !by_hand.get()
             fallback=move || view! { <QuickCharacterForm state draft /> }
         >
             <CreationForm guide />
