@@ -38,8 +38,6 @@ pub use source::SnapshotReader;
 /// The committed data root in this checkout: `<crate>/data`.
 ///
 /// The converted `srd2014` namespace lives under it; this is the source the
-/// tests and the workspace default use. It is a build-time path, not an
-/// installed-layout promise: U7 resolves the runtime default root and the
-/// `--data` flags, and a packaging story installs the directory next to the
-/// binary (CONTENT-9, S6).
+/// tests and the workspace default use. It is a build-time path; the server
+/// looks beside an installed binary first (CONTENT-9).
 pub const SHIPPED_DATA_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data");

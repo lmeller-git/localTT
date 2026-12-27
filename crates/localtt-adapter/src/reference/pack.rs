@@ -31,6 +31,7 @@ use localtt_core::{
         ShieldProperties,
         Skill,
         StatKey,
+        WeaponCategory,
         WeaponProperties,
         WeaponTag,
     },
@@ -233,6 +234,7 @@ struct LookFacts {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WeaponFacts {
+    category: Option<WeaponCategory>,
     damage: Option<String>,
     #[serde(rename = "type")]
     damage_type: Option<DamageType>,
@@ -745,6 +747,7 @@ fn properties(
     Ok(match (weapon, armor, shield) {
         (None, None, None) => None,
         (Some(weapon), None, None) => Some(ItemProperties::Weapon(WeaponProperties {
+            category: weapon.category,
             damage: roll("damage", weapon.damage)?,
             damage_type: weapon.damage_type,
             range_ft: weapon.range,

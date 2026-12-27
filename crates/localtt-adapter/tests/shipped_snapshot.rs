@@ -4,7 +4,7 @@
 //! tests build their own records, so without this suite a stale snapshot would
 //! still load and every other test would stay green.
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{collections::BTreeMap, fs, path::PathBuf};
 
 use localtt_adapter::reference::{IndexedSources, SHIPPED_DATA_ROOT};
 use localtt_core::{
@@ -25,12 +25,14 @@ use localtt_core::{
         RefId,
         RefOrText,
         ShieldProperties,
+        WeaponCategory,
         WeaponProperties,
         WeaponTag,
     },
 };
 use localtt_engine::{
-    content::{ClassData, ClassFeatureKind, ContentData, ReferenceSource},
+    content::{ClassData, ClassFeatureKind, ContentData, MonsterData, ReferenceSource},
+    dice,
     rules::{PactSlots, RulesContext, derive},
 };
 
@@ -83,6 +85,7 @@ fn the_shipped_longsword_carries_weapon_properties() {
     assert_eq!(
         sword.properties,
         Some(ItemProperties::Weapon(WeaponProperties {
+            category: Some(WeaponCategory::Martial),
             damage: Some(DiceExpr::Roll {
                 count: 1,
                 sides: 8,
@@ -368,6 +371,44 @@ fn every_shipped_class_says_what_a_second_class_needs() {
         let trained = !multiclass.armor.is_empty() || !multiclass.weapons.is_empty();
         assert_eq!(trained, class != "Sorcerer" && class != "Wizard", "{class}");
     }
+}
+
+#[test]
+fn every_shipped_monster_attack_rolls_all_its_dice() {
+    let path = PathBuf::from(SHIPPED_DATA_ROOT).join("srd2014/entries.jsonl");
+    let monsters: Vec<(String, MonsterData)> = fs::read_to_string(path)
+        .expect("the snapshot reads")
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a line parses"))
+        .filter(|entry| entry["kind"] == "monster")
+        .map(|entry| {
+            let data = serde_json::from_value(entry["data"].clone()).expect("a monster parses");
+            (entry["name"].as_str().expect("a name").to_owned(), data)
+        })
+        .collect();
+    assert_eq!(monsters.len(), 322);
+    let mut without = Vec::new();
+    for (name, monster) in &monsters {
+        if monster.attacks.is_empty() {
+            without.push(name.as_str());
+        }
+        for attack in &monster.attacks {
+            for part in attack
+                .damage
+                .split(" plus ")
+                .filter(|part| !part.is_empty())
+            {
+                let words: Vec<_> = part.split(' ').collect();
+                let kind = words
+                    .iter()
+                    .position(|word| word.chars().all(|c| c.is_ascii_lowercase()))
+                    .unwrap_or_else(|| panic!("{name}: {part:?} has no damage type"));
+                dice::parse(&words[..kind].join(" "))
+                    .unwrap_or_else(|error| panic!("{name}: {part:?}: {error}"));
+            }
+        }
+    }
+    assert_eq!(without, ["Frog", "Sea Horse", "Shrieker"]);
 }
 
 #[test]

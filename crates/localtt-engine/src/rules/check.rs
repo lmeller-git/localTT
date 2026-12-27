@@ -25,6 +25,7 @@ use super::{
     RulesContext,
     derive,
     tables::{self, class_data},
+    weapon_proficiency,
     weapons,
 };
 use crate::content::{ClassData, ClassSpellcasting};
@@ -281,7 +282,10 @@ fn attacks(
         .filter_map(|line| {
             let written = line.bonus?;
             let weapon = known.get(&line.id)?;
-            let calculated = weapons::plain_bonus(weapon, &scores).saturating_add(proficiency);
+            let trained =
+                weapon_proficiency::read(&entity.body.proficiencies.weapons, &line.name, weapon);
+            let calculated =
+                weapons::plain_bonus(weapon, &scores).saturating_add(trained.counted(proficiency));
             let explained = calculated..=calculated.saturating_add(MAGIC_BONUS);
             (!explained.contains(&written)).then(|| Finding::Attack {
                 id: line.id,
@@ -484,6 +488,7 @@ mod tests {
             ResourceId,
             Skill,
             SkillProficiency,
+            WeaponCategory,
             WeaponTag,
         },
     };
@@ -676,8 +681,8 @@ mod tests {
         );
     }
 
-    /// A fighter with `bonus` on their longbow.
-    fn archer(bonus: i32) -> Vec<Finding> {
+    /// A fighter with `bonus` on their longbow and these weapon proficiencies.
+    fn archer_with(bonus: i32, weapons: &str) -> Vec<Finding> {
         let abilities = Abilities {
             strength: 14,
             dexterity: 20,
@@ -694,8 +699,10 @@ mod tests {
             [Ability::Strength, Ability::Constitution],
             &skills,
         );
+        builder.weapons(weapons);
         builder.attack("Longbow", Some(bonus), "1d8 + 5", None);
         let longbow = WeaponProperties {
+            category: Some(WeaponCategory::Martial),
             damage: Some(dice_pool(1, 8)),
             damage_type: None,
             range_ft: None,
@@ -704,6 +711,20 @@ mod tests {
             bonus: 0,
         };
         found(builder, &WrittenNumbers::default(), Some(longbow)).findings
+    }
+
+    fn archer(bonus: i32) -> Vec<Finding> {
+        archer_with(bonus, "")
+    }
+
+    #[test]
+    fn an_attack_without_proficiency_counts_without_the_bonus() {
+        assert_eq!(archer_with(5, "Simple weapons"), []);
+        assert_eq!(archer_with(7, "Simple weapons, longbows"), []);
+        assert!(matches!(
+            archer_with(4, "Simple weapons")[..],
+            [Finding::Attack { calculated: 5, .. }]
+        ));
     }
 
     #[test]

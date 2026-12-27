@@ -199,10 +199,27 @@ pub struct DerivedAttackDto {
     /// Normal and long range in feet, when known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range_ft: Option<(i32, i32)>,
+    /// Whether the attack counts the proficiency bonus.
+    #[serde(default)]
+    pub proficiency: WeaponProficiencyDto,
     /// Net advantage or disadvantage from attack contributions.
     pub hint: RollHintDto,
     /// The attack-bonus contributions in application order.
     pub breakdown: Vec<ContributionDto>,
+}
+
+/// Whether an attack counts the proficiency bonus, and why.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WeaponProficiencyDto {
+    /// The sheet names the weapon or its category; the bonus counts.
+    Proficient,
+    /// Nothing on the sheet settles it; the bonus counts.
+    #[default]
+    Assumed,
+    /// The sheet lists proficiencies and none covers the weapon; the bonus
+    /// does not count.
+    Missing,
 }
 
 /// How a character compares with the rules.

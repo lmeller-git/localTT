@@ -23,10 +23,11 @@ use localtt_protocol::{
     StatblockEditDto,
     StatblockViewDto,
     WeaponAttackKindDto,
+    WeaponProficiencyDto,
 };
 
 use super::{
-    api::{execute_command, open_content},
+    api::{execute_command, open_content, run_task},
     check::SheetCheck,
     detail::ExpandedOnly,
     edit::OverrideForm,
@@ -468,11 +469,16 @@ pub(super) fn AttackPanel(
 ) -> impl IntoView {
     let derived = move || {
         let attacks = attacks.get();
+        let assumed = attacks
+            .iter()
+            .any(|attack| attack.proficiency == WeaponProficiencyDto::Assumed);
         (!attacks.is_empty()).then(|| {
             view! {
-                <p class="muted" data-testid="attack-proficiency-note">
-                    "Attack bonuses assume proficiency."
-                </p>
+                {assumed.then(|| view! {
+                    <p class="muted" data-testid="attack-proficiency-note">
+                        "Attack bonuses assume proficiency."
+                    </p>
+                })}
                 <DerivedAttacks state entity_id rollable attacks inventory=inventory.get() />
             }
         })
@@ -531,11 +537,17 @@ fn DerivedAttacks(
                 WeaponAttackKindDto::Melee => AttackKind::Melee,
                 WeaponAttackKindDto::Ranged => AttackKind::Ranged,
             };
-            let to_hit = rollable
-                .then(|| attack_roll(state, entity_id, &attack.name, kind, attack.attack_bonus));
+            let critical = RwSignal::new(false);
+            let line = AttackLine {
+                state,
+                entity: entity_id,
+                name: attack.name.clone(),
+                critical,
+            };
+            let to_hit = rollable.then(|| line.attack(kind, attack.attack_bonus));
             let damage_roll = |dice: &DiceExpr| {
                 let expr = combat::with_bonus(dice.clone(), attack.damage_bonus);
-                damage_roll(state, entity_id, &attack.name, expr, attack.damage_type)
+                line.damage(expr, attack.damage_type)
             };
             let one_handed = rollable.then(|| damage_roll(&attack.damage));
             let two_handed = attack
@@ -543,15 +555,20 @@ fn DerivedAttacks(
                 .as_ref()
                 .filter(|_| rollable)
                 .map(damage_roll);
-            let dice = format::dice_expr(&attack.damage);
             let damage_bonus = format::signed(attack.damage_bonus);
-            let damage = match attack.damage_type {
-                Some(kind) => format!("{dice}{damage_bonus} {}", format::damage_type_label(kind)),
-                None => format!("{dice}{damage_bonus}"),
+            let shown = move |dice: &DiceExpr, note: &str| {
+                let lines = [dice.clone(), combat::critical(dice)]
+                    .map(|dice| format!("{}{damage_bonus} {note}", format::dice_expr(&dice)));
+                move || lines[usize::from(critical.get())].trim_end().to_owned()
             };
-            let versatile = attack.versatile_damage.as_ref().map(|versatile| {
-                format!("{}{damage_bonus} versatile", format::dice_expr(versatile))
-            });
+            let damage = shown.clone()(
+                &attack.damage,
+                attack.damage_type.map_or("", format::damage_type_label),
+            );
+            let versatile = attack
+                .versatile_damage
+                .as_ref()
+                .map(|versatile| shown(versatile, "versatile"));
             let range = attack
                 .range_ft
                 .map(|(normal, long)| format!("{normal}/{long} ft"));
@@ -560,6 +577,7 @@ fn DerivedAttacks(
                 RollHintDto::Disadvantage => Some("disadvantage"),
                 RollHintDto::Normal => None,
             };
+            let untrained = attack.proficiency == WeaponProficiencyDto::Missing;
             view! {
                 <div
                     class="attack-row"
@@ -587,9 +605,18 @@ fn DerivedAttacks(
                         {range.map(|line| view! {
                             <small data-testid="attack-range">{line}</small>
                         })}
+                        {untrained.then(|| view! {
+                            <small
+                                data-testid="attack-untrained"
+                                title="The weapon proficiencies on the sheet do not cover it, so the proficiency bonus is left out."
+                            >
+                                "not proficient"
+                            </small>
+                        })}
                         {hint.map(|hint| view! {
                             <small class="attack-hint" data-testid="attack-hint">{hint}</small>
                         })}
+                        {rollable.then(|| view! { <CriticalSwitch critical /> })}
                     </div>
                 </div>
             }
@@ -597,38 +624,86 @@ fn DerivedAttacks(
         .collect_view()
 }
 
-/// Rolls to hit with one attack line.
-pub(super) fn attack_roll(
-    state: RwSignal<AppState>,
-    entity: EntityId,
-    name: &str,
-    kind: AttackKind,
-    bonus: i32,
-) -> Callback<()> {
-    let label = format!("{name}, to hit");
-    Callback::new(move |()| {
-        let audience = state.with_untracked(rolling::audience);
-        let command = combat::attack(entity, kind, bonus, audience);
-        rolling::roll(state, label.clone(), command);
-    })
+/// One attack line that rolls: whose it is, and whether it hit critically.
+///
+/// A natural 20 makes the hit critical, the next damage roll uses that up. The
+/// player can change it, because some hits are critical for another reason.
+#[derive(Clone)]
+pub(super) struct AttackLine {
+    pub(super) state: RwSignal<AppState>,
+    pub(super) entity: EntityId,
+    pub(super) name: String,
+    pub(super) critical: RwSignal<bool>,
 }
 
-/// Rolls the damage of one attack line.
-pub(super) fn damage_roll(
-    state: RwSignal<AppState>,
-    entity: EntityId,
-    name: &str,
-    expr: DiceExpr,
-    kind: Option<DamageType>,
-) -> Callback<()> {
-    let label = format!("{name}, damage");
-    Callback::new(move |()| {
-        let audience = state.with_untracked(rolling::audience);
-        match combat::damage(entity, expr.clone(), kind, audience) {
-            Ok(command) => rolling::roll(state, label.clone(), command),
-            Err(message) => state.update(|state| state.fail(message)),
-        }
-    })
+impl AttackLine {
+    /// Rolls to hit.
+    pub(super) fn attack(&self, kind: AttackKind, bonus: i32) -> Callback<()> {
+        let Self {
+            state,
+            entity,
+            critical,
+            ..
+        } = *self;
+        let label = format!("{}, to hit", self.name);
+        Callback::new(move |()| {
+            let audience = state.with_untracked(rolling::audience);
+            let command = combat::attack(entity, kind, bonus, audience);
+            let label = label.clone();
+            run_task(state, move |sender| async move {
+                let applied = sender.send(&command).await?;
+                let natural = combat::first_roll(&applied.feed).and_then(combat::natural);
+                let _ = critical.try_set(natural == Some(20));
+                rolling::show(state, label, &applied.feed);
+                Ok(())
+            });
+        })
+    }
+
+    /// Rolls damage.
+    pub(super) fn damage(&self, expr: DiceExpr, kind: Option<DamageType>) -> Callback<()> {
+        let Self {
+            state,
+            entity,
+            critical,
+            ..
+        } = *self;
+        let name = self.name.clone();
+        Callback::new(move |()| {
+            let audience = state.with_untracked(rolling::audience);
+            let (label, dice) = if critical.get_untracked() {
+                (format!("{name}, critical damage"), combat::critical(&expr))
+            } else {
+                (format!("{name}, damage"), expr.clone())
+            };
+            match combat::damage(entity, dice, kind, audience) {
+                Ok(command) => run_task(state, move |sender| async move {
+                    let applied = sender.send(&command).await?;
+                    let _ = critical.try_set(false);
+                    rolling::show(state, label, &applied.feed);
+                    Ok(())
+                }),
+                Err(message) => state.update(|state| state.fail(message)),
+            }
+        })
+    }
+}
+
+/// Says whether the next damage of a line is that of a critical hit.
+#[component]
+pub(super) fn CriticalSwitch(critical: RwSignal<bool>) -> impl IntoView {
+    view! {
+        <button
+            type="button"
+            class="critical"
+            data-testid="attack-critical"
+            title="Rolls every damage die twice. A natural 20 sets this."
+            aria-pressed=move || critical.get().to_string()
+            on:click=move |_| critical.update(|critical| *critical = !*critical)
+        >
+            "Critical"
+        </button>
+    }
 }
 
 /// One derived value: pencilled when computed, inked when overridden.

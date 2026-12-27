@@ -11,6 +11,12 @@ PROC-8 has the current verdict.
 
 ## Architecture and boundaries
 
+- **ARCH-46: a critical hit is a switch on the attack line.** -- A natural 20 sets it and the
+  next damage roll, which rolls every die twice, clears it. The person can press it too: a
+  Champion hits critically on 19, and a sleeping target takes one from close by, which the
+  app does not know. It only changes the dice that are sent, so the engine stays out of it.
+  Takes "critical hits" off the dropped list of PROC-8, because rolling damage twice by
+  hand came up. -- Accepted (2026-12-27).
 - **ARCH-1: Hexagonal layout across four crates** (`core`, `engine`, `adapter`,
   `server`), with `localtt-integration` as a leaf consumer. -- Keeps the domain
   pure and testable without I/O; lets storage, rules, reference data and transport
@@ -220,8 +226,9 @@ behavioural contract is in [`docs/engine.md`](engine.md).
   to U4+; the rest target is always rewritten as a checkpoint and a target that is also
   dawn-refilled stays one revision. -- Accepted (2026-10-18).
 - **ENG-20: non-const `Formula` maxima degrade loudly (`FormulaUnevaluated`, no silent
-  skip).** -- `Formula::Const` evaluates in U3: refills skip and warn, `RestoreResource`
-  applies unclamped and warns (OQ-2/A). -- Accepted (2026-10-18).
+  skip).** *Narrowed by ENG-85 to maxima without a value.* -- `Formula::Const` evaluates in
+  U3: refills skip and warn, `RestoreResource` applies unclamped and warns (OQ-2/A). --
+  Accepted (2026-10-18).
 - **ENG-21: the provisional helper paths (`apply_damage`, `heal`, `set_temp_hp`,
   `spend_resource`, `begin_concentration`, `level_up`, `summon_from_template`,
   `give_handout`) are a compatibility contract after the `commands/` split.** *Superseded by ENG-64.* -- The frozen
@@ -566,9 +573,9 @@ contract now lives in `docs/engine.md`.
   SPA routes, while `/api` and `/api/{*rest}` answer authenticated
   JSON 404s so clients never parse HTML as an API response. Static responses get
   no-store, `nosniff`, `DENY`, `no-referrer` and a CSP allowing the Trunk inline
-  loader (`'unsafe-inline'`), WebAssembly and loopback WebSockets. Replacing the
-  inline-loader allowance with a hash/nonce is deferred. -- Accepted (M4c,
-  2026-10-22).
+  loader (by its hash since 2026-12-27, computed from `index.html` per page load so that
+  a client rebuilt under a running server still starts), WebAssembly and loopback
+  WebSockets. -- Accepted (M4c, 2026-10-22).
 - **ARCH-19: `CampaignView` carries the authenticated viewer, and the browser
   derives its owner from it.** -- The view is already projected per roster
   member, so adding `viewer: PlayerId` is additive and avoids a second session
@@ -1164,8 +1171,9 @@ Design and rationale: the approved content design; the as-built pipeline is in
   commits the SRD snapshot as data under `crates/localtt-adapter/data/srd2014/` (fixture
   terms in its `README.md`), and `SHIPPED_DATA_ROOT` names the in-checkout root for tests
   and the workspace default; the `--data` flag and platform data directory are the
-  runtime root, and installed packaging of the shipped snapshot remains deferred
-  ([`TODO.md`](../TODO.md)). -- Data is
+  runtime root. An installed server reads the shipped snapshot from
+  `../share/localtt/reference` beside its own directory (2026-12-27), as the container
+  image has it, and the checkout otherwise. -- Data is
   user-supplied and can be swapped or re-pinned without a rebuild; the single-binary story
   is consciously relaxed to "binary + user-configured data sources". -- Accepted (the
   now-closed content spec; pre-spec decision 2026-10-17; source model corrected 2026-10-18).
@@ -1450,6 +1458,22 @@ Design and rationale: the approved content design; the as-built pipeline is in
   the source has no table for subclasses, and the multiclassing tables from the rule of that
   name. The source calls the only paladin oath "Oaths"; it is imported as Oath of Devotion,
   and the old id is an alias. -- Accepted (2026-12-27).
+- **ENG-85: a calculated maximum refills, clamps and starts like a written one.** -- The rules
+  already evaluated it for the sheet, so a rest that skipped it with a warning contradicted
+  the number on the page. Commands derive the sheet only when it has such a resource, so
+  the usual rest costs nothing more. -- Accepted (2026-12-27).
+- **CONTENT-22: a monster brings its attacks as written lines.** --
+  The converter reads name, bonus and every part of the damage from the text of each action,
+  since the fields of the source leave out damage types and further dice, and some bonuses
+  are wrong. A creature made from the reference gets them as the attack lines that a person
+  would write; nothing links them back. Damage with several parts rolls as one sum, and
+  resistance to one of them stays with the DM. What follows a hit is in the notes, as text.
+  -- Accepted (2026-12-27).
+- **ENG-84: weapon proficiency is read from the text on the sheet (schema `1.10`).** --
+  Weapons say whether they are simple or martial, and the box "weapon proficiencies" says
+  who can use them, as on paper; no second list to keep. Only a clear answer drops the
+  bonus: an empty box, homebrew names and phrases that nobody can parse count as proficient
+  and say so. -- Accepted (2026-12-27).
 - **ENG-82: the character exists at once, and one list stays on top of its sheet.** --
   What the reader missed is written in by hand, on the sheet, so the list belongs above
   the sheet and not in a preview before it. It holds the unread boxes and the differences;

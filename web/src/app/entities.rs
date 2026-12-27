@@ -303,6 +303,7 @@ pub(super) fn GiveHandoutForm(state: RwSignal<AppState>, handout: EntityId) -> i
                         <form class="command-form inline" data-testid="give-form" on:submit=submit>
                             <select
                                 name="recipient"
+                                aria-label="Who gets it"
                                 data-testid="give-recipient"
                                 prop:value=move || recipient.get().to_string()
                                 on:change=move |event| {

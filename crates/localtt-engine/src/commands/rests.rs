@@ -11,7 +11,6 @@ use localtt_core::types::{
     CampaignTime,
     DeathSaves,
     EntityId,
-    Formula,
     Recharge,
     ResourceKind,
     RestKind,
@@ -19,9 +18,17 @@ use localtt_core::types::{
     StatusDuration,
 };
 
-use super::{CommandEnv, Transition, clock, load_statblock, one_upsert, stamp};
+use super::{
+    CommandEnv,
+    Transition,
+    clock,
+    load_statblock,
+    maxima::{Maxima, no_maximum},
+    one_upsert,
+    stamp,
+};
 use crate::{
-    error::{ElementRef, EngineError, Warning, WarningCode},
+    error::{EngineError, Warning},
     state::WorkingSet,
 };
 
@@ -91,11 +98,12 @@ pub(super) fn table_rest_command(
         .collect::<Result<Vec<_>, EngineError>>()?;
     let old = state.campaign().clock.now_s;
     let to = after_rest(old, advance_seconds)?;
-    let mut moved =
-        clock::clock_move(state, old, to)?.expect("a positive advance always moves the clock");
+    let mut moved = clock::clock_move(state, old, to, env.reference())?
+        .expect("a positive advance always moves the clock");
     for (entity, stored) in resting {
         let mut document = moved.touched.remove(&entity).unwrap_or(stored);
-        rest_effect(&mut document, rest, &mut moved.warnings);
+        let maxima = Maxima::read(&document, to, env.reference())?;
+        rest_effect(&mut document, rest, &maxima, &mut moved.warnings);
         moved.touched.insert(entity, document);
     }
     Ok(clock::finish(state, moved, env))
@@ -144,17 +152,19 @@ fn rest_command(
         Some(seconds) if seconds > 0 => after_rest(old, seconds)?,
         Some(_) | None => old,
     };
-    match clock::clock_move(state, old, to)? {
+    match clock::clock_move(state, old, to, env.reference())? {
         Some(mut moved) => {
             let mut document = moved.touched.remove(&entity).unwrap_or(target);
-            rest_effect(&mut document, rest, &mut moved.warnings);
+            let maxima = Maxima::read(&document, to, env.reference())?;
+            rest_effect(&mut document, rest, &maxima, &mut moved.warnings);
             moved.touched.insert(entity, document);
             Ok(clock::finish(state, moved, env))
         }
         None => {
             let mut document = target;
             let mut warnings = Vec::new();
-            rest_effect(&mut document, rest, &mut warnings);
+            let maxima = Maxima::read(&document, to, env.reference())?;
+            rest_effect(&mut document, rest, &maxima, &mut warnings);
             let mut document = AnyEntity::from(document);
             stamp(&mut document, env.now());
             Ok(one_upsert(document, warnings))
@@ -166,11 +176,16 @@ fn rest_command(
 /// clears the covered `UntilRest` statuses. A long rest additionally recovers
 /// hit points, death saves and one exhaustion level (see `docs/engine.md` section 3), and
 /// regains hit dice (see `docs/engine.md` section 3.8).
-fn rest_effect(statblock: &mut StatblockEntity, rest: RestKind, warnings: &mut Vec<Warning>) {
-    clock::refill_resources(statblock, Recharge::Short, warnings);
+fn rest_effect(
+    statblock: &mut StatblockEntity,
+    rest: RestKind,
+    maxima: &Maxima,
+    warnings: &mut Vec<Warning>,
+) {
+    clock::refill_resources(statblock, Recharge::Short, maxima, warnings);
     if rest == RestKind::Long {
-        clock::refill_resources(statblock, Recharge::Long, warnings);
-        recover_long_rest(statblock, warnings);
+        clock::refill_resources(statblock, Recharge::Long, maxima, warnings);
+        recover_long_rest(statblock, maxima, warnings);
     }
     statblock.body.statuses.retain(|status| {
         let StatusDuration::UntilRest { rest: attached } = &status.duration else {
@@ -184,36 +199,32 @@ fn rest_effect(statblock: &mut StatblockEntity, rest: RestKind, warnings: &mut V
 /// hit points back to the maximum (temporary hit points are untouched),
 /// death saves reset to zero, one exhaustion level shed, and each hit-die
 /// resource regains `max(1, max / 2)` dice.
-fn recover_long_rest(statblock: &mut StatblockEntity, warnings: &mut Vec<Warning>) {
+fn recover_long_rest(
+    statblock: &mut StatblockEntity,
+    maxima: &Maxima,
+    warnings: &mut Vec<Warning>,
+) {
     statblock.body.hp.current = statblock.body.hp.max;
     statblock.body.death_saves = DeathSaves::default();
     statblock.body.exhaustion = statblock.body.exhaustion.saturating_sub(1);
-    regain_hit_dice(statblock, warnings);
+    regain_hit_dice(statblock, maxima, warnings);
 }
 
 /// Long-rest hit-dice regain (see `docs/engine.md` section 3.8): `max(1, max / 2)` dice back,
-/// clamped to `max`; a non-constant maximum is skipped and warns
+/// clamped to `max`; a maximum without a value is skipped and warns
 /// `FormulaUnevaluated` like every other refill (OQ-2).
-fn regain_hit_dice(statblock: &mut StatblockEntity, warnings: &mut Vec<Warning>) {
+fn regain_hit_dice(statblock: &mut StatblockEntity, maxima: &Maxima, warnings: &mut Vec<Warning>) {
     let id = statblock.id;
     for resource in &mut statblock.body.resources {
         if !matches!(resource.kind, ResourceKind::HitDie { .. }) {
             continue;
         }
-        match resource.max {
-            Formula::Const(max) => {
+        match maxima.of(resource) {
+            Some(max) => {
                 let regain = (max / 2).max(1);
                 resource.current = resource.current.saturating_add(regain).min(max);
             }
-            Formula::Expr(_) => warnings.push(Warning {
-                code: WarningCode::FormulaUnevaluated,
-                message: format!(
-                    "{} regained nothing: its maximum needs the rules unit",
-                    resource.name
-                ),
-                entity: Some(id),
-                element: Some(ElementRef::Resource(resource.id)),
-            }),
+            None => warnings.push(no_maximum(id, resource, "regained nothing")),
         }
     }
 }

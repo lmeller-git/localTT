@@ -172,6 +172,21 @@ pub struct MonsterData {
     pub armor_class: i32,
     /// Hit points.
     pub hit_points: i32,
+    /// The attacks among its actions, in their order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attacks: Vec<MonsterAttack>,
+}
+
+/// One attack of a monster, as an attack line on a sheet has it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonsterAttack {
+    /// What it is called.
+    pub name: String,
+    /// The bonus to hit.
+    pub bonus: i32,
+    /// The damage dice and types, such as `"1d6 + 2 slashing"`; empty for an
+    /// attack without damage.
+    pub damage: String,
 }
 
 /// A feature-shaped payload for class, race, feat and creature features.

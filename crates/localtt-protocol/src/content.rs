@@ -182,6 +182,20 @@ pub struct MonsterDataDto {
     pub armor_class: i32,
     /// Hit points.
     pub hit_points: i32,
+    /// The attacks among its actions, in their order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attacks: Vec<MonsterAttackDto>,
+}
+
+/// One attack of a monster, as an attack line on a sheet has it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonsterAttackDto {
+    /// What it is called.
+    pub name: String,
+    /// The bonus to hit.
+    pub bonus: i32,
+    /// The damage dice and types; empty for an attack without damage.
+    pub damage: String,
 }
 
 /// The feature payload of a reference entry.

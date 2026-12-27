@@ -444,8 +444,8 @@ pub enum Command {
         kind: ResourceKind,
         /// Maximum; a constant must be non-negative.
         max: Formula,
-        /// Starting value; defaults to the constant maximum, or zero for an
-        /// expression maximum.
+        /// Starting value; defaults to the maximum, or zero when that has no
+        /// value.
         current: Option<i32>,
         /// Recharge trigger.
         recharge: Recharge,

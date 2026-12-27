@@ -1470,8 +1470,124 @@ fn restoring_clamps_to_a_constant_maximum() {
     }
 }
 
+/// A maximum nobody can calculate.
+fn no_value() -> Formula {
+    Formula::Expr(FormulaExpr::FloorDiv {
+        lhs: Box::new(Formula::Const(1)),
+        rhs: Box::new(Formula::Const(0)),
+    })
+}
+
+/// A wizard with one resource that has its proficiency bonus, 2, as maximum.
+fn wizard_with_a_calculated(
+    kind: ResourceKind,
+    current: i32,
+    recharge: Recharge,
+) -> (EntityId, ResourceId, LoadedCampaign) {
+    let (id, tracker) = (EntityId::new(), ResourceId::new());
+    let tracked = Resource {
+        kind,
+        ..resource(
+            tracker,
+            "Channel",
+            Formula::Expr(FormulaExpr::ProficiencyBonus),
+            current,
+            recharge,
+        )
+    };
+    let wizard = wizard_with_resources(id, vec![tracked]);
+    (
+        id,
+        tracker,
+        state_with_campaign(campaign_with(200, 6, 0), vec![wizard]),
+    )
+}
+
+/// What the first resource holds after `command`, which must not warn.
+fn left_after(state: &LoadedCampaign, command: &Command) -> i32 {
+    let transition = apply(state, command, &mut FixedEnv).expect("the command applies");
+    assert_eq!(transition.warnings, []);
+    match &transition.upserts[0] {
+        AnyEntity::Statblock(document) => {
+            let resources = &document.body.resources;
+            resources.last().expect("a resource").current
+        }
+        other => panic!("the wizard is a statblock, got {other:?}"),
+    }
+}
+
 #[test]
-fn restoring_with_a_formula_maximum_is_unclamped_and_warns() {
+fn a_calculated_maximum_refills_like_a_written_one() {
+    let long_rest = |entity| Command::LongRest {
+        entity,
+        advance_seconds: None,
+        expected_rev: None,
+    };
+    let (id, _, state) = wizard_with_a_calculated(ResourceKind::Feature, 0, Recharge::Long);
+    assert_eq!(left_after(&state, &long_rest(id)), 2);
+
+    let (id, _, state) = wizard_with_a_calculated(ResourceKind::Feature, 0, Recharge::Short);
+    let short_rest = Command::ShortRest {
+        entity: id,
+        advance_seconds: Some(3600),
+        expected_rev: None,
+    };
+    assert_eq!(left_after(&state, &short_rest), 2);
+
+    let (_, _, state) = wizard_with_a_calculated(ResourceKind::Feature, 0, Recharge::Dawn);
+    let dawn = Command::AdvanceClock { by_seconds: 30_000 };
+    assert_eq!(left_after(&state, &dawn), 2);
+
+    let kind = ResourceKind::HitDie { sides: 6 };
+    let (id, _, state) = wizard_with_a_calculated(kind, 0, Recharge::Long);
+    assert_eq!(left_after(&state, &long_rest(id)), 1, "half of the dice");
+}
+
+#[test]
+fn a_calculated_maximum_limits_what_is_restored_and_written() {
+    let (id, tracker, state) = wizard_with_a_calculated(ResourceKind::Feature, 1, Recharge::Long);
+    let restore = Command::RestoreResource {
+        entity: id,
+        resource: tracker,
+        amount: 5,
+        expected_rev: None,
+    };
+    assert_eq!(left_after(&state, &restore), 2);
+
+    let add = Command::AddResource {
+        entity: id,
+        name: "Second".to_owned(),
+        kind: ResourceKind::Feature,
+        max: Formula::Expr(FormulaExpr::ProficiencyBonus),
+        current: None,
+        recharge: Recharge::Long,
+        expected_rev: None,
+    };
+    assert_eq!(left_after(&state, &add), 2, "a new one starts full");
+
+    let (id, tracker, state) = wizard_with_a_calculated(ResourceKind::Feature, 9, Recharge::Long);
+    let edit = |max, current| Command::EditResource {
+        entity: id,
+        resource: tracker,
+        name: None,
+        max: Some(max),
+        current,
+        recharge: None,
+        expected_rev: None,
+    };
+    let bonus = Formula::Expr(FormulaExpr::ProficiencyBonus);
+    assert_eq!(left_after(&state, &edit(bonus.clone(), None)), 2);
+    assert_eq!(left_after(&state, &edit(bonus, Some(7))), 7);
+    assert_eq!(left_after(&state, &edit(no_value(), None)), 9);
+    let negative = Formula::Expr(FormulaExpr::Sub {
+        lhs: Box::new(Formula::Const(1)),
+        rhs: Box::new(Formula::Const(3)),
+    });
+    assert_eq!(left_after(&state, &edit(negative, None)), 0);
+}
+
+#[test]
+fn restoring_without_a_maximum_is_unclamped_and_warns() {
     let id = EntityId::new();
     let slot = ResourceId::new();
     let state = state_with(vec![wizard_with_resources(
@@ -1479,7 +1595,7 @@ fn restoring_with_a_formula_maximum_is_unclamped_and_warns() {
         vec![resource(
             slot,
             "Arcane Recovery",
-            Formula::Expr(FormulaExpr::ProficiencyBonus),
+            no_value(),
             1,
             Recharge::Long,
         )],
@@ -1919,7 +2035,7 @@ fn an_advance_to_the_time_domain_ceiling_still_refills() {
 }
 
 #[test]
-fn a_non_constant_dawn_maximum_warns_without_rewriting() {
+fn a_dawn_maximum_without_a_value_warns_without_rewriting() {
     let dawn = ResourceId::new();
     let id = EntityId::new();
     let state = state_with_campaign(
@@ -1929,7 +2045,7 @@ fn a_non_constant_dawn_maximum_warns_without_rewriting() {
             vec![resource(
                 dawn,
                 "Dawn Crystal",
-                Formula::Expr(FormulaExpr::ProficiencyBonus),
+                no_value(),
                 0,
                 Recharge::Dawn,
             )],
@@ -2361,9 +2477,7 @@ fn a_long_rest_skips_unevaluated_hit_dice_and_warns() {
         id: die,
         name: "Hit Dice (d6)".to_owned(),
         kind: ResourceKind::HitDie { sides: 6 },
-        max: Formula::Expr(FormulaExpr::AbilityMod {
-            ability: Ability::Constitution,
-        }),
+        max: no_value(),
         current: 1,
         recharge: Recharge::Long,
     }];
@@ -2384,7 +2498,7 @@ fn a_long_rest_skips_unevaluated_hit_dice_and_warns() {
         transition.warnings,
         vec![Warning {
             code: WarningCode::FormulaUnevaluated,
-            message: "Hit Dice (d6) regained nothing: its maximum needs the rules unit".to_owned(),
+            message: "Hit Dice (d6) regained nothing: its maximum cannot be calculated".to_owned(),
             entity: Some(id),
             element: Some(ElementRef::Resource(die)),
         }],
@@ -3963,7 +4077,10 @@ fn resources_are_added_edited_and_removed() {
     let AnyEntity::Statblock(stamped) = &transition.upserts[0] else {
         panic!("the wizard is a statblock");
     };
-    assert_eq!(stamped.body.resources[0].current, 0);
+    assert_eq!(
+        stamped.body.resources[0].current, 2,
+        "the proficiency bonus of the sheet"
+    );
 
     let transition = apply(
         &seeded,

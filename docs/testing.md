@@ -63,19 +63,20 @@ DM browser stays open.
 
 ## Journeys
 
-`just e2e` runs twenty-seven journeys, each against its own fresh campaign:
+`just e2e` runs twenty-eight journeys, each against its own fresh campaign:
 
 | Test | Covers |
 |---|---|
 | `browser_login_create_and_save` | login, empty roster, character creation, campaign save, diagnostics panel, debug ring and a rejected roll |
 | `browser_hp_temp_and_long_rest` | damage, temporary hit points absorbing damage first, healing, a long rest moving the clock and restoring everyone but the fallen, and the page light following the game time |
 | `browser_screens_follow_the_address` | an address for every screen, sheet and entry, a reload opening the same entry, Back returning to a sheet with half-typed text still in it, and the "New..." list |
+| `browser_fits_a_phone_and_names_its_controls` | every screen, form and popover in a window 360 pixels wide, with everything unfolded: nothing scrolls sideways, every control has a name of its own beside its placeholder, and every id is unique and found by what points at it |
 | `browser_handout_give` | an item prepared from a searched weapon, a magic bonus and a look, giving it to the only statblock and the recipient inventory |
 | `browser_gives_items_and_coins` | the DM making a player the owner of a sheet, giving part of an item line and some coins to it, and that player taking the rest from a shared sheet in a second browser |
 | `browser_picks_and_writes_a_class` | a typed class name counting on its own with its features and saves, a feature unfolding to its text, picking a class for its hit dice, slots and features in place of the old ones, and a homebrew class with both set by hand, in the simple view; checking the sheet finds the saves of the old class and names a class without data |
 | `browser_hides_an_ambush` | a goblin hidden as it joins, a player in a second browser seeing neither its row, its name nor its turn, and both appearing without a reload once it is shown |
 | `browser_initiative_queue` | adding a participant, starting the encounter without a clock tick, advancing through the first turn, wrapping into the next round, and clearing the order |
-| `browser_dm_runs_a_battle` | a quick player from a paper sheet, typed initiative, two goblins from the reference rolled in, damage and healing from a row, one amount on several rows with half for a save, a timed status running out after a round, the concentration save prompt, a player going from dying to stable and back, and a sheet opening beside the tracker |
+| `browser_dm_runs_a_battle` | a quick player from a paper sheet, typed initiative, two goblins from the reference rolled in, damage and healing from a row, one amount on several rows with half for a save, a timed status running out after a round, the concentration save prompt, a player going from dying to stable and back, and a sheet opening beside the tracker with an attack from the reference that rolls |
 | `browser_acts_from_the_overview` | damage and healing written on a card without opening its sheet, two selected characters damaged at once without a battle, both given a linked longsword from one search, and a pasted web address in a page becoming a link |
 | `browser_attaches_files` | a picture, a Markdown file and a PDF added to a letter, the PDF opening in its own tab, the picture moving into the text once the text names it, and a player in a second browser seeing both but no way to change them, then losing one as the DM removes it |
 | `browser_fills_a_character_from_a_pdf` | a player in the simple view: another PDF refused with a reason, a made-up sheet becoming an open character with its PDF attached, a box that was not understood listed with its text, a written initiative and slot count kept in place of the calculated ones, and the list staying while the sheet is edited until it is dismissed |
@@ -91,11 +92,15 @@ DM browser stays open.
 | `browser_roster_keeps_the_displayed_invite` | seat creation and reissue blocked while another seat's one-time link is on screen, revoking one seat leaving another seat's link visible, and reissuing after dismissal minting a different link |
 | `browser_roster_copy_falls_back_over_plain_http` | the server on a non-loopback origin, where `navigator.clipboard` is unavailable, showing no machine-local warning and the readonly copy fallback instead of throwing |
 | `browser_spell_list` | grouped cantrips and leveled spells, spell-only search hiding the shield item, adding from a hit with its source line, the prepared toggle, add/edit/remove forms, slot boxes ticked in the simple view and a tracker set by hand |
-| `browser_item_search_and_attack` | item-only search hiding a spell, linking and equipping a longsword with its attack and versatile damage, opened from the inventory row, changing it to carried dropping the attack, and a linked gear item adding no attack line |
+| `browser_item_search_and_attack` | item-only search hiding a spell, linking and equipping a longsword with its attack and versatile damage, opened from the inventory row, changing it to carried dropping the attack, and a linked gear item adding no attack line, a critical hit doubling the dice of the next damage roll, and weapon proficiencies that do not cover the longsword taking its bonus |
 
 Each journey asserts visible UI state, not the wire format, and ends by checking
 that the shell reports no error. A failure writes its screenshot, page source
 and URL under `target/ui/failure/` with the journey name.
+
+`Browser::audit` runs `tests/support/audit.js` in the page and lists what sticks
+out sideways or has no name. The phone journey calls it on every screen, and the
+snapshot loop on every capture.
 
 ## UI snapshot loop
 
@@ -231,4 +236,4 @@ snapshot scenario exercises inventory add, a linked equipped weapon and its
 attack panel, dice, clock advance, the spell list and the debug panel on the
 same observed path. Native core, engine and protocol
 tests plus web unit tests cover spell-level grouping, labels and the add/edit
-command builders. Accessibility and deeper responsive assertions are follow-ups.
+command builders. Contrast and keyboard-only use have no assertions.

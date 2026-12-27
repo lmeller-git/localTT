@@ -728,6 +728,7 @@ pub(super) fn SpellAddForm(
                         name="query"
                         data-testid="spell-search"
                         placeholder="Search spells"
+                        aria-label="Search spells"
                         prop:value=move || query.get()
                         on:input=move |event| query.set(event_target_value(&event))
                         on:keydown=move |event| {

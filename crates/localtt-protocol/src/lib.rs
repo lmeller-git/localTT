@@ -51,6 +51,7 @@ pub use self::{
         ContentKindDto,
         ContentSummaryDto,
         FeatureDataDto,
+        MonsterAttackDto,
         MonsterDataDto,
         MulticlassDto,
         ScoreRequirementDto,
@@ -97,6 +98,7 @@ pub use self::{
         SlotMaximaDto,
         UnreadDto,
         WeaponAttackKindDto,
+        WeaponProficiencyDto,
     },
     view::{
         CampaignSettingsViewDto,

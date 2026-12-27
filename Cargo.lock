@@ -1513,6 +1513,7 @@ name = "localtt-server"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "base64",
  "clap",
  "crossterm",
  "directories",

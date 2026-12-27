@@ -1346,6 +1346,7 @@ mod tests {
     fn a_magic_bonus_copies_the_picked_item() {
         let blade = |bonus| InlineItem {
             properties: Some(ItemProperties::Weapon(WeaponProperties {
+                category: None,
                 damage: None,
                 damage_type: None,
                 range_ft: None,

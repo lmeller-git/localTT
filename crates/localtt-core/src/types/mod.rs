@@ -92,6 +92,7 @@ pub use self::{
         ItemProperties,
         ItemState,
         ShieldProperties,
+        WeaponCategory,
         WeaponProperties,
         WeaponTag,
     },

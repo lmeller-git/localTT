@@ -12,6 +12,7 @@ use thiserror::Error;
 
 use crate::reference::snapshot::SourceSnapshot;
 
+mod monster_attacks;
 pub mod open5e;
 
 pub use open5e::Open5eImporter;

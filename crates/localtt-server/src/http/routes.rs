@@ -26,7 +26,6 @@ use axum::{
             AUTHORIZATION,
             CACHE_CONTROL,
             CONTENT_DISPOSITION,
-            CONTENT_SECURITY_POLICY,
             CONTENT_TYPE,
             HOST,
             ORIGIN,
@@ -54,6 +53,7 @@ use super::{
     ErrorResponse,
     MAX_BODY_BYTES,
     auth::authorize,
+    csp,
     request_id::{REQUEST_ID_HEADER, correlate},
     ws,
 };
@@ -120,8 +120,8 @@ pub(crate) fn router(state: ApiState) -> Router {
 /// paths are answered as JSON before the SPA fallback can return `index.html`.
 pub(crate) fn router_with_web(state: ApiState, web_dir: PathBuf) -> Router {
     let index = web_dir.join("index.html");
-    let assets = ServeDir::new(web_dir).fallback(ServeFile::new(index));
-    let csp = content_security_policy(&state);
+    let assets = ServeDir::new(web_dir).fallback(ServeFile::new(&index));
+    let policy = csp::Policy::new(index, &state);
 
     api_router(state)
         .fallback_service(assets)
@@ -141,27 +141,7 @@ pub(crate) fn router_with_web(state: ApiState, web_dir: PathBuf) -> Router {
             X_FRAME_OPTIONS,
             HeaderValue::from_static("DENY"),
         ))
-        .layer(SetResponseHeaderLayer::overriding(
-            CONTENT_SECURITY_POLICY,
-            csp,
-        ))
-}
-
-/// The static-asset CSP with every enabled WebSocket origin.
-pub(super) fn content_security_policy(state: &ApiState) -> HeaderValue {
-    let mut connect = String::from("'self' ws://127.0.0.1:* ws://localhost:* ws://[::1]:*");
-    for host in state.lan.connect_hosts() {
-        connect.push_str(" ws://");
-        connect.push_str(&host);
-        connect.push_str(":*");
-    }
-    HeaderValue::from_str(&format!(
-        "default-src 'self'; script-src 'self' 'unsafe-inline' \
-         'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; \
-         font-src 'self'; connect-src {connect}; base-uri 'none'; \
-         form-action 'self'; frame-ancestors 'none'"
-    ))
-    .expect("the generated CSP is a valid header value")
+        .layer(middleware::from_fn_with_state(policy, csp::protect))
 }
 
 fn api_router(state: ApiState) -> Router {

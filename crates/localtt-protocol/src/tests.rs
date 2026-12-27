@@ -81,6 +81,7 @@ use localtt_engine::{
         ContentKind,
         ContentSummary,
         FeatureData,
+        MonsterAttack,
         MonsterData,
         Multiclass,
         Provenance,
@@ -103,6 +104,7 @@ use localtt_engine::{
         RollHint,
         SlotMaxima,
         WeaponAttackKind,
+        WeaponProficiency,
     },
     services::SheetView,
 };
@@ -2471,6 +2473,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
         }),
         damage_type: Some(DamageType::Slashing),
         range_ft: Some((20, 60)),
+        proficiency: WeaponProficiency::Proficient,
         hint: RollHint::Advantage,
         breakdown: vec![
             Contribution {
@@ -2503,6 +2506,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
             "versatile_damage": {"type": "roll", "count": 1, "sides": 10},
             "damage_type": "slashing",
             "range_ft": [20, 60],
+            "proficiency": "proficient",
             "hint": "advantage",
             "breakdown": [
                 {
@@ -2540,6 +2544,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
         versatile_damage: None,
         damage_type: None,
         range_ft: None,
+        proficiency: WeaponProficiency::Missing,
         hint: RollHint::Normal,
         breakdown: Vec::new(),
     };
@@ -2547,6 +2552,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
         .expect("the ranged attack DTO serializes");
 
     assert_eq!(value["kind"], json!("ranged"));
+    assert_eq!(value["proficiency"], json!("missing"));
     assert_eq!(value["ability"], json!("dex"));
     assert_eq!(value["hint"], json!("normal"));
     assert!(value.get("versatile_damage").is_none());
@@ -2580,6 +2586,7 @@ fn sheet_golden_json_includes_derived_attacks_and_defaults_when_absent() {
             versatile_damage: None,
             damage_type: Some(DamageType::Piercing),
             range_ft: Some((20, 60)),
+            proficiency: WeaponProficiency::Assumed,
             hint: RollHint::Normal,
             breakdown: Vec::new(),
         }],
@@ -2735,6 +2742,11 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
             challenge_rating: ChallengeRating::parse("1/4").expect("a valid rating"),
             armor_class: 15,
             hit_points: 7,
+            attacks: vec![MonsterAttack {
+                name: "Scimitar".to_owned(),
+                bonus: 4,
+                damage: "1d6 + 2 slashing".to_owned(),
+            }],
         }),
         ContentData::Feature(FeatureData {
             category: FeatureCategory::Class,

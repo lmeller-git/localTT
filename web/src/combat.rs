@@ -20,10 +20,12 @@ use localtt_core::{
         EntityId,
         EntityKind,
         FeedPayload,
+        Keep,
         KnownStat,
         OverrideValue,
         PlayerId,
         Roll,
+        RollKind,
         RulesetId,
         SECONDS_PER_ROUND,
         StatKey,
@@ -41,6 +43,7 @@ use localtt_protocol::{
     FeedEntryViewDto,
     InitiativeEntryViewDto,
     InitiativeViewDto,
+    MonsterAttackDto,
     RollSpecDto,
     StatusSpecDto,
     parse_dice,
@@ -232,6 +235,46 @@ pub fn damage(
     })
 }
 
+/// The damage of a critical hit: every die is rolled twice, and what is added
+/// counts once.
+#[must_use]
+pub fn critical(damage: &DiceExpr) -> DiceExpr {
+    let twice = |expr: &DiceExpr| Box::new(critical(expr));
+    match damage {
+        DiceExpr::Const { value } => DiceExpr::Const { value: *value },
+        DiceExpr::Roll { count, sides, keep } => DiceExpr::Roll {
+            count: count.saturating_mul(2),
+            sides: *sides,
+            keep: keep.map(|keep| match keep {
+                Keep::Highest { count } => Keep::Highest {
+                    count: count.saturating_mul(2),
+                },
+                Keep::Lowest { count } => Keep::Lowest {
+                    count: count.saturating_mul(2),
+                },
+            }),
+        },
+        DiceExpr::Advantage { inner } => DiceExpr::Advantage {
+            inner: twice(inner),
+        },
+        DiceExpr::Disadvantage { inner } => DiceExpr::Disadvantage {
+            inner: twice(inner),
+        },
+        DiceExpr::Add { lhs, rhs } => DiceExpr::Add {
+            lhs: twice(lhs),
+            rhs: twice(rhs),
+        },
+        DiceExpr::Sub { lhs, rhs } => DiceExpr::Sub {
+            lhs: twice(lhs),
+            rhs: twice(rhs),
+        },
+        DiceExpr::Mul { lhs, rhs } => DiceExpr::Mul {
+            lhs: twice(lhs),
+            rhs: twice(rhs),
+        },
+    }
+}
+
 /// Adds a flat bonus to damage dice.
 #[must_use]
 pub fn with_bonus(dice: DiceExpr, bonus: i32) -> DiceExpr {
@@ -244,23 +287,48 @@ pub fn with_bonus(dice: DiceExpr, bonus: i32) -> DiceExpr {
     }
 }
 
-/// The dice at the start of a written damage line such as `1d8+3 slashing`.
+/// The dice of a written damage line such as `1d8+3 slashing plus 2d6 fire`,
+/// added up.
 ///
-/// `None` when the line does not start with dice, or when more dice follow: a
-/// button that rolled only half of `1d8 slashing plus 2d6 fire` would mislead.
+/// `None` when the line does not start with a number of dice, or when it has
+/// dice that do not read: a button that rolled only half would mislead.
 #[must_use]
 pub fn written_damage(line: &str) -> Option<DiceExpr> {
-    let words = line.split_whitespace().collect::<Vec<_>>();
-    let (expr, rest) = (1..=words.len())
-        .rev()
-        .find_map(|end| Some((parse_dice(&words[..end].join(" ")).ok()?, &words[end..])))?;
-    let more_dice = rest.iter().any(|word| {
+    let mut parts = line.split(" plus ");
+    let (mut sum, rest) = leading_dice(parts.next()?)?;
+    let mut unread = vec![rest];
+    for part in parts {
+        match leading_dice(part) {
+            Some((more, rest)) => {
+                sum = DiceExpr::Add {
+                    lhs: Box::new(sum),
+                    rhs: Box::new(more),
+                };
+                unread.push(rest);
+            }
+            None => unread.push(part.to_owned()),
+        }
+    }
+    let complete = !unread.iter().any(|rest| mentions_dice(rest));
+    (complete && has_dice(&sum)).then_some(sum)
+}
+
+/// The longest start of `text` that is dice or a number, and what follows it.
+fn leading_dice(text: &str) -> Option<(DiceExpr, String)> {
+    let words = text.split_whitespace().collect::<Vec<_>>();
+    (1..=words.len()).rev().find_map(|end| {
+        let expr = parse_dice(&words[..end].join(" ")).ok()?;
+        Some((expr, words[end..].join(" ")))
+    })
+}
+
+fn mentions_dice(text: &str) -> bool {
+    text.split_whitespace().any(|word| {
         let word = word.trim_matches(|c: char| !c.is_ascii_alphanumeric());
         word.contains(['d', 'D'])
             && word.starts_with(|c: char| c.is_ascii_digit() || c == 'd')
             && word.ends_with(|c: char| c.is_ascii_digit())
-    });
-    (!more_dice && has_dice(&expr)).then_some(expr)
+    })
 }
 
 fn has_dice(expr: &DiceExpr) -> bool {
@@ -272,6 +340,17 @@ fn has_dice(expr: &DiceExpr) -> bool {
             has_dice(lhs) || has_dice(rhs)
         }
     }
+}
+
+/// What the d20 of an attack roll shows; `None` for any other roll.
+#[must_use]
+pub fn natural(roll: &Roll) -> Option<i32> {
+    let context = roll.context.as_ref()?;
+    if context.kind != RollKind::Attack {
+        return None;
+    }
+    let first = roll.result.terms.first()?;
+    first.dice.iter().find(|die| die.kept).map(|die| die.value)
 }
 
 /// The first roll in a command's feed entries.
@@ -514,6 +593,8 @@ pub struct CreatureDraft {
     pub cr: Option<ChallengeRating>,
     /// The reference text, kept on the sheet as its notes.
     pub text: String,
+    /// The attacks of the reference entry, written on the sheet.
+    pub attacks: Vec<MonsterAttackDto>,
 }
 
 impl Default for CreatureDraft {
@@ -528,6 +609,7 @@ impl Default for CreatureDraft {
             abilities: Abilities::all(10),
             cr: None,
             text: String::new(),
+            attacks: Vec::new(),
         }
     }
 }
@@ -546,6 +628,7 @@ impl CreatureDraft {
         self.abilities = data.abilities;
         self.cr = Some(data.challenge_rating);
         self.text = entry.description.clone();
+        self.attacks = data.attacks.clone();
         true
     }
 
@@ -584,6 +667,9 @@ impl CreatureDraft {
         builder.abilities(self.abilities).hp(hp, hp);
         builder.override_stat(stat_key("ac")?, OverrideValue::Int(ac));
         builder.notes(self.text.clone());
+        for attack in &self.attacks {
+            builder.attack(&attack.name, Some(attack.bonus), &attack.damage, None);
+        }
         let body = build(builder)?;
         copy_names(base, count, taken)
             .iter()
@@ -731,6 +817,55 @@ mod tests {
     }
 
     #[test]
+    fn a_critical_hit_rolls_every_die_twice() {
+        let twice = |line: &str| {
+            let dice = written_damage(line).expect("the line starts with dice");
+            crate::format::dice_expr(&critical(&dice))
+        };
+
+        assert_eq!(twice("1d8+3 slashing"), "2d8+3");
+        assert_eq!(twice("2d6+1d4-1 fire"), "4d6+2d4-1");
+        assert_eq!(twice("3d6kh2"), "6d6kh4");
+        assert_eq!(twice("3d6kl1"), "6d6kl2");
+        assert_eq!(twice("2*1d6"), "2*2d6");
+    }
+
+    #[test]
+    fn only_an_attack_has_a_natural_number() {
+        let roll = |kind: serde_json::Value| -> Roll {
+            serde_json::from_value(serde_json::json!({
+                "id": EntityId::new(),
+                "roller": EntityId::new(),
+                "ts": 0,
+                "expr": { "type": "const", "value": 0 },
+                "result": {
+                    "terms": [{
+                        "dice": [
+                            { "value": 3, "kept": false },
+                            { "value": 20, "kept": true },
+                        ],
+                        "total": 20,
+                    }],
+                    "total": 20,
+                },
+                "context": kind,
+                "audience": "public",
+            }))
+            .expect("the roll parses")
+        };
+
+        assert_eq!(
+            natural(&roll(serde_json::json!({ "kind": "attack" }))),
+            Some(20)
+        );
+        assert_eq!(
+            natural(&roll(serde_json::json!({ "kind": "damage" }))),
+            None
+        );
+        assert_eq!(natural(&roll(serde_json::Value::Null)), None);
+    }
+
+    #[test]
     fn the_turn_line_names_who_acts_and_warns_the_next_player() {
         let me = PlayerId::new();
         let entry = |name: &str, owner| InitiativeEntryViewDto {
@@ -770,7 +905,15 @@ mod tests {
         let dice = |line: &str| written_damage(line).map(|expr| crate::format::dice_expr(&expr));
         assert_eq!(dice("1d8+3 slashing").as_deref(), Some("1d8+3"));
         assert_eq!(dice("2d6 + 1 fire").as_deref(), Some("2d6+1"));
-        assert_eq!(dice("1d8 slashing plus 2d6 fire"), None, "two pools");
+        assert_eq!(
+            dice("1d8 + 2 slashing plus 2d6 fire").as_deref(),
+            Some("1d8+2+2d6")
+        );
+        assert_eq!(dice("1d8 slashing plus 3 fire").as_deref(), Some("1d8+3"));
+        assert_eq!(dice("1 slashing plus 1d4 fire").as_deref(), Some("1+1d4"));
+        assert_eq!(dice("1d8 slashing plus Strength").as_deref(), Some("1d8"));
+        assert_eq!(dice("1d8 slashing, or 1d10 with two hands"), None);
+        assert_eq!(dice("1d8 slashing plus up to 2d6 fire"), None);
         assert_eq!(dice("5 piercing"), None, "nothing to roll");
         assert_eq!(dice("see text"), None);
         assert_eq!(dice(""), None);
@@ -986,6 +1129,50 @@ mod tests {
         };
         assert_eq!(value("ac"), Some(&OverrideValue::Int(18)));
         assert_eq!(value("passive.perception"), Some(&OverrideValue::Int(13)));
+    }
+
+    #[test]
+    fn a_creature_from_the_reference_brings_its_attacks() {
+        let entry: ContentEntryDto = serde_json::from_value(serde_json::json!({
+            "id": "srd2014:monster/goblin",
+            "kind": "monster",
+            "name": "Goblin",
+            "description": "**Scimitar.** A cut.",
+            "data": {
+                "type": "monster",
+                "abilities": Abilities::all(10),
+                "challenge_rating": "1/4",
+                "armor_class": 15,
+                "hit_points": 7,
+                "attacks": [{ "name": "Scimitar", "bonus": 4, "damage": "1d6 + 2 slashing" }],
+            },
+            "provenance": {
+                "namespace": "srd2014",
+                "source": "SRD",
+                "source_revision": "1",
+                "license": "CC",
+                "attribution": "SRD",
+            },
+            "needs_review": false,
+            "review_notes": [],
+            "ext": {},
+        }))
+        .expect("the entry parses");
+        let mut draft = CreatureDraft::default();
+
+        assert!(draft.fill_from(&entry));
+
+        let ruleset = ruleset();
+        let seat = Seat {
+            actor: PlayerId::new(),
+            ruleset: &ruleset,
+        };
+        let commands = draft.commands(seat, &[]).expect("the draft is complete");
+        let goblin = &created(&commands[0].1).body;
+        assert_eq!(goblin.attacks.len(), 1);
+        assert_eq!(goblin.attacks[0].name, "Scimitar");
+        assert_eq!(goblin.attacks[0].bonus, Some(4));
+        assert_eq!(goblin.attacks[0].damage_text, "1d6 + 2 slashing");
     }
 
     #[test]

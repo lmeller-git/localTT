@@ -278,8 +278,11 @@ recharges and additionally:
 - sets `hp.current = hp.max`, leaving temporary HP untouched;
 - resets death saves to 0/0;
 - reduces exhaustion by one (saturating);
-- regains `max(1, max / 2)` dice per hit-die resource, clamped to its maximum;
-  a non-constant maximum is skipped with `FormulaUnevaluated`.
+- regains `max(1, max / 2)` dice per hit-die resource, clamped to its maximum.
+
+A maximum that is a formula counts with the value the sheet shows for it, never below
+zero (`ENG-85`). One without a value, such as a division by zero, is skipped with
+`FormulaUnevaluated`.
 
 An optional clock advance is applied as part of the same transition. A rest
 target that is also dawn-refilled stays one revision.
@@ -312,6 +315,9 @@ quantity warns `ZeroQuantity` like any other contributing item.
 Ammunition weapons are ranged and use the Dexterity modifier; other weapons are
 melee. A finesse weapon uses the higher of the final Strength and Dexterity
 modifiers, with a tie keeping Strength; every other melee weapon uses Strength.
+The proficiency bonus is left out when the sheet lists weapon proficiencies and none
+covers the weapon by name or category; what the text does not settle counts as proficient,
+and `proficiency` says which it was (`ENG-84`).
 The attack bonus is `Set(ability modifier)` plus `Add(proficiency bonus)` staged
 against `attack.melee` or `attack.ranged`, so matching modifiers and the
 `Attack` group apply with the usual staging rules, and advantage or disadvantage
@@ -337,7 +343,7 @@ with numbers someone wrote down.
 | Compared | How |
 |---|---|
 | Written values, slots and hit dice | must equal the calculated ones |
-| To-hit bonus of a written attack | the weapon with exactly that name, plus up to 3 for magic |
+| To-hit bonus of a written attack | the weapon with exactly that name, with the proficiency bonus unless the sheet does not cover it, plus up to 3 for magic |
 | Maximum hit points | must be possible with the hit dice and Constitution |
 | Saves | those of one of the classes; more are expected from level 14 |
 | Skills | class and two from the background, plus 2 for species and feats |
@@ -443,9 +449,8 @@ of the client-editable fields, so clearing the reference or level stores `None`.
 `AddResource`, `EditResource` and `RemoveResource` manage tracked resources. A
 name is trimmed and must be non-empty; a spell-slot level must be `1..=9`, a hit
 die's sides `4..=12`, and a constant maximum non-negative. A new resource starts
-at the constant maximum, or at zero for an expression maximum. `EditResource` is
-partial, cannot change the kind, and clamps `current` to a newly lowered constant
-maximum unless `current` is supplied too. Casting from the browser remains a
+at its maximum, calculated or not. `EditResource` is partial, cannot change the kind,
+and clamps `current` to a new maximum unless `current` is supplied too. Casting from the browser remains a
 follow-up; the engine already supports it.
 
 `BeginConcentration` replaces every existing concentration status and appends
@@ -716,6 +721,5 @@ that is not yet in the campaign (`ENG-81`). The adapter reads the fields out of 
 
 ## 7. Deferred engine work
 
-Next steps and deferred work are in [`TODO.md`](../TODO.md). For the engine they
-are non-constant resource maxima, and weapon proficiency with magic-weapon bonuses.
+Next steps and deferred work are in [`TODO.md`](../TODO.md).
 Dropped ideas are in the decision log (`PROC-8`).

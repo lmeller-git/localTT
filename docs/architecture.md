@@ -342,7 +342,7 @@ and stops reconnecting on `Revoked`, `401` or `429`.
 Static assets are public; `/api` and `/ws` stay guarded. `--web-dir` enables the
 SPA and assets through `ServeDir`; API catch-alls return authenticated JSON so
 unknown API paths never return HTML. Static responses carry no-store, `nosniff`,
-`DENY`, `no-referrer` and a generated CSP that permits the Trunk loader,
+`DENY`, `no-referrer` and a generated CSP that permits the Trunk loader by its hash,
 WebAssembly and every enabled loopback/LAN `ws://` origin.
 
 `localtt` can run the TUI, `tui --serve`, or headless `serve`. The DM key is
@@ -374,7 +374,8 @@ each start. `--lan` is the only way to bind a non-loopback address.
 
 Content is runtime data, not embedded in the binary. At startup the server layers the
 namespaces in `<data>/reference` over the shipped snapshot in
-`crates/localtt-adapter/data/srd2014/` (`CONTENT-18`):
+`crates/localtt-adapter/data/srd2014/` (`CONTENT-18`). An installed binary has that
+directory in `../share/localtt/reference` beside its own (`CONTENT-9`):
 
 - Namespaces sit side by side. One in `<data>/reference` named like a shipped one takes
   its place as a whole; the two are not merged.

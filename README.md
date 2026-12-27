@@ -101,6 +101,23 @@ link replaces it. Static assets are public; the
 API and WebSocket stay guarded. Omitting `--web-dir` keeps the server API-only.
 See `web/README.md` for browser test prerequisites.
 
+## Install without the checkout
+
+The binary finds its SRD data in `../share/localtt/reference` beside its own directory,
+so a prefix such as `/usr/local` or `~/.local` holds everything:
+
+```sh
+prefix=~/.local
+just web-build
+cargo install --path crates/localtt-server --root "$prefix"
+mkdir -p "$prefix/share/localtt"
+cp -r crates/localtt-adapter/data "$prefix/share/localtt/reference"
+cp -r web/dist "$prefix/share/localtt/web"
+localtt serve --create --name "My Campaign" --dm "DM" --web-dir "$prefix/share/localtt/web"
+```
+
+Remove both directories under `share/localtt` before copying a newer version over them.
+
 ## Run in Docker
 
 The image builds the headless server and the browser client and serves both:

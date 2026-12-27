@@ -17,19 +17,13 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 | Item | Pick it up when |
 |---|---|
-| Doubled dice for a critical hit | rolling damage twice gets in the way |
 | Attack and cast flow on the turn card: pick targets, roll to hit or ask for saves, apply damage, spend the slot, start concentration. One flow, not separate buttons; needs its own spec. | rolling from an attack line has been used in play |
 | Browser cast dialog that picks a spell and slot level | part of that flow |
 | Spell data beyond level, school, concentration and ritual (upcast text, damage) | that flow needs it |
-| Monster attacks from `ext["src.open5e"]` as prefilled manual attack lines | manual attack lines exist |
-| Weapon proficiency in derived attacks | manual attack lines prove insufficient |
 | Homebrew item editor for weapon and armor properties | manual attack lines and overrides prove insufficient |
-| Refill, restore and clamp for non-constant `Resource::max` (they warn and skip today) | a client can create such a resource |
+| Trackers that calculate their maximum from the sheet (`CHA`, proficiency bonus, level) in the tracker form; the engine refills them (`ENG-85`) | adjusting a tracker after a level or a new score is forgotten |
 | Handwritten sheets: show each box as a picture, type the numbers by hand; no text recognition | there is an exported example with ink |
 | Write a character into the printed sheet as a PDF | someone wants to print one |
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |
 | QR codes for join links | players join on phones; links are enough on tablets and laptops |
-| Browser tests for accessibility and narrow layouts | the steps above settle the layout |
-| Replace the Trunk inline-loader CSP allowance with a hash or nonce | the steps above are done |
-| Ship `crates/localtt-adapter/data/` with an installed binary; `SHIPPED_DATA_ROOT` is a build-time path | it is distributed outside Docker |
 | Remove the TUI | it gets in the way of a change (`ARCH-41`) |

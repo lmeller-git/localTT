@@ -57,6 +57,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Cards and battle rows act alike.** Both have the box for damage (`8`) and healing (`+5`), and both share one `Selection`. What applies to several people goes in the selection bar, which sits at the bottom so that ticking someone moves nothing. The box on an overview holds a change, so it is empty; the box on a sheet holds the number itself.
 - **Long text can point elsewhere.** A pasted web address becomes a link; put `LinkHint` under every box for long text.
 - **Files sit under the document they belong to.** Pictures and Markdown show in place. Anyone who may write the document can add one, in both views; the section is absent when there is nothing to see or do.
+- **A critical hit** is a switch on the attack line: a natural 20 sets it, the next damage roll doubles the dice and clears it.
 - **Every roll shows its result on the page** in the roll slip, whatever screen is open. The log is for looking back.
 - Light is day, candles, or game time, which follows the campaign clock and its dawn hour.
 - **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view.
@@ -67,6 +68,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - Giving sits where the thing is: under "Edit or give" on an inventory line and "Give coins" below the purse, only when someone can receive it. The DM picks a sheet, a player picks a player. It is in both views, because players do it on paper too.
 - Sharing sits on the document itself, one row per player with the access spelled out. Only the owner and the DM see it.
 - Deleting takes a second click on a question that names what goes. Offer bulk deletion only for creatures outside the battle.
+- Every control has a name: a label, its own text, or `aria-label`. A placeholder is not one. Nothing scrolls the page sideways at 360 pixels. `just e2e` checks both.
 - Do not show a control that implies state the engine does not keep. If the app only counts, label it as counting ("Spend 1", not "Cast").
 - Single-key shortcuts must not fire while a form control has focus. Name them in the button's `title`.
 

@@ -11,6 +11,7 @@ mod class_features;
 mod collect;
 mod formula;
 mod tables;
+mod weapon_proficiency;
 mod weapons;
 
 use std::collections::BTreeMap;
@@ -42,6 +43,7 @@ use localtt_core::types::{
     StatusId,
 };
 pub(crate) use tables::{ClassLookup, SKILLS, class_name, follow_class_lines, highest_spell_level};
+pub use weapon_proficiency::WeaponProficiency;
 pub(crate) use weapons::ability_label;
 pub use weapons::{DerivedAttack, WeaponAttackKind};
 
@@ -254,7 +256,10 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
         &collected.items,
         &collected.pendings,
         &scores,
-        proficiency_bonus,
+        &weapons::Trained {
+            bonus: proficiency_bonus,
+            weapons: &entity.body.proficiencies.weapons,
+        },
         &resolved,
     );
 

@@ -31,6 +31,7 @@ use super::{
     cap_feed,
     heal,
     load_statblock,
+    maxima::{Maxima, no_maximum},
     one_upsert,
     stamp,
     stamped_with_feed,
@@ -98,9 +99,8 @@ pub(super) fn spend_resource_command(
     Ok(one_upsert(document, warnings))
 }
 
-/// The `RestoreResource` command (5.4): clamped to the maximum when it is a
-/// constant; a non-constant maximum restores unclamped and warns
-/// `FormulaUnevaluated` (OQ-2).
+/// The `RestoreResource` command (5.4): clamped to the maximum; one without a
+/// value restores unclamped and warns `FormulaUnevaluated` (OQ-2).
 pub(super) fn restore_resource_command(
     state: &dyn WorkingSet,
     entity: EntityId,
@@ -110,6 +110,7 @@ pub(super) fn restore_resource_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let mut statblock = load_statblock(state, entity, expected_rev)?;
+    let maxima = Maxima::read(&statblock, state.campaign().clock.now_s, env.reference())?;
     let Some(restored) = statblock
         .body
         .resources
@@ -127,22 +128,10 @@ pub(super) fn restore_resource_command(
         });
     }
     let mut warnings = Vec::new();
-    match restored.max {
-        Formula::Const(max) => {
-            restored.current = restored.current.saturating_add(amount).min(max);
-        }
-        Formula::Expr(_) => {
-            restored.current = restored.current.saturating_add(amount);
-            warnings.push(Warning {
-                code: WarningCode::FormulaUnevaluated,
-                message: format!(
-                    "{} was not clamped: its maximum needs the rules unit",
-                    restored.name
-                ),
-                entity: Some(entity),
-                element: Some(ElementRef::Resource(resource)),
-            });
-        }
+    restored.current = restored.current.saturating_add(amount);
+    match maxima.of(restored) {
+        Some(max) => restored.current = restored.current.min(max),
+        None => warnings.push(no_maximum(entity, restored, "was not clamped")),
     }
     let mut document = AnyEntity::from(statblock);
     stamp(&mut document, env.now());
@@ -180,22 +169,29 @@ pub(super) fn add_resource_command(
     let name = validated_resource_name(new.name)?;
     validate_resource_kind(new.kind)?;
     validate_resource_max(new.max)?;
-    let current = new.current.unwrap_or_else(|| default_current(new.max));
-    statblock.body.resources.push(Resource {
+    let mut added = Resource {
         id: env.new_id(),
         name,
         kind: new.kind,
         max: new.max.clone(),
-        current,
+        current: new.current.unwrap_or(0),
         recharge: new.recharge,
-    });
+    };
+    if new.current.is_none() {
+        // A formula has its value only on the sheet it belongs to.
+        statblock.body.resources.push(added.clone());
+        let maxima = Maxima::read(&statblock, state.campaign().clock.now_s, env.reference())?;
+        statblock.body.resources.pop();
+        added.current = maxima.of(&added).unwrap_or(0);
+    }
+    statblock.body.resources.push(added);
     let mut document = AnyEntity::from(statblock);
     stamp(&mut document, env.now());
     Ok(one_upsert(document, Vec::new()))
 }
 
-/// The `EditResource` command: at least one field must be set. Lowering a
-/// constant maximum clamps the current value unless `current` is also set.
+/// The `EditResource` command: at least one field must be set. Lowering the
+/// maximum clamps the current value unless `current` is also set.
 pub(super) fn edit_resource_command(
     state: &dyn WorkingSet,
     entity: EntityId,
@@ -234,19 +230,24 @@ pub(super) fn edit_resource_command(
     if let Some(name) = edit.name {
         stored.name = name.trim().to_owned();
     }
+    if let Some(recharge) = edit.recharge {
+        stored.recharge = recharge;
+    }
+    let lowered = edit.max.is_some() && edit.current.is_none();
     if let Some(max) = edit.max {
         stored.max = max;
-        if edit.current.is_none()
-            && let Formula::Const(maximum) = &stored.max
-        {
-            stored.current = stored.current.min(*maximum);
-        }
     }
     if let Some(current) = edit.current {
         stored.current = current;
     }
-    if let Some(recharge) = edit.recharge {
-        stored.recharge = recharge;
+    if lowered {
+        let maxima = Maxima::read(&statblock, state.campaign().clock.now_s, env.reference())?;
+        let resources = &mut statblock.body.resources;
+        if let Some(stored) = resources.iter_mut().find(|stored| stored.id == resource)
+            && let Some(maximum) = maxima.of(stored)
+        {
+            stored.current = stored.current.min(maximum);
+        }
     }
     let mut document = AnyEntity::from(statblock);
     stamp(&mut document, env.now());
@@ -318,15 +319,6 @@ fn validate_resource_max(max: &Formula) -> Result<(), EngineError> {
         });
     }
     Ok(())
-}
-
-/// The starting value for a new resource: full for a constant maximum, zero
-/// for an expression maximum the engine cannot evaluate here.
-fn default_current(max: &Formula) -> i32 {
-    match max {
-        Formula::Const(maximum) => *maximum,
-        Formula::Expr(_) => 0,
-    }
 }
 
 /// The `SpendHitDie` command (see `docs/engine.md` section 4): requires an actor, rolls

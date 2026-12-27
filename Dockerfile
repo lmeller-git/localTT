@@ -39,9 +39,9 @@ RUN apt-get update \
 
 COPY --from=builder /usr/local/bin/localtt /usr/local/bin/localtt
 
-# The adapter resolves its shipped SRD snapshot from the compile-time manifest
-# directory, so the data has to keep that exact path in the runtime image.
-COPY --from=builder /app/crates/localtt-adapter/data /app/crates/localtt-adapter/data
+# The server looks for the shipped SRD snapshot in ../share/localtt/reference
+# next to its own directory.
+COPY --from=builder /app/crates/localtt-adapter/data /usr/local/share/localtt/reference
 
 COPY --from=builder /app/web/dist /usr/local/share/localtt/web
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

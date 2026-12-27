@@ -531,8 +531,8 @@ pub enum CommandDto {
         kind: ResourceKind,
         /// Maximum; a constant must be non-negative.
         max: Formula,
-        /// Starting value; absent means the constant maximum, or zero for an
-        /// expression maximum.
+        /// Starting value; absent means the maximum, or zero when that has no
+        /// value.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         current: Option<i32>,
         /// Recharge trigger.

@@ -139,6 +139,9 @@ pub enum ItemProperties {
 /// Weapon properties.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WeaponProperties {
+    /// Simple or martial, which decides who is proficient; `None` when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<WeaponCategory>,
     /// Damage dice, e.g. `1d8`; `None` for utility weapons.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub damage: Option<DiceExpr>,
@@ -164,6 +167,16 @@ pub struct WeaponProperties {
 )]
 fn is_zero(value: &i32) -> bool {
     *value == 0
+}
+
+/// The two groups weapon proficiencies are given in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WeaponCategory {
+    /// A simple weapon.
+    Simple,
+    /// A martial weapon.
+    Martial,
 }
 
 /// Armor properties.

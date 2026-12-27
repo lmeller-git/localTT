@@ -21,6 +21,7 @@ use localtt_core::types::{
     ItemProperties,
     Namespace,
     RefId,
+    WeaponCategory,
     WeaponProperties,
     WeaponTag,
 };
@@ -34,6 +35,7 @@ use localtt_engine::content::{
     ContentKind,
     ContentSummary,
     FeatureData,
+    MonsterAttack,
     MonsterData,
     Multiclass,
     Provenance,
@@ -256,6 +258,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     ..Coins::default()
                 }),
                 properties: Some(ItemProperties::Weapon(WeaponProperties {
+                    category: Some(WeaponCategory::Martial),
                     damage: Some(DiceExpr::Roll {
                         count: 1,
                         sides: 8,
@@ -315,6 +318,11 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     .expect("a literal challenge rating"),
                 armor_class: 15,
                 hit_points: 7,
+                attacks: vec![MonsterAttack {
+                    name: "Scimitar".to_owned(),
+                    bonus: 4,
+                    damage: "1d6 + 2 slashing plus 1d4 poison".to_owned(),
+                }],
             }),
         ),
         entry(

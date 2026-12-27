@@ -93,6 +93,7 @@ use super::{
     ServerConfig,
     ServerHandle,
     auth::OriginPolicy,
+    csp,
     request_id::REQUEST_ID_HEADER,
     routes,
     serve,
@@ -1550,7 +1551,7 @@ async fn browser_assets_are_public_but_api_stays_guarded() {
     let web = tempfile::tempdir().expect("the web fixture directory");
     fs::write(
         web.path().join("index.html"),
-        "<!doctype html><title>localtt web fixture</title>",
+        "<!doctype html><title>localtt web fixture</title><script>start()</script>",
     )
     .expect("the index writes");
     fs::write(web.path().join("app.js"), "console.log('fixture');").expect("the asset writes");
@@ -1583,12 +1584,11 @@ async fn browser_assets_are_public_but_api_stays_guarded() {
             .expect("the CSP is text")
             .contains("wasm-unsafe-eval")
     );
-    assert!(
-        headers[CONTENT_SECURITY_POLICY]
-            .to_str()
-            .expect("the CSP is text")
-            .contains("unsafe-inline")
-    );
+    let policy = headers[CONTENT_SECURITY_POLICY]
+        .to_str()
+        .expect("the CSP is text");
+    assert!(!policy.contains("unsafe-inline"));
+    assert!(policy.contains("'sha256-"), "the start script is allowed");
     assert!(
         String::from_utf8(body)
             .expect("the body is UTF-8")
@@ -1605,6 +1605,10 @@ async fn browser_assets_are_public_but_api_stays_guarded() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[CONTENT_TYPE], "text/javascript");
+    let policy = headers[CONTENT_SECURITY_POLICY]
+        .to_str()
+        .expect("the CSP is text");
+    assert!(!policy.contains("sha256"), "only a page has scripts in it");
 
     let (status, _, body) = send_raw(
         &router,
@@ -2119,7 +2123,8 @@ async fn the_csp_includes_lan_websocket_origins() {
     );
 
     // Act
-    let csp = routes::content_security_policy(&state)
+    let csp = csp::Policy::new(std::path::PathBuf::new(), &state)
+        .header("")
         .to_str()
         .expect("the CSP is text")
         .to_owned();
