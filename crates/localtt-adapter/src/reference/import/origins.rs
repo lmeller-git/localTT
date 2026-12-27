@@ -205,8 +205,10 @@ fn learn_languages(text: &str, training: &mut Training) {
 /// Adds the proficiencies and languages that the text of a trait gives.
 fn learn(text: &str, training: &mut Training) {
     learn_languages(text, training);
-    if let Some(name) = after(text, "proficiency in the ").and_then(|text| text.split(' ').next()) {
-        let skill = Value::String(name.to_lowercase());
+    if let Some((name, _)) =
+        after(text, "proficiency in the ").and_then(|text| text.split_once(" skill"))
+    {
+        let skill = Value::String(name.to_lowercase().replace(' ', "_"));
         training
             .skills
             .extend(serde_json::from_value::<Skill>(skill));
@@ -620,6 +622,16 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn a_skill_can_have_several_words() {
+        let mut training = Training::default();
+        learn(
+            "You have proficiency in the Sleight of Hand skill.",
+            &mut training,
+        );
+        assert_eq!(training.skills, [Skill::SleightOfHand]);
     }
 
     #[test]

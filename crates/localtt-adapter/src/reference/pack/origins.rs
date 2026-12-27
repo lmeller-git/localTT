@@ -52,6 +52,7 @@ const fn one() -> u8 {
 }
 
 impl From<TrainingFacts> for Training {
+    #[inline]
     fn from(facts: TrainingFacts) -> Self {
         Self {
             skills: facts.skills,
