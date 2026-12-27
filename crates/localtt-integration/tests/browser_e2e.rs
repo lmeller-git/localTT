@@ -40,6 +40,16 @@ async fn browser_hp_temp_and_long_rest() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_screens_follow_the_address() {
+    let mut journey = Journey::start("browser-screens", "Browser Screens")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = screens(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_handout_give() {
     let mut journey = Journey::start("browser-handout", "Browser Handout")
         .await
@@ -281,7 +291,7 @@ async fn session_smoke(journey: &mut Journey) -> anyhow::Result<()> {
     );
     let entities = browser.text("[data-testid='entities-panel']").await?;
     ensure!(
-        entities.contains("No visible entities."),
+        entities.contains("Nobody is here yet."),
         "a fresh campaign should have no entities: {entities:?}"
     );
 
@@ -296,7 +306,7 @@ async fn session_smoke(journey: &mut Journey) -> anyhow::Result<()> {
     .await?;
 
     browser
-        .click("[data-testid='save-button']")
+        .click_menu("save-button")
         .await
         .context("the save button is available")?;
     browser.wait_idle().await?;
@@ -318,6 +328,7 @@ async fn session_smoke(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the debug ring records browser events")?;
 
+    browser.click("[data-testid='dice-button']").await?;
     browser
         .fill("[data-testid='roll-expression']", "not-dice")
         .await?;
@@ -402,22 +413,106 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Each screen has an address, Back returns, and typed text survives the trip.
+async fn screens(journey: &mut Journey) -> anyhow::Result<()> {
+    let browser = journey.browser();
+    let shell = "[data-testid='shell']";
+    let at = async |end: &str| -> anyhow::Result<()> {
+        browser
+            .wait_js(&format!("return location.pathname.endsWith('{end}');"))
+            .await
+            .with_context(|| format!("the address ends with {end}"))
+    };
+    browser.enter_campaign(journey.server().token()).await?;
+    at("/dm").await?;
+    flows::create_character(browser, &Character::new("Aria")).await?;
+    let id = entity_id(browser).await?;
+    at(&format!("/dm/sheet/{id}")).await?;
+
+    browser
+        .fill("[data-testid='inventory-item-name']", "Half-typed")
+        .await?;
+    flows::show_screen(browser, "reference").await?;
+    at("/dm/reference").await?;
+    browser
+        .fill("[data-testid='reference-search']", "longsword")
+        .await?;
+    browser
+        .select_value("[data-testid='reference-kind']", "item")
+        .await?;
+    browser
+        .click_text("[data-testid='reference-hit']", "Longsword")
+        .await?;
+    browser
+        .wait_text("[data-testid='reference-text']", "martial")
+        .await?;
+    at("/dm/reference/fixture:item/longsword").await?;
+
+    // The entry survives a reload at its own address.
+    let address = browser.current_url().await?;
+    browser.open(&address).await?;
+    browser
+        .wait_text("[data-testid='reference-text']", "martial")
+        .await
+        .context("an address opens its entry")?;
+    flows::show_screen(browser, "home").await?;
+    at("/dm").await?;
+    browser
+        .click_text("[data-testid='entity-row']", "Aria")
+        .await?;
+    browser
+        .fill("[data-testid='inventory-item-name']", "Half-typed")
+        .await?;
+    flows::show_screen(browser, "log").await?;
+    at("/dm/log").await?;
+
+    browser.wait_js("history.back(); return true;").await?;
+    browser
+        .wait_attr(shell, "data-screen", "home")
+        .await
+        .context("Back leaves the log")?;
+    at(&format!("/dm/sheet/{id}")).await?;
+    let kept = browser
+        .input_value("[data-testid='inventory-item-name']")
+        .await?;
+    ensure!(kept == "Half-typed", "the typed name was lost: {kept:?}");
+
+    browser.wait_js("history.back(); return true;").await?;
+    at("/dm").await?;
+    browser
+        .wait_count("[data-testid='entity-detail']", 0)
+        .await
+        .context("Back closes the sheet")?;
+
+    // Making something is out of the way, but one press from the overview.
+    browser.click("[data-testid='new-button']").await?;
+    browser.wait_for("[data-testid='popover-close']").await?;
+    browser.click("[data-testid='new-page']").await?;
+    browser
+        .fill("[data-testid='page-name']", "Kept too")
+        .await?;
+    browser.wait_js("history.back(); return true;").await?;
+    browser
+        .wait_count("[data-testid='shade']", 0)
+        .await
+        .context("the form closes")?;
+    browser
+        .wait_attr(shell, "data-error", "false")
+        .await
+        .context("the screens journey reports no errors")?;
+    Ok(())
+}
+
 async fn handout_give(journey: &mut Journey) -> anyhow::Result<()> {
     let browser = journey.browser();
     browser.enter_campaign(journey.server().token()).await?;
     flows::create_character(browser, &Character::new("Borin").max_hp(24)).await?;
 
+    flows::open_new(browser, "new-item").await?;
+    let form = "[data-testid='item-form']";
     browser
-        .click("[data-testid='handout-create'] summary")
-        .await
-        .context("the handout form opens")?;
-    browser
-        .select_value("[data-testid='handout-kind']", "item")
+        .fill("[data-testid='loot-name']", "From the chest")
         .await?;
-    browser
-        .fill("[data-testid='handout-name']", "From the chest")
-        .await?;
-    let form = "[data-testid='handout-form']";
     browser
         .fill(&format!("{form} [data-testid='item-search']"), "longsword")
         .await?;
@@ -444,9 +539,9 @@ async fn handout_give(journey: &mut Journey) -> anyhow::Result<()> {
         )
         .await?;
     browser
-        .click("[data-testid='create-handout-button']")
+        .click("[data-testid='create-item-button']")
         .await
-        .context("the handout is submitted")?;
+        .context("the item is submitted")?;
     browser.wait_idle().await?;
     browser
         .wait_text("[data-testid='entity-name']", "From the chest")
@@ -465,10 +560,7 @@ async fn handout_give(journey: &mut Journey) -> anyhow::Result<()> {
         .context("the handout is given to the only statblock")?;
     browser.wait_idle().await?;
 
-    browser
-        .click_text("[data-testid='entity-row']", "Borin")
-        .await
-        .context("the recipient can be selected again")?;
+    flows::show_screen(browser, "home").await?;
     browser
         .wait_text("[data-testid='entity-name']", "Borin")
         .await
@@ -668,9 +760,9 @@ async fn reveal_a_wand(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
         .wait_attr("[data-testid='shell']", "data-state", "ready")
         .await?;
     player
-        .click_text("[data-testid='entity-row']", "Aria")
-        .await?;
-    player.wait_text(items, "Plain stick").await?;
+        .wait_text(items, "Plain stick")
+        .await
+        .context("a player starts on their only sheet")?;
     player
         .wait_text(items, "It feels warm.")
         .await
@@ -685,6 +777,10 @@ async fn reveal_a_wand(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
             "a player has the control {hidden}"
         );
     }
+    ensure!(
+        player.count("[data-testid='long-rest-button']").await? == 0,
+        "a rest is the DM's to give"
+    );
 
     // Using it changes the entry and keeps the secret.
     player
@@ -752,6 +848,11 @@ async fn spring_ambush(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
     dm.click("[data-testid='initiative-advance']").await?;
     dm.wait_idle().await?;
     player
+        .wait_text("[data-testid='turn-text']", "Borin's turn")
+        .await
+        .context("a player sees whose turn it is")?;
+    player.click("[data-testid='turn-line'] summary").await?;
+    player
         .wait_text(round, "Round 1")
         .await
         .context("the player follows the battle")?;
@@ -797,8 +898,19 @@ async fn handout_sharing(journey: &mut Journey) -> anyhow::Result<()> {
     dm.enter_simple_campaign(journey.server().token()).await?;
     let invite_url = invite_bea(dm).await?;
 
-    create_handout(dm, "item", "From the chest", "Potion of Healing").await?;
-    create_handout(dm, "text", "Sealed Letter", "Meet me at the old mill.").await?;
+    flows::open_new(dm, "new-item").await?;
+    dm.fill("[data-testid='loot-name']", "From the chest")
+        .await?;
+    dm.fill(
+        "[data-testid='item-form'] [data-testid='inventory-item-name']",
+        "Potion of Healing",
+    )
+    .await?;
+    dm.click("[data-testid='create-item-button']").await?;
+    dm.wait_text("[data-testid='entity-name']", "From the chest")
+        .await?;
+    dm.wait_idle().await?;
+    flows::create_page(dm, "Sealed Letter", "Meet me at the old mill.", true).await?;
 
     let mut player = Browser::launch(journey.server().base_url()).await?;
     let result = share_and_withdraw(dm, &player, &invite_url).await;
@@ -808,42 +920,6 @@ async fn handout_sharing(journey: &mut Journey) -> anyhow::Result<()> {
     let shutdown = player.shutdown().await;
     result?;
     shutdown
-}
-
-/// Creates a handout and waits until it is open.
-async fn create_handout(
-    browser: &Browser,
-    kind: &str,
-    name: &str,
-    content: &str,
-) -> anyhow::Result<()> {
-    if browser
-        .optional_attr("[data-testid='handout-create']", "open")
-        .await?
-        .is_none()
-    {
-        browser
-            .click("[data-testid='handout-create'] summary")
-            .await?;
-    }
-    browser
-        .select_value("[data-testid='handout-kind']", kind)
-        .await?;
-    browser.fill("[data-testid='handout-name']", name).await?;
-    let field = match kind {
-        "item" => "[data-testid='handout-form'] [data-testid='inventory-item-name']",
-        _ => "[data-testid='handout-content']",
-    };
-    browser.fill(field, content).await?;
-    browser
-        .click("[data-testid='create-handout-button']")
-        .await?;
-    browser.wait_idle().await?;
-    browser
-        .wait_text("[data-testid='entity-name']", name)
-        .await
-        .with_context(|| format!("{name} is open"))?;
-    Ok(())
 }
 
 async fn share_and_withdraw(
@@ -856,7 +932,7 @@ async fn share_and_withdraw(
         .wait_attr("[data-testid='shell']", "data-state", "ready")
         .await?;
     ensure!(
-        player.count("[data-testid='entity-row']").await? == 0,
+        player.count("[data-testid='papers-unread']").await? == 0,
         "nothing is shared yet"
     );
 
@@ -867,9 +943,17 @@ async fn share_and_withdraw(
         .await
         .context("the DM sees who has the letter")?;
     player
-        .click_text("[data-testid='entity-row']", "Sealed Letter")
+        .wait_text("[data-testid='papers-unread']", "1 new")
         .await
         .context("the letter reaches the player without a reload")?;
+    flows::show_screen(player, "papers").await?;
+    player
+        .click_text("[data-testid='entity-row']", "Sealed Letter")
+        .await?;
+    player
+        .wait_count("[data-testid='papers-unread']", 0)
+        .await
+        .context("an opened letter is no longer new")?;
     player
         .wait_text("[data-testid='entity-detail']", "Meet me at the old mill.")
         .await?;
@@ -902,9 +986,10 @@ async fn share_and_withdraw(
         .wait_count("[data-testid='entity-row']", 0)
         .await
         .context("the letter leaves the player's list")?;
-    player.wait_for("[data-testid='detail-empty']").await?;
+    player.wait_for("[data-testid='papers-empty']").await?;
 
     // An item handout can be shown without offering the DM's give form.
+    flows::show_screen(dm, "papers").await?;
     dm.click_text("[data-testid='entity-row']", "From the chest")
         .await?;
     dm.wait_text("[data-testid='entity-name']", "From the chest")
@@ -1027,17 +1112,7 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
     browser.enter_campaign(journey.server().token()).await?;
 
     // A note keeps unsaved text while another document is open.
-    browser.click("[data-testid='note-create'] summary").await?;
-    browser.fill("[data-testid='note-name']", "Plot").await?;
-    browser
-        .fill("[data-testid='note-text']", "The baron lies.")
-        .await?;
-    browser.click("[data-testid='create-note-button']").await?;
-    browser
-        .wait_text("[data-testid='entity-name']", "Plot")
-        .await
-        .context("the new note opens")?;
-    browser.wait_idle().await?;
+    flows::create_page(browser, "Plot", "The baron lies.", false).await?;
     browser.click("[data-testid='edit-button']").await?;
     browser
         .fill("[data-testid='edit-text']", "The baron is a doppelganger.")
@@ -1049,6 +1124,7 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
     browser
         .wait_text("[data-testid='entity-name']", "Borin")
         .await?;
+    flows::show_screen(browser, "papers").await?;
     browser
         .click_text("[data-testid='entity-row']", "Plot")
         .await?;
@@ -1074,6 +1150,7 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
         .context("the note has its new text")?;
 
     // A sheet: only the changed fields are written, AC as an override.
+    flows::show_screen(browser, "home").await?;
     browser
         .click_text("[data-testid='entity-row']", "Borin")
         .await?;
@@ -1113,9 +1190,9 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("a deleted document closes")?;
     browser
-        .wait_count("[data-testid='entity-row']", 1)
+        .wait_count("[data-testid='entity-row']", 0)
         .await
-        .context("only the note is left on the desk")?;
+        .context("nobody is left on the overview")?;
 
     // Fallen monsters are cleared once they are out of the battle.
     browser
@@ -1145,9 +1222,9 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
         .click("[data-testid='clear-fallen-confirm']")
         .await?;
     browser
-        .wait_count("[data-testid='entity-row']", 2)
+        .wait_count("[data-testid='entity-row']", 1)
         .await
-        .context("the living goblin and the note stay")?;
+        .context("the living goblin stays")?;
     Ok(())
 }
 
@@ -1227,10 +1304,12 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
             .with_context(|| format!("{slip} is rolled"))?;
         browser.wait_idle().await?;
     }
+    flows::show_screen(browser, "log").await?;
     browser
         .wait_text("[data-testid='feed-panel']", "Stealth")
         .await
-        .context("the feed names the skill")?;
+        .context("the log names the skill")?;
+    flows::show_screen(browser, "home").await?;
 
     // Attacks and features are written on the sheet itself.
     browser.click("[data-testid='attack-add'] summary").await?;
@@ -1327,7 +1406,7 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         "initiative-select",
         "turn-card",
         "clock-form",
-        "character-create",
+        "new-character",
     ] {
         ensure!(
             browser.count(&format!("[data-testid='{hidden}']")).await? == 0,
@@ -1651,7 +1730,7 @@ async fn restart_persistence(journey: &mut Journey) -> anyhow::Result<()> {
             .await
             .context("the damage is visible before the restart")?;
         browser
-            .click("[data-testid='save-button']")
+            .click_menu("save-button")
             .await
             .context("the save button is available")?;
         browser
@@ -1821,6 +1900,7 @@ async fn rejected_form(journey: &mut Journey) -> anyhow::Result<()> {
     browser.enter_campaign(journey.server().token()).await?;
     flows::create_character(browser, &Character::new("Aria Kept").max_hp(16)).await?;
 
+    flows::open_new(browser, "new-character").await?;
     browser.fill("[data-testid='character-name']", "").await?;
     browser
         .click("[data-testid='create-character-button']")
@@ -2452,6 +2532,7 @@ async fn spell_list(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text("[data-testid='reference-panel']", "A mote of fire")
         .await
         .context("the reference panel shows the spell description")?;
+    browser.click("[data-testid='reference-back']").await?;
 
     browser
         .click("[data-testid='spell-add'] summary")
@@ -2751,7 +2832,8 @@ async fn item_attack(journey: &mut Journey) -> anyhow::Result<()> {
     browser
         .wait_text("[data-testid='reference-panel'] h3", "Longsword")
         .await
-        .context("the content drawer shows the linked item")?;
+        .context("the reference shows the linked item")?;
+    browser.click("[data-testid='reference-back']").await?;
 
     browser
         .click("[data-testid='inventory-edit'] summary")
@@ -2832,6 +2914,7 @@ async fn formatted_text(journey: &mut Journey) -> anyhow::Result<()> {
     let text = "[data-testid='reference-text']";
     dm.enter_simple_campaign(journey.server().token()).await?;
 
+    flows::show_screen(dm, "reference").await?;
     let look_up = async |words: &str, name: &str| {
         dm.fill("[data-testid='reference-search']", words).await?;
         dm.click("[data-testid='reference-search-button']").await?;

@@ -17,9 +17,12 @@ use wasm_bindgen_futures::spawn_local;
 
 use super::{
     session::{active, handle_error},
-    state::{AppState, DebugLevel},
+    state::{AppState, DebugLevel, is_paper},
 };
-use crate::http::{self, WebError};
+use crate::{
+    http::{self, WebError},
+    url::{Place, Screen},
+};
 
 pub(super) fn session_context(state: RwSignal<AppState>) -> Option<(PlayerId, RulesetId)> {
     state.with(|state| {
@@ -143,7 +146,7 @@ pub(super) fn execute_command_then(
     run_task(state, move |sender| async move {
         let applied = sender.send(&command).await?;
         if let Some(id) = applied.created {
-            state.update(|state| state.selected = Some(id));
+            state.update(|state| state.open(id));
         }
         on_applied();
         Ok(())
@@ -266,7 +269,7 @@ pub(super) async fn load_detail(state: RwSignal<AppState>, token: String, id: En
             return;
         }
     };
-    if !active(state, &token) || state.with(|state| state.selected) != Some(id) {
+    if !active(state, &token) || !state.with(|state| state.is_open(id)) {
         return;
     }
     let is_statblock = matches!(view.body, Some(EntityViewBodyDto::Statblock(_)));
@@ -278,7 +281,7 @@ pub(super) async fn load_detail(state: RwSignal<AppState>, token: String, id: En
     }
     match http::get::<endpoint::EntitySheet>(&endpoint::EntitySheet::path(id), &token).await {
         Ok(sheet) => {
-            if active(state, &token) && state.with(|state| state.selected) == Some(id) {
+            if active(state, &token) && state.with(|state| state.is_open(id)) {
                 state.update(|state| state.upsert_sheet(sheet));
             }
         }
@@ -313,25 +316,25 @@ pub(super) async fn refresh_sheets(state: RwSignal<AppState>, token: String) {
     state.update(|state| state.sheets_loading = false);
 }
 
-/// Closes the open document.
-pub(super) fn close_entity(state: RwSignal<AppState>) {
-    state.update(|state| state.selected = None);
-}
-
 pub(super) fn select_entity(state: RwSignal<AppState>, id: EntityId) {
     let Some(token) = state.with(|state| state.token.clone()) else {
         return;
     };
     state.update(|state| {
-        state.selected = Some(id);
+        state.open(id);
         state.error = None;
     });
     spawn_local(load_detail(state, token, id));
 }
 
-pub(super) async fn search_content(state: RwSignal<AppState>, token: String, query: String) {
+pub(super) async fn search_content(
+    state: RwSignal<AppState>,
+    token: String,
+    query: String,
+    kind: Option<ContentKindDto>,
+) {
     match http::get::<endpoint::ReferenceSearch>(
-        &endpoint::ReferenceSearch::path(&query, None, 20),
+        &endpoint::ReferenceSearch::path(&query, kind, 40),
         &token,
     )
     .await
@@ -387,10 +390,71 @@ pub(super) fn load_content(
     });
 }
 
+/// Opens an entry on the reference screen.
 pub(super) fn open_content(state: RwSignal<AppState>, id: RefId) {
-    load_content(state, id, move |entry| {
-        state.update(|state| state.content = Some(entry));
+    state.update(|state| {
+        state.go(Screen::Reference);
+        state.reading = Some(id.clone());
+        state.content = None;
     });
+    load_content(state, id.clone(), move |entry| {
+        state.update(|state| {
+            if state.reading.as_ref() == Some(&id) {
+                state.content = Some(entry);
+            }
+        });
+    });
+}
+
+/// Goes to an address, as far as this person can still see what it names.
+pub(super) fn visit(state: RwSignal<AppState>, place: &Place) {
+    if state.with_untracked(|state| state.campaign.is_none()) {
+        return;
+    }
+    let document = |papers: bool| {
+        let id = place.open.clone()?;
+        let id = serde_json::from_value::<EntityId>(id.into()).ok()?;
+        state.with_untracked(|state| {
+            state
+                .entity(id)
+                .is_some_and(|entity| is_paper(entity.kind) == papers)
+                .then_some(id)
+        })
+    };
+    match place.screen {
+        Screen::Home => {
+            let id = document(false).or_else(|| {
+                state
+                    .with_untracked(|state| (!state.is_dm()).then(|| state.first_sheet()).flatten())
+            });
+            state.update(|state| state.go(Screen::Home));
+            match id {
+                Some(id) => select_entity(state, id),
+                None => state.update(|state| state.selected = None),
+            }
+        }
+        Screen::Papers => match document(true) {
+            Some(id) => select_entity(state, id),
+            None => state.update(|state| {
+                state.go(Screen::Papers);
+                state.selected = None;
+            }),
+        },
+        Screen::Reference => {
+            let id = place.open.as_deref().and_then(|id| RefId::parse(id).ok());
+            match id {
+                Some(id) if state.with_untracked(|state| state.reading.as_ref() == Some(&id)) => {
+                    state.update(|state| state.go(Screen::Reference));
+                }
+                Some(id) => open_content(state, id),
+                None => state.update(|state| {
+                    state.go(Screen::Reference);
+                    state.close();
+                }),
+            }
+        }
+        Screen::Log => state.update(|state| state.go(Screen::Log)),
+    }
 }
 
 pub(super) async fn refresh_entities(state: RwSignal<AppState>, token: String) {

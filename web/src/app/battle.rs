@@ -8,15 +8,7 @@ use localtt_protocol::{CommandDto, InitiativeViewDto};
 use wasm_bindgen::JsCast;
 
 use super::{
-    api::{
-        Sender,
-        Stop,
-        close_entity,
-        execute_command,
-        execute_command_then,
-        run_task,
-        select_entity,
-    },
+    api::{Sender, Stop, execute_command, execute_command_then, run_task, select_entity},
     create::CreatureForm,
     detail::{ExpandedOnly, expanded},
     sheet::AttackPanel,
@@ -85,7 +77,8 @@ pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
         }
     };
     let next_turn = move || {
-        if active.get_untracked() {
+        let covered = state.with_untracked(|state| state.popover.is_some());
+        if active.get_untracked() && !covered {
             execute_command(state, commands::advance_initiative_command());
         }
     };
@@ -96,10 +89,8 @@ pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
         if is_typing(event.target()) {
             return;
         }
-        match event.key().as_str() {
-            "n" => next_turn(),
-            "Escape" => close_entity(state),
-            _ => {}
+        if event.key() == "n" {
+            next_turn();
         }
     });
     on_cleanup(move || shortcuts.remove());
@@ -199,7 +190,7 @@ pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
 }
 
 /// Whether a key press belongs to a form control.
-fn is_typing(target: Option<web_sys::EventTarget>) -> bool {
+pub(super) fn is_typing(target: Option<web_sys::EventTarget>) -> bool {
     target
         .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
         .is_some_and(|element| {

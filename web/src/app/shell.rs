@@ -4,21 +4,25 @@ use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
-    api::{close_entity, load_diagnostics, save_campaign},
-    battle::BattlePanel,
-    create::CreatePanel,
+    api::{load_diagnostics, save_campaign},
+    battle::{BattlePanel, is_typing},
     debug::DebugPanel,
     desk::Desk,
+    detail::expanded,
     edit::PageDrafts,
-    entities::{EntityDetail, EntityList},
-    initiative::InitiativePanel,
+    entities::{EntityDetail, SheetTabs},
+    initiative::TurnLine,
+    papers::PapersScreen,
+    popover::{NewForm, Popover, Popovers},
+    reference::ReferenceScreen,
     rolling::RollSlip,
     roster::{RosterPanel, load_roster},
+    screens::{self, ScreenTabs},
     state::AppState,
-    table::{CommandPanel, FeedPanel, ReferencePanel},
+    table::FeedPanel,
     theme::Theme,
 };
-use crate::format;
+use crate::{format, url::Screen};
 
 #[component]
 pub(super) fn Shell(
@@ -34,15 +38,6 @@ pub(super) fn Shell(
                 .map_or_else(|| "local-tt".to_owned(), |campaign| campaign.name.clone())
         })
     });
-    let clock = move || {
-        state.with(|state| {
-            state
-                .health
-                .as_ref()
-                .map(|health| format::clock(health.clock))
-                .unwrap_or_default()
-        })
-    };
     let status = Memo::new(move |_| state.with(|state| state.status.clone()));
     let stream_status = move || state.with(|state| state.stream_status.clone());
     let error = Memo::new(move |_| state.with(|state| state.error.clone()));
@@ -88,12 +83,28 @@ pub(super) fn Shell(
         }
     });
 
+    PageDrafts::provide();
+    screens::follow(state);
+    let screen = Memo::new(move |_| state.with(|state| state.screen));
+    let shortcuts = window_event_listener(leptos::ev::keydown, move |event| {
+        if event.key() != "Escape" {
+            return;
+        }
+        state.update(|state| {
+            if state.popover.take().is_none() && !is_typing(event.target()) {
+                state.close();
+            }
+        });
+    });
+    on_cleanup(move || shortcuts.remove());
+
     view! {
         <header
             class="topbar"
             data-testid="shell"
             data-state=shell_state
             data-view=view_name
+            data-screen=move || screen_name(screen.get())
             data-detail=move || detail.get().value()
             data-busy=busy
             data-ws-state=ws_state
@@ -101,8 +112,19 @@ pub(super) fn Shell(
         >
             <div>
                 <h1 data-testid="campaign-name">{campaign_name}</h1>
-                <span class="clock" data-testid="clock">{clock}</span>
+                <Clock state dm />
             </div>
+            <nav class="screens" aria-label="Screens">
+                <ScreenTabs state />
+                <button
+                    type="button"
+                    class="tab"
+                    data-testid="dice-button"
+                    on:click=move |_| state.update(|state| state.popover = Some(Popover::Dice))
+                >
+                    "Roll"
+                </button>
+            </nav>
             <div class="actions">
                 {move || {
                     let status = status.get();
@@ -113,20 +135,11 @@ pub(super) fn Shell(
                             }
                         })
                 }}
-                <span class="stream" data-testid="stream-status">{stream_status}</span>
                 {move || {
-                    dm.get()
+                    let status = stream_status();
+                    (status != "live")
                         .then(|| {
-                            view! {
-                                <button
-                                    type="button"
-                                    data-testid="save-button"
-                                    disabled=move || state.with(|state| state.busy)
-                                    on:click=move |_| save_campaign(state)
-                                >
-                                    "Save"
-                                </button>
-                            }
+                            view! { <span class="stream" data-testid="stream-status">{status}</span> }
                         })
                 }}
                 <details class="menu" prop:open=move || menu_open.get()>
@@ -140,10 +153,27 @@ pub(super) fn Shell(
                         "Menu"
                     </summary>
                     <div class="menu-items" on:click=move |_| menu_open.set(false)>
+                        <button
+                            type="button"
+                            data-testid="menu-new-button"
+                            on:click=move |_| {
+                                state.update(|state| state.popover = Some(Popover::New(NewForm::Pick)));
+                            }
+                        >
+                            "New..."
+                        </button>
                         {move || {
                             dm.get()
                                 .then(|| {
                                     view! {
+                                        <button
+                                            type="button"
+                                            data-testid="save-button"
+                                            disabled=move || state.with(|state| state.busy)
+                                            on:click=move |_| save_campaign(state)
+                                        >
+                                            "Save"
+                                        </button>
                                         <button
                                             type="button"
                                             data-testid="roster-button"
@@ -200,76 +230,127 @@ pub(super) fn Shell(
         {move || {
             show_roster.get().then(|| view! { <RosterPanel state /> })
         }}
-        {move || {
-            if dm.get() {
-                view! { <DmTable state /> }.into_any()
-            } else {
-                view! { <PlayerTable state /> }.into_any()
-            }
+        <TurnLine state />
+        {move || match screen.get() {
+            Screen::Papers => Some(view! { <PapersScreen state /> }.into_any()),
+            Screen::Log => Some(view! { <FeedPanel state /> }.into_any()),
+            Screen::Home | Screen::Reference => None,
         }}
+        // These two keep what is typed in them while another screen shows.
+        <div hidden=move || screen.get() != Screen::Reference>
+            <ReferenceScreen state />
+        </div>
+        <div hidden=move || screen.get() != Screen::Home>
+            {move || {
+                if dm.get() {
+                    view! { <Overview state /> }.into_any()
+                } else {
+                    view! { <PlayerSheet state /> }.into_any()
+                }
+            }}
+        </div>
+        <Popovers state />
         <RollSlip state />
     }
 }
 
-/// The DM's view: the battle and the desk, the open document beside them, and
-/// the tools.
+/// The value of the `data-screen` hook.
+const fn screen_name(screen: Screen) -> &'static str {
+    match screen {
+        Screen::Home => "home",
+        Screen::Reference => "reference",
+        Screen::Papers => "papers",
+        Screen::Log => "log",
+    }
+}
+
+/// The campaign time. The DM presses it to move it, in the expanded view.
 #[component]
-fn DmTable(state: RwSignal<AppState>) -> impl IntoView {
-    PageDrafts::provide();
-    let open = Memo::new(move |_| state.with(|state| state.selected.is_some()));
+fn Clock(state: RwSignal<AppState>, dm: Memo<bool>) -> impl IntoView {
+    let expanded = expanded(state);
+    let clock = move || {
+        state.with(|state| {
+            state
+                .health
+                .as_ref()
+                .map(|health| format::clock(health.clock))
+                .unwrap_or_default()
+        })
+    };
     view! {
-        <div class="layout dm" class:with-page=open>
+        <Show
+            when=move || dm.get() && expanded.get()
+            fallback=move || view! { <span class="clock" data-testid="clock">{clock}</span> }
+        >
+            <button
+                type="button"
+                class="clock"
+                data-testid="clock"
+                title="Advance the clock"
+                on:click=move |_| state.update(|state| state.popover = Some(Popover::Clock))
+            >
+                {clock}
+            </button>
+        </Show>
+    }
+}
+
+/// The DM's home: the battle and everyone in it, and one open sheet beside.
+#[component]
+fn Overview(state: RwSignal<AppState>) -> impl IntoView {
+    let sheet = Memo::new(move |_| state.with(AppState::sheet_id));
+    let open = Memo::new(move |_| sheet.get().is_some());
+    view! {
+        <div class="layout" class:with-page=move || open.get()>
             <div class="table-column">
                 <BattlePanel state />
                 <Desk state />
             </div>
-            {move || {
-                open.get()
-                    .then(|| {
-                        view! {
-                            <section class="panel detail" data-testid="detail-panel">
-                                <button
-                                    type="button"
-                                    class="page-close"
-                                    data-testid="detail-close"
-                                    title="Shortcut: Escape"
-                                    on:click=move |_| close_entity(state)
-                                >
-                                    "Close"
-                                </button>
-                                <EntityDetail state />
-                            </section>
-                        }
-                    })
-            }}
-            <aside class="panel side" data-testid="side-panel">
-                <CommandPanel state />
-                <FeedPanel state />
-                <ReferencePanel state />
-            </aside>
+            <Show when=move || open.get()>
+                <section class="panel detail" data-testid="detail-panel">
+                    <button
+                        type="button"
+                        class="page-close"
+                        data-testid="detail-close"
+                        title="Shortcut: Escape"
+                        on:click=move |_| state.update(AppState::close)
+                    >
+                        "Close"
+                    </button>
+                    <EntityDetail state id=sheet />
+                </section>
+            </Show>
         </div>
     }
 }
 
+/// A player's home: their sheet.
 #[component]
-fn PlayerTable(state: RwSignal<AppState>) -> impl IntoView {
-    PageDrafts::provide();
+fn PlayerSheet(state: RwSignal<AppState>) -> impl IntoView {
+    let sheet = Memo::new(move |_| state.with(AppState::sheet_id));
+    let open = Memo::new(move |_| sheet.get().is_some());
     view! {
-        <div class="layout">
-            <aside class="panel entities" data-testid="entities-panel">
-                <h2>"Characters"</h2>
-                <EntityList state />
-                <CreatePanel state />
-            </aside>
-            <section class="panel detail" data-testid="detail-panel">
-                <EntityDetail state />
-            </section>
-            <aside class="panel side" data-testid="side-panel">
-                <InitiativePanel state />
-                <CommandPanel state />
-                <FeedPanel state />
-                <ReferencePanel state />
-            </aside>
-        </div>
+        <SheetTabs state />
+        <section class="panel detail" data-testid="detail-panel">
+            <EntityDetail state id=sheet />
+            <Show when=move || !open.get()>
+                <div class="empty" data-testid="detail-empty">
+                    <p>"You have no character yet. The DM can give you one, or you make your own."</p>
+                    <button
+                        type="button"
+                        class="primary"
+                        data-testid="first-character"
+                        on:click=move |_| {
+                            state
+                                .update(|state| {
+                                    state.popover = Some(Popover::New(NewForm::Character));
+                                });
+                        }
+                    >
+                        "New character"
+                    </button>
+                </div>
+            </Show>
+        </section>
     }
 }

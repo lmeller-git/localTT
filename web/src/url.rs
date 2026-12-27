@@ -64,11 +64,76 @@ fn parameter<'a>(value: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
-/// The address of the DM's or a player's view.
-#[must_use]
-#[inline]
-pub const fn view_path(is_dm: bool) -> &'static str {
-    if is_dm { "/dm" } else { "/play" }
+/// One full screen of the signed-in client.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Screen {
+    /// The DM's overview or a player's sheet.
+    #[default]
+    Home,
+    /// Looking things up in the rules and packs.
+    Reference,
+    /// Notes, handouts and prepared items.
+    Papers,
+    /// What happened: rolls and other events.
+    Log,
+}
+
+impl Screen {
+    /// The path segment of what is open here.
+    const fn segment(self) -> &'static str {
+        match self {
+            Self::Home => "sheet",
+            Self::Reference => "reference",
+            Self::Papers => "papers",
+            Self::Log => "log",
+        }
+    }
+}
+
+/// A screen and what is open on it, as the address bar holds it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Place {
+    /// The screen.
+    pub screen: Screen,
+    /// The id of the open document or reference entry.
+    pub open: Option<String>,
+}
+
+impl Place {
+    /// Reads a location path. Anything unknown is the home screen.
+    #[must_use]
+    pub fn parse(path: &str) -> Self {
+        let mut parts = path.trim_matches('/').splitn(3, '/').skip(1);
+        let screen = match parts.next() {
+            Some("reference") => Screen::Reference,
+            Some("papers") => Screen::Papers,
+            Some("log") => {
+                return Self {
+                    screen: Screen::Log,
+                    open: None,
+                };
+            }
+            _ => Screen::Home,
+        };
+        Self {
+            screen,
+            open: parts
+                .next()
+                .filter(|open| !open.is_empty())
+                .map(str::to_owned),
+        }
+    }
+
+    /// The path for the DM or a player.
+    #[must_use]
+    pub fn path(&self, is_dm: bool) -> String {
+        let root = if is_dm { "/dm" } else { "/play" };
+        match (&self.open, self.screen) {
+            (None, Screen::Home) => root.to_owned(),
+            (None, screen) => format!("{root}/{}", screen.segment()),
+            (Some(open), screen) => format!("{root}/{}/{open}", screen.segment()),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -132,8 +197,35 @@ mod tests {
     }
 
     #[test]
-    fn each_role_has_its_own_view_address() {
-        assert_eq!(view_path(true), "/dm");
-        assert_eq!(view_path(false), "/play");
+    fn every_place_has_its_own_address() {
+        for (path, is_dm, screen, open) in [
+            ("/dm", true, Screen::Home, None),
+            ("/play", false, Screen::Home, None),
+            ("/dm/sheet/some-id", true, Screen::Home, Some("some-id")),
+            ("/play/papers", false, Screen::Papers, None),
+            (
+                "/play/papers/some-id",
+                false,
+                Screen::Papers,
+                Some("some-id"),
+            ),
+            ("/dm/log", true, Screen::Log, None),
+            (
+                "/play/reference/srd2014:item/longsword",
+                false,
+                Screen::Reference,
+                Some("srd2014:item/longsword"),
+            ),
+        ] {
+            let place = Place {
+                screen,
+                open: open.map(str::to_owned),
+            };
+            assert_eq!(place.path(is_dm), path);
+            assert_eq!(Place::parse(path), place);
+        }
+        for path in ["", "/", "/dm/", "/play/nowhere"] {
+            assert_eq!(Place::parse(path), Place::default(), "{path}");
+        }
     }
 }

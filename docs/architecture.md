@@ -142,7 +142,7 @@ production, and the home of the end-to-end scenario suite.
   consumption and the `SignedOut`/`Connecting`/`Ready` session lifecycle, REST
   reads (health, campaign, entity/sheet, feed, reference), `/ws` resync, the core
   command forms (creation, inventory/handouts, HP/rest, dice, clock, save), the
-  DM desk and battle tracker (cached sheets for every combatant, statuses,
+  DM overview and battle tracker (cached sheets for every combatant, statuses,
   concentration saves, death saves, one amount on several targets), the
   DM roster panel (create, one-time invite, reissue, revoke, two-step removal)
   and a debug panel over the gated diagnostics route with a bounded local

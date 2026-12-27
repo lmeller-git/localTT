@@ -1398,6 +1398,15 @@ Design and rationale: the approved content design; the as-built pipeline is in
   the modifier notes of such an item. Setting a look and `IdentifyItem` are for the DM.
   Trading keeps the look. An older client's edits only touch quantity, state, attunement
   and notes, so they cannot overwrite the hidden item. -- Accepted (2026-12-26).
+- **ARCH-42: the browser shows one screen at a time, each with an address.** -- Every pane
+  at once made each of them small, and rare controls took the same room as constant ones.
+  Home, Reference, Papers and Log are now full screens; dice, the clock and "New..." open on
+  top. The state decides what shows and the address follows it, so Back, reload and a second
+  tab work without a router dependency. An open sheet still sits beside the DM's overview:
+  comparing it with the battle is the one case where two things are needed at once. Notes
+  and text handouts are one "Page" form, because they differ only in looks. Rests are
+  hidden from players, who experience them as the DM saying so; the engine still accepts
+  a player's rest. -- Accepted (2026-12-26).
 - **ENG-76: a handout can hold prepared treasure, and a weapon its own bonus (schema `1.8`).**
   -- `HandoutContent::Loot` holds what an inventory entry holds: a linked or written item,
   a quantity and a look. `Item` stays for older campaigns; new handouts use `Loot`. It is

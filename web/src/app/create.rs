@@ -1,71 +1,21 @@
-//! Character and handout creation.
+//! The forms that make something new.
 
 use leptos::prelude::*;
-use localtt_core::types::ContentRef;
+use localtt_core::types::{ContentRef, PlayerId, Role};
 use localtt_protocol::{ContentKindDto, ContentSummaryDto};
 
 use super::{
     api::{execute_command_then, load_content, run_task, search_kind, session_context},
     battle::join_battle,
     classes::ClassField,
-    detail::ExpandedOnly,
     inventory::ItemFields,
     state::AppState,
 };
 use crate::{
-    combat::{CreatureDraft, NoteDraft, QuickPlayerDraft, Seat},
-    commands::{CharacterDraft, HandoutDraft, HandoutKind, ItemDraft},
+    combat::{CreatureDraft, QuickPlayerDraft, Seat},
+    commands::{CharacterDraft, ItemDraft, LootDraft, PageDraft},
     format,
 };
-
-#[component]
-pub(super) fn CreatePanel(state: RwSignal<AppState>) -> impl IntoView {
-    view! {
-        <section class="create" data-testid="create-panel">
-            <h2>"Create"</h2>
-            <details data-testid="character-create">
-                <summary>"Character"</summary>
-                <CharacterForm state />
-            </details>
-            <details data-testid="handout-create">
-                <summary>"Handout"</summary>
-                <HandoutForm state />
-            </details>
-        </section>
-    }
-}
-
-/// Everything the DM can put on the desk.
-#[component]
-pub(super) fn DmCreatePanel(state: RwSignal<AppState>) -> impl IntoView {
-    view! {
-        <section class="create" data-testid="create-panel">
-            <h2>"Create"</h2>
-            <details data-testid="player-create">
-                <summary>"Player with a paper sheet"</summary>
-                <QuickPlayerForm state />
-            </details>
-            <ExpandedOnly state>
-                <details data-testid="character-create">
-                    <summary>"Full character"</summary>
-                    <CharacterForm state />
-                </details>
-            </ExpandedOnly>
-            <details data-testid="creature-create">
-                <summary>"Monster or NPC"</summary>
-                <CreatureForm state />
-            </details>
-            <details data-testid="note-create">
-                <summary>"Note"</summary>
-                <NoteForm state />
-            </details>
-            <details data-testid="handout-create">
-                <summary>"Handout"</summary>
-                <HandoutForm state />
-            </details>
-        </section>
-    }
-}
 
 /// One labelled input bound to a field of a draft.
 #[component]
@@ -100,7 +50,7 @@ where
 }
 
 #[component]
-fn QuickPlayerForm(state: RwSignal<AppState>) -> impl IntoView {
+pub(super) fn QuickPlayerForm(state: RwSignal<AppState>) -> impl IntoView {
     let draft = RwSignal::new(QuickPlayerDraft::default());
     let submit = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
@@ -201,8 +151,11 @@ pub(super) fn CreatureForm(
                 }
                 draft.set(CreatureDraft::default());
                 hits.set(Vec::new());
-                if let Some(hide) = joins {
-                    join_battle(state, &sender, &group, hide.get_untracked()).await?;
+                match joins {
+                    Some(hide) => {
+                        join_battle(state, &sender, &group, hide.get_untracked()).await?;
+                    }
+                    None => close(state),
                 }
                 Ok(())
             }),
@@ -307,50 +260,182 @@ pub(super) fn CreatureForm(
     }
 }
 
+/// A new note, or a letter to read aloud or hand over.
 #[component]
-fn NoteForm(state: RwSignal<AppState>) -> impl IntoView {
-    let draft = RwSignal::new(NoteDraft::default());
+pub(super) fn PageForm(state: RwSignal<AppState>) -> impl IntoView {
+    let draft = RwSignal::new(PageDraft::default());
+    let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
     let submit = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         let Some((actor, ruleset)) = session_context(state) else {
             state.update(|state| state.fail("the campaign is not loaded"));
             return;
         };
-        let command = draft.get_untracked().command(Seat {
-            actor,
-            ruleset: &ruleset,
-        });
-        match command {
+        match draft.get_untracked().command(actor, &ruleset) {
             Ok(command) => execute_command_then(state, command, move || {
-                draft.set(NoteDraft::default());
+                draft.set(PageDraft::default());
+                close(state);
             }),
             Err(message) => state.update(|state| state.fail(message)),
         }
     };
     view! {
-        <form class="command-form" data-testid="note-form" on:submit=submit>
-            <DraftField draft label="Title" testid="note-name" read=|d| &d.name write=|d| &mut d.name />
+        <form class="command-form" data-testid="page-form" on:submit=submit>
+            <DraftField draft label="Title" testid="page-name" read=|d| &d.name write=|d| &mut d.name />
             <label>
                 <span>"Text"</span>
                 <textarea
-                    name="note_text"
-                    data-testid="note-text"
-                    rows="4"
+                    name="page_text"
+                    data-testid="page-text"
+                    rows="6"
                     prop:value=move || draft.with(|draft| draft.text.clone())
                     on:input=move |event| {
                         draft.update(|draft| draft.text = event_target_value(&event));
                     }
                 ></textarea>
             </label>
+            <Show when=move || is_dm.get()>
+                <label class="check">
+                    <input
+                        type="checkbox"
+                        data-testid="page-letter"
+                        prop:checked=move || draft.with(|draft| draft.letter)
+                        on:change=move |event| {
+                            draft.update(|draft| draft.letter = event_target_checked(&event));
+                        }
+                    />
+                    <span>"Looks like a letter"</span>
+                </label>
+            </Show>
+            <Readers state draft read=|d| &d.readers write=|d| &mut d.readers />
             <button
                 type="submit"
-                data-testid="create-note-button"
+                class="primary"
+                data-testid="create-page-button"
                 disabled=move || state.with(|state| state.busy)
             >
-                "Create note"
+                "Create page"
             </button>
         </form>
     }
+}
+
+/// An item prepared to be given to a sheet or shown to players.
+#[component]
+pub(super) fn ItemForm(state: RwSignal<AppState>) -> impl IntoView {
+    let draft = RwSignal::new(LootDraft::default());
+    let item = RwSignal::new(ItemDraft::default());
+    let submit = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        let Some((actor, ruleset)) = session_context(state) else {
+            state.update(|state| state.fail("the campaign is not loaded"));
+            return;
+        };
+        let command = draft
+            .get_untracked()
+            .command(&item.get_untracked(), actor, &ruleset);
+        match command {
+            Ok(command) => execute_command_then(state, command, move || {
+                draft.set(LootDraft::default());
+                item.set(ItemDraft::default());
+                close(state);
+            }),
+            Err(message) => state.update(|state| state.fail(message)),
+        }
+    };
+    view! {
+        <form class="command-form" data-testid="item-form" on:submit=submit>
+            <div class="command-form inventory-add">
+                <ItemFields state draft=item />
+            </div>
+            <DraftField
+                draft
+                label="Title (optional)"
+                testid="loot-name"
+                read=|d| &d.name
+                write=|d| &mut d.name
+            />
+            <Readers state draft read=|d| &d.readers write=|d| &mut d.readers />
+            <button
+                type="submit"
+                class="primary"
+                data-testid="create-item-button"
+                disabled=move || state.with(|state| state.busy)
+            >
+                "Create item"
+            </button>
+        </form>
+    }
+}
+
+/// Who may read a new paper from the start.
+#[component]
+fn Readers<D>(
+    state: RwSignal<AppState>,
+    draft: RwSignal<D>,
+    read: fn(&D) -> &Vec<PlayerId>,
+    write: fn(&mut D) -> &mut Vec<PlayerId>,
+) -> impl IntoView
+where
+    D: Send + Sync + 'static,
+{
+    let players = Memo::new(move |_| {
+        state.with(|state| {
+            state
+                .campaign
+                .iter()
+                .flat_map(|campaign| {
+                    campaign
+                        .roster
+                        .iter()
+                        .filter(|seat| seat.role == Role::Player && seat.id != campaign.viewer)
+                })
+                .map(|seat| (seat.id, seat.display_name.clone()))
+                .collect::<Vec<_>>()
+        })
+    });
+    let some = Memo::new(move |_| players.with(|players| !players.is_empty()));
+    view! {
+        <Show when=move || some.get()>
+            <fieldset class="readers" data-testid="readers">
+                <legend>"Share it right away with"</legend>
+                <For
+                    each=move || players.get()
+                    key=|player| player.clone()
+                    children=move |(player, name)| {
+                        view! {
+                            <label class="check">
+                                <input
+                                    type="checkbox"
+                                    data-testid="reader"
+                                    prop:checked=move || {
+                                        draft.with(|draft| read(draft).contains(&player))
+                                    }
+                                    on:change=move |event| {
+                                        let on = event_target_checked(&event);
+                                        draft
+                                            .update(|draft| {
+                                                let readers = write(draft);
+                                                readers.retain(|reader| *reader != player);
+                                                if on {
+                                                    readers.push(player);
+                                                }
+                                            });
+                                    }
+                                />
+                                <span>{name}</span>
+                            </label>
+                        }
+                    }
+                />
+            </fieldset>
+        </Show>
+    }
+}
+
+/// Closes the form after it did its job.
+fn close(state: RwSignal<AppState>) {
+    state.update(|state| state.popover = None);
 }
 
 #[component]
@@ -365,6 +450,7 @@ pub(super) fn CharacterForm(state: RwSignal<AppState>) -> impl IntoView {
         match draft.get().command(actor, &ruleset) {
             Ok(command) => execute_command_then(state, command, move || {
                 draft.set(CharacterDraft::default());
+                close(state);
             }),
             Err(message) => state.update(|state| state.fail(message)),
         }
@@ -438,88 +524,6 @@ pub(super) fn CharacterForm(state: RwSignal<AppState>) -> impl IntoView {
                 disabled=move || state.with(|state| state.busy)
             >
                 "Create character"
-            </button>
-        </form>
-    }
-}
-
-#[component]
-pub(super) fn HandoutForm(state: RwSignal<AppState>) -> impl IntoView {
-    let draft = RwSignal::new(HandoutDraft::default());
-    let item = RwSignal::new(ItemDraft::default());
-    let gives_item = Memo::new(move |_| draft.with(|draft| draft.kind == HandoutKind::Item));
-    let submit = move |event: leptos::ev::SubmitEvent| {
-        event.prevent_default();
-        let Some((actor, ruleset)) = session_context(state) else {
-            state.update(|state| state.fail("the campaign is not loaded"));
-            return;
-        };
-        match draft.get().command(&item.get(), actor, &ruleset) {
-            Ok(command) => execute_command_then(state, command, move || {
-                draft.set(HandoutDraft::default());
-                item.set(ItemDraft::default());
-            }),
-            Err(message) => state.update(|state| state.fail(message)),
-        }
-    };
-
-    view! {
-        <form class="command-form" data-testid="handout-form" on:submit=submit>
-            <label>
-                <span>"Kind"</span>
-                <select
-                    name="kind"
-                    data-testid="handout-kind"
-                    prop:value=move || draft.get().kind.value()
-                    on:change=move |event| {
-                        if let Some(kind) = HandoutKind::parse(&event_target_value(&event)) {
-                            draft.update(|draft| draft.kind = kind);
-                        }
-                    }
-                >
-                    <option value="text">"Text"</option>
-                    <option value="item">"Item"</option>
-                </select>
-            </label>
-            <label>
-                <span>{move || if gives_item.get() { "Title (optional)" } else { "Name" }}</span>
-                <input
-                    type="text"
-                    name="name"
-                    data-testid="handout-name"
-                    prop:value=move || draft.get().name
-                    on:input=move |event| draft.update(|draft| draft.name = event_target_value(&event))
-                />
-            </label>
-            <Show
-                when=move || gives_item.get()
-                fallback=move || {
-                    view! {
-                        <label>
-                            <span>"Text"</span>
-                            <textarea
-                                name="content"
-                                data-testid="handout-content"
-                                rows="3"
-                                prop:value=move || draft.get().content
-                                on:input=move |event| {
-                                    draft.update(|draft| draft.content = event_target_value(&event));
-                                }
-                            ></textarea>
-                        </label>
-                    }
-                }
-            >
-                <div class="command-form inventory-add">
-                    <ItemFields state draft=item />
-                </div>
-            </Show>
-            <button
-                type="submit"
-                data-testid="create-handout-button"
-                disabled=move || state.with(|state| state.busy)
-            >
-                "Create handout"
             </button>
         </form>
     }

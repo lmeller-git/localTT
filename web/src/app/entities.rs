@@ -1,4 +1,4 @@
-//! The entity list and the selected document.
+//! One open document: a sheet or a paper.
 
 use leptos::prelude::*;
 use localtt_core::types::{EntityId, HandoutContent, InventoryItem};
@@ -10,58 +10,52 @@ use super::{
     inventory::ItemName,
     share::SharePanel,
     sheet::StatblockPanel,
-    state::AppState,
+    state::{AppState, is_paper},
     text::typed_text,
 };
 use crate::format;
 
+/// A player's sheets side by side, when there is more than one to pick from.
 #[component]
-pub(super) fn EntityList(state: RwSignal<AppState>) -> impl IntoView {
-    let entries = Memo::new(move |_| {
+pub(super) fn SheetTabs(state: RwSignal<AppState>) -> impl IntoView {
+    let sheets = Memo::new(move |_| {
         state.with(|state| {
             state
                 .entities
                 .iter()
-                .map(|entity| {
-                    (
-                        entity.id,
-                        format::entity_name(entity),
-                        format::kind_label(entity.kind),
-                    )
-                })
+                .filter(|entity| !is_paper(entity.kind))
+                .map(|entity| (entity.id, format::entity_name(entity)))
                 .collect::<Vec<_>>()
         })
     });
+    let open = Memo::new(move |_| state.with(AppState::sheet_id));
+    let choice = Memo::new(move |_| {
+        let count = sheets.with(Vec::len);
+        count > 1 || (count == 1 && open.get().is_none())
+    });
     view! {
-        <div class="entity-list" data-testid="entity-list">
-            <For
-                each=move || entries.get()
-                key=|entry| entry.clone()
-                children=move |(id, name, kind)| {
-                    let selected = move || state.with(|state| state.selected) == Some(id);
-                    view! {
-                        <button
-                            type="button"
-                            class="entity-row"
-                            data-testid="entity-row"
-                            data-entity-id=id.to_string()
-                            class:selected=selected
-                            on:click=move |_| select_entity(state, id)
-                        >
-                            <span class="entity-name">{name}</span>
-                            <span class="entity-kind">{kind}</span>
-                        </button>
+        <Show when=move || choice.get()>
+            <div class="sheet-tabs" data-testid="entity-list">
+                <For
+                    each=move || sheets.get()
+                    key=|sheet| sheet.clone()
+                    children=move |(id, name)| {
+                        view! {
+                            <button
+                                type="button"
+                                class="tab"
+                                data-testid="entity-row"
+                                data-entity-id=id.to_string()
+                                aria-current=move || (open.get() == Some(id)).then_some("true")
+                                on:click=move |_| select_entity(state, id)
+                            >
+                                {name}
+                            </button>
+                        }
                     }
-                }
-            />
-        </div>
-        {move || {
-            if entries.with(Vec::is_empty) {
-                view! { <p class="muted" data-testid="entities-empty">"No visible entities."</p> }.into_any()
-            } else {
-                view! { <div></div> }.into_any()
-            }
-        }}
+                />
+            </div>
+        </Show>
     }
 }
 
@@ -86,10 +80,15 @@ impl From<Option<&EntityViewBodyDto>> for DetailBody {
 }
 
 #[component]
-pub(super) fn EntityDetail(state: RwSignal<AppState>) -> impl IntoView {
+pub(super) fn EntityDetail(
+    state: RwSignal<AppState>,
+    /// The document to show.
+    id: Memo<Option<EntityId>>,
+) -> impl IntoView {
     let frame = Memo::new(move |_| {
+        let id = id.get()?;
         state.with(|state| {
-            state.selected_view().map(|entity| {
+            state.entity(id).map(|entity| {
                 (
                     entity.id,
                     entity.writable,
@@ -99,15 +98,9 @@ pub(super) fn EntityDetail(state: RwSignal<AppState>) -> impl IntoView {
         })
     });
     move || {
-        let Some((entity_id, writable, body)) = frame.get() else {
-            return view! {
-                <p class="empty" data-testid="detail-empty">
-                    "Select a character to read its sheet."
-                </p>
-            }
-            .into_any();
-        };
-        view! { <EntityPage state entity_id writable body /> }.into_any()
+        frame.get().map(
+            |(entity_id, writable, body)| view! { <EntityPage state entity_id writable body /> },
+        )
     }
 }
 

@@ -13,6 +13,7 @@ use localtt_core::{
         AclLevel,
         AnyEntity,
         Audience,
+        Body,
         ContentRef,
         Entity,
         EntityId,
@@ -28,6 +29,7 @@ use localtt_core::{
         ItemLook,
         ItemProperties,
         ItemState,
+        NoteBody,
         PlayerId,
         Recharge,
         RefId,
@@ -180,105 +182,114 @@ impl CharacterDraft {
     }
 }
 
-/// Whether a handout carries text or an item definition.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HandoutKind {
-    /// Free text.
-    Text,
-    /// An item that can be given to a statblock.
-    Item,
-}
-
-impl HandoutKind {
-    /// The value used by the form select.
-    #[must_use]
-    #[inline]
-    pub const fn value(self) -> &'static str {
-        match self {
-            Self::Text => "text",
-            Self::Item => "item",
-        }
-    }
-
-    /// Reads a form value.
-    #[must_use]
-    #[inline]
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "text" => Some(Self::Text),
-            "item" => Some(Self::Item),
-            _ => None,
-        }
-    }
-}
-
-/// The small handout-creation form.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HandoutDraft {
-    /// Text or item.
-    pub kind: HandoutKind,
-    /// Document name.
+/// The form for a new page: a note, or a letter to read aloud or hand over.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PageDraft {
+    /// The title.
     pub name: String,
-    /// Text body or item name.
-    pub content: String,
+    /// The text.
+    pub text: String,
+    /// Whether it looks like a letter instead of notes.
+    pub letter: bool,
+    /// The players who may read it.
+    pub readers: Vec<PlayerId>,
 }
 
-impl Default for HandoutDraft {
-    #[inline]
-    fn default() -> Self {
-        Self {
-            kind: HandoutKind::Text,
-            name: String::new(),
-            content: String::new(),
-        }
-    }
-}
-
-impl HandoutDraft {
-    /// Builds a handout creation command; `item` is what an item handout gives.
-    /// Its title may stay empty: it is then named after what players see.
+impl PageDraft {
+    /// Builds the creation command.
     ///
     /// # Errors
     ///
-    /// A display message when a field is empty or the core builder rejects the
-    /// document.
+    /// A display message when the title or the text is empty.
+    pub fn command(&self, actor: PlayerId, ruleset: &RulesetId) -> Result<CommandDto, String> {
+        let text = self.text.trim().to_owned();
+        if text.is_empty() {
+            return Err("the page is empty".to_owned());
+        }
+        let paper = Paper {
+            name: &self.name,
+            readers: &self.readers,
+            actor,
+            ruleset,
+        };
+        if self.letter {
+            let content = HandoutContent::Text { text };
+            paper.create(EntityKind::Handout, HandoutBody { content })
+        } else {
+            paper.create(EntityKind::Note, NoteBody { text })
+        }
+    }
+}
+
+/// The form for an item prepared to be given, beside the item itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LootDraft {
+    /// The title; left empty, it is what players see of the item.
+    pub name: String,
+    /// The players who may read it.
+    pub readers: Vec<PlayerId>,
+}
+
+impl LootDraft {
+    /// Builds the creation command for `item`.
+    ///
+    /// # Errors
+    ///
+    /// A display message when a field of the item is missing or wrong.
     pub fn command(
         &self,
         item: &ItemDraft,
         actor: PlayerId,
         ruleset: &RulesetId,
     ) -> Result<CommandDto, String> {
-        let content = match self.kind {
-            HandoutKind::Text => HandoutContent::Text {
-                text: self.content.trim().to_owned(),
-            },
-            HandoutKind::Item => item.loot()?,
+        let content = item.loot()?;
+        let shown = match &content {
+            HandoutContent::Loot {
+                unidentified: Some(look),
+                ..
+            } => look.name.clone(),
+            HandoutContent::Loot { item, .. } => crate::format::item_name(item),
+            HandoutContent::Text { .. } | HandoutContent::Item { .. } => String::new(),
         };
-        let name = match (&content, self.name.trim()) {
-            (
-                HandoutContent::Loot {
-                    item, unidentified, ..
-                },
-                "",
-            ) => unidentified
-                .as_ref()
-                .map_or_else(|| crate::format::item_name(item), |look| look.name.clone()),
-            (_, name) => name.to_owned(),
+        let title = self.name.trim();
+        let paper = Paper {
+            name: if title.is_empty() { &shown } else { title },
+            readers: &self.readers,
+            actor,
+            ruleset,
         };
+        paper.create(EntityKind::Handout, HandoutBody { content })
+    }
+}
+
+/// What every new paper has besides its body.
+struct Paper<'a> {
+    name: &'a str,
+    readers: &'a [PlayerId],
+    actor: PlayerId,
+    ruleset: &'a RulesetId,
+}
+
+impl Paper<'_> {
+    fn create<B>(&self, kind: EntityKind, body: B) -> Result<CommandDto, String>
+    where
+        B: Body,
+        AnyEntity: From<Entity<B>>,
+    {
+        let name = self.name.trim();
         if name.is_empty() {
-            return Err("the handout name must not be empty".to_owned());
+            return Err("the title must not be empty".to_owned());
         }
         if name.chars().count() > 120 {
-            return Err("the handout name must be at most 120 characters".to_owned());
+            return Err("the title must be at most 120 characters".to_owned());
         }
-        if matches!(&content, HandoutContent::Text { text } if text.is_empty()) {
-            return Err("the handout content must not be empty".to_owned());
-        }
-        let body = HandoutBody { content };
-        let mut entity = Entity::builder(EntityKind::Handout, EntityId::new(), name, actor, body)
+        let mut entity = Entity::builder(kind, EntityId::new(), name, self.actor, body)
             .build()
-            .map_err(|error| format!("could not build handout: {error}"))?;
-        entity.ruleset = ruleset.clone();
+            .map_err(|error| format!("could not build {name}: {error}"))?;
+        entity.ruleset = self.ruleset.clone();
+        entity.acl = self.readers.iter().fold(Vec::new(), |acl, reader| {
+            share_with(&acl, *reader, Some(AclLevel::Read))
+        });
         Ok(CommandDto::CreateEntity {
             entity: Box::new(AnyEntity::from(entity)),
         })
@@ -1219,8 +1230,8 @@ mod tests {
     #[test]
     fn a_handout_carries_text_or_an_item() {
         let (actor, ruleset) = ids();
-        let content_of = |draft: &HandoutDraft, item: &ItemDraft| {
-            let command = draft.command(item, actor, &ruleset).expect("it builds");
+        let content_of = |command: Result<CommandDto, String>| {
+            let command = command.expect("it builds");
             let CommandDto::CreateEntity { entity } = command else {
                 panic!("a handout is a create command");
             };
@@ -1230,13 +1241,14 @@ mod tests {
             };
             (name, handout.body.content)
         };
-        let text = HandoutDraft {
-            kind: HandoutKind::Text,
+        let mut page = PageDraft {
             name: "A note".to_owned(),
-            content: "Meet at dusk.".to_owned(),
+            text: "Meet at dusk.".to_owned(),
+            letter: true,
+            readers: vec![actor],
         };
         assert_eq!(
-            content_of(&text, &ItemDraft::default()),
+            content_of(page.command(actor, &ruleset)),
             (
                 "A note".to_owned(),
                 HandoutContent::Text {
@@ -1244,16 +1256,23 @@ mod tests {
                 }
             )
         );
-
-        let untitled = HandoutDraft {
-            kind: HandoutKind::Item,
-            ..HandoutDraft::default()
+        page.letter = false;
+        let Ok(CommandDto::CreateEntity { entity }) = page.command(actor, &ruleset) else {
+            panic!("a page is a create command");
         };
+        let AnyEntity::Note(note) = *entity else {
+            panic!("a plain page is a note");
+        };
+        assert_eq!(shared_level(&note.acl, actor), Some(AclLevel::Read));
+        page.text = " ".to_owned();
+        assert!(page.command(actor, &ruleset).is_err());
+
+        let untitled = LootDraft::default();
         let mut ring = ItemDraft::default();
         let id = RefId::parse("srd2014:item/ring-of-protection").expect("a literal id");
         ring.pick(id.clone(), "Ring of Protection".to_owned());
         ring.qty = "2".to_owned();
-        let (name, content) = content_of(&untitled, &ring);
+        let (name, content) = content_of(untitled.command(&ring, actor, &ruleset));
         assert_eq!(name, "Ring of Protection");
         let HandoutContent::Loot { item, qty, .. } = content else {
             panic!("an item handout holds loot");
@@ -1262,7 +1281,7 @@ mod tests {
 
         ring.unidentified = true;
         ring.look.name = "Plain ring".to_owned();
-        let (name, _) = content_of(&untitled, &ring);
+        let (name, _) = content_of(untitled.command(&ring, actor, &ruleset));
         assert_eq!(name, "Plain ring", "the title must not give it away");
 
         ring.qty = "0".to_owned();
@@ -1465,10 +1484,7 @@ mod tests {
     }
 
     #[test]
-    fn item_and_handout_values_round_trip() {
-        assert_eq!(HandoutKind::parse("item"), Some(HandoutKind::Item));
-        assert_eq!(HandoutKind::Item.value(), "item");
-        assert_eq!(HandoutKind::parse("nope"), None);
+    fn clock_units_and_item_states_round_trip() {
         assert_eq!(ClockUnit::parse("days"), Some(ClockUnit::Days));
         assert_eq!(ClockUnit::Days.seconds(), 86_400);
         assert_eq!(ClockUnit::parse("nope"), None);
