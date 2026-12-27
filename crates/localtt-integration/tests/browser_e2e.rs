@@ -3371,6 +3371,21 @@ async fn item_attack(journey: &mut Journey) -> anyhow::Result<()> {
     browser
         .wait_text("[data-testid='attack-versatile']", "1d10+3 versatile")
         .await?;
+    let critical = "[data-testid='attack-critical']";
+    browser.click(critical).await?;
+    browser
+        .wait_text("[data-testid='attack-versatile']", "2d10+3 versatile")
+        .await
+        .context("a critical hit doubles the dice and not the bonus")?;
+    browser.click("[data-testid='attack-damage']").await?;
+    browser
+        .wait_text("[data-testid='roll-slip']", "Longsword, critical damage")
+        .await?;
+    browser
+        .wait_attr(critical, "aria-pressed", "false")
+        .await
+        .context("the next damage is a normal one again")?;
+    browser.wait_idle().await?;
 
     browser
         .click("[data-testid='inventory-item-link']")
