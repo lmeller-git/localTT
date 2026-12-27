@@ -62,6 +62,15 @@ pub struct Pick {
     pub link: Option<ContentRef>,
 }
 
+impl From<ContentRef> for Pick {
+    fn from(link: ContentRef) -> Self {
+        Self {
+            text: link.name.clone(),
+            link: Some(link),
+        }
+    }
+}
+
 impl Pick {
     /// Takes an entry.
     pub fn take(&mut self, link: ContentRef) {

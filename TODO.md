@@ -8,15 +8,16 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Rework the form for a new character.** The server plans it (`ENG-87`); the form asks
-   with the steps of the level-up screen (`app/level_choices.rs`).
+Nothing is lined up. The form for a new character (`ARCH-47`) waits for a try at the
+table.
 
 ## Later
 
 | Item | Pick it up when |
 |---|---|
 | Attack and cast flow on the turn card: pick targets, roll to hit or ask for saves, apply damage, spend the slot, start concentration. One flow, not separate buttons; needs its own spec. | rolling from an attack line has been used in play |
-| A private pack with the rest of the base rulebook: its subclasses, feats, backgrounds and subraces, written by hand or imported. That text is not under an open licence, so it lives in `<data>/reference` of whoever owns the book and never in this repository. Open5e has more subclasses, feats and backgrounds under open licences, which the converter could read as further namespaces. | packs can describe species, backgrounds and feats |
+| Starting a character above level 1 in one go; now it is created at level 1 and leveled up on the sheet (`ARCH-47`) | somebody joins a campaign that is under way |
+| A private pack with the rest of the base rulebook: its subclasses, feats, backgrounds and subraces, written by hand or imported. That text is not under an open licence, so it lives in `<data>/reference` of whoever owns the book and never in this repository. Open5e has more subclasses, feats and backgrounds under open licences, which the converter could read as further namespaces. | the new-character and level-up forms have been used; packs can describe all of these (`CONTENT-25`) |
 | Unpacking an equipment pack that is on a sheet into its contents; the reference knows them (`CONTENT-24`) | somebody buys one during play |
 | Browser cast dialog that picks a spell and slot level | part of that flow |
 | Spell data beyond level, school, concentration and ritual (upcast text, damage) | that flow needs it |

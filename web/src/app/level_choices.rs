@@ -3,10 +3,10 @@
 //! Only what the level gives is asked for. Each step says how many there are
 //! and lists what the reference knows; a name from another book can be typed.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use leptos::prelude::*;
-use localtt_core::types::{Abilities, ContentRef, RefId, Skill, SkillProficiency, SpellEntry};
+use localtt_core::types::{ContentRef, RefId, Skill, SkillProficiency, SpellEntry};
 use localtt_protocol::{
     ChoiceOptionDto,
     ContentEntryDto,
@@ -112,7 +112,7 @@ pub(super) fn Choices(level: Level) -> impl IntoView {
 
 /// The heading of a step, with how much of it is chosen.
 #[component]
-fn StepHead(
+pub(super) fn StepHead(
     #[prop(into)] title: Signal<String>,
     #[prop(into)] pool: Signal<Progress>,
 ) -> impl IntoView {
@@ -132,7 +132,7 @@ fn StepHead(
 
 /// One thing to take, with its text to unfold behind it.
 #[component]
-fn PickRow(
+pub(super) fn PickRow(
     #[prop(into)] name: String,
     #[prop(into)] tags: String,
     testid: &'static str,
@@ -159,7 +159,11 @@ fn PickRow(
 
 /// The text of an entry, asked for when it is unfolded.
 #[component]
-fn EntryText(state: RwSignal<AppState>, #[prop(into)] name: String, id: RefId) -> impl IntoView {
+pub(super) fn EntryText(
+    state: RwSignal<AppState>,
+    #[prop(into)] name: String,
+    id: RefId,
+) -> impl IntoView {
     let entry = RwSignal::new(None::<ContentEntryDto>);
     let asked = StoredValue::new(false);
     let load = move |_| {
@@ -191,7 +195,7 @@ fn EntryText(state: RwSignal<AppState>, #[prop(into)] name: String, id: RefId) -
 
 /// A box for a name that is not in the list.
 #[component]
-fn WriteIn(
+pub(super) fn WriteIn(
     label: &'static str,
     testid: &'static str,
     typed: RwSignal<String>,
@@ -225,19 +229,22 @@ fn WriteIn(
 
 /// A name with the matching entries of one kind.
 #[component]
-pub(super) fn PickField(
-    level: Level,
+pub(super) fn PickField<D>(
+    state: RwSignal<AppState>,
+    draft: RwSignal<D>,
     label: &'static str,
     kind: ContentKindDto,
     testid: &'static str,
     note: &'static str,
-    read: fn(&LevelUpDraft) -> &Pick,
-    pick: fn(&mut LevelUpDraft) -> &mut Pick,
+    read: fn(&D) -> &Pick,
+    pick: fn(&mut D) -> &mut Pick,
     /// What another name takes with it.
     #[prop(optional)]
-    changed: Option<fn(&mut LevelUpDraft)>,
-) -> impl IntoView {
-    let Level { state, draft, .. } = level;
+    changed: Option<fn(&mut D)>,
+) -> impl IntoView
+where
+    D: Send + Sync + 'static,
+{
     let edit = move |change: &dyn Fn(&mut Pick)| {
         draft.update(|draft| {
             change(pick(draft));
@@ -263,13 +270,16 @@ pub(super) fn PickField(
 
 /// The known entries of which one is taken: subclasses or feats.
 #[component]
-fn KnownEntries(
+pub(super) fn KnownEntries(
     state: RwSignal<AppState>,
     #[prop(into)] entries: Signal<Vec<ContentSummaryDto>>,
     testid: &'static str,
     #[prop(into)] chosen: Signal<String>,
     /// Gets the entry, or nothing when it is given back.
     on_pick: Callback<Option<ContentRef>>,
+    /// Said where only one is known.
+    #[prop(default = ONE_KNOWN)]
+    note: &'static str,
 ) -> impl IntoView {
     let row = move |entry: ContentSummaryDto| {
         let link = ContentRef {
@@ -290,7 +300,7 @@ fn KnownEntries(
             <For each=move || entries.get() key=|entry| entry.id.clone() children=row />
         </ul>
         <Show when=move || entries.with(|entries| entries.len() == 1)>
-            <p class="muted">{ONE_KNOWN}</p>
+            <p class="muted">{note}</p>
         </Show>
     }
 }
@@ -333,7 +343,7 @@ fn SubclassStep(level: Level) -> impl IntoView {
                 on_pick=Callback::new(pick)
             />
             <div class="field-row">
-                <PickField level label="By name" kind=ContentKindDto::Subclass testid="level-up-subclass" note="Its features come with it." read=|d| &d.subclass pick=|d| &mut d.subclass changed=LevelUpDraft::subclass_changed />
+                <PickField state draft label="By name" kind=ContentKindDto::Subclass testid="level-up-subclass" note="Its features come with it." read=|d| &d.subclass pick=|d| &mut d.subclass changed=LevelUpDraft::subclass_changed />
             </div>
         </div>
     }
@@ -455,7 +465,10 @@ fn OptionStep(level: Level, feature: String, source: RefId) -> impl IntoView {
 
 /// What is chosen, to be given back from here.
 #[component]
-fn Picked(#[prop(into)] names: Signal<Vec<String>>, on_remove: Callback<String>) -> impl IntoView {
+pub(super) fn Picked(
+    #[prop(into)] names: Signal<Vec<String>>,
+    on_remove: Callback<String>,
+) -> impl IntoView {
     let row = move |name: String| {
         let shown = name.clone();
         let label = format!("Remove {name}");
@@ -529,7 +542,7 @@ fn ScoreStep(level: Level) -> impl IntoView {
                     on_pick=Callback::new(pick)
                 />
                 <div class="field-row">
-                    <PickField level label="By name" kind=ContentKindDto::Feat testid="level-up-feat" note="Goes to the features." read=|d| &d.feat pick=|d| &mut d.feat />
+                    <PickField state draft label="By name" kind=ContentKindDto::Feat testid="level-up-feat" note="Goes to the features." read=|d| &d.feat pick=|d| &mut d.feat />
                 </div>
                 <p class="muted">"If the feat raises a score, put that point here:"</p>
             </Show>
@@ -541,17 +554,8 @@ fn ScoreStep(level: Level) -> impl IntoView {
 /// The six scores with the points on them.
 #[component]
 fn Scores(level: Level) -> impl IntoView {
-    let Level {
-        state,
-        entity_id,
-        draft,
-        ..
-    } = level;
-    let scores = Memo::new(move |_| {
-        state
-            .with(|state| state.statblock(entity_id).and_then(|stats| stats.abilities))
-            .unwrap_or_else(|| Abilities::all(0))
-    });
+    let Level { draft, sheet, .. } = level;
+    let scores = sheet.scores;
     let rows = ABILITIES
         .map(|(ability, label)| {
             let base = move || scores.with(|scores| score(scores, ability));
@@ -586,26 +590,13 @@ fn Scores(level: Level) -> impl IntoView {
     view! { <div class="score-steps">{rows}</div> }
 }
 
-/// The skills on the sheet.
-fn sheet_skills(level: Level) -> Memo<BTreeMap<Skill, SkillProficiency>> {
-    Memo::new(move |_| {
-        level
-            .state
-            .with(|state| {
-                let stats = state.statblock(level.entity_id)?;
-                stats.proficiencies.as_ref()?.skills.clone()
-            })
-            .unwrap_or_default()
-    })
-}
-
 /// Skill proficiencies: those the class lets one choose from and the sheet does
 /// not have.
 #[component]
 fn SkillStep(level: Level) -> impl IntoView {
     let Level { draft, .. } = level;
     let offer = level.part(|plan| plan.offers.skills.clone());
-    let sheet = sheet_skills(level);
+    let sheet = level.sheet.skills;
     let list = Memo::new(move |_| {
         let from = offer.get().flatten().map(|offer| offer.from);
         let from = from.unwrap_or_default();
@@ -618,7 +609,16 @@ fn SkillStep(level: Level) -> impl IntoView {
         })
     });
     let count = move || Progress {
-        have: draft.with(|draft| draft.skills.len()),
+        // One that something else gives by now does not count.
+        have: draft.with(|draft| {
+            sheet.with(|sheet| {
+                let new = draft
+                    .skills
+                    .iter()
+                    .filter(|skill| !sheet.contains_key(skill));
+                new.count()
+            })
+        }),
         total: offer.get().flatten().map_or(0, |offer| offer.choose.into()),
     };
     view! {
@@ -640,7 +640,7 @@ fn SkillStep(level: Level) -> impl IntoView {
 fn ExpertiseStep(level: Level) -> impl IntoView {
     let Level { draft, .. } = level;
     let offer = level.part(|plan| plan.offers.expertise);
-    let sheet = sheet_skills(level);
+    let sheet = level.sheet.skills;
     let list = Memo::new(move |_| {
         sheet.with(|sheet| {
             draft.with(|draft| {
@@ -674,13 +674,16 @@ fn ExpertiseStep(level: Level) -> impl IntoView {
 
 /// A box to tick for every skill of a list.
 #[component]
-fn SkillBoxes(
-    draft: RwSignal<LevelUpDraft>,
+pub(super) fn SkillBoxes<D>(
+    draft: RwSignal<D>,
     list: Memo<Vec<(Skill, &'static str)>>,
     testid: &'static str,
-    read: fn(&LevelUpDraft) -> &BTreeSet<Skill>,
-    toggle: fn(&mut LevelUpDraft, Skill),
-) -> impl IntoView {
+    read: fn(&D) -> &BTreeSet<Skill>,
+    toggle: fn(&mut D, Skill),
+) -> impl IntoView
+where
+    D: Send + Sync + 'static,
+{
     let row = move |(skill, label): (Skill, &'static str)| {
         view! {
             <label class="check">
@@ -705,12 +708,7 @@ fn SkillBoxes(
 /// New cantrips, or new spells of the other levels.
 #[component]
 fn SpellStep(level: Level, cantrips: bool) -> impl IntoView {
-    let Level {
-        state,
-        entity_id,
-        draft,
-        ..
-    } = level;
+    let Level { draft, sheet, .. } = level;
     let offer = Memo::new(move |_| {
         level
             .plan
@@ -728,15 +726,14 @@ fn SpellStep(level: Level, cantrips: bool) -> impl IntoView {
         })
     });
     let own = Memo::new(move |_| {
-        state
-            .with(|state| {
-                let stats = state.statblock(entity_id)?;
-                let blocks = stats.spellcasting.as_ref()?;
-                let single = stats.levels.as_ref().is_none_or(|levels| levels.len() < 2);
-                let class = offer.with(|offer| offer.as_ref().map(|offer| offer.class.clone()))?;
-                Some(own_spells(blocks, &class, single))
-            })
-            .unwrap_or_default()
+        let class = offer.with(|offer| offer.as_ref().map(|offer| offer.class.clone()));
+        let own = class.map(|class| {
+            let single = sheet.single_class.get();
+            sheet
+                .spells
+                .with(|blocks| own_spells(blocks, &class, single))
+        });
+        own.unwrap_or_default()
     });
     let picked = Memo::new(move |_| {
         draft.with(|draft| {

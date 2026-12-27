@@ -206,6 +206,17 @@ async fn browser_levels_a_character_up() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_creates_a_character_step_by_step() {
+    let mut journey =
+        Journey::start_with_pack("browser-create-character", "Browser Create Character")
+            .await
+            .expect("the browser-test server and browser start");
+    let outcome = create_step_by_step(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_simple_view_is_enough_to_play() {
     let mut journey = Journey::start("browser-simple", "Browser Simple")
         .await
@@ -487,6 +498,21 @@ async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
         check(form).await?;
         browser.click("[data-testid='popover-close']").await?;
     }
+    flows::open_new(browser, "new-character").await?;
+    browser.click("[data-testid='character-guided']").await?;
+    for page in [
+        "Race",
+        "Class",
+        "Scores",
+        "Background",
+        "Equipment",
+        "Person",
+    ] {
+        guide_page(browser, page).await?;
+        browser.wait_idle().await?;
+        check(page).await?;
+    }
+    browser.click("[data-testid='popover-close']").await?;
     ensure!(found.is_empty(), "{}", found.join("\n"));
     Ok(())
 }
@@ -2012,6 +2038,7 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         "turn-card",
         "clock-form",
         "new-character",
+        "character-guide",
     ] {
         ensure!(
             browser.count(&format!("[data-testid='{hidden}']")).await? == 0,
@@ -2521,7 +2548,7 @@ async fn rejected_form(journey: &mut Journey) -> anyhow::Result<()> {
     browser.enter_campaign(journey.server().token()).await?;
     flows::create_character(browser, &Character::new("Aria Kept").max_hp(16)).await?;
 
-    flows::open_new(browser, "new-character").await?;
+    flows::open_character_by_hand(browser).await?;
     browser.fill("[data-testid='character-name']", "").await?;
     browser
         .click("[data-testid='create-character-button']")
@@ -2990,6 +3017,259 @@ async fn tick(browser: &Browser, testid: &str, name: &str) -> anyhow::Result<()>
         ))
         .await
         .with_context(|| format!("{name} can be chosen"))
+}
+
+/// Shows one page of the form for a new character.
+async fn guide_page(browser: &Browser, page: &str) -> anyhow::Result<()> {
+    browser
+        .click(&format!("[data-testid='guide-tab'][data-page='{page}']"))
+        .await
+}
+
+/// Presses the button that creates the character, and waits for its sheet.
+async fn create_guided(browser: &Browser, name: &str) -> anyhow::Result<()> {
+    browser.click("[data-testid='guide-create']").await?;
+    browser.wait_idle().await?;
+    browser
+        .wait_text("[data-testid='entity-name']", name)
+        .await
+        .map(drop)
+        .with_context(|| format!("the sheet of {name} opens"))
+}
+
+async fn create_step_by_step(journey: &mut Journey) -> anyhow::Result<()> {
+    let browser = journey.browser();
+    browser.enter_campaign(journey.server().token()).await?;
+    a_finished_cleric(browser).await?;
+    a_bard_with_loose_ends(browser).await
+}
+
+/// Every choice is made, so nothing is missing at the end.
+async fn a_finished_cleric(browser: &Browser) -> anyhow::Result<()> {
+    let total = |ability: &str| {
+        format!("[data-testid='guide-score'][data-ability='{ability}'] [data-testid='guide-total']")
+    };
+    let missing = "[data-testid='guide-missing']";
+    flows::open_new(browser, "new-character").await?;
+    browser
+        .fill("[data-testid='guide-name']", "Mira Stone")
+        .await?;
+    tick(browser, "guide-race", "Dwarf").await?;
+    browser
+        .wait_text(missing, "Which kind of Dwarf")
+        .await
+        .context("a dwarf is one of several kinds")?;
+    tick(browser, "guide-subrace", "Hill Dwarf").await?;
+    browser
+        .wait_text("[data-testid='guide-traits']", "Dwarven Toughness")
+        .await?;
+    browser
+        .click("[data-testid='guide-trained'][data-name=\"smith's tools\"]")
+        .await?;
+
+    guide_page(browser, "Class").await?;
+    tick(browser, "guide-class", "Cleric").await?;
+    tick(browser, "level-up-known-subclass", "Life Domain").await?;
+    for skill in ["Medicine", "Persuasion"] {
+        browser
+            .click(&format!(
+                "[data-testid='level-up-skill'][data-name='{skill}']"
+            ))
+            .await?;
+    }
+    for cantrip in ["Guidance", "Light", "Sacred Flame"] {
+        tick(browser, "level-up-spell", cantrip).await?;
+    }
+
+    guide_page(browser, "Scores").await?;
+    browser
+        .wait_text(&total("WIS"), "16")
+        .await
+        .context("a cleric gets the best number on Wisdom, and one more from the race")?;
+    // Each number is there once, so two scores change places. The second time
+    // the browser has seen both boxes used.
+    for (taker, giver) in [("STR", "CON"), ("CON", "STR"), ("STR", "CON")] {
+        let field =
+            |ability: &str| format!("[data-testid='guide-score'][data-ability='{ability}'] select");
+        browser.select_value(&field(taker), "14").await?;
+        browser
+            .wait_js(&format!(
+                "return document.querySelector(\"{}\").value === '10'",
+                field(giver)
+            ))
+            .await
+            .with_context(|| format!("{giver} gets the number of {taker}"))?;
+    }
+    browser.wait_text(&total("STR"), "14").await?;
+
+    guide_page(browser, "Background").await?;
+    tick(browser, "guide-background", "Acolyte").await?;
+    browser
+        .wait_text("[data-testid='guide-skills']", "Insight, Religion")
+        .await?;
+    for language in ["Elvish", "Celestial"] {
+        browser
+            .click(&format!(
+                "[data-testid='guide-trained'][data-name='{language}']"
+            ))
+            .await?;
+    }
+
+    guide_page(browser, "Equipment").await?;
+    browser
+        .wait_text(missing, "4 choices of equipment from the class")
+        .await?;
+    for option in [
+        "Mace",
+        "Scale mail",
+        "Any simple weapon",
+        "Priest's Pack",
+        "Book",
+    ] {
+        browser
+            .click(&format!(
+                "[data-testid='guide-option'][data-name=\"{option}\"]"
+            ))
+            .await?;
+    }
+    browser
+        .wait_text(missing, "1 simple weapon")
+        .await
+        .context("the option leaves the weapon to choose")?;
+    browser.wait_count("[data-testid='guide-item']", 3).await?;
+    for (line, item) in [(3, "dagger"), (5, "amulet"), (7, "emblem")] {
+        let field = format!("[data-testid='guide-line']:nth-of-type({line}) select");
+        browser
+            .select_value(&field, &format!("srd2014:item/{item}"))
+            .await?;
+    }
+
+    guide_page(browser, "Class").await?;
+    for spell in ["Command", "Guiding Bolt", "Healing Word", "Sanctuary"] {
+        tick(browser, "level-up-spell", spell).await?;
+    }
+    guide_page(browser, "Person").await?;
+    browser
+        .click("[data-testid='guide-flaws-ideas'] summary")
+        .await?;
+    browser
+        .click("[data-testid='guide-flaws-ideas'] button")
+        .await?;
+    browser
+        .wait_for("[data-testid='guide-complete']")
+        .await
+        .context("every choice is made")?;
+    browser
+        .wait_text("[data-testid='guide-number'][data-name='Hit points']", "10")
+        .await?;
+
+    create_guided(browser, "Mira Stone").await?;
+    browser
+        .wait_text("[data-testid='identity']", "Hill Dwarf")
+        .await?;
+    browser
+        .wait_text("[data-testid='hp-value']", "10/10")
+        .await?;
+    for item in ["Mace", "Dagger", "Amulet", "Emblem", "Tinderbox"] {
+        let found = browser
+            .wait_text("[data-testid='inventory-row']", item)
+            .await;
+        found.with_context(|| format!("{item} is carried"))?;
+    }
+    browser
+        .wait_text("[data-testid='entity-detail']", "Guiding Bolt")
+        .await
+        .map(drop)
+}
+
+/// Rolls the scores, buys the equipment and leaves the rest open.
+async fn a_bard_with_loose_ends(browser: &Browser) -> anyhow::Result<()> {
+    let missing = "[data-testid='guide-missing']";
+    flows::open_new(browser, "new-character").await?;
+    ensure!(
+        browser
+            .input_value("[data-testid='guide-name']")
+            .await?
+            .is_empty(),
+        "the form starts over after a character"
+    );
+    tick(browser, "guide-race", "Dragonborn").await?;
+    browser
+        .click_text("[data-testid='guide-trait-option']", "Red")
+        .await
+        .context("a dragonborn has an ancestry")?;
+    tick(browser, "guide-race", "Half-Elf").await?;
+    browser.wait_count("[data-testid='guide-trait']", 0).await?;
+    browser
+        .wait_text(missing, "2 points for scores from the race")
+        .await?;
+    for ability in ["DEX", "CON"] {
+        browser
+            .click(&format!(
+                "[data-testid='guide-race-point'][data-name='{ability}']"
+            ))
+            .await?;
+    }
+
+    guide_page(browser, "Class").await?;
+    browser
+        .fill("[data-testid='guide-class-name']", "Bard")
+        .await?;
+    guide_page(browser, "Scores").await?;
+    browser.click("[data-testid='guide-points']").await?;
+    browser
+        .wait_text("[data-testid='guide-points-left']", "0 points left")
+        .await?;
+    browser.click("[data-testid='guide-rolled']").await?;
+    browser.click("[data-testid='guide-roll']").await?;
+    browser.wait_idle().await?;
+    browser
+        .wait_count("[data-testid='guide-score'] select", 6)
+        .await
+        .context("six rolls can be put somewhere")?;
+
+    guide_page(browser, "Background").await?;
+    browser
+        .fill("[data-testid='guide-background-name']", "Lighthouse keeper")
+        .await?;
+    browser
+        .wait_text(missing, "The feature of the background")
+        .await?;
+    browser
+        .fill("[data-testid='guide-own-feature']", "Eyes of the coast")
+        .await?;
+    browser
+        .click("[data-testid='guide-skill'][data-name='Perception']")
+        .await?;
+    browser
+        .fill("[data-testid='guide-tool-name']", "Signal lamp")
+        .await?;
+    browser.click("[data-testid='guide-tool-name-add']").await?;
+    browser
+        .wait_text("[data-testid='level-up-picked']", "Signal lamp")
+        .await?;
+
+    guide_page(browser, "Equipment").await?;
+    browser.click("[data-testid='guide-bought']").await?;
+    browser.fill("[data-testid='guide-gold']", "125").await?;
+    browser
+        .wait_text(missing, "A name")
+        .await
+        .context("a character without a name can be made too")?;
+    browser
+        .fill("[data-testid='guide-name']", "Juna Reed")
+        .await?;
+    create_guided(browser, "Juna Reed").await?;
+    browser
+        .wait_text("[data-testid='identity']", "Half-Elf")
+        .await?;
+    for text in ["Eyes of the coast", "Signal lamp"] {
+        let found = browser
+            .wait_text("[data-testid='entity-detail']", text)
+            .await;
+        found.with_context(|| format!("{text} is on the sheet"))?;
+    }
+    Ok(())
 }
 
 /// Adds the level once the plan is up to date.

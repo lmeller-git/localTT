@@ -127,12 +127,23 @@ pub(crate) async fn create_page(
     Ok(())
 }
 
+/// Opens the short form for a character. The expanded view starts with the long
+/// one.
+pub(crate) async fn open_character_by_hand(browser: &Browser) -> anyhow::Result<()> {
+    open_new(browser, "new-character").await?;
+    let by_hand = "[data-testid='character-by-hand']";
+    if browser.count(by_hand).await? > 0 {
+        browser.click(by_hand).await?;
+    }
+    browser.wait_for("[data-testid='character-form']").await
+}
+
 /// Creates a character and waits for its sheet to become the selection.
 pub(crate) async fn create_character(
     browser: &Browser,
     character: &Character<'_>,
 ) -> anyhow::Result<()> {
-    open_new(browser, "new-character").await?;
+    open_character_by_hand(browser).await?;
     browser
         .fill("[data-testid='character-name']", character.name)
         .await?;

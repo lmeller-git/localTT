@@ -11,6 +11,16 @@ PROC-8 has the current verdict.
 
 ## Architecture and boundaries
 
+- **ARCH-47: a new character is made in a popover, one page for each source.** -- Race, class,
+  scores, background, equipment and person each have a page with everything that source
+  leaves to choose, in the order of the rulebook. The pages can be opened in any order and
+  each tab says how much is open there. Beside them stands the character so far, which the
+  server works out again after every choice (`ENG-87`), with a list of what is open;
+  creating is possible at any time. The class page is made of the steps of the level-up,
+  which now read what the character has from signals instead of a sheet, so both forms ask
+  the same way. The form belongs to the expanded view, like the level-up. The simple view
+  keeps the short form and the PDF, and the expanded one can switch to the short form for a
+  character of a higher level. -- Proposed (2026-12-28).
 - **ARCH-46: a critical hit is a switch on the attack line.** -- A natural 20 sets it and the
   next damage roll, which rolls every die twice, clears it. The person can press it too: a
   Champion hits critically on 19, and a sleeping target takes one from close by, which the

@@ -4,9 +4,25 @@
 //! what is shown is what the command will do. Everything has a usual answer;
 //! what needs one from the player is listed as missing until it has one.
 
+use std::collections::BTreeMap;
+
 use leptos::prelude::*;
-use localtt_core::types::{ClassLevel, EntityId};
-use localtt_protocol::{ContentKindDto, KeptNumberDto, LevelUpDto, LevelUpPlanDto, endpoint};
+use localtt_core::types::{
+    Abilities,
+    ClassLevel,
+    EntityId,
+    Skill,
+    SkillProficiency,
+    SpellcastingBlock,
+};
+use localtt_protocol::{
+    ContentKindDto,
+    KeptNumberDto,
+    LevelUpDto,
+    LevelUpPlanDto,
+    StatblockViewDto,
+    endpoint,
+};
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
@@ -43,11 +59,50 @@ struct Planned {
     plan: LevelUpPlanDto,
 }
 
+/// What the character has before the level.
+#[derive(Clone, Copy)]
+pub(super) struct Before {
+    pub(super) scores: Memo<Abilities>,
+    pub(super) skills: Memo<BTreeMap<Skill, SkillProficiency>>,
+    pub(super) spells: Memo<Vec<SpellcastingBlock>>,
+    /// Whether all spells belong to one class, whatever their block is called.
+    pub(super) single_class: Memo<bool>,
+}
+
+impl Before {
+    fn on_sheet(state: RwSignal<AppState>, entity_id: EntityId) -> Self {
+        fn part<T>(
+            state: RwSignal<AppState>,
+            entity_id: EntityId,
+            read: fn(&StatblockViewDto) -> Option<T>,
+        ) -> Memo<Option<T>>
+        where
+            T: PartialEq + Send + Sync + 'static,
+        {
+            Memo::new(move |_| state.with(|state| state.statblock(entity_id).and_then(read)))
+        }
+        let scores = part(state, entity_id, |stats| stats.abilities);
+        let trained = part(state, entity_id, |stats| {
+            stats.proficiencies.as_ref()?.skills.clone()
+        });
+        let spells = part(state, entity_id, |stats| stats.spellcasting.clone());
+        let lines = part(state, entity_id, |stats| {
+            stats.levels.as_ref().map(Vec::len)
+        });
+        Self {
+            scores: Memo::new(move |_| scores.get().unwrap_or_else(|| Abilities::all(0))),
+            skills: Memo::new(move |_| trained.get().unwrap_or_default()),
+            spells: Memo::new(move |_| spells.get().unwrap_or_default()),
+            single_class: Memo::new(move |_| lines.get().is_none_or(|lines| lines < 2)),
+        }
+    }
+}
+
 /// The choices of the player and the plan that belongs to them.
 #[derive(Clone, Copy)]
 pub(super) struct Level {
     pub(super) state: RwSignal<AppState>,
-    pub(super) entity_id: EntityId,
+    pub(super) sheet: Before,
     pub(super) draft: RwSignal<LevelUpDraft>,
     pub(super) plan: Memo<Option<LevelUpPlanDto>>,
 }
@@ -83,7 +138,7 @@ pub(super) fn LevelUpForm(
     let plan = Memo::new(move |_| planned.with(|planned| planned.as_ref().map(|p| p.plan.clone())));
     let level = Level {
         state,
-        entity_id,
+        sheet: Before::on_sheet(state, entity_id),
         draft,
         plan,
     };
@@ -118,11 +173,11 @@ pub(super) fn LevelUpForm(
     };
     let total = level.part(|plan| plan.total_level);
     view! {
-        <section class="sheet-edit level-up" data-testid="level-up">
+        <section class="sheet-edit level-up steps" data-testid="level-up">
             <h3 data-testid="level-up-title">{title}</h3>
             <ClassStep level lines />
             <Show when=move || plan.with(Option::is_some)>
-                <HitPointStep level />
+                <HitPointStep level entity_id />
                 <Choices level />
                 <Changes level />
                 <KeptNumbers level />
@@ -194,7 +249,7 @@ fn plan_as_chosen(
 /// Which class gets the level.
 #[component]
 fn ClassStep(level: Level, lines: Memo<Vec<ClassLevel>>) -> impl IntoView {
-    let Level { draft, .. } = level;
+    let Level { state, draft, .. } = level;
     let chosen = Memo::new(move |_| draft.with(|draft| draft.line));
     let known = Memo::new(move |_| lines.with(|lines| !lines.is_empty()));
     let requirements = level.part(|plan| plan.requirements.clone());
@@ -234,7 +289,7 @@ fn ClassStep(level: Level, lines: Memo<Vec<ClassLevel>>) -> impl IntoView {
         </Show>
         <Show when=move || chosen.get().is_none()>
             <div class="field-row">
-                <PickField level label="New class" kind=ContentKindDto::Class testid="level-up-class" note=CLASS_NOTE read=|d| &d.class pick=|d| &mut d.class changed=LevelUpDraft::class_changed />
+                <PickField state draft label="New class" kind=ContentKindDto::Class testid="level-up-class" note=CLASS_NOTE read=|d| &d.class pick=|d| &mut d.class changed=LevelUpDraft::class_changed />
                 <HitDieField level />
             </div>
             <div data-testid="level-up-requirements">
@@ -267,7 +322,7 @@ fn ClassStep(level: Level, lines: Memo<Vec<ClassLevel>>) -> impl IntoView {
 
 /// The hit die of a class that nothing is known about.
 #[component]
-fn HitDieField(level: Level) -> impl IntoView {
+pub(super) fn HitDieField(level: Level) -> impl IntoView {
     let Level { draft, .. } = level;
     let own = Memo::new(move |_| draft.with(|draft| draft.hit_die));
     let die = level.part(|plan| plan.hit_points.die);
@@ -299,13 +354,8 @@ fn HitDieField(level: Level) -> impl IntoView {
 
 /// The hit points: the average, or a roll.
 #[component]
-fn HitPointStep(level: Level) -> impl IntoView {
-    let Level {
-        state,
-        entity_id,
-        draft,
-        ..
-    } = level;
+fn HitPointStep(level: Level, entity_id: EntityId) -> impl IntoView {
+    let Level { state, draft, .. } = level;
     let gain = level.part(|plan| plan.hit_points);
     let die = Memo::new(move |_| gain.get().and_then(|gain| gain.die));
     let rolled = Memo::new(move |_| draft.with(|draft| draft.roll));

@@ -36,7 +36,7 @@ pub(super) fn FillFromPdf(state: RwSignal<AppState>) -> impl IntoView {
                 on_pick=fill
             />
             <p class="muted">
-                "Reads the official 2014 character sheet with the boxes typed in. Or fill in the start by hand:"
+                "Reads the official 2014 character sheet with the boxes typed in. Or make it here:"
             </p>
         </div>
     }

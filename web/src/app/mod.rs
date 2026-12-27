@@ -4,6 +4,8 @@ mod api;
 mod battle;
 mod check;
 mod create;
+mod creation;
+mod creation_pages;
 mod debug;
 mod desk;
 mod detail;

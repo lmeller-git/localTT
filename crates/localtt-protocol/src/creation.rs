@@ -66,7 +66,7 @@ pub struct NewCharacterDto {
 }
 
 /// What gives something to a new character.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OriginDto {
     /// The race.
@@ -272,7 +272,7 @@ pub struct TrainingOfferDto {
 }
 
 /// What a [`TrainingOfferDto`] is about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrainingKindDto {
     /// Tools.

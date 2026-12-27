@@ -2792,11 +2792,11 @@ button.pip:disabled {
   border: 1px solid var(--gold);
 }
 
-.level-up h4 {
+.steps h4 {
   margin: 0 0 0.3rem;
 }
 
-.level-up ul {
+.steps ul {
   margin: 0.2rem 0 0.4rem;
   padding-left: 1.2rem;
 }
@@ -2817,7 +2817,7 @@ button.pip:disabled {
   margin-bottom: 0.5rem;
 }
 
-.level-up .unmet {
+.steps .unmet {
   color: var(--amber);
   font-weight: 700;
 }
@@ -2827,7 +2827,7 @@ button.pip:disabled {
   font-size: 0.8em;
 }
 
-.level-up ul.pick-list {
+.steps ul.pick-list {
   max-height: 17rem;
   margin: 0.4rem 0;
   padding: 0;
@@ -2836,7 +2836,7 @@ button.pip:disabled {
   list-style: none;
 }
 
-.level-up .pick-list ul {
+.steps .pick-list ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2875,7 +2875,7 @@ button.pip:disabled {
   flex-basis: 100%;
 }
 
-.level-up .picked {
+.steps .picked {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem 0.9rem;
@@ -2917,6 +2917,148 @@ button.pip:disabled {
 
 .level-up > .actions {
   margin-top: 1rem;
+}
+
+/* A new character: one page of choices beside the sheet they make. */
+.popover:has(.character-guide) {
+  width: min(66rem, calc(100vw - 2rem));
+}
+
+.character-guide {
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  align-items: start;
+  gap: 0.6rem 1.4rem;
+}
+
+.guide-name,
+.guide-tabs {
+  grid-column: 1 / -1;
+}
+
+.guide-name input {
+  max-width: 28rem;
+}
+
+.guide-page {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.guide-page > button {
+  justify-self: end;
+  margin-top: 0.6rem;
+}
+
+.character-guide label.check {
+  padding-top: 0;
+}
+
+.character-guide label.check > span {
+  color: inherit;
+  font-size: 1rem;
+}
+
+.steps [aria-pressed="true"] .unmet {
+  color: inherit;
+}
+
+.guide-summary {
+  position: sticky;
+  top: 0;
+  overflow: auto;
+  max-height: calc(100vh - var(--bar) - 8rem);
+  padding-left: 1rem;
+  border-left: 1px solid var(--rule);
+}
+
+.guide-summary dl {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0 0 0.6rem;
+}
+
+.guide-summary dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.guide-summary dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.guide-summary > button {
+  width: 100%;
+  margin-bottom: 0.7rem;
+}
+
+.steps button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-transform: none;
+  letter-spacing: 0;
+  /* Else the bullet stands beside the last line of a long text. */
+  vertical-align: top;
+}
+
+.guide-scores {
+  display: grid;
+  gap: 0.3rem;
+  max-width: 26rem;
+  margin-top: 0.6rem;
+}
+
+.guide-score {
+  display: grid;
+  grid-template-columns: 3rem 7.5rem 1fr 2.5rem;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.2rem 0.4rem;
+}
+
+.guide-score:nth-child(even) {
+  background: var(--row);
+}
+
+.guide-number {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.guide-score > strong {
+  font-size: 1.2rem;
+  text-align: right;
+}
+
+.steps ul.guide-line {
+  padding-left: 0;
+  list-style: none;
+}
+
+.guide-line li + li {
+  margin-top: 0.3rem;
+}
+
+@media (max-width: 760px) {
+  .character-guide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .guide-summary {
+    position: static;
+    max-height: none;
+    padding: 0.8rem 0 0;
+    border-top: 1px solid var(--rule);
+    border-left: 0;
+  }
 }
 
 /* Edit mode is the same sheet with its boxes open. */

@@ -3,6 +3,7 @@
 use leptos::prelude::*;
 use localtt_core::types::{EntityId, PlayerId, RefId, RulesetId};
 use localtt_protocol::{
+    CharacterDraftDto,
     CommandDto,
     CommandOutcomeDto,
     ContentEntryDto,
@@ -12,6 +13,7 @@ use localtt_protocol::{
     EventDto,
     FeedEntryViewDto,
     ImportedSheetDto,
+    NewCharacterDto,
     SpellSummaryDto,
     endpoint::{self, Endpoint as _},
 };
@@ -99,6 +101,19 @@ impl Sender {
             return Err(Stop::SessionEnded);
         }
         Ok(read?)
+    }
+
+    /// Makes a character of the choices, without storing it.
+    pub(super) async fn draft_character(
+        &self,
+        choices: &NewCharacterDto,
+    ) -> Result<CharacterDraftDto, Stop> {
+        let route = endpoint::CharacterDraft::ROUTE;
+        let made = http::post::<endpoint::CharacterDraft>(route, &self.token, choices).await;
+        if !active(self.state, &self.token) {
+            return Err(Stop::SessionEnded);
+        }
+        Ok(made?)
     }
 
     /// Folds an answer into the state, with the number of events it had.
