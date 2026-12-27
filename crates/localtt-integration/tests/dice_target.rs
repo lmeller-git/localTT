@@ -461,6 +461,7 @@ fn spell_data(level: u8, concentration: bool) -> SpellData {
         school: "Evocation".to_owned(),
         concentration,
         ritual: false,
+        classes: Vec::new(),
     }
 }
 

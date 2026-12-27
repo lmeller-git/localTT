@@ -1,6 +1,9 @@
 //! Conversions between the engine's `content` types and their DTOs.
 
 use localtt_engine::content::{
+    ChoiceOption,
+    ClassChoice,
+    ClassChoiceKind,
     ClassData,
     ClassFeature,
     ClassFeatureKind,
@@ -16,10 +19,15 @@ use localtt_engine::content::{
     ScoreRequirement,
     SkillChoice,
     SpellData,
+    SpellSummary,
     SubclassData,
+    SubclassSpells,
 };
 
 use crate::{
+    ChoiceOptionDto,
+    ClassChoiceDto,
+    ClassChoiceKindDto,
     ClassDataDto,
     ClassFeatureDto,
     ClassFeatureKindDto,
@@ -36,7 +44,9 @@ use crate::{
     SkillChoiceDto,
     SourceInfoDto,
     SpellDataDto,
+    SpellSummaryDto,
     SubclassDataDto,
+    SubclassSpellsDto,
 };
 
 impl From<ContentKind> for ContentKindDto {
@@ -125,6 +135,18 @@ impl From<SpellData> for SpellDataDto {
             concentration: data.concentration,
             school: data.school,
             ritual: data.ritual,
+            classes: data.classes,
+        }
+    }
+}
+
+impl From<SpellSummary> for SpellSummaryDto {
+    #[inline]
+    fn from(spell: SpellSummary) -> Self {
+        Self {
+            id: spell.id,
+            name: spell.name,
+            data: spell.data.into(),
         }
     }
 }
@@ -165,8 +187,10 @@ impl From<ClassData> for ClassDataDto {
                 progression: casting.progression,
                 cantrips: casting.cantrips,
                 spells: casting.spells,
+                spellbook: casting.spellbook,
             }),
             features: data.features.into_iter().map(Into::into).collect(),
+            choices: data.choices.into_iter().map(Into::into).collect(),
             multiclass: data.multiclass.map(Into::into),
         }
     }
@@ -188,6 +212,50 @@ impl From<SubclassData> for SubclassDataDto {
         Self {
             class: data.class,
             features: data.features.into_iter().map(Into::into).collect(),
+            choices: data.choices.into_iter().map(Into::into).collect(),
+            spells: data.spells.into_iter().map(Into::into).collect(),
+            spell_list: data.spell_list,
+        }
+    }
+}
+
+impl From<SubclassSpells> for SubclassSpellsDto {
+    #[inline]
+    fn from(spells: SubclassSpells) -> Self {
+        Self {
+            level: spells.level,
+            spells: spells.spells,
+            option: spells.option,
+        }
+    }
+}
+
+impl From<ClassChoice> for ClassChoiceDto {
+    #[inline]
+    fn from(choice: ClassChoice) -> Self {
+        Self {
+            feature: choice.feature,
+            kind: match choice.kind {
+                ClassChoiceKind::Option => ClassChoiceKindDto::Option,
+                ClassChoiceKind::Skill => ClassChoiceKindDto::Skill,
+                ClassChoiceKind::Expertise => ClassChoiceKindDto::Expertise,
+                ClassChoiceKind::Cantrip => ClassChoiceKindDto::Cantrip,
+                ClassChoiceKind::Spell => ClassChoiceKindDto::Spell,
+                ClassChoiceKind::AnyClass => ClassChoiceKindDto::AnyClass,
+            },
+            counts: choice.counts,
+            from: choice.from.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<ChoiceOption> for ChoiceOptionDto {
+    #[inline]
+    fn from(option: ChoiceOption) -> Self {
+        Self {
+            name: option.name,
+            level: option.level,
+            needs: option.needs,
         }
     }
 }
