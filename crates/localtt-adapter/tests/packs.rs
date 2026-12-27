@@ -21,6 +21,7 @@ use localtt_core::types::{
     WeaponTag,
 };
 use localtt_engine::content::{
+    ClassChoiceKind,
     ClassFeatureKind,
     ContentData,
     ContentEntry,
@@ -126,6 +127,7 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
         [
             (1, "Quick Draw", ClassFeatureKind::Feature),
             (2, "Trick Shot", ClassFeatureKind::Feature),
+            (2, "Shooting Stance", ClassFeatureKind::Feature),
             (3, "Gun Order", ClassFeatureKind::Subclass),
             (
                 4,
@@ -133,6 +135,27 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
                 ClassFeatureKind::AbilityScores
             ),
             (7, "Gun Order feature", ClassFeatureKind::Subclass),
+        ]
+    );
+    let [stance] = class.choices.as_slice() else {
+        panic!("one choice, got {:?}", class.choices);
+    };
+    assert_eq!(stance.feature, "Shooting Stance");
+    assert_eq!(stance.kind, ClassChoiceKind::Option);
+    assert_eq!(
+        [1, 2, 9, 10].map(|level| stance.count_at(level)),
+        [0, 1, 1, 2]
+    );
+    let options: Vec<_> = stance
+        .from
+        .iter()
+        .map(|option| (option.name.as_str(), option.level, option.needs.as_deref()))
+        .collect();
+    assert_eq!(
+        options,
+        [
+            ("Hip Fire", None, None),
+            ("Long Watch", Some(10), Some("a rifle"))
         ]
     );
     let multiclass = class.multiclass.expect("it can be a second class");
@@ -159,6 +182,9 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
         .map(|feature| (feature.level, feature.name.as_str()))
         .collect();
     assert_eq!(gained, [(3, "Steady Aim"), (7, "Ricochet")]);
+    assert_eq!(order.spells.len(), 1);
+    assert_eq!(order.spells[0].level, 3);
+    assert_eq!(order.spells[0].spells, ["True Strike"]);
 
     let extra = get(&source, SRD_RING).expect("the ring").ext;
     let look = extra
@@ -388,10 +414,27 @@ fn files_outside_the_known_folders_and_without_facts_are_reported() {
             "pack.home/classes/monk.md",
             "+++\nname = \"Monk\"\nsaves = [\"str\"]\n+++\n",
         ),
+        (
+            "pack.home/classes/adept.md",
+            "+++\nname = \"Adept\"\nhit_die = \"d8\"\n[choices.Path]\ncount = {}\n+++\n",
+        ),
+        (
+            "pack.home/classes/brute.md",
+            "+++\nname = \"Brute\"\nhit_die = \"d8\"\n[choices.Knack]\ncount = { 1 = 1 }\n\
+             kind = \"skill\"\nfrom = [\"Axes\"]\n+++\n",
+        ),
+        (
+            "pack.home/classes/thug.md",
+            "+++\nname = \"Thug\"\nhit_die = \"d8\"\n[choices.Knack]\ncount = { 1 = 1 }\n\
+             from = [{ name = \"Axes\", lvl = 3 }]\n+++\n",
+        ),
     ]);
 
     let skipped = load(root.path()).skipped;
 
+    let typo = skipped.iter().find(|one| one.path.ends_with("thug.md"));
+    let typo = typo.expect("a report").fault.to_string();
+    assert!(typo.contains("{ name, level, needs }"), "{typo}");
     let names: Vec<_> = skipped
         .iter()
         .filter_map(|skipped| skipped.path.file_name()?.to_str())
@@ -399,9 +442,12 @@ fn files_outside_the_known_folders_and_without_facts_are_reported() {
     assert_eq!(
         names,
         [
+            "adept.md",
             "bard.md",
+            "brute.md",
             "monk.md",
             "scout.md",
+            "thug.md",
             "Big Ring.md",
             "open.md",
             "plain.md",

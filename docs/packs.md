@@ -34,8 +34,11 @@ pack.home/
 | `hit_die` | class | such as `"d10"` |
 | `saves` | class | two of `str dex con int wis cha` |
 | `skills` | class | how many to `choose`, and `from` which; without `from` any skill |
-| `spellcasting` | class | `ability`, and `slots`: `full`, `half`, `third` or `pact`; `cantrips` and `spells` say how many are known from a level on, such as `{ 1 = 2, 4 = 3 }` |
+| `spellcasting` | class | `ability`, and `slots`: `full`, `half`, `third` or `pact`; `cantrips` and `spells` say how many are known from a level on, such as `{ 1 = 2, 4 = 3 }`; `spellbook` counts the same way what a wizard writes down by themselves |
 | `features` | class, subclass | what each level brings (see Class features) |
+| `choices` | class, subclass | what the player chooses on the way (see Choices) |
+| `spells` | subclass | spells that are always prepared, by class level, such as `{ 3 = ["Bless"] }` |
+| `spell_list` | subclass | names of spells that count as being on the list of the class |
 | `multiclass` | class | what it takes and gives as a second class (see Multiclassing) |
 | `class` | subclass | the name of its class; every subclass needs it |
 | `kind` | item | `weapon armor shield wondrous gear other` |
@@ -77,6 +80,26 @@ class = "Gunslinger"
 3 = ["Steady Aim"]
 7 = ["Ricochet"]
 ```
+
+## Choices
+
+A class can let the player choose something at a level, such as a fighting style:
+
+```toml
+[choices."Shooting Stance"]
+count = { 2 = 1, 10 = 2 }
+from = ["Hip Fire", { name = "Long Watch", level = 10, needs = "a rifle" }]
+```
+
+- The name is that of the feature. `count` says how many there are in all from a level on.
+- An option is a name, or a name with the class `level` it takes and what else it `needs`,
+  as text. Without `from` the player writes their own. Give each option a heading below that
+  of the feature, such as `#### Hip Fire`, so that it opens from the sheet.
+- `kind` is for choices that are not options: `skill`, `expertise`, `cantrip` and `spell`
+  (each on top of what the class has), or `any_class`, which is how many of the spells may
+  come from the list of another class. These have no `from`.
+- A subclass that gives one more of a choice of its class uses the same name without `from`.
+- The skills of a new character, the subclass and ability scores have their own fields above.
 
 ## Multiclassing
 

@@ -854,6 +854,35 @@ async fn reference_search_entry_and_sources_are_available() {
 }
 
 #[tokio::test]
+async fn everybody_gets_the_spells_with_their_level_and_classes() {
+    let fixture = fixture();
+    let route = "/api/v1/reference/spells";
+
+    let (status, spells) = send(
+        &fixture.router,
+        player_request(Method::GET, route, PLAYER_TOKEN),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    let names: Vec<_> = spells
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|spell| (spell["name"].as_str(), spell["level"].as_u64()))
+        .collect();
+    assert_eq!(
+        names,
+        [(Some("Fire Bolt"), Some(0)), (Some("Shield"), Some(1))]
+    );
+    assert_eq!(spells[1]["id"], "fixture:spell/shield");
+    assert_eq!(
+        spells[1]["classes"],
+        serde_json::json!(["Sorcerer", "Wizard"])
+    );
+}
+
+#[tokio::test]
 async fn dm_only_entries_reach_a_player_once_their_sheet_links_to_them() {
     let data = tempfile::tempdir().expect("a temporary directory");
     let pack = data.path().join("pack.home");
@@ -2120,6 +2149,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         ReferenceEntry,
         ReferenceSearch,
         ReferenceSources,
+        ReferenceSpells,
         RosterCreate,
         RosterList,
         RosterReissueInvite,
@@ -2175,6 +2205,11 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         (
             ReferenceSources::METHOD,
             ReferenceSources::ROUTE.to_owned(),
+            true,
+        ),
+        (
+            ReferenceSpells::METHOD,
+            ReferenceSpells::ROUTE.to_owned(),
             true,
         ),
         (

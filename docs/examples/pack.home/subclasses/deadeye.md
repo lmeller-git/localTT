@@ -5,6 +5,9 @@ class = "Gunslinger"
 [features]
 3 = ["Steady Aim"]
 7 = ["Ricochet"]
+
+[spells]
+3 = ["True Strike"]
 +++
 
 Gunslingers who would rather shoot once.

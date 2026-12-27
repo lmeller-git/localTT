@@ -37,6 +37,9 @@ use localtt_core::{
     },
 };
 use localtt_engine::content::{
+    ChoiceOption,
+    ClassChoice,
+    ClassChoiceKind,
     ClassData,
     ClassFeature,
     ClassFeatureKind,
@@ -51,6 +54,7 @@ use localtt_engine::content::{
     ScoreRequirement,
     SkillChoice,
     SubclassData,
+    SubclassSpells,
 };
 use serde::{Deserialize, Serialize};
 use toml::Value;
@@ -131,6 +135,8 @@ struct ClassFacts {
     spellcasting: Option<SpellcastingFacts>,
     /// Names by the level that brings them.
     features: Option<BTreeMap<String, Vec<String>>>,
+    /// Choices by the feature they belong to.
+    choices: Option<BTreeMap<String, ChoiceFacts>>,
     multiclass: Option<MulticlassFacts>,
 }
 
@@ -147,6 +153,49 @@ struct SubclassFacts {
     /// Names by the class level that brings them.
     #[serde(default)]
     features: BTreeMap<String, Vec<String>>,
+    /// Choices by the feature they belong to.
+    #[serde(default)]
+    choices: BTreeMap<String, ChoiceFacts>,
+    /// Always prepared spells by the class level that brings them.
+    #[serde(default)]
+    spells: BTreeMap<String, Vec<String>>,
+    /// Spells that count as being on the list of the class.
+    #[serde(default)]
+    spell_list: Vec<String>,
+}
+
+/// Something a class lets the player choose.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChoiceFacts {
+    /// How many there are in all from a level on.
+    count: BTreeMap<String, u8>,
+    #[serde(default)]
+    kind: ClassChoiceKind,
+    #[serde(default)]
+    from: Vec<OptionFacts>,
+}
+
+/// One option: only its name, or also what it asks for.
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    expecting = "an option is a name, or { name, level, needs } without other fields"
+)]
+enum OptionFacts {
+    Name(String),
+    Full(OptionTable),
+}
+
+/// An option with what it asks for.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OptionTable {
+    name: String,
+    /// The lowest class level that can take it.
+    level: Option<u8>,
+    /// Anything else, as text.
+    needs: Option<String>,
 }
 
 /// Taking a class as a further one.
@@ -198,6 +247,9 @@ struct SpellcastingFacts {
     /// How many spells are known from a level on.
     #[serde(default)]
     spells: BTreeMap<String, u8>,
+    /// How many spells the class writes into its spellbook by itself.
+    #[serde(default)]
+    spellbook: BTreeMap<String, u8>,
 }
 
 /// The facts of an item file.
@@ -566,17 +618,19 @@ fn class(facts: &str, description: &str) -> Result<(Common, ContentData), String
                     .flat_map(|(level, names)| names.iter().map(|name| (*level, name.as_str())));
                 class_features(rows, description)
             })?,
+            choices: choices(facts.choices.unwrap_or_default())?,
             multiclass: facts.multiclass.map(multiclass),
         }),
         None if facts.saves.is_some()
             || facts.skills.is_some()
             || facts.spellcasting.is_some()
             || facts.features.is_some()
+            || facts.choices.is_some()
             || facts.multiclass.is_some() =>
         {
             return Err(
-                "a class with saves, skills, spellcasting, features or multiclass also needs a \
-                 hit_die"
+                "a class with saves, skills, spellcasting, features, choices or multiclass also \
+                 needs a hit_die"
                     .to_owned(),
             );
         }
@@ -603,8 +657,53 @@ fn subclass(facts: &str) -> Result<(Common, ContentData), String> {
     let data = ContentData::Subclass(SubclassData {
         class: facts.class.trim().to_owned(),
         features,
+        choices: choices(facts.choices)?,
+        spells: by_level("spells", facts.spells)?
+            .into_iter()
+            .map(|(level, spells)| SubclassSpells {
+                level,
+                spells,
+                option: None,
+            })
+            .collect(),
+        spell_list: facts.spell_list,
     });
     Ok((common(facts.name, facts.replaces, facts.dm_only)?, data))
+}
+
+fn choices(facts: BTreeMap<String, ChoiceFacts>) -> Result<Vec<ClassChoice>, String> {
+    facts
+        .into_iter()
+        .map(|(feature, facts)| {
+            let counts = known(&format!("choices.{feature}"), facts.count)?;
+            if counts.is_empty() {
+                return Err(format!("choices.{feature}: count is empty"));
+            }
+            if facts.kind != ClassChoiceKind::Option && !facts.from.is_empty() {
+                return Err(format!("choices.{feature}: only options have a from list"));
+            }
+            Ok(ClassChoice {
+                feature,
+                kind: facts.kind,
+                counts,
+                from: facts
+                    .from
+                    .into_iter()
+                    .map(|option| match option {
+                        OptionFacts::Name(name) => ChoiceOption {
+                            name,
+                            ..ChoiceOption::default()
+                        },
+                        OptionFacts::Full(option) => ChoiceOption {
+                            name: option.name,
+                            level: option.level,
+                            needs: option.needs,
+                        },
+                    })
+                    .collect(),
+            })
+        })
+        .collect()
 }
 
 fn skill_choice(facts: SkillFacts) -> SkillChoice {
@@ -644,6 +743,7 @@ fn spellcasting(facts: SpellcastingFacts) -> Result<ClassSpellcasting, String> {
         progression: facts.slots,
         cantrips: known("cantrips", facts.cantrips)?,
         spells: known("spells", facts.spells)?,
+        spellbook: known("spellbook", facts.spellbook)?,
     })
 }
 

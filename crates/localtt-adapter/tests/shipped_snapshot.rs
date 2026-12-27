@@ -31,7 +31,16 @@ use localtt_core::{
     },
 };
 use localtt_engine::{
-    content::{ClassData, ClassFeatureKind, ContentData, MonsterData, ReferenceSource},
+    content::{
+        ClassChoice,
+        ClassChoiceKind,
+        ClassData,
+        ClassFeatureKind,
+        ContentData,
+        MonsterData,
+        ReferenceSource,
+        SubclassData,
+    },
     dice,
     rules::{PactSlots, RulesContext, derive},
 };
@@ -444,4 +453,196 @@ fn every_shipped_subclass_brings_features_at_the_levels_of_its_class() {
             );
         }
     }
+}
+
+fn class_payload(source: &IndexedSources, raw: &str) -> ClassData {
+    let id = RefId::parse(raw).expect("a literal reference");
+    match source.get(&id).expect("a lookup").map(|entry| entry.data) {
+        Some(ContentData::Class(class)) => class,
+        other => panic!("{raw} carries a class payload, got {other:?}"),
+    }
+}
+
+fn subclass_payload(source: &IndexedSources, raw: &str) -> SubclassData {
+    let id = RefId::parse(raw).expect("a literal reference");
+    match source.get(&id).expect("a lookup").map(|entry| entry.data) {
+        Some(ContentData::Subclass(subclass)) => subclass,
+        other => panic!("{raw} carries a subclass payload, got {other:?}"),
+    }
+}
+
+/// Each choice with how many options it has, and the count at the levels.
+fn choices(choices: &[ClassChoice], levels: [i32; 4]) -> Vec<(&str, usize, [usize; 4])> {
+    choices
+        .iter()
+        .map(|choice| {
+            let counts = levels.map(|level| choice.count_at(level));
+            (choice.feature.as_str(), choice.from.len(), counts)
+        })
+        .collect()
+}
+
+#[test]
+fn every_choice_has_its_options() {
+    let source = shipped();
+    let expected = [
+        ("fighter", vec![("Fighting Style", 6, [1, 1, 1, 1])]),
+        ("paladin", vec![("Fighting Style", 4, [0, 1, 1, 1])]),
+        (
+            "ranger",
+            vec![
+                ("Favored Enemy", 13, [1, 1, 2, 3]),
+                ("Natural Explorer", 7, [1, 1, 2, 3]),
+                ("Fighting Style", 4, [0, 1, 1, 1]),
+            ],
+        ),
+        ("sorcerer", vec![("Metamagic", 8, [0, 0, 2, 4])]),
+        (
+            "warlock",
+            vec![
+                ("Eldritch Invocations", 32, [0, 2, 3, 7]),
+                ("Pact Boon", 3, [0, 0, 1, 1]),
+                ("Mystic Arcanum", 0, [0, 0, 0, 4]),
+            ],
+        ),
+        ("rogue", vec![("Expertise", 0, [2, 2, 4, 4])]),
+        ("cleric", Vec::new()),
+    ];
+    for (class, expected) in expected {
+        let data = class_payload(&source, &format!("srd2014:class/{class}"));
+        assert_eq!(choices(&data.choices, [1, 2, 6, 17]), expected, "{class}");
+    }
+    let expected = [
+        ("champion", vec![("Fighting Style", 0, [0, 0, 1, 1])]),
+        (
+            "circle-of-the-land",
+            vec![
+                ("Bonus Cantrip", 0, [1, 1, 1, 1]),
+                ("Circle Spells", 7, [1, 1, 1, 1]),
+            ],
+        ),
+        ("draconic-bloodline", vec![("Dragon Ancestor", 10, [1; 4])]),
+        (
+            "hunter",
+            vec![
+                ("Hunter's Prey", 3, [1, 1, 1, 1]),
+                ("Defensive Tactics", 3, [0, 1, 1, 1]),
+                ("Multiattack", 2, [0, 0, 1, 1]),
+                ("Superior Hunter's Defense", 3, [0, 0, 0, 1]),
+            ],
+        ),
+    ];
+    for (subclass, expected) in expected {
+        let data = subclass_payload(&source, &format!("srd2014:subclass/{subclass}"));
+        assert_eq!(
+            choices(&data.choices, [3, 7, 11, 15]),
+            expected,
+            "{subclass}"
+        );
+    }
+}
+
+#[test]
+fn every_option_opens_at_a_heading_or_a_bold_name() {
+    let source = shipped();
+    for class in ["fighter", "paladin", "ranger", "sorcerer", "warlock"] {
+        let raw = format!("srd2014:class/{class}");
+        let id = RefId::parse(&raw).expect("a literal reference");
+        let text = source
+            .get(&id)
+            .expect("a lookup")
+            .expect("a class")
+            .description;
+        for choice in class_payload(&source, &raw).choices {
+            // The ranger's enemies and terrains are words in a sentence.
+            let sentence = ["Favored Enemy", "Natural Explorer"].contains(&choice.feature.as_str());
+            for option in choice.from.iter().filter(|_| !sentence) {
+                let heading = format!("#### {}", option.name);
+                assert!(
+                    text.lines().any(|line| line.trim() == heading),
+                    "{class}: {heading}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn spells_know_the_classes_that_can_learn_them() {
+    let source = shipped();
+    let spells = source.spells().expect("the spells");
+    let count = |class: &str| {
+        let on_list = spells
+            .iter()
+            .filter(|spell| spell.data.classes.iter().any(|name| name == class));
+        on_list.count()
+    };
+
+    assert_eq!(spells.len(), 319);
+    assert!(spells.is_sorted_by(|left, right| left.name <= right.name));
+    let classes = [
+        "Bard", "Cleric", "Druid", "Paladin", "Ranger", "Sorcerer", "Warlock", "Wizard",
+    ];
+    assert_eq!(classes.map(count), [112, 104, 103, 31, 37, 120, 64, 204]);
+    let on = |name: &str| {
+        let spell = spells.iter().find(|spell| spell.name == name);
+        spell.expect("a spell of the rules").data.classes.clone()
+    };
+    assert_eq!(
+        on("Cure Wounds"),
+        ["Bard", "Cleric", "Druid", "Paladin", "Ranger"]
+    );
+    assert_eq!(on("Fireball"), ["Sorcerer", "Wizard"], "not the Fiend's");
+    let known: Vec<&str> = spells.iter().map(|spell| spell.name.as_str()).collect();
+    for subclass in [
+        "life-domain",
+        "oath-of-devotion",
+        "circle-of-the-land",
+        "the-fiend",
+    ] {
+        let data = subclass_payload(&source, &format!("srd2014:subclass/{subclass}"));
+        let names = data.spells.iter().flat_map(|spells| &spells.spells);
+        let names: Vec<_> = names.chain(&data.spell_list).collect();
+        assert!(names.len() >= 10, "{subclass}");
+        for name in names {
+            assert!(known.contains(&name.as_str()), "{subclass}: {name}");
+        }
+    }
+}
+
+#[test]
+fn only_the_wizard_has_a_spellbook_and_the_bard_borrows_spells() {
+    let source = shipped();
+    let book = |class: &str| {
+        let casting = class_payload(&source, &format!("srd2014:class/{class}")).spellcasting;
+        casting.expect("it casts").spellbook
+    };
+    let wizard = book("wizard");
+    assert_eq!(
+        (wizard.len(), wizard[0], wizard[1], wizard[19]),
+        (20, 6, 8, 44)
+    );
+    assert!(book("cleric").is_empty() && book("sorcerer").is_empty());
+
+    let kinds = |choices: Vec<ClassChoice>| {
+        let kinds = choices
+            .into_iter()
+            .map(|choice| (choice.kind, choice.count_at(10)));
+        kinds.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        kinds(class_payload(&source, "srd2014:class/bard").choices),
+        [
+            (ClassChoiceKind::Expertise, 4),
+            (ClassChoiceKind::AnyClass, 2)
+        ]
+    );
+    assert_eq!(
+        kinds(subclass_payload(&source, "srd2014:subclass/college-of-lore").choices),
+        [
+            (ClassChoiceKind::Skill, 3),
+            (ClassChoiceKind::Spell, 2),
+            (ClassChoiceKind::AnyClass, 2)
+        ]
+    );
 }

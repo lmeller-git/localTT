@@ -43,6 +43,7 @@ use localtt_engine::content::{
     ScoreRequirement,
     SearchQuery,
     SpellData,
+    SpellSummary,
     SubclassData,
 };
 
@@ -112,6 +113,11 @@ impl ReferenceSource for FixtureSource {
     #[inline]
     fn autocomplete(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
         self.index.autocomplete(query)
+    }
+
+    #[inline]
+    fn spells(&self) -> Result<Vec<SpellSummary>, ContentFault> {
+        self.index.spells()
     }
 
     #[inline]
@@ -187,6 +193,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                 school: "Evocation".to_owned(),
                 concentration: false,
                 ritual: false,
+                classes: vec!["Sorcerer".to_owned(), "Wizard".to_owned()],
             }),
         ),
         entry(
@@ -199,6 +206,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                 school: "Abjuration".to_owned(),
                 concentration: false,
                 ritual: false,
+                classes: vec!["Sorcerer".to_owned(), "Wizard".to_owned()],
             }),
         ),
         entry(
@@ -348,6 +356,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     (5, "Extra Attack"),
                     (7, "Martial Archetype feature"),
                 ]),
+                choices: Vec::new(),
                 multiclass: Some(Multiclass {
                     requires: vec![ScoreRequirement {
                         any_of: vec![Ability::Strength, Ability::Dexterity],
@@ -375,6 +384,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     progression: CasterProgression::Full,
                     cantrips: Vec::new(),
                     spells: Vec::new(),
+                    spellbook: Vec::new(),
                 }),
                 features: features(&[
                     (1, "Spellcasting"),
@@ -383,6 +393,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     (4, "Ability Score Improvement"),
                     (6, "Arcane Tradition feature"),
                 ]),
+                choices: Vec::new(),
                 multiclass: Some(Multiclass {
                     requires: vec![ScoreRequirement {
                         any_of: vec![Ability::Intelligence],
@@ -403,6 +414,9 @@ fn catalog_entries() -> Vec<ContentEntry> {
             ContentData::Subclass(SubclassData {
                 class: "Fighter".to_owned(),
                 features: features(&[(3, "Improved Critical"), (7, "Remarkable Athlete")]),
+                choices: Vec::new(),
+                spells: Vec::new(),
+                spell_list: Vec::new(),
             }),
         ),
         entry(

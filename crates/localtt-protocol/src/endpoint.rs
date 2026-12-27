@@ -33,6 +33,7 @@ use crate::{
     SheetCheckDto,
     SheetViewDto,
     SourceInfoDto,
+    SpellSummaryDto,
 };
 
 /// The WebSocket route; it takes the token as `?token=` because the browser
@@ -171,6 +172,11 @@ endpoint!(
 endpoint!(
     /// `GET /api/v1/reference/search`: reference search hits.
     ReferenceSearch, Get, "/api/v1/reference/search", () => Vec<ContentSummaryDto>
+);
+endpoint!(
+    /// `GET /api/v1/reference/spells`: every spell with its level and classes,
+    /// ordered by name.
+    ReferenceSpells, Get, "/api/v1/reference/spells", () => Vec<SpellSummaryDto>
 );
 endpoint!(
     /// `GET /api/v1/reference/sources`: the loaded content sources.

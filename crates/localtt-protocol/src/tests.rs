@@ -71,6 +71,9 @@ use localtt_engine::{
     },
     commands::{Command, Event, ItemMove, NewSpell, RollSpec, SpellPlacement, StatblockEdit},
     content::{
+        ChoiceOption,
+        ClassChoice,
+        ClassChoiceKind,
         ClassData,
         ClassFeature,
         ClassFeatureKind,
@@ -89,6 +92,7 @@ use localtt_engine::{
         SkillChoice,
         SpellData,
         SubclassData,
+        SubclassSpells,
     },
     error::{ElementRef, EngineError, Warning, WarningCode},
     ports::store::StoreFault,
@@ -2126,6 +2130,7 @@ fn a_spell_entry_exposes_the_spell_payload() {
             school: "Evocation".to_owned(),
             concentration: false,
             ritual: false,
+            classes: Vec::new(),
         }),
         provenance: provenance(),
         needs_review: false,
@@ -2139,6 +2144,7 @@ fn a_spell_entry_exposes_the_spell_payload() {
             concentration: false,
             school: "Evocation".to_owned(),
             ritual: false,
+            classes: Vec::new(),
         })
     );
 
@@ -2165,6 +2171,7 @@ fn a_spell_entry_exposes_the_spell_payload() {
             school: "Evocation".to_owned(),
             concentration: false,
             ritual: false,
+            classes: Vec::new(),
         }),
         provenance: provenance(),
         needs_review: false,
@@ -2735,6 +2742,7 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
             school: "Evocation".to_owned(),
             concentration: false,
             ritual: true,
+            classes: vec!["Wizard".to_owned()],
         }),
         ContentData::Item(item),
         ContentData::Monster(MonsterData {
@@ -2764,6 +2772,7 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
                 progression: CasterProgression::Half,
                 cantrips: vec![2],
                 spells: vec![4],
+                spellbook: vec![6],
             }),
             features: [
                 ClassFeatureKind::Feature,
@@ -2775,6 +2784,25 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
                 level: 3,
                 name: "Rage".to_owned(),
                 kind,
+            })
+            .into(),
+            choices: [
+                ClassChoiceKind::Option,
+                ClassChoiceKind::Skill,
+                ClassChoiceKind::Expertise,
+                ClassChoiceKind::Cantrip,
+                ClassChoiceKind::Spell,
+                ClassChoiceKind::AnyClass,
+            ]
+            .map(|kind| ClassChoice {
+                feature: "Fighting Style".to_owned(),
+                kind,
+                counts: vec![0, 1],
+                from: vec![ChoiceOption {
+                    name: "Archery".to_owned(),
+                    level: Some(5),
+                    needs: Some("a bow".to_owned()),
+                }],
             })
             .into(),
             multiclass: Some(Multiclass {
@@ -2797,6 +2825,7 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
             skills: None,
             spellcasting: None,
             features: Vec::new(),
+            choices: Vec::new(),
             multiclass: None,
         }),
         ContentData::Subclass(SubclassData {
@@ -2806,6 +2835,13 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
                 name: "Improved Critical".to_owned(),
                 kind: ClassFeatureKind::Feature,
             }],
+            choices: Vec::new(),
+            spells: vec![SubclassSpells {
+                level: 3,
+                spells: vec!["Bless".to_owned()],
+                option: Some("Arctic".to_owned()),
+            }],
+            spell_list: vec!["Command".to_owned()],
         }),
         ContentData::Text,
     ];

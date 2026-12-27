@@ -169,6 +169,21 @@ pub struct SpellDataDto {
     pub school: String,
     /// Whether the spell can be cast as a ritual.
     pub ritual: bool,
+    /// The names of the classes that have it on their spell list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub classes: Vec<String>,
+}
+
+/// One spell in the list of all spells.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpellSummaryDto {
+    /// The reference id.
+    pub id: RefId,
+    /// Display name.
+    pub name: String,
+    /// What the rules know about it.
+    #[serde(flatten)]
+    pub data: SpellDataDto,
 }
 
 /// The monster payload of a reference entry.
@@ -223,6 +238,10 @@ pub struct ClassDataDto {
     /// What each level brings, in level order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<ClassFeatureDto>,
+    /// What the player chooses on the way, besides skills, the subclass and
+    /// ability scores.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<ClassChoiceDto>,
     /// Taking the class as a further one, when the source says so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiclass: Option<MulticlassDto>,
@@ -236,6 +255,85 @@ pub struct SubclassDataDto {
     /// What each class level brings, in level order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<ClassFeatureDto>,
+    /// What the player chooses on the way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<ClassChoiceDto>,
+    /// Spells that are always prepared, in level order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spells: Vec<SubclassSpellsDto>,
+    /// Names of spells that count as being on the list of the class.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spell_list: Vec<String>,
+}
+
+/// Something a class or subclass lets the player choose, such as a fighting
+/// style.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassChoiceDto {
+    /// The feature it belongs to.
+    pub feature: String,
+    /// What is chosen.
+    #[serde(default, skip_serializing_if = "ClassChoiceKindDto::is_option")]
+    pub kind: ClassChoiceKindDto,
+    /// How many there are in all, per class level, the first for level 1.
+    pub counts: Vec<u8>,
+    /// The options, when they are named.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub from: Vec<ChoiceOptionDto>,
+}
+
+/// What a [`ClassChoiceDto`] is about.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClassChoiceKindDto {
+    /// Named options, which go to the features.
+    #[default]
+    Option,
+    /// Skill proficiencies.
+    Skill,
+    /// Skills to double the proficiency bonus of.
+    Expertise,
+    /// Cantrips beyond those the class table counts.
+    Cantrip,
+    /// Spells beyond those the class table counts.
+    Spell,
+    /// How many of the spells may come from the list of another class.
+    AnyClass,
+}
+
+impl ClassChoiceKindDto {
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde passes a reference to skip_serializing_if"
+    )]
+    fn is_option(&self) -> bool {
+        *self == Self::Option
+    }
+}
+
+/// One option of a [`ClassChoiceDto`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChoiceOptionDto {
+    /// Its name.
+    pub name: String,
+    /// The lowest class level that can take it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<u8>,
+    /// What else it asks for, as the source says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<String>,
+}
+
+/// Spells a subclass has always prepared from a class level on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubclassSpellsDto {
+    /// The class level.
+    pub level: u8,
+    /// The names of the spells.
+    pub spells: Vec<String>,
+    /// The chosen option that brings them; `None` when they come anyway.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub option: Option<String>,
 }
 
 /// What it takes to add a class to another one, and what it then gives.
@@ -328,6 +426,10 @@ pub struct ClassSpellcastingDto {
     /// How many spells the class knows; empty for a class that prepares them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spells: Vec<u8>,
+    /// How many spells the class writes into its spellbook by itself; empty
+    /// for a class without one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spellbook: Vec<u8>,
 }
 
 impl ContentEntryDto {
