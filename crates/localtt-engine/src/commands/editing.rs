@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use localtt_core::types::{
     Abilities,
     AnyEntity,
+    DeathSaves,
     EntityId,
     HandoutContent,
     KnownStat,
@@ -133,6 +134,14 @@ pub(super) fn edit_statblock_command(
     let mut statblock = load_statblock(state, entity, expected_rev)?;
     validate_edit(edit)?;
     validate_creature_fields(statblock.body.profile, edit)?;
+    let max = edit.hp_max.unwrap_or(statblock.body.hp.max);
+    if let Some(current) = edit.hp_current
+        && current > max
+    {
+        return Err(malformed(format!(
+            "{current} hit points are more than the maximum of {max}"
+        )));
+    }
     let before = statblock.clone();
     apply_edit(&mut statblock.body, edit);
     if edit.levels.is_some() {
@@ -164,6 +173,11 @@ fn validate_edit(edit: &StatblockEdit) -> Result<(), EngineError> {
         return Err(malformed(format!(
             "the hit point maximum must be at least 1, got {max}"
         )));
+    }
+    if let Some(temp) = edit.hp_temp
+        && temp < 0
+    {
+        return Err(malformed("temporary hit points must not be negative"));
     }
     if let Some(speed) = &edit.speed
         && [
@@ -275,6 +289,15 @@ fn apply_edit(body: &mut StatblockBody, edit: &StatblockEdit) {
             body.hp.current.min(max)
         };
         body.hp.max = max;
+    }
+    if let Some(current) = edit.hp_current {
+        body.hp.current = current;
+        if current > 0 {
+            body.death_saves = DeathSaves::default();
+        }
+    }
+    if let Some(temp) = edit.hp_temp {
+        body.hp.temp = temp;
     }
     if let Some(speed) = edit.speed {
         body.speed = speed;
@@ -458,6 +481,7 @@ mod tests {
             FeatureEntryId,
             Formula,
             HandoutBody,
+            Hp,
             Identity,
             InlineItem,
             ItemKind,
@@ -739,6 +763,50 @@ mod tests {
             let hp = edited(&transition).hp;
             assert_eq!((hp.current, hp.max), (expected, max));
         }
+    }
+
+    #[test]
+    fn written_hit_points_replace_the_number_and_nothing_else() {
+        let (campaign, dm) = campaign();
+        let mut target = creature(dm, "Aria");
+        target.body.hp = Hp {
+            max: 20,
+            current: -2,
+            temp: 5,
+        };
+        target.body.death_saves.failures = 2;
+        let id = target.id;
+        let state = state_with(campaign, vec![target.into()]);
+        let write = |hp_max, hp_current, hp_temp| {
+            run(
+                &state,
+                &Command::EditStatblock {
+                    entity: id,
+                    edit: Box::new(StatblockEdit {
+                        hp_max,
+                        hp_current: Some(hp_current),
+                        hp_temp,
+                        ..StatblockEdit::default()
+                    }),
+                    expected_rev: None,
+                },
+            )
+        };
+
+        let up = write(None, 7, None).expect("7 of 20 is valid");
+        let body = edited(&up);
+        assert_eq!((body.hp.current, body.hp.temp), (7, 5));
+        assert_eq!(body.death_saves.failures, 0, "it is up again");
+
+        let down = write(None, 0, Some(0)).expect("0 is valid");
+        let body = edited(&down);
+        assert_eq!((body.hp.current, body.hp.temp), (0, 0));
+        assert_eq!(body.death_saves.failures, 2, "it is still down");
+
+        assert!(write(None, 21, None).is_err(), "more than the maximum");
+        assert!(write(None, 1, Some(-1)).is_err(), "negative temporary");
+        let raised = write(Some(30), 25, None).expect("the new maximum counts");
+        assert_eq!(edited(&raised).hp.current, 25);
     }
 
     #[test]

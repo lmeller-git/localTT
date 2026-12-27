@@ -658,6 +658,12 @@ pub struct StatblockEdit {
     /// Hit point maximum, at least 1. A creature at full hit points stays at
     /// full; a wounded one keeps its hit points up to the new maximum.
     pub hp_max: Option<i32>,
+    /// Current hit points written over the old number: no damage, no healing,
+    /// so temporary hit points and concentration stay as they are. At most the
+    /// maximum. Above zero it clears the death saves.
+    pub hp_current: Option<i32>,
+    /// Temporary hit points written over the old number; not negative.
+    pub hp_temp: Option<i32>,
     /// Movement speeds; none may be negative.
     pub speed: Option<Speed>,
     /// Class levels, 1 to 20 each, with unique ids.

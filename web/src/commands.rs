@@ -90,7 +90,7 @@ pub fn linked_or_text(raw: &str, link: Option<&ContentRef>) -> RefOrText {
 ///
 /// The search also reads descriptions, and half the classes mention wizards.
 #[must_use]
-pub fn class_matches(text: &str, hits: Vec<ContentSummaryDto>) -> Vec<ContentSummaryDto> {
+pub fn name_matches(text: &str, hits: Vec<ContentSummaryDto>) -> Vec<ContentSummaryDto> {
     let text = text.trim().to_lowercase();
     hits.into_iter()
         .filter(|hit| hit.name.to_lowercase().contains(&text))
@@ -99,7 +99,7 @@ pub fn class_matches(text: &str, hits: Vec<ContentSummaryDto>) -> Vec<ContentSum
 
 /// Whether two hits have the same name, so a list must say where each is from.
 #[must_use]
-pub fn same_class(left: &ContentSummaryDto, right: &ContentSummaryDto) -> bool {
+pub fn same_name(left: &ContentSummaryDto, right: &ContentSummaryDto) -> bool {
     left.name.eq_ignore_ascii_case(&right.name)
 }
 
@@ -1386,7 +1386,7 @@ mod tests {
     }
 
     #[test]
-    fn class_matches_look_at_names_only() {
+    fn matches_look_at_names_only() {
         let hit = |namespace: &str, name: &str| ContentSummaryDto {
             id: RefId::parse(&format!("{namespace}:class/{}", name.to_lowercase()))
                 .expect("a literal reference"),
@@ -1399,10 +1399,10 @@ mod tests {
             hit("pack.home", "wizard"),
         ];
 
-        let found = class_matches(" WIZ", hits);
+        let found = name_matches(" WIZ", hits);
 
         assert_eq!(found.len(), 2);
-        assert!(same_class(&found[0], &found[1]));
+        assert!(same_name(&found[0], &found[1]));
     }
 
     #[test]

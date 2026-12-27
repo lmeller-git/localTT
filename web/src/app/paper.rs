@@ -1,39 +1,58 @@
-//! The boxes of the paper character sheet that hold no action of their own.
+//! The boxes of the paper character sheet.
 //!
 //! Everything here is on a printed sheet, so it shows in both views.
 
 use leptos::prelude::*;
 use localtt_core::types::{Coins, EntityId, FeatureEntry, KnownStat, SkillProficiency, StatKey};
-use localtt_protocol::{SheetViewDto, StatblockViewDto};
+use localtt_protocol::{SheetViewDto, StatblockEditDto, StatblockViewDto};
 
-use super::{api::open_content, rolling::roll_check, state::AppState, text::typed_text};
+use super::{
+    api::{execute_command, open_content},
+    rolling::roll_check,
+    state::AppState,
+    text::typed_text,
+    write::WriteBox,
+};
 use crate::{
-    editing::{ABILITIES, SKILLS},
-    format::{self, CheckValue},
+    editing::{self, ABILITIES, COINS, SKILLS},
+    format::{self, CheckValue, PaperLine},
 };
 
 /// Labelled lines, such as the identity boxes or the languages.
 #[component]
 pub(super) fn PaperLines(
+    state: RwSignal<AppState>,
     testid: &'static str,
-    lines: Memo<Vec<(&'static str, String)>>,
+    lines: Memo<Vec<PaperLine>>,
 ) -> impl IntoView {
+    let line = move |line: PaperLine| {
+        let text = match line.link {
+            Some(link) => view! {
+                <button
+                    type="button"
+                    class="item-link"
+                    data-testid="paper-link"
+                    on:click=move |_| open_content(state, link.clone())
+                >
+                    {line.text}
+                </button>
+            }
+            .into_any(),
+            None => line.text.into_any(),
+        };
+        view! {
+            <div>
+                <dt>{line.label}</dt>
+                <dd class="written">{text}</dd>
+            </div>
+        }
+    };
     move || {
         let lines = lines.get();
         (!lines.is_empty()).then(|| {
             view! {
                 <dl class="paper-lines" data-testid=testid>
-                    {lines
-                        .into_iter()
-                        .map(|(label, text)| {
-                            view! {
-                                <div>
-                                    <dt>{label}</dt>
-                                    <dd class="written">{text}</dd>
-                                </div>
-                            }
-                        })
-                        .collect_view()}
+                    {lines.into_iter().map(line).collect_view()}
                 </dl>
             }
         })
@@ -136,7 +155,7 @@ fn CheckRow(
     };
     let row = view! {
         <span
-            class="pip"
+            class="mark"
             class:filled=move || mark.get().is_some()
             class:expert=move || mark.get() == Some(SkillProficiency::Expertise)
             role="img"
@@ -169,30 +188,74 @@ fn CheckRow(
 
 /// The five coin boxes; nothing while the purse is hidden.
 #[component]
-pub(super) fn CoinBoxes(coins: Memo<Option<Coins>>) -> impl IntoView {
+pub(super) fn CoinBoxes(
+    state: RwSignal<AppState>,
+    entity_id: EntityId,
+    writable: bool,
+    coins: Memo<Option<Coins>>,
+) -> impl IntoView {
+    let visible = Memo::new(move |_| coins.with(Option::is_some));
+    let boxes = move || {
+        COINS
+            .into_iter()
+            .enumerate()
+            .map(|(index, label)| {
+                let amount = Signal::derive(move || {
+                    coins.with(|coins| {
+                        coins
+                            .as_ref()
+                            .map_or(0, |coins| editing::amounts(coins)[index])
+                            .to_string()
+                    })
+                });
+                let write = Callback::new(move |raw: String| {
+                    let edit = editing::coins_written(
+                        &coins.get_untracked().unwrap_or_default(),
+                        index,
+                        &raw,
+                    )
+                    .map(|coins| StatblockEditDto {
+                        coins: Some(coins),
+                        ..StatblockEditDto::default()
+                    });
+                    write_edit(state, entity_id, edit);
+                });
+                view! {
+                    <div class="coin">
+                        <span>{label}</span>
+                        <WriteBox
+                            state
+                            label
+                            testid=COIN_BOXES[index]
+                            text=amount
+                            value=amount
+                            writable
+                            on_write=write
+                        />
+                    </div>
+                }
+            })
+            .collect_view()
+    };
     move || {
-        coins.get().map(|coins| {
-            view! {
-                <div class="coins" data-testid="coins">
-                    {[
-                        ("CP", coins.cp),
-                        ("SP", coins.sp),
-                        ("EP", coins.ep),
-                        ("GP", coins.gp),
-                        ("PP", coins.pp),
-                    ]
-                        .map(|(label, amount)| {
-                            view! {
-                                <div class="coin">
-                                    <span>{label}</span>
-                                    <strong class="written">{amount}</strong>
-                                </div>
-                            }
-                        })
-                        .collect_view()}
-                </div>
-            }
-        })
+        visible
+            .get()
+            .then(|| view! { <div class="coins" data-testid="coins">{boxes()}</div> })
+    }
+}
+
+/// The hooks of the coin boxes, in the order of [`COINS`].
+const COIN_BOXES: [&str; 5] = ["coin-cp", "coin-sp", "coin-ep", "coin-gp", "coin-pp"];
+
+/// Sends an edit written straight onto the sheet, or says what is wrong with it.
+pub(super) fn write_edit(
+    state: RwSignal<AppState>,
+    entity: EntityId,
+    edit: Result<StatblockEditDto, String>,
+) {
+    match edit {
+        Ok(edit) => execute_command(state, editing::play_command(entity, edit)),
+        Err(message) => state.update(|state| state.fail(message)),
     }
 }
 

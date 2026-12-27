@@ -690,9 +690,7 @@ async fn give_and_take(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
     dm.click("[data-testid='share-write']").await?;
     dm.wait_idle().await?;
 
-    dm.click("[data-testid='edit-button']").await?;
-    dm.fill("[data-testid='edit-gp']", "15").await?;
-    dm.click("[data-testid='edit-save']").await?;
+    flows::write_box(dm, "coin-gp", "15").await?;
     dm.wait_text(coins, "15").await?;
     dm.wait_idle().await?;
     dm.fill("[data-testid='inventory-item-name']", "Silk Rope")
@@ -1291,25 +1289,30 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
         .fill("[data-testid='edit-class']", "Fighter")
         .await?;
     browser.fill("[data-testid='edit-level']", "3").await?;
-    browser.fill("[data-testid='edit-race']", "Dwarf").await?;
+    browser.fill("[data-testid='edit-race']", "el").await?;
+    browser
+        .click_text("[data-testid='link-hit']", "Elf")
+        .await
+        .context("typing offers the matching race")?;
+    browser
+        .fill("[data-testid='edit-background']", "Sailor")
+        .await?;
+    browser.click("[data-testid='edit-skill-mark']").await?;
     browser
         .fill("[data-testid='edit-experience']", "900")
         .await?;
-    browser.fill("[data-testid='edit-gp']", "15").await?;
-    browser.click("[data-testid='edit-traits'] summary").await?;
     browser
         .fill("[data-testid='edit-languages']", "Common, Dwarvish")
         .await?;
-    browser.click("[data-testid='edit-story'] summary").await?;
     browser
         .fill("[data-testid='edit-bonds']", "The clan forge")
         .await?;
     browser.click("[data-testid='edit-save']").await?;
     for (part, text) in [
         ("identity", "Fighter 3"),
-        ("identity", "Dwarf"),
+        ("identity", "Elf"),
+        ("identity", "Sailor"),
         ("identity", "900"),
-        ("coins", "15"),
         ("traits", "Common, Dwarvish"),
         ("story", "The clan forge"),
     ] {
@@ -1318,6 +1321,46 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
             .await
             .with_context(|| format!("the sheet shows {text}"))?;
     }
+
+    browser
+        .wait_for("[data-stat='skill.acrobatics'] .mark.filled")
+        .await
+        .context("a pressed skill is proficient")?;
+    browser
+        .click_text("[data-testid='paper-link']", "Elf")
+        .await
+        .context("a picked race opens its entry")?;
+    browser
+        .wait_text("[data-testid='reference-text']", "otherworldly grace")
+        .await?;
+    flows::show_screen(browser, "home").await?;
+
+    // What changes in play is written on the sheet itself, without Edit.
+    for (place, written, shown) in [
+        ("coin-gp", "15", "15"),
+        ("coin-gp", "-4", "11"),
+        ("hp-value", "20", "20/38"),
+        ("hp-value", "-5", "15/38"),
+        ("hp-value", "+3", "18/38"),
+        ("temp-hp-value", "6", "6"),
+        ("temp-hp-value", "2", "2"),
+        ("exhaustion-value", "1", "1"),
+        ("exhaustion-value", "0", "0"),
+        ("temp-hp-value", "0", "0"),
+        ("hp-value", "38", "38/38"),
+    ] {
+        flows::write_box(browser, place, written).await?;
+        browser
+            .wait_text(&format!("[data-testid='{place}']"), shown)
+            .await
+            .with_context(|| format!("{written} in {place} gives {shown}"))?;
+    }
+    browser.click("[data-testid='inspiration']").await?;
+    browser
+        .wait_attr("[data-testid='inspiration']", "aria-pressed", "true")
+        .await
+        .context("inspiration is ticked on the sheet")?;
+    browser.wait_idle().await?;
 
     // The class brings its hit dice, and a level more brings one more.
     let dice = "[data-testid='slot-entry'][data-kind='hit-10']";
@@ -2429,11 +2472,11 @@ async fn classes(journey: &mut Journey) -> anyhow::Result<()> {
     browser.click("[data-testid='edit-button']").await?;
     browser.fill("[data-testid='edit-class']", "wiz").await?;
     browser
-        .click_text("[data-testid='class-hit']", "Wizard")
+        .click_text("[data-testid='link-hit']", "Wizard")
         .await
         .context("typing offers the matching class")?;
     browser
-        .wait_for("[data-testid='class-linked']")
+        .wait_for("[data-testid='linked']")
         .await
         .context("the form says the class is known")?;
     browser.click("[data-testid='edit-save']").await?;

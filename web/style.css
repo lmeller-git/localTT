@@ -946,10 +946,7 @@ small {
   display: flex;
   justify-content: space-between;
   gap: 0.6rem;
-  padding: 0.45rem 0.65rem;
-  border: 1px solid var(--rule);
-  border-radius: 2px;
-  background: var(--paper-2);
+  padding: 0.25rem 0.4rem;
 }
 
 .spell-head small {
@@ -1579,15 +1576,13 @@ button.danger {
   gap: 0.5rem;
 }
 
-/* A form box on the character sheet: a double line with clipped corners. */
+/* A score is ink on the page: only what can be changed here gets a box. */
 .ability {
-  padding: 0.45rem 0.2rem;
+  padding: 0.3rem 0.2rem 0.45rem;
   border: 0;
+  border-bottom: 1px solid var(--gold);
   border-radius: 0;
-  background: linear-gradient(var(--field), var(--field)) content-box, var(--field);
-  outline: 1px solid var(--title);
-  outline-offset: -4px;
-  box-shadow: 0 0 0 1px var(--rule);
+  background: none;
 }
 
 .ability span {
@@ -2208,6 +2203,7 @@ input[type="checkbox"] {
   .layout.with-page > .detail {
     position: static;
     max-height: none;
+    overflow: visible;
   }
 }
 
@@ -2466,10 +2462,23 @@ input[type="checkbox"] {
   break-inside: avoid;
 }
 
+/* Proficiency is a dot of ink, and nothing where there is none. */
+.mark {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+}
+
+.mark.filled {
+  background: var(--ink);
+}
+
 .check-row .pip {
   flex: none;
 }
 
+.mark.expert,
 .check-row .pip.expert {
   outline: 1.5px solid var(--ink);
   outline-offset: 1.5px;
@@ -2499,9 +2508,6 @@ input[type="checkbox"] {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0.25rem;
-  border: 1px solid var(--rule);
-  background: var(--field);
 }
 
 .coin span {
@@ -2581,8 +2587,8 @@ button.check-row.roll {
 
 button.ability.roll {
   width: 100%;
-  padding: 0.45rem 0.2rem;
-  background: linear-gradient(var(--field), var(--field)) content-box, var(--field);
+  padding: 0.3rem 0.2rem 0.45rem;
+  border-bottom: 1px solid var(--gold);
   text-align: center;
   text-decoration: none;
 }
@@ -2593,13 +2599,182 @@ button.ability.roll small {
   text-underline-offset: 0.2em;
 }
 
-/* A box on a sheet the person may only read is no less of a fact. */
+/* A box on a sheet the person may only read is no less of a fact, but it does
+   not ask to be ticked. */
 button.pip:disabled {
   opacity: 1;
 }
 
+.pip.fixed {
+  border-color: var(--rule);
+  background: none;
+}
+
+.pip.fixed.filled {
+  background: var(--ink-soft);
+}
+
+/* A number that is written over: pale field, pen and hand. */
+.write-box {
+  width: 100%;
+  min-width: 3rem;
+  max-width: 6.5rem;
+  min-height: 0;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--field);
+  color: var(--pen);
+  font-family: var(--font-hand);
+  font-size: 1.5rem;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.write-box:disabled {
+  opacity: 1;
+}
+
+.coin .write-box {
+  font-size: 1.2rem;
+}
+
+.stat .pip {
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-top: 0.25rem;
+  padding: 0;
+}
+
+/* Edit mode is the same sheet with its boxes open. */
+.sheet-edit :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  padding: 0.15rem 0.4rem;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: var(--field);
+  color: var(--pen);
+  font-family: var(--font-hand);
+  font-size: 1.15rem;
+}
+
+.sheet-edit input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.sheet-edit ::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+/* Whatever takes the focus scrolls clear of the bar with the save button. */
+.sheet-edit :is(input, select, textarea, button) {
+  scroll-margin-bottom: 8rem;
+}
+
+.sheet-edit textarea {
+  field-sizing: content;
+}
+
+.sheet-edit label:not(.check) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.sheet-edit label:not(.check, .ability, .stat) > span {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sheet-edit .name-field {
+  margin: 0.6rem 0 0.5rem;
+}
+
+.sheet-edit .name-field input {
+  color: var(--title);
+  font-family: var(--font-title);
+  font-size: 1.9rem;
+}
+
+.sheet-edit .field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 0.9rem;
+  margin-bottom: 0.5rem;
+}
+
+.sheet-edit .field-row label {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+
+.sheet-edit .looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+}
+
+.sheet-edit .ability input {
+  padding: 0;
+  font-size: 1.7rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.sheet-edit .stat input {
+  max-width: 6rem;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.sheet-edit .check-row {
+  width: 100%;
+  min-height: 0;
+  padding: 0.12rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule-soft);
+  background: none;
+  text-align: left;
+}
+
+.sheet-edit .check-row .pip {
+  background: var(--field);
+}
+
+.sheet-edit .check-row .pip.filled {
+  background: var(--ink);
+}
+
+.sheet-edit .check-row small {
+  color: var(--ink-soft);
+}
+
+.edit-bar {
+  position: sticky;
+  z-index: 3;
+  bottom: -1.2rem;
+  margin: 1rem 0 -1.2rem;
+  padding: 0.6rem 0 1.2rem;
+  border-top: 1px solid var(--gold);
+  background: var(--paper);
+}
+
 .slot-row .pips {
   flex-wrap: wrap;
+}
+
+[data-testid="hit-dice"] .slot-row {
+  flex-wrap: wrap;
+}
+
+[data-testid="hit-dice"] .pips {
+  flex: 0 1 auto;
+  min-width: 5.5rem;
 }
 
 [data-testid="hit-dice"] .slot-name {
@@ -2676,18 +2851,18 @@ button.pip:disabled {
   max-width: 16rem;
 }
 
-.class-field {
+.link-field {
   display: grid;
   align-content: start;
   gap: 0.25rem;
 }
 
 /* In a class line the matches take their own row below the boxes. */
-.field-row > .class-field {
+.field-row > .link-field {
   display: contents;
 }
 
-.field-row > .class-field > :not(label) {
+.field-row > .link-field > :not(label) {
   order: 1;
   flex-basis: 100%;
 }
@@ -2915,6 +3090,12 @@ div.turn > button {
 
   .roll-slip-place {
     bottom: 4.8rem;
+  }
+
+  .edit-bar {
+    bottom: 3.6rem;
+    margin-bottom: 0;
+    padding-bottom: 0.6rem;
   }
 
   .actions {

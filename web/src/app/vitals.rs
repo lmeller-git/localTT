@@ -194,6 +194,7 @@ pub(super) fn DeathSaveBoxes(
                         type="button"
                         class="pip"
                         class:filled=index < count
+                        class:fixed=!writable
                         data-testid=format!("death-{word}")
                         aria-label=format!("Death save {word} {}", index + 1)
                         aria-pressed=(index < count).to_string()

@@ -104,6 +104,12 @@ pub struct StatblockEditDto {
     /// Hit point maximum, at least 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hp_max: Option<i32>,
+    /// Current hit points written over the old number, at most the maximum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hp_current: Option<i32>,
+    /// Temporary hit points written over the old number; not negative.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hp_temp: Option<i32>,
     /// Movement speeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<Speed>,

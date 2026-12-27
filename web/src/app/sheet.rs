@@ -20,6 +20,7 @@ use localtt_protocol::{
     EntityViewBodyDto,
     EntityViewDto,
     RollHintDto,
+    StatblockEditDto,
     StatblockViewDto,
     WeaponAttackKindDto,
 };
@@ -31,12 +32,13 @@ use super::{
     entries::{Features, ManualAttacks},
     giving::GiveCoins,
     inventory::{InventoryAddForm, InventoryRow},
-    paper::{ChecksPanel, CoinBoxes, PaperLines},
+    paper::{ChecksPanel, CoinBoxes, PaperLines, write_edit},
     rolling::{self, RollValue, roll_check},
     spells::{SpellPanel, TrackerRows},
     state::AppState,
     text::typed_text,
     vitals::{DeathSaveBoxes, LifeBadge, vitals},
+    write::WriteBox,
 };
 use crate::{
     combat,
@@ -79,22 +81,34 @@ pub(super) fn StatblockPanel(
                 .map_or_else(|| "-".to_owned(), |sheet| format::stat_bonus(sheet, key))
         })
     };
-    let hp = move || {
-        stats.with(|stats| {
-            stats.as_ref().and_then(|stats| stats.hp).map_or_else(
-                || "hidden".to_owned(),
-                |hp| format!("{}/{}", hp.current, hp.max),
-            )
-        })
-    };
-    let temp_hp = move || {
-        stats.with(|stats| {
-            stats
-                .as_ref()
-                .and_then(|stats| stats.hp)
-                .map_or(0, |hp| hp.temp)
-        })
-    };
+    let hp = Memo::new(move |_| stats.with(|stats| stats.as_ref().and_then(|stats| stats.hp)));
+    let hp_text = Signal::derive(move || {
+        hp.get().map_or_else(
+            || "hidden".to_owned(),
+            |hp| format!("{}/{}", hp.current, hp.max),
+        )
+    });
+    let hp_now = Signal::derive(move || hp.get().map_or(0, |hp| hp.current).to_string());
+    let temp_hp = Signal::derive(move || hp.get().map_or(0, |hp| hp.temp).to_string());
+    let write_hp = Callback::new(move |raw: String| {
+        let Some(hp) = hp.get_untracked() else {
+            return;
+        };
+        match editing::hp_command(entity_id, &raw, hp) {
+            Ok(command) => execute_command(state, command),
+            Err(message) => state.update(|state| state.fail(message)),
+        }
+    });
+    let write_temp = Callback::new(move |raw: String| {
+        let current = hp.get_untracked().map_or(0, |hp| hp.temp);
+        let edit = editing::written(&raw, current, "Temporary HP", i32::MAX).map(|temp| {
+            StatblockEditDto {
+                hp_temp: Some(temp),
+                ..StatblockEditDto::default()
+            }
+        });
+        write_edit(state, entity_id, edit);
+    });
     let speed = move || {
         stats.with(|stats| {
             stats
@@ -103,11 +117,28 @@ pub(super) fn StatblockPanel(
                 .map_or_else(|| "-".to_owned(), |speed| format!("{} ft", speed.walk_ft))
         })
     };
-    let inspiration = move || {
-        let inspired = stats.with(|stats| stats.as_ref().is_some_and(|stats| stats.inspiration));
-        if inspired { "yes" } else { "no" }
+    let inspired = Memo::new(move |_| {
+        stats.with(|stats| stats.as_ref().is_some_and(|stats| stats.inspiration))
+    });
+    let toggle_inspiration = move |_| {
+        let edit = StatblockEditDto {
+            inspiration: Some(!inspired.get_untracked()),
+            ..StatblockEditDto::default()
+        };
+        write_edit(state, entity_id, Ok(edit));
     };
-    let exhaustion = move || stats.with(|stats| stats.as_ref().map_or(0, |stats| stats.exhaustion));
+    let exhaustion =
+        Memo::new(move |_| stats.with(|stats| stats.as_ref().map_or(0, |stats| stats.exhaustion)));
+    let exhaustion_text = Signal::derive(move || exhaustion.get().to_string());
+    let write_exhaustion = Callback::new(move |raw: String| {
+        let edit = editing::written(&raw, exhaustion.get_untracked().into(), "Exhaustion", 6).map(
+            |level| StatblockEditDto {
+                exhaustion: u8::try_from(level).ok(),
+                ..StatblockEditDto::default()
+            },
+        );
+        write_edit(state, entity_id, edit);
+    });
 
     let inventory = section(stats, |stats| stats.inventory.clone());
     let resources = section(stats, |stats| stats.resources.clone());
@@ -285,14 +316,18 @@ pub(super) fn StatblockPanel(
     };
 
     view! {
-        <PaperLines testid="identity" lines=identity />
+        <PaperLines state testid="identity" lines=identity />
         <div class="sheet">
             <div class="abilities">{ability_boxes}</div>
             <div class="sheet-main">
                 <div class="stat-block">
                     <div class="stat-row" data-testid="stat-row">
-                        <div class="stat"><span>"HP"</span><strong data-testid="hp-value">{hp}</strong></div>
-                        <div class="stat"><span>"Temp"</span><strong data-testid="temp-hp-value">{temp_hp}</strong></div>
+                        <div class="stat"><span>"HP"</span>
+                            <WriteBox state label="Hit points" testid="hp-value" text=hp_text value=hp_now writable on_write=write_hp />
+                        </div>
+                        <div class="stat"><span>"Temp"</span>
+                            <WriteBox state label="Temporary hit points" testid="temp-hp-value" text=temp_hp value=temp_hp writable on_write=write_temp />
+                        </div>
                         <div class="stat"><span>"AC"</span><strong data-testid="ac-value">{move || derived("ac")}</strong></div>
                         <div class="stat"><span>"Initiative"</span><strong>
                             <RollValue state title="Roll initiative" testid="initiative-value" on_roll=roll_initiative>
@@ -302,8 +337,22 @@ pub(super) fn StatblockPanel(
                         <div class="stat"><span>"Speed"</span><strong>{speed}</strong></div>
                         <div class="stat"><span>"Proficiency"</span><strong data-testid="proficiency-value">{move || bonus("proficiency_bonus")}</strong></div>
                         <div class="stat"><span>"Passive perc."</span><strong data-testid="passive-value">{move || derived("passive.perception")}</strong></div>
-                        <div class="stat"><span>"Inspiration"</span><strong>{inspiration}</strong></div>
-                        <div class="stat"><span>"Exhaustion"</span><strong>{exhaustion}</strong></div>
+                        <div class="stat"><span>"Inspiration"</span>
+                            <button
+                                type="button"
+                                class="pip"
+                                class:filled=move || inspired.get()
+                                class:fixed=!writable
+                                data-testid="inspiration"
+                                aria-label="Inspiration"
+                                aria-pressed=move || inspired.get().to_string()
+                                disabled=move || !writable || state.with(|state| state.busy)
+                                on:click=toggle_inspiration
+                            ></button>
+                        </div>
+                        <div class="stat"><span>"Exhaustion"</span>
+                            <WriteBox state label="Exhaustion" testid="exhaustion-value" text=exhaustion_text value=exhaustion_text writable on_write=write_exhaustion />
+                        </div>
                     </div>
 
                     {is_character
@@ -324,7 +373,7 @@ pub(super) fn StatblockPanel(
 
                 <section data-testid="inventory-section">
                     <h3>"Inventory"</h3>
-                    <CoinBoxes coins />
+                    <CoinBoxes state entity_id writable coins />
                     {writable.then(|| view! { <GiveCoins state source=entity_id recipients /> })}
                     {writable.then(|| view! { <InventoryAddForm state entity_id /> })}
                     <For
@@ -345,14 +394,14 @@ pub(super) fn StatblockPanel(
                 </section>
             </div>
             <div class="sheet-side">
-                <PaperLines testid="traits" lines=traits />
+                <PaperLines state testid="traits" lines=traits />
                 <section><h3>"Statuses"</h3>{status_lines}</section>
                 <section data-testid="features"><h3>"Features"</h3><Features state entity_id writable features /></section>
                 <section data-testid="hit-dice"><h3>"Hit dice"</h3><TrackerRows state entity_id writable lines=hit_dice /></section>
                 <ExpandedOnly state>
                     <section><h3>"Resources"</h3>{resource_lines}</section>
                 </ExpandedOnly>
-                <PaperLines testid="story" lines=story />
+                <PaperLines state testid="story" lines=story />
                 {move || {
                     notes
                         .get()

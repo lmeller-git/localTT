@@ -7,8 +7,8 @@ use localtt_protocol::{ContentKindDto, ContentSummaryDto};
 use super::{
     api::{execute_command_then, load_content, run_task, search_kind, session_context},
     battle::join_battle,
-    classes::ClassField,
     inventory::ItemFields,
+    links::{CLASS_NOTE, LinkField},
     state::AppState,
 };
 use crate::{
@@ -24,7 +24,7 @@ pub(super) fn DraftField<D>(
     label: &'static str,
     testid: &'static str,
     #[prop(default = "text")] kind: &'static str,
-    #[prop(default = "")] placeholder: &'static str,
+    #[prop(optional, into)] placeholder: String,
     #[prop(default = "")] class: &'static str,
     read: fn(&D) -> &String,
     write: fn(&mut D) -> &mut String,
@@ -468,8 +468,11 @@ pub(super) fn CharacterForm(state: RwSignal<AppState>) -> impl IntoView {
                     on:input=move |event| draft.update(|draft| draft.name = event_target_value(&event))
                 />
             </label>
-            <ClassField
+            <LinkField
                 state
+                label="Class"
+                kind=ContentKindDto::Class
+                note=CLASS_NOTE
                 testid="character-class"
                 value=Signal::derive(move || draft.with(|draft| draft.class.clone()))
                 linked=Signal::derive(move || draft.with(CharacterDraft::linked))

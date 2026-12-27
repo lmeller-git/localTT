@@ -357,6 +357,13 @@ impl Browser {
         }
     }
 
+    /// Types into the element matching `css` without clearing it first, which
+    /// would take the focus away.
+    pub(crate) async fn type_keys(&self, css: &str, keys: &str) -> anyhow::Result<()> {
+        self.wait_element(css).await?.send_keys(keys).await?;
+        Ok(())
+    }
+
     /// Clicks the first element matching `css`.
     ///
     /// A reactive update can replace the node between lookup and click, so a

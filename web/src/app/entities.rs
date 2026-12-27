@@ -132,8 +132,6 @@ fn EntityPage(
     let editable = writable && body != DetailBody::Hidden;
     let editing = RwSignal::new(editable && PageDrafts::holds(entity_id));
     let manages = Memo::new(move |_| state.with(|state| state.manages(entity_id)));
-    // A sheet stays usable while its form is open; a page is replaced by it.
-    let replaced = move || editing.get() && body != DetailBody::Statblock;
     let paper = match body {
         DetailBody::Statblock => "detail-body paper-sheet",
         DetailBody::Note => "detail-body paper-note",
@@ -214,7 +212,10 @@ fn EntityPage(
         >
             <header class="detail-head">
                 <div>
-                    <h2 data-testid="entity-name">{name}</h2>
+                    <h2
+                        data-testid="entity-name"
+                        hidden=move || editing.get() && body == DetailBody::Statblock
+                    >{name}</h2>
                     <p class="muted">{subtitle}</p>
                 </div>
                 <div class="badges">
@@ -247,7 +248,7 @@ fn EntityPage(
             </div>
             {move || manages.get().then(|| view! { <SharePanel state entity_id /> })}
             {move || editing.get().then(|| view! { <EditForm state entity_id editing /> })}
-            <div hidden=replaced>{content}</div>
+            <div hidden=move || editing.get()>{content}</div>
         </article>
     }
 }

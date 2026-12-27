@@ -23,6 +23,7 @@ use localtt_core::types::{
     FeatureCategory,
     FeatureEntry,
     FeatureEntryId,
+    Hp,
     Identity,
     OverrideValue,
     Profile,
@@ -35,7 +36,7 @@ use localtt_core::types::{
 };
 use localtt_protocol::{CommandDto, ProficienciesViewDto, StatblockEditDto, StatblockViewDto};
 
-use crate::{commands::linked_or_text, format::ref_text};
+use crate::{combat::hp_entry_command, commands::linked_or_text, format::ref_text};
 
 /// The hit dice a class can have, by sides.
 pub const HIT_DICE: [u8; 5] = [6, 8, 10, 12, 20];
@@ -271,8 +272,6 @@ pub struct SheetDraft {
     pub size: Option<Size>,
     /// Movement speeds.
     pub speed: SpeedDraft,
-    /// Coins as entered, in [`COINS`] order.
-    pub coins: [String; 5],
     /// Armor proficiencies, free text.
     pub armor: String,
     /// Weapon proficiencies, free text.
@@ -291,10 +290,6 @@ pub struct SheetDraft {
     pub saves: BTreeSet<Ability>,
     /// Skill proficiencies.
     pub skills: BTreeMap<Skill, SkillProficiency>,
-    /// Exhaustion level as entered.
-    pub exhaustion: String,
-    /// Whether the character has inspiration.
-    pub inspiration: bool,
     /// Senses, free text.
     pub senses: String,
     /// Session notes.
@@ -343,13 +338,6 @@ impl SheetDraft {
                 .as_ref()
                 .map(SpeedDraft::read)
                 .unwrap_or_default(),
-            coins: stats
-                .coins
-                .map(|coins| {
-                    [coins.cp, coins.sp, coins.ep, coins.gp, coins.pp]
-                        .map(|amount| amount.to_string())
-                })
-                .unwrap_or_default(),
             armor: text(|proficiencies| &proficiencies.armor),
             weapons: text(|proficiencies| &proficiencies.weapons),
             tools: text(|proficiencies| &proficiencies.tools),
@@ -371,8 +359,6 @@ impl SheetDraft {
             skills: proficiencies
                 .and_then(|proficiencies| proficiencies.skills.clone())
                 .unwrap_or_default(),
-            exhaustion: stats.exhaustion.to_string(),
-            inspiration: stats.inspiration,
             senses: stats.senses.clone().unwrap_or_default(),
             notes: stats.notes.clone().unwrap_or_default(),
             identity,
@@ -437,13 +423,6 @@ impl SheetDraft {
         if self.skills != original.skills {
             edit.skills = Some(self.skills.clone());
         }
-        if self.exhaustion != original.exhaustion {
-            let level = number(&self.exhaustion, "exhaustion", 0, 6)?;
-            edit.exhaustion = u8::try_from(level).ok();
-        }
-        if self.inspiration != original.inspiration {
-            edit.inspiration = Some(self.inspiration);
-        }
         if self.senses != original.senses {
             edit.senses = Some(self.senses.clone());
         }
@@ -467,9 +446,6 @@ impl SheetDraft {
         if self.size != original.size {
             edit.size = self.size;
         }
-        if self.coins != original.coins {
-            edit.coins = Some(purse(&self.coins)?);
-        }
         if self.biography != original.biography {
             edit.biography = Some(self.biography.clone());
         }
@@ -478,6 +454,30 @@ impl SheetDraft {
             edit.identity = Some(identity);
         }
         Ok(())
+    }
+
+    /// Takes a race from the reference; the link holds while the name does.
+    pub fn pick_race(&mut self, race: ContentRef) {
+        self.race.clone_from(&race.name);
+        self.identity.race = Some(RefOrText::Ref(race));
+    }
+
+    /// Takes a background from the reference, as [`Self::pick_race`] does.
+    pub fn pick_background(&mut self, background: ContentRef) {
+        self.background.clone_from(&background.name);
+        self.identity.background = Some(RefOrText::Ref(background));
+    }
+
+    /// Whether the race is a reference entry.
+    #[must_use]
+    pub fn race_linked(&self) -> bool {
+        is_link(&self.race, self.identity.race.as_ref())
+    }
+
+    /// Whether the background is a reference entry.
+    #[must_use]
+    pub fn background_linked(&self) -> bool {
+        is_link(&self.background, self.identity.background.as_ref())
     }
 
     fn identity(&self) -> Result<Identity, String> {
@@ -796,6 +796,88 @@ fn reference_or_text(raw: &str, stored: Option<&RefOrText>) -> Option<RefOrText>
         .or_else(|| Some(RefOrText::Text(text.to_owned())))
 }
 
+fn is_link(raw: &str, stored: Option<&RefOrText>) -> bool {
+    matches!(reference_or_text(raw, stored), Some(RefOrText::Ref(_)))
+}
+
+/// A number written into a box that holds `current`: `12` replaces it, `+3`
+/// and `-3` change it.
+///
+/// # Errors
+///
+/// A display message when it is no whole number or leaves the box out of range.
+pub fn written(raw: &str, current: i32, label: &str, max: i32) -> Result<i32, String> {
+    let raw = raw.trim();
+    let changes = raw.starts_with(['+', '-']);
+    raw.parse::<i32>()
+        .ok()
+        .and_then(|value| {
+            if changes {
+                current.checked_add(value)
+            } else {
+                Some(value)
+            }
+        })
+        .filter(|value| (0..=max).contains(value))
+        .ok_or_else(|| {
+            if max == i32::MAX {
+                format!("{label} must be a whole number from 0")
+            } else {
+                format!("{label} must be a whole number from 0 to {max}")
+            }
+        })
+}
+
+/// What a number written into the hit point box does: `-5` is damage and `+5`
+/// healing, with everything that brings; `12` corrects the number.
+///
+/// # Errors
+///
+/// A display message when it is no whole number or more than the maximum.
+pub fn hp_command(entity: EntityId, raw: &str, hp: Hp) -> Result<CommandDto, String> {
+    if raw.trim().starts_with(['+', '-']) {
+        return hp_entry_command(entity, raw);
+    }
+    let current = written(raw, hp.current, "HP", hp.max.max(0))?;
+    Ok(play_command(
+        entity,
+        StatblockEditDto {
+            hp_current: Some(current),
+            ..StatblockEditDto::default()
+        },
+    ))
+}
+
+/// Writes the boxes that change in play, straight from the sheet.
+#[must_use]
+pub fn play_command(entity: EntityId, edit: StatblockEditDto) -> CommandDto {
+    CommandDto::EditStatblock {
+        entity,
+        edit: Box::new(edit),
+        expected_rev: None,
+    }
+}
+
+/// The purse as amounts in [`COINS`] order.
+#[must_use]
+pub const fn amounts(coins: &Coins) -> [i32; 5] {
+    [coins.cp, coins.sp, coins.ep, coins.gp, coins.pp]
+}
+
+/// `coins` with the box at `index` in [`COINS`] order written over.
+///
+/// # Errors
+///
+/// A display message when it is no whole number or fewer than no coins.
+pub fn coins_written(coins: &Coins, index: usize, raw: &str) -> Result<Coins, String> {
+    let mut amounts = amounts(coins);
+    if let (Some(amount), Some(label)) = (amounts.get_mut(index), COINS.get(index)) {
+        *amount = written(raw, *amount, label, i32::MAX)?;
+    }
+    let [cp, sp, ep, gp, pp] = amounts;
+    Ok(Coins { cp, sp, ep, gp, pp })
+}
+
 /// Reads one ability score.
 #[must_use]
 pub fn score(scores: &Abilities, ability: Ability) -> i32 {
@@ -947,7 +1029,6 @@ mod tests {
         let mut changed = original.clone();
         changed.race = "High Elf".to_owned();
         changed.experience = "6500".to_owned();
-        changed.coins[3] = "12".to_owned();
         changed.languages = "Elvish".to_owned();
         changed.biography.bonds = "The library".to_owned();
         changed.speed.fly.clear();
@@ -964,13 +1045,6 @@ mod tests {
         let identity = edit.identity.expect("the identity changed");
         assert_eq!(identity.race, Some(RefOrText::Text("High Elf".to_owned())));
         assert_eq!(identity.experience, Some(6_500));
-        assert_eq!(
-            edit.coins,
-            Some(Coins {
-                gp: 12,
-                ..Coins::default()
-            })
-        );
         assert_eq!(edit.languages.as_deref(), Some("Elvish"));
         assert_eq!(edit.tools, None);
         assert_eq!(edit.speed.and_then(|speed| speed.fly_ft), None);
@@ -979,6 +1053,73 @@ mod tests {
             edit.biography.map(|biography| biography.bonds).as_deref(),
             Some("The library")
         );
+    }
+
+    #[test]
+    fn a_picked_race_is_stored_as_a_link_until_it_is_retyped() {
+        let original = draft();
+        let mut changed = original.clone();
+        let elf: ContentRef = serde_json::from_value(serde_json::json!({
+            "id": "srd2014:race/elf",
+            "name": "Elf",
+        }))
+        .expect("the reference parses");
+        let race = |changed: &SheetDraft| {
+            only_edit(
+                changed
+                    .commands(&original, EntityId::new())
+                    .expect("the draft is valid"),
+            )
+            .identity
+            .and_then(|identity| identity.race)
+        };
+
+        changed.pick_race(elf.clone());
+        assert!(changed.race_linked());
+        assert_eq!(race(&changed), Some(RefOrText::Ref(elf)));
+
+        changed.race = "Drow".to_owned();
+        assert!(!changed.race_linked());
+        assert_eq!(race(&changed), Some(RefOrText::Text("Drow".to_owned())));
+    }
+
+    #[test]
+    fn a_written_number_replaces_and_a_signed_one_changes() {
+        for (raw, expected) in [("12", Some(12)), (" +3 ", Some(8)), ("-3", Some(2))] {
+            assert_eq!(written(raw, 5, "GP", 100).ok(), expected, "{raw}");
+        }
+        for raw in ["", "x", "-6", "101", "+2147483647"] {
+            assert!(written(raw, 5, "GP", 100).is_err(), "{raw}");
+        }
+
+        let purse = Coins {
+            gp: 10,
+            sp: 4,
+            ..Coins::default()
+        };
+        assert_eq!(coins_written(&purse, 3, "-4"), Ok(Coins { gp: 6, ..purse }));
+        assert!(coins_written(&purse, 1, "-5").is_err(), "no debts");
+    }
+
+    #[test]
+    fn hit_points_are_corrected_and_signs_are_damage_or_healing() {
+        let entity = EntityId::new();
+        let hp = Hp {
+            max: 20,
+            current: 9,
+            temp: 5,
+        };
+        assert!(matches!(
+            hp_command(entity, "-4", hp),
+            Ok(CommandDto::ApplyDamage { amount: 4, .. })
+        ));
+        assert!(matches!(
+            hp_command(entity, "+4", hp),
+            Ok(CommandDto::Heal { amount: 4, .. })
+        ));
+        let edit = only_edit(vec![hp_command(entity, "12", hp).expect("12 of 20")]);
+        assert_eq!(edit.hp_current, Some(12));
+        assert!(hp_command(entity, "21", hp).is_err());
     }
 
     #[test]
@@ -1032,10 +1173,8 @@ mod tests {
                 "max HP",
             ),
             (|draft| draft.abilities[1] = "x".to_owned(), "DEX"),
-            (|draft| draft.exhaustion = "7".to_owned(), "exhaustion"),
             (|draft| draft.name = " ".to_owned(), "name"),
             (|draft| draft.ac = "high".to_owned(), "ac"),
-            (|draft| draft.coins[3] = "-1".to_owned(), "GP"),
             (|draft| draft.levels[0].class.clear(), "class"),
             (|draft| draft.cr = "3/7".to_owned(), "challenge"),
             (|draft| draft.experience = "lots".to_owned(), "experience"),

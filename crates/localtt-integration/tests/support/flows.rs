@@ -76,6 +76,31 @@ pub(crate) async fn open_new(browser: &Browser, form: &str) -> anyhow::Result<()
         .with_context(|| format!("the list offers {form}"))
 }
 
+/// Writes over the number in a box of the open sheet: opening it selects the
+/// old one, and Enter leaves it.
+pub(crate) async fn write_box(browser: &Browser, place: &str, value: &str) -> anyhow::Result<()> {
+    const ENTER: char = '\u{E007}';
+    browser.wait_idle().await?;
+    browser.click(&format!("[data-testid='{place}']")).await?;
+    browser
+        .wait_js(&format!(
+            "const field = document.activeElement;
+             return field.dataset.testid === '{place}-input'
+                 && field.selectionStart === 0
+                 && field.selectionEnd === field.value.length;"
+        ))
+        .await
+        .with_context(|| format!("{place} opens with its number selected"))?;
+    browser
+        .type_keys(
+            &format!("[data-testid='{place}-input']"),
+            &format!("{value}{ENTER}"),
+        )
+        .await
+        .with_context(|| format!("{place} opens for writing"))?;
+    browser.wait_idle().await
+}
+
 /// Creates a page and waits until it is open.
 pub(crate) async fn create_page(
     browser: &Browser,

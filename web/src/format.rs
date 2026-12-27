@@ -303,21 +303,41 @@ pub fn class_line(levels: &[ClassLevel]) -> String {
         .join(" / ")
 }
 
-/// The identity boxes at the head of a sheet, without the empty ones.
+/// One labelled box of the paper sheet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaperLine {
+    /// The label.
+    pub label: &'static str,
+    /// What is written in it.
+    pub text: String,
+    /// The reference entry behind the text.
+    pub link: Option<RefId>,
+}
+
+/// The reference entry behind a value.
+fn ref_link(value: &RefOrText) -> Option<RefId> {
+    match value {
+        RefOrText::Ref(reference) => Some(reference.id.clone()),
+        RefOrText::Text(_) => None,
+    }
+}
+
+/// The identity boxes at the head of a sheet, without the empty ones. Race,
+/// background and a single class link to their reference entries.
 #[must_use]
-pub fn identity_lines(stats: &StatblockViewDto) -> Vec<(&'static str, String)> {
+pub fn identity_lines(stats: &StatblockViewDto) -> Vec<PaperLine> {
     let identity = stats.identity.as_ref();
+    let race = identity.and_then(|identity| identity.race.as_ref());
+    let background = identity.and_then(|identity| identity.background.as_ref());
+    let class = match stats.levels.as_deref() {
+        Some([line]) => Some(&line.class),
+        _ => None,
+    };
     let origin = |value: Option<&RefOrText>| value.map(|value| ref_text(value).to_owned());
-    filled([
+    let mut lines = filled([
         ("Class and level", stats.levels.as_deref().map(class_line)),
-        (
-            "Race",
-            origin(identity.and_then(|identity| identity.race.as_ref())),
-        ),
-        (
-            "Background",
-            origin(identity.and_then(|identity| identity.background.as_ref())),
-        ),
+        ("Race", origin(race)),
+        ("Background", origin(background)),
         (
             "Alignment",
             identity.map(|identity| identity.alignment.clone()),
@@ -331,12 +351,22 @@ pub fn identity_lines(stats: &StatblockViewDto) -> Vec<(&'static str, String)> {
         ("Type", stats.creature_type.clone()),
         ("Size", stats.size.map(|size| size_label(size).to_owned())),
         ("Challenge", stats.cr.map(|cr| cr.to_string())),
-    ])
+    ]);
+    for line in &mut lines {
+        line.link = match line.label {
+            "Class and level" => class,
+            "Race" => race,
+            "Background" => background,
+            _ => None,
+        }
+        .and_then(ref_link);
+    }
+    lines
 }
 
 /// Personality, appearance and story, without the empty boxes.
 #[must_use]
-pub fn story_lines(biography: &Biography) -> Vec<(&'static str, String)> {
+pub fn story_lines(biography: &Biography) -> Vec<PaperLine> {
     filled(
         [
             ("Personality traits", &biography.personality),
@@ -361,7 +391,7 @@ pub fn story_lines(biography: &Biography) -> Vec<(&'static str, String)> {
 
 /// Proficiencies, languages, senses and special movement, without the empty ones.
 #[must_use]
-pub fn trait_lines(stats: &StatblockViewDto) -> Vec<(&'static str, String)> {
+pub fn trait_lines(stats: &StatblockViewDto) -> Vec<PaperLine> {
     let proficiencies = stats.proficiencies.as_ref();
     filled([
         (
@@ -385,14 +415,16 @@ pub fn trait_lines(stats: &StatblockViewDto) -> Vec<(&'static str, String)> {
     ])
 }
 
-fn filled<const N: usize>(
-    lines: [(&'static str, Option<String>); N],
-) -> Vec<(&'static str, String)> {
+fn filled<const N: usize>(lines: [(&'static str, Option<String>); N]) -> Vec<PaperLine> {
     lines
         .into_iter()
         .filter_map(|(label, text)| {
             text.filter(|text| !text.trim().is_empty())
-                .map(|text| (label, text))
+                .map(|text| PaperLine {
+                    label,
+                    text,
+                    link: None,
+                })
         })
         .collect()
 }
@@ -722,6 +754,53 @@ mod tests {
     use localtt_protocol::{DerivedSheetDto, SlotMaximaDto};
 
     use super::*;
+
+    fn written(lines: Vec<PaperLine>) -> Vec<(&'static str, String)> {
+        lines
+            .into_iter()
+            .map(|line| (line.label, line.text))
+            .collect()
+    }
+
+    #[test]
+    fn picked_origins_and_a_single_class_link_to_the_reference() {
+        let link = |id: &str, name: &str| serde_json::json!({ "id": id, "name": name });
+        let level = |class: serde_json::Value| serde_json::json!({ "id": EntityId::new(), "class": class, "level": 1 });
+        let wizard = level(link("srd2014:class/wizard", "Wizard"));
+        let stats = |levels: Vec<serde_json::Value>| {
+            serde_json::from_value::<StatblockViewDto>(serde_json::json!({
+                "levels": levels,
+                "identity": {
+                    "race": link("srd2014:race/elf", "Elf"),
+                    "background": "Sailor",
+                    "alignment": "",
+                },
+                "exhaustion": 0,
+                "inspiration": false,
+            }))
+            .expect("the statblock parses")
+        };
+        let links = |stats: &StatblockViewDto| {
+            identity_lines(stats)
+                .into_iter()
+                .map(|line| (line.label, line.link.map(|link| link.to_string())))
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            links(&stats(vec![wizard.clone()])),
+            [
+                ("Class and level", Some("srd2014:class/wizard".to_owned())),
+                ("Race", Some("srd2014:race/elf".to_owned())),
+                ("Background", None),
+            ]
+        );
+        assert_eq!(
+            links(&stats(vec![wizard.clone(), wizard]))[0],
+            ("Class and level", None),
+            "two classes share one line, which cannot link to both"
+        );
+    }
 
     #[test]
     fn day_breaks_at_dawn_and_lasts_fourteen_hours() {
@@ -1061,7 +1140,7 @@ mod tests {
         .expect("the statblock parses");
 
         assert_eq!(
-            identity_lines(&stats),
+            written(identity_lines(&stats)),
             [
                 (
                     "Class and level",
@@ -1073,7 +1152,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            trait_lines(&stats),
+            written(trait_lines(&stats)),
             [
                 ("Languages", "Common, Elvish".to_owned()),
                 ("Other speeds", "fly 60 ft (hover), swim 20 ft".to_owned()),
@@ -1089,7 +1168,7 @@ mod tests {
             ..Biography::default()
         };
         assert_eq!(
-            story_lines(&biography),
+            written(story_lines(&biography)),
             [
                 ("Bonds", "The library".to_owned()),
                 ("Eyes", "Green".to_owned()),

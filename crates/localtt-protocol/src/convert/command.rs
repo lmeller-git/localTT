@@ -59,6 +59,8 @@ impl From<StatblockEditDto> for StatblockEdit {
         Self {
             abilities: dto.abilities,
             hp_max: dto.hp_max,
+            hp_current: dto.hp_current,
+            hp_temp: dto.hp_temp,
             speed: dto.speed,
             levels: dto.levels,
             saves: dto.saves,
