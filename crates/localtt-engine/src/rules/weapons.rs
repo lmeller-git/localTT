@@ -27,6 +27,7 @@ use super::{
     collect,
     formula,
     stage_key,
+    weapon_proficiency::{self, WeaponProficiency},
 };
 
 /// The two kinds of weapon attack; spell attacks are not derived here.
@@ -49,7 +50,7 @@ pub struct DerivedAttack {
     pub kind: WeaponAttackKind,
     /// The ability that adds its modifier to attack and damage.
     pub ability: Ability,
-    /// Ability modifier, proficiency and the weapon's own bonus, plus
+    /// Ability modifier, proficiency unless it is missing, and the weapon's own bonus, plus
     /// applicable attack modifiers.
     pub attack_bonus: i32,
     /// The weapon's damage dice, without the ability modifier.
@@ -63,10 +64,20 @@ pub struct DerivedAttack {
     pub damage_type: Option<DamageType>,
     /// Normal and long range in feet, when known.
     pub range_ft: Option<(i32, i32)>,
+    /// Whether the attack counts the proficiency bonus.
+    pub proficiency: WeaponProficiency,
     /// Net advantage or disadvantage from attack contributions.
     pub hint: RollHint,
     /// The attack-bonus contributions in application order.
     pub breakdown: Vec<Contribution>,
+}
+
+/// What a creature is trained with.
+pub(super) struct Trained<'a> {
+    /// The proficiency bonus.
+    pub(super) bonus: i32,
+    /// The weapon proficiencies as written on the sheet.
+    pub(super) weapons: &'a str,
 }
 
 /// Derives one attack line per equipped, usable, damage-dealing weapon, in
@@ -75,7 +86,7 @@ pub(super) fn derive(
     items: &[collect::ItemSource<'_>],
     pendings: &[collect::Pending],
     scores: &BTreeMap<Ability, i32>,
-    proficiency_bonus: i32,
+    trained: &Trained<'_>,
     resolved: &[Option<Contribution>],
 ) -> Vec<DerivedAttack> {
     let mut attacks = Vec::new();
@@ -95,10 +106,19 @@ pub(super) fn derive(
         let kind = kind_of(weapon);
         let ability = ability_for(weapon, scores);
         let modifier = formula::ability_modifier(scores[&ability]);
-        let mut base = vec![
-            labeled_base(ContributionOp::Set, modifier, ability_label(ability)),
-            labeled_base(ContributionOp::Add, proficiency_bonus, "Proficiency"),
-        ];
+        let proficiency = weapon_proficiency::read(trained.weapons, &item.name, weapon);
+        let mut base = vec![labeled_base(
+            ContributionOp::Set,
+            modifier,
+            ability_label(ability),
+        )];
+        if proficiency != WeaponProficiency::Missing {
+            base.push(labeled_base(
+                ContributionOp::Add,
+                trained.bonus,
+                "Proficiency",
+            ));
+        }
         if weapon.bonus != 0 {
             base.push(Contribution {
                 source: ContributionSource::Item(source.entry.id),
@@ -119,6 +139,7 @@ pub(super) fn derive(
             versatile_damage: weapon.versatile_damage.clone(),
             damage_type: weapon.damage_type,
             range_ft: weapon.range_ft,
+            proficiency,
             hint: staged.hint.unwrap_or(RollHint::Normal),
             breakdown: staged.breakdown,
         });
@@ -224,6 +245,7 @@ mod tests {
             RefId,
             RefOrText,
             StatblockEntity,
+            WeaponCategory,
             WeaponProperties,
             WeaponTag,
         },
@@ -268,6 +290,7 @@ mod tests {
         tags: Vec<WeaponTag>,
     ) -> ItemProperties {
         ItemProperties::Weapon(WeaponProperties {
+            category: None,
             damage,
             damage_type,
             range_ft,
@@ -339,7 +362,7 @@ mod tests {
     }
 
     fn srd_longsword() -> InlineItem {
-        let ItemProperties::Weapon(properties) = weapon(
+        let ItemProperties::Weapon(mut properties) = weapon(
             Some(dice_pool(1, 8)),
             Some(DamageType::Slashing),
             None,
@@ -348,6 +371,7 @@ mod tests {
         ) else {
             unreachable!("the helper builds weapon properties");
         };
+        properties.category = Some(WeaponCategory::Martial);
         InlineItem {
             name: "Longsword".to_owned(),
             description: String::new(),
@@ -382,6 +406,34 @@ mod tests {
             review_notes: Vec::new(),
             ext: Ext::default(),
         }
+    }
+
+    #[test]
+    fn a_wizard_swings_a_longsword_without_the_proficiency_bonus() {
+        let attack_with = |weapons: &str| {
+            let mut builder = character(abilities(16, 12), 5);
+            builder.weapons(weapons).item(
+                InventoryItem::Inline(srd_longsword()),
+                1,
+                ItemState::Equipped,
+                false,
+            );
+            derive_sheet(&hero(builder)).attacks.remove(0)
+        };
+
+        let wizard = attack_with("Daggers, darts, slings");
+        assert_eq!(wizard.proficiency, WeaponProficiency::Missing);
+        assert_eq!(wizard.attack_bonus, 3);
+        assert_eq!(wizard.damage_bonus, 3);
+        assert_eq!(wizard.breakdown.len(), 1);
+
+        let fighter = attack_with("Simple weapons, martial weapons");
+        assert_eq!(fighter.proficiency, WeaponProficiency::Proficient);
+        assert_eq!(fighter.attack_bonus, 6);
+
+        let unwritten = attack_with("");
+        assert_eq!(unwritten.proficiency, WeaponProficiency::Assumed);
+        assert_eq!(unwritten.attack_bonus, 6);
     }
 
     #[test]

@@ -1447,6 +1447,11 @@ Design and rationale: the approved content design; the as-built pipeline is in
   the source has no table for subclasses, and the multiclassing tables from the rule of that
   name. The source calls the only paladin oath "Oaths"; it is imported as Oath of Devotion,
   and the old id is an alias. -- Accepted (2026-12-27).
+- **ENG-84: weapon proficiency is read from the text on the sheet (schema `1.10`).** --
+  Weapons say whether they are simple or martial, and the box "weapon proficiencies" says
+  who can use them, as on paper; no second list to keep. Only a clear answer drops the
+  bonus: an empty box, homebrew names and phrases that nobody can parse count as proficient
+  and say so. -- Accepted (2026-12-27).
 - **ENG-82: the character exists at once, and one list stays on top of its sheet.** --
   What the reader missed is written in by hand, on the sheet, so the list belongs above
   the sheet and not in a preview before it. It holds the unread boxes and the differences;

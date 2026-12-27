@@ -17,6 +17,7 @@ use localtt_engine::{
         SheetCheck,
         SlotMaxima,
         WeaponAttackKind,
+        WeaponProficiency,
     },
     services::SheetView,
 };
@@ -40,6 +41,7 @@ use crate::{
     UnreadDto,
     WarningDto,
     WeaponAttackKindDto,
+    WeaponProficiencyDto,
 };
 
 impl From<SheetView> for SheetViewDto {
@@ -177,6 +179,17 @@ impl From<WeaponAttackKind> for WeaponAttackKindDto {
     }
 }
 
+impl From<WeaponProficiency> for WeaponProficiencyDto {
+    #[inline]
+    fn from(proficiency: WeaponProficiency) -> Self {
+        match proficiency {
+            WeaponProficiency::Proficient => Self::Proficient,
+            WeaponProficiency::Assumed => Self::Assumed,
+            WeaponProficiency::Missing => Self::Missing,
+        }
+    }
+}
+
 impl From<DerivedAttack> for DerivedAttackDto {
     #[inline]
     fn from(attack: DerivedAttack) -> Self {
@@ -191,6 +204,7 @@ impl From<DerivedAttack> for DerivedAttackDto {
             versatile_damage: attack.versatile_damage,
             damage_type: attack.damage_type,
             range_ft: attack.range_ft,
+            proficiency: attack.proficiency.into(),
             hint: attack.hint.into(),
             breakdown: attack.breakdown.into_iter().map(Into::into).collect(),
         }

@@ -17,6 +17,7 @@ use localtt_core::types::{
     ModifierOp,
     RefId,
     ShieldProperties,
+    WeaponCategory,
     WeaponTag,
 };
 use localtt_engine::content::{
@@ -200,7 +201,7 @@ fn a_weapon_reads_its_measures_and_table() {
         (
             "pack.home/items/pistol.md",
             "+++\r\nname = \"Pistol\"\r\nweight = \"1/2 lb\"\r\ncost = \"50 gp\"\r\n\
-             [weapon]\r\ndamage = \"1d10\"\r\ntype = \"piercing\"\r\nrange = [30, 90]\r\n\
+             [weapon]\r\ncategory = \"martial\"\r\ndamage = \"1d10\"\r\ntype = \"piercing\"\r\nrange = [30, 90]\r\n\
              tags = [\"light\", \"loading\"]\r\n+++\r\nLoud.\r\n",
         ),
     ]);
@@ -222,6 +223,7 @@ fn a_weapon_reads_its_measures_and_table() {
     let Some(ItemProperties::Weapon(weapon)) = pistol.properties else {
         panic!("weapon properties");
     };
+    assert_eq!(weapon.category, Some(WeaponCategory::Martial));
     assert_eq!(weapon.damage_type, Some(DamageType::Piercing));
     assert_eq!(weapon.range_ft, Some((30, 90)));
     assert_eq!(weapon.tags, [WeaponTag::Light, WeaponTag::Loading]);

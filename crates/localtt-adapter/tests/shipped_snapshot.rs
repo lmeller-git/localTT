@@ -25,6 +25,7 @@ use localtt_core::{
         RefId,
         RefOrText,
         ShieldProperties,
+        WeaponCategory,
         WeaponProperties,
         WeaponTag,
     },
@@ -63,6 +64,7 @@ fn the_shipped_longsword_carries_weapon_properties() {
     assert_eq!(
         sword.properties,
         Some(ItemProperties::Weapon(WeaponProperties {
+            category: Some(WeaponCategory::Martial),
             damage: Some(DiceExpr::Roll {
                 count: 1,
                 sides: 8,

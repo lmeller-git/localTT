@@ -23,6 +23,7 @@ use localtt_protocol::{
     StatblockEditDto,
     StatblockViewDto,
     WeaponAttackKindDto,
+    WeaponProficiencyDto,
 };
 
 use super::{
@@ -468,11 +469,16 @@ pub(super) fn AttackPanel(
 ) -> impl IntoView {
     let derived = move || {
         let attacks = attacks.get();
+        let assumed = attacks
+            .iter()
+            .any(|attack| attack.proficiency == WeaponProficiencyDto::Assumed);
         (!attacks.is_empty()).then(|| {
             view! {
-                <p class="muted" data-testid="attack-proficiency-note">
-                    "Attack bonuses assume proficiency."
-                </p>
+                {assumed.then(|| view! {
+                    <p class="muted" data-testid="attack-proficiency-note">
+                        "Attack bonuses assume proficiency."
+                    </p>
+                })}
                 <DerivedAttacks state entity_id rollable attacks inventory=inventory.get() />
             }
         })
@@ -571,6 +577,7 @@ fn DerivedAttacks(
                 RollHintDto::Disadvantage => Some("disadvantage"),
                 RollHintDto::Normal => None,
             };
+            let untrained = attack.proficiency == WeaponProficiencyDto::Missing;
             view! {
                 <div
                     class="attack-row"
@@ -597,6 +604,14 @@ fn DerivedAttacks(
                         })}
                         {range.map(|line| view! {
                             <small data-testid="attack-range">{line}</small>
+                        })}
+                        {untrained.then(|| view! {
+                            <small
+                                data-testid="attack-untrained"
+                                title="The weapon proficiencies on the sheet do not cover it, so the proficiency bonus is left out."
+                            >
+                                "not proficient"
+                            </small>
                         })}
                         {hint.map(|hint| view! {
                             <small class="attack-hint" data-testid="attack-hint">{hint}</small>

@@ -41,7 +41,7 @@ pack.home/
 | `kind` | item | `weapon armor shield wondrous gear other` |
 | `attunement` | item | `true` when it needs attunement |
 | `weight`, `cost` | item | such as `"3 lb"` and `"15 gp"` |
-| `weapon` | item | `damage`, `type`, `versatile`, `range`, `tags`, and `bonus`: what a +1 weapon adds to its own attack and damage |
+| `weapon` | item | `category` (`simple` or `martial`, for the proficiency), `damage`, `type`, `versatile`, `range`, `tags`, and `bonus`: what a +1 weapon adds to its own attack and damage |
 | `armor`, `shield` | item | `ac`, `max_dex`, `strength`, `stealth_disadvantage`; a shield's `ac` is its bonus |
 | `unidentified` | item | the plain `name` and `text` to suggest while nobody knows the item |
 | `bonus` | item | one block per bonus: `to`, `add`, and `when` (see Conditions) |

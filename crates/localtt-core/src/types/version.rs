@@ -22,8 +22,12 @@ impl SchemaVersion {
     /// the hidden flag of an initiative entry. `1.5` adds a class line's own hit die and
     /// slot progression. `1.6` adds conditions made of others: all, any and not. `1.7` adds
     /// unidentified inventory entries. `1.8` adds item handouts with a link, and a weapon's
-    /// own bonus. `1.9` adds the files attached to an entity.
-    pub const CURRENT: Self = Self { major: 1, minor: 9 };
+    /// own bonus. `1.9` adds the files attached to an entity. `1.10` adds
+    /// whether a weapon is simple or martial.
+    pub const CURRENT: Self = Self {
+        major: 1,
+        minor: 10,
+    };
 
     /// True when this build may load `file`: same or older major.
     #[must_use]

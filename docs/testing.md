@@ -91,7 +91,7 @@ DM browser stays open.
 | `browser_roster_keeps_the_displayed_invite` | seat creation and reissue blocked while another seat's one-time link is on screen, revoking one seat leaving another seat's link visible, and reissuing after dismissal minting a different link |
 | `browser_roster_copy_falls_back_over_plain_http` | the server on a non-loopback origin, where `navigator.clipboard` is unavailable, showing no machine-local warning and the readonly copy fallback instead of throwing |
 | `browser_spell_list` | grouped cantrips and leveled spells, spell-only search hiding the shield item, adding from a hit with its source line, the prepared toggle, add/edit/remove forms, slot boxes ticked in the simple view and a tracker set by hand |
-| `browser_item_search_and_attack` | item-only search hiding a spell, linking and equipping a longsword with its attack and versatile damage, opened from the inventory row, changing it to carried dropping the attack, and a linked gear item adding no attack line; a critical hit doubling the dice of the next damage roll |
+| `browser_item_search_and_attack` | item-only search hiding a spell, linking and equipping a longsword with its attack and versatile damage, opened from the inventory row, changing it to carried dropping the attack, and a linked gear item adding no attack line, a critical hit doubling the dice of the next damage roll, and weapon proficiencies that do not cover the longsword taking its bonus |
 
 Each journey asserts visible UI state, not the wire format, and ends by checking
 that the shell reports no error. A failure writes its screenshot, page source
