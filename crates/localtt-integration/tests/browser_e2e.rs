@@ -1353,20 +1353,27 @@ async fn import_as_player(player: &Browser, invite_url: &str) -> anyhow::Result<
     let second = "[data-testid='slot-entry'][data-kind='spell-2']";
     player.wait_text(stats, "+2").await?;
     player.wait_text(second, "2/2").await?;
-    player.wait_count(finding, 2).await?;
+    // Two numbers are off, and two choices of the class are not on the sheet.
+    player.wait_count(finding, 4).await?;
+    for open in ["no subclass chosen", "0 spells known or prepared"] {
+        player
+            .wait_text(notes, open)
+            .await
+            .context("an open choice is listed")?;
+    }
     player.click_text(keep, "Keep +3").await?;
     player
         .wait_text(stats, "+3")
         .await
         .context("the written initiative is on the sheet")?;
-    player.wait_count(finding, 1).await?;
+    player.wait_count(finding, 3).await?;
     player.wait_idle().await?;
     player.click_text(keep, "Keep 3").await?;
     player
         .wait_text(second, "3/3")
         .await
         .context("the written slots are on the sheet")?;
-    player.wait_count(finding, 0).await?;
+    player.wait_count(finding, 2).await?;
     player.wait_idle().await?;
 
     player.click("[data-testid='edit-button']").await?;
