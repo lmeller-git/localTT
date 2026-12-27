@@ -883,3 +883,28 @@ fn a_wizard_fills_the_book_and_a_paladin_prepares() {
     assert_eq!(offer.spells, SpellPool { have: 1, total: 3 });
     assert!(ready.missing.contains(&Missing::Prepared(2)));
 }
+
+#[test]
+fn a_spell_that_is_noted_down_is_prepared_and_not_doubled() {
+    let mut paladin = character(&[("Paladin", 1)]);
+    let noted = [("Bless", 1, true), ("Heroism", 1, false)];
+    cast(&mut paladin, "Paladin", &noted);
+    let ready = |name| NewSpell {
+        prepared: true,
+        ..spell(name, 1)
+    };
+    let choices = LevelUp {
+        spells: vec![ready("heroism"), ready("Aid")],
+        ..next(&paladin)
+    };
+
+    let (after, plan) = level_with(&Choosing, &paladin, &choices);
+
+    let spells = after.body.spellcasting[0].spells.iter();
+    let spells: Vec<_> = spells
+        .map(|spell| (spell.name.as_str(), spell.prepared))
+        .collect();
+    assert_eq!(spells, [("Bless", true), ("Heroism", true), ("Aid", true)]);
+    let offer = plan.spells.expect("a paladin casts");
+    assert_eq!(offer.spells, SpellPool { have: 3, total: 3 });
+}

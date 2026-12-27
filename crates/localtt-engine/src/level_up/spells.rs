@@ -201,7 +201,8 @@ pub(super) fn forget(body: &mut StatblockBody, spell: SpellEntryId) -> Result<()
     Err(malformed("the spell to trade is not on the sheet"))
 }
 
-/// Writes new spells into the block of the class.
+/// Writes new spells into the block of the class. One that is noted down there
+/// already is only prepared.
 pub(super) fn learn(
     body: &mut StatblockBody,
     line: &ClassLevel,
@@ -210,10 +211,20 @@ pub(super) fn learn(
     env: &mut dyn CommandEnv,
 ) -> Result<(), EngineError> {
     let mut entries = Vec::with_capacity(spells.len());
+    let block = block_of(body, line, classes);
     for spell in spells {
+        let name = validated_spell_name(&spell.name, spell.reference.as_ref(), spell.level)?;
+        let noted = block.and_then(|index| {
+            let mut spells = body.spellcasting[index].spells.iter_mut();
+            spells.find(|noted| noted.name.trim().eq_ignore_ascii_case(&name))
+        });
+        if let Some(noted) = noted {
+            noted.prepared |= spell.prepared;
+            continue;
+        }
         entries.push(SpellEntry {
             id: Id::from_uuid(env.new_uuid()),
-            name: validated_spell_name(&spell.name, spell.reference.as_ref(), spell.level)?,
+            name,
             reference: spell.reference.clone(),
             level: spell.level,
             prepared: spell.prepared,
