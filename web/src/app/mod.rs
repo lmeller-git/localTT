@@ -15,6 +15,7 @@ mod giving;
 mod import;
 mod initiative;
 mod inventory;
+mod level_up;
 mod links;
 mod login;
 mod paper;

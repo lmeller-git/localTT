@@ -166,7 +166,7 @@ pub(crate) fn stat_number(stat: &StatKey, value: i32) -> String {
     }
 }
 
-fn tracker_name(kind: ResourceKind) -> String {
+pub(crate) fn tracker_name(kind: ResourceKind) -> String {
     match kind {
         ResourceKind::SpellSlot { level } => format!("Level {level} slots"),
         ResourceKind::PactSlot => "Pact magic slots".to_owned(),
@@ -182,7 +182,7 @@ fn skill_name(skill: Skill) -> &'static str {
         .map_or("skill", |(_, label)| *label)
 }
 
-fn ability_name(ability: Ability) -> &'static str {
+pub(crate) fn ability_name(ability: Ability) -> &'static str {
     match ability {
         Ability::Strength => "Strength",
         Ability::Dexterity => "Dexterity",

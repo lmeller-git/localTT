@@ -176,6 +176,7 @@ async fn run_scenario(
     scenario
         .capture_scrolled(browser, "check", MOBILE, "[data-testid='sheet-check']")
         .await?;
+    level_up(browser, scenario).await?;
 
     browser
         .set_window_size(DESKTOP.width(), DESKTOP.height())
@@ -219,6 +220,38 @@ async fn run_scenario(
         .context("the page goes on to the next theme")?;
     // Last, because the battle counts the party.
     import_sheet(browser, scenario).await
+}
+
+/// Shows a new level with open choices, then a second class.
+async fn level_up(browser: &Browser, scenario: &mut Scenario) -> anyhow::Result<()> {
+    browser.scroll_to("[data-testid='level-up-button']").await?;
+    browser.click("[data-testid='level-up-button']").await?;
+    browser
+        .wait_for("[data-testid='level-up-changes']")
+        .await
+        .context("the level is planned")?;
+    for size in [DESKTOP, MOBILE] {
+        scenario
+            .capture_scrolled(browser, "level-up", size, "[data-testid='level-up']")
+            .await?;
+    }
+    browser.click("[data-testid='level-up-new-class']").await?;
+    browser
+        .fill("[data-testid='level-up-class']", "Fighter")
+        .await?;
+    browser
+        .wait_for("[data-testid='requirement']")
+        .await
+        .context("a second class asks for scores")?;
+    scenario
+        .capture_scrolled(
+            browser,
+            "level-up-class",
+            DESKTOP,
+            "[data-testid='level-up']",
+        )
+        .await?;
+    browser.click("[data-testid='level-up-cancel']").await
 }
 
 /// Fills a character from a PDF and shows what is left to do by hand.

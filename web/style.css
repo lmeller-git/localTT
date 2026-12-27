@@ -2785,6 +2785,81 @@ button.pip:disabled {
   padding: 0;
 }
 
+/* One more level, above the sheet it changes. */
+.level-up {
+  margin: 0.6rem 0 1.4rem;
+  padding: 0.8rem 1rem 1rem;
+  border: 1px solid var(--gold);
+}
+
+.level-up h4 {
+  margin: 0 0 0.3rem;
+}
+
+.level-up ul {
+  margin: 0.2rem 0 0.4rem;
+  padding-left: 1.2rem;
+}
+
+.level-step .field-row {
+  margin-top: 0.5rem;
+}
+
+.level-step {
+  margin-top: 0.9rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--rule);
+}
+
+.choices.wrap {
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.level-up .unmet {
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.level-extra {
+  margin-top: 0.9rem;
+}
+
+.level-extra > summary {
+  cursor: pointer;
+}
+
+.sheet-edit .field-row label.narrow {
+  flex: 0 1 8rem;
+}
+
+.score-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.4rem 0.9rem;
+  margin-bottom: 0.6rem;
+}
+
+.score-step {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.score-step span {
+  min-width: 2.4rem;
+}
+
+.score-step strong {
+  min-width: 1.6rem;
+  text-align: center;
+}
+
+.level-up > .actions {
+  margin-top: 1rem;
+}
+
 /* Edit mode is the same sheet with its boxes open. */
 .sheet-edit :is(input:not([type="checkbox"]), select, textarea) {
   width: 100%;

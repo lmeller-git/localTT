@@ -8,10 +8,8 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Level-up screen.** One more level step by step: hit points, new features, subclass,
-   ability scores, slots and spells. The class data already says what each level brings
-   (`ENG-79`), and the check (`ENG-80`) can review the result. An override does not grow
-   with the level, so the screen should ask about each one.
+1. **Try the level-up screen at a table** (`ARCH-45`). Open: whether it belongs in the
+   simple view, and whether choices that were left open should stay listed on the sheet.
 
 ## Later
 

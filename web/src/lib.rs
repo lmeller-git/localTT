@@ -13,6 +13,7 @@ pub mod files;
 pub mod format;
 pub mod giving;
 pub mod import;
+pub mod level_up;
 pub mod markup;
 pub mod party;
 pub mod trackers;

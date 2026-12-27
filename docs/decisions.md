@@ -1443,6 +1443,13 @@ Design and rationale: the approved content design; the as-built pipeline is in
   is read: its fields have names, while any other layout would need its own mapping.
   `lopdf` reads the PDF; it is pure Rust, limits nesting and unpacking, and runs on the
   blocking pool where a fault cannot reach the actor. -- Accepted (2026-12-27).
+- **ARCH-45: the level-up is one form above the sheet, prefilled and never blocking.** --
+  A wizard with pages hides that Constitution changes the hit points and that a subclass
+  changes the features; one form shows all of it, and most levels need one press. The
+  choices of the level are open, anything else a table grants is folded below. Another
+  class can always be picked and names the scores it asks for. The form is in the
+  expanded view, because the app does the bookkeeping; in the simple view Edit does the
+  same by hand, as on paper. -- Proposed (2026-12-27).
 - **ENG-83: a level-up is one command, and its preview is the same calculation.** --
   Editing the class level already moved features and trackers, but hit points, scores and
   choices were separate edits, each with a chance to forget one. One command adds all of

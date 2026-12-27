@@ -1,15 +1,17 @@
 //! One open document: a sheet or a paper.
 
 use leptos::prelude::*;
-use localtt_core::types::{EntityId, HandoutContent, InventoryItem};
+use localtt_core::types::{EntityId, HandoutContent, InventoryItem, Profile};
 use localtt_protocol::{CommandDto, EntityViewBodyDto};
 
 use super::{
     api::{execute_command, select_entity},
+    detail::ExpandedOnly,
     edit::{DeleteButton, EditForm, PageDrafts},
     files::FileSection,
     import::ImportList,
     inventory::ItemName,
+    level_up::LevelUpForm,
     share::SharePanel,
     sheet::StatblockPanel,
     state::{AppState, is_paper},
@@ -133,6 +135,17 @@ fn EntityPage(
     });
     let editable = writable && body != DetailBody::Hidden;
     let editing = RwSignal::new(editable && PageDrafts::holds(entity_id));
+    let levelling = RwSignal::new(false);
+    let levels = Memo::new(move |_| {
+        writable
+            && state.with(|state| {
+                state.statblock(entity_id).is_some_and(|stats| {
+                    let lines = stats.levels.as_deref().unwrap_or_default();
+                    stats.profile == Some(Profile::Character)
+                        && lines.iter().map(|line| line.level).sum::<i32>() < 20
+                })
+            })
+    });
     let manages = Memo::new(move |_| state.with(|state| state.manages(entity_id)));
     let paper = match body {
         DetailBody::Statblock => "detail-body paper-sheet",
@@ -244,12 +257,26 @@ fn EntityPage(
                             }
                         })
                 }}
+                <Show when=move || levels.get() && !editing.get() && !levelling.get()>
+                    <ExpandedOnly state>
+                        <button
+                            type="button"
+                            data-testid="level-up-button"
+                            on:click=move |_| levelling.set(true)
+                        >
+                            "Level up"
+                        </button>
+                    </ExpandedOnly>
+                </Show>
                 {move || {
                     manages.get().then(|| view! { <DeleteButton state entity_id /> })
                 }}
             </div>
             {move || manages.get().then(|| view! { <SharePanel state entity_id /> })}
             <ImportList state entity_id />
+            <Show when=move || levelling.get() && !editing.get()>
+                <LevelUpForm state entity_id open=levelling />
+            </Show>
             {move || editing.get().then(|| view! { <EditForm state entity_id editing /> })}
             <div hidden=move || editing.get()>{content}</div>
             {(body != DetailBody::Hidden)

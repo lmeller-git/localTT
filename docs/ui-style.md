@@ -51,6 +51,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - A battle shows on every other screen as the turn line. A player opens it for the whole order.
 - **A pale box can be written in, and nothing else has one**, apart from the read-aloud text of a letter. `--field` with a border means "change it here": hit points, coins, slots, death saves. Scores, bonuses and proficiency are ink on the page; a number that rolls gets a dotted line instead.
 - **What changes in play is written on the sheet itself** (`WriteBox`): `12` replaces the number, `-5` and `+5` change it. For hit points a sign is real damage or healing, a plain number is a correction.
+- **A level-up is prefilled and asks for the rest.** "Level up" opens above the sheet, in the expanded view. The server plans it on every change, so nothing is calculated in the browser. What the level offers comes first, what a table may add to any level is folded, and one list says what is still missing. It never blocks: unmet scores and open choices are named, and the level can be added.
 - **Edit is the same sheet with its other boxes open.** Keep every field where the sheet shows it, and do not repeat there what play already writes.
 - **Rests are time passing.** They live with the clock, where the DM picks how long and who sleeps; never on a sheet. Players only see their hit points and slots come back.
 - The overview sorts the party by player. A group folds to one line that still has the hit points.
