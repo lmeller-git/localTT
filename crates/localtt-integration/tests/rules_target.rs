@@ -51,7 +51,7 @@ use localtt_core::{
     },
 };
 use localtt_engine::{
-    content::{ContentData, ContentEntry, ContentKind, Provenance, ReferenceSource},
+    content::{ContentData, ContentEntry, ContentKind, ItemFacts, Provenance, ReferenceSource},
     error::{ElementRef, WarningCode},
     rules::{
         ContributionOp,
@@ -206,6 +206,7 @@ fn item_content(id: &str, name: &str, item: InlineItem) -> ContentEntry {
         description: String::new(),
         data: ContentData::Item(item),
         provenance: provenance(),
+        item: ItemFacts::default(),
         needs_review: false,
         review_notes: Vec::new(),
         ext: Ext::default(),

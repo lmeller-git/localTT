@@ -221,6 +221,44 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
 }
 
 #[test]
+fn an_item_can_belong_to_a_group_and_hold_others() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples");
+    let items = load(&examples).source.items().expect("the source works");
+    let named = |name: &str| {
+        items
+            .iter()
+            .find(|item| item.name == name)
+            .unwrap_or_else(|| panic!("{name} is an item"))
+    };
+
+    let kit = named("Tinker's Travel Kit");
+    assert!(kit.is_any("artisan's tools"));
+    let contents: Vec<_> = kit
+        .facts
+        .contents
+        .iter()
+        .map(|supply| (supply.count, supply.name.as_str(), supply.any))
+        .collect();
+    assert_eq!(
+        contents,
+        [
+            (1, "tinker's tools", false),
+            (10, "iron spikes", false),
+            (1, "sack", false),
+        ]
+    );
+    assert!(
+        !named("Frost Dagger").is_any("simple weapon"),
+        "it is magic"
+    );
+    // The pack's ring stands in for the one of the SRD.
+    let rings = items
+        .iter()
+        .filter(|item| item.name == "Ring of Protection");
+    assert_eq!(rings.count(), 1);
+}
+
+#[test]
 fn a_weapon_reads_its_measures_and_table() {
     let root = user_root(&[
         ("pack.home/pack.toml", "name = \"Home\""),
@@ -341,6 +379,8 @@ fn a_mistake_leaves_out_one_file_and_says_what_is_wrong() {
         ("armor = { ac = 12 }\nshield = { ac = 2 }", "not several"),
         ("weapon = { damage = \"lots\" }", "damage"),
         ("[[bonus]]\nto = \"acc\"\nadd = 1", "acc"),
+        ("contents = [\"0 torches\"]", "contents"),
+        ("contents = [\"any \"]", "contents"),
         ("[[bonus]]\nto = \"ac\"\nadd = 1\nwhen = \"worn\"", "worn"),
         ("[[bonus]]\nto = \"ac\"\nadd = 1\nwhen = []", "empty"),
         (

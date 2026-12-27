@@ -116,6 +116,7 @@ mod tests {
         ContentEntry,
         ContentFault,
         ContentKind,
+        ItemFacts,
         Provenance,
     };
     use tempfile::TempDir;
@@ -147,6 +148,7 @@ mod tests {
                 description: "A test entry.".to_owned(),
                 data: ContentData::Text,
                 provenance: provenance(),
+                item: ItemFacts::default(),
                 needs_review: false,
                 review_notes: Vec::new(),
                 ext: Ext::default(),

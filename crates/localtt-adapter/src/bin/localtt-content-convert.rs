@@ -5,12 +5,14 @@
 //!
 //! ```text
 //! localtt-content-convert --input <dataset-dir> --output <data-root> \
-//!     --namespace <ns> --source-revision <rev>
+//!     --namespace <ns> --source-revision <rev> [--gear <gear-dir>]
 //! ```
 //!
 //! `--input` is the Open5e dataset directory (for the pinned checkout,
 //! `data/WOTC_5e_SRD_v5.1/`); `--output` is a data root whose `<namespace>/`
-//! directory is (re)written by `write_source`. All four flags are required;
+//! directory is (re)written by `write_source`. `--gear` is the directory with
+//! `Item.json` and `ItemSet.json` of a later revision; without it the snapshot
+//! has no gear, tools and packs. The other four flags are required;
 //! `--help` prints the usage and exits 0, an unknown or malformed flag prints
 //! the usage to stderr and exits 2, a successful conversion prints the
 //! per-kind counts and exits 0, and an import or write failure prints the
@@ -28,13 +30,16 @@ use localtt_core::types::Namespace;
 /// The usage block printed for `--help` and for malformed invocations.
 const USAGE: &str = "\
 Usage: localtt-content-convert --input <dataset-dir> --output <data-root> \
---namespace <ns> --source-revision <rev>
+--namespace <ns> --source-revision <rev> [--gear <gear-dir>]
 
   --input <dataset-dir>      Open5e dataset directory (the pinned checkout's
                              data/WOTC_5e_SRD_v5.1)
   --output <data-root>       data root; <namespace>/ is (re)written under it
   --namespace <ns>           namespace to write, e.g. srd2014
   --source-revision <rev>    pinned upstream revision, recorded verbatim
+  --gear <gear-dir>          directory with Item.json and ItemSet.json of a
+                             later revision (data/v2/wizards-of-the-coast/
+                             srd-2014); adds gear, tools and packs
   --help                     print this usage
 ";
 
@@ -49,6 +54,8 @@ struct Args {
     namespace: String,
     /// Pinned source revision, recorded verbatim.
     source_revision: String,
+    /// Directory with the gear, when it is wanted.
+    gear: Option<PathBuf>,
 }
 
 /// Why the command line did not parse.
@@ -85,7 +92,10 @@ fn main() -> ExitCode {
 fn run(args: &Args) -> Result<(), String> {
     let namespace = Namespace::parse(&args.namespace)
         .map_err(|error| format!("invalid namespace {:?}: {error}", args.namespace))?;
-    let importer = Open5eImporter::new(namespace, args.source_revision.clone());
+    let mut importer = Open5eImporter::new(namespace, args.source_revision.clone());
+    if let Some(dir) = &args.gear {
+        importer = importer.with_gear(dir.clone());
+    }
     let snapshot = importer
         .import(&args.input)
         .map_err(|error| error.to_string())?;
@@ -102,13 +112,14 @@ fn run(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// Parses `--help` and the four required flags; every flag takes one value.
+/// Parses the flags; every flag but `--help` takes one value.
 fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, ParseError> {
     let mut args = args;
     let mut input = None;
     let mut output = None;
     let mut namespace = None;
     let mut source_revision = None;
+    let mut gear = None;
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--help" => return Err(ParseError::Help),
@@ -116,6 +127,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, ParseError> {
             "--output" => output = Some(PathBuf::from(value(&mut args, &flag)?)),
             "--namespace" => namespace = Some(value(&mut args, &flag)?),
             "--source-revision" => source_revision = Some(value(&mut args, &flag)?),
+            "--gear" => gear = Some(PathBuf::from(value(&mut args, &flag)?)),
             other => return Err(ParseError::Malformed(format!("unknown flag {other:?}"))),
         }
     }
@@ -124,6 +136,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, ParseError> {
         output: output.ok_or_else(|| missing("--output"))?,
         namespace: namespace.ok_or_else(|| missing("--namespace"))?,
         source_revision: source_revision.ok_or_else(|| missing("--source-revision"))?,
+        gear,
     })
 }
 
@@ -173,6 +186,16 @@ mod tests {
         assert_eq!(args.output, PathBuf::from("data"));
         assert_eq!(args.namespace, "srd2014");
         assert_eq!(args.source_revision, "rev-1");
+        assert_eq!(args.gear, None);
+    }
+
+    #[test]
+    fn gear_is_optional() {
+        let mut flags = vec!["--input", "a", "--output", "b", "--namespace", "c"];
+        flags.extend(["--source-revision", "d", "--gear", "gear"]);
+        let args = parse(&flags).expect("the flags parse");
+
+        assert_eq!(args.gear, Some(PathBuf::from("gear")));
     }
 
     #[test]

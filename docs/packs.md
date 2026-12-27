@@ -46,6 +46,8 @@ pack.home/
 | `weight`, `cost` | item | such as `"3 lb"` and `"15 gp"` |
 | `weapon` | item | `category` (`simple` or `martial`, for the proficiency), `damage`, `type`, `versatile`, `range`, `tags`, and `bonus`: what a +1 weapon adds to its own attack and damage |
 | `armor`, `shield` | item | `ac`, `max_dex`, `strength`, `stealth_disadvantage`; a shield's `ac` is its bonus |
+| `group` | item | what rules ask for that this item is one of, such as `"musical instrument"` or `"holy symbol"`; an ordinary weapon with a `category` needs none |
+| `contents` | item | what is in a pack, such as `["backpack", "10 torches", "any holy symbol"]` |
 | `unidentified` | item | the plain `name` and `text` to suggest while nobody knows the item |
 | `bonus` | item | one block per bonus: `to`, `add`, and `when` (see Conditions) |
 

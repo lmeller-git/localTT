@@ -35,6 +35,8 @@ use localtt_engine::content::{
     ContentKind,
     ContentSummary,
     FeatureData,
+    ItemFacts,
+    ItemSummary,
     MonsterAttack,
     MonsterData,
     Multiclass,
@@ -131,6 +133,11 @@ impl ReferenceSource for FixtureSource {
     }
 
     #[inline]
+    fn items(&self) -> Result<Vec<ItemSummary>, ContentFault> {
+        self.index.items()
+    }
+
+    #[inline]
     fn sources(&self) -> Vec<Provenance> {
         self.index.sources()
     }
@@ -169,6 +176,7 @@ fn entry(
         description: description.to_owned(),
         data,
         provenance: provenance(),
+        item: ItemFacts::default(),
         needs_review: false,
         review_notes: Vec::new(),
         ext: Ext::default(),
@@ -545,6 +553,7 @@ mod tests {
         ContentEntry,
         ContentFault,
         ContentKind,
+        ItemFacts,
         ReferenceSource,
         SearchQuery,
     };
@@ -564,6 +573,7 @@ mod tests {
             description: "A test spell.".to_owned(),
             data: ContentData::Text,
             provenance: provenance(),
+            item: ItemFacts::default(),
             needs_review: false,
             review_notes: Vec::new(),
             ext: Ext::default(),

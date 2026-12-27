@@ -30,6 +30,10 @@ use thiserror::Error;
 
 use crate::error::EngineError;
 
+mod supplies;
+
+pub use supplies::{ItemFacts, ItemSummary, Supply, item_named, item_words, singular};
+
 /// Closed set of reference kinds (the `<kind>` segment of a `RefId`).
 ///
 /// Declaration order is the fixed priority order used when a caller ranks
@@ -115,6 +119,9 @@ pub struct ContentEntry {
     pub description: String,
     /// Structured payload, typed per kind.
     pub data: ContentData,
+    /// What the source knows about an item beyond its data; empty for the other
+    /// kinds.
+    pub item: ItemFacts,
     /// Source and licensing of this entry.
     pub provenance: Provenance,
     /// Conversion fidelity: true when the importer had to guess.
@@ -593,6 +600,14 @@ pub trait ReferenceSource: Send + Sync {
     /// A source without spell data has none.
     #[inline]
     fn spells(&self) -> Result<Vec<SpellSummary>, ContentFault> {
+        Ok(Vec::new())
+    }
+
+    /// Every item, ordered by name.
+    ///
+    /// A source without item data has none.
+    #[inline]
+    fn items(&self) -> Result<Vec<ItemSummary>, ContentFault> {
         Ok(Vec::new())
     }
 
@@ -1096,6 +1111,7 @@ pub(crate) mod test_classes {
                 attribution: String::new(),
                 url: None,
             },
+            item: ItemFacts::default(),
             needs_review: false,
             review_notes: Vec::new(),
             ext: Ext::new(),
