@@ -29,7 +29,13 @@ use super::{
     one_upsert,
     stamp,
 };
-use crate::{content::materialize_content, error::EngineError, rules, state::WorkingSet};
+use crate::{
+    content::materialize_content,
+    error::EngineError,
+    level_up::{self, LevelUp},
+    rules,
+    state::WorkingSet,
+};
 
 /// The longest entity name, in characters after trimming.
 pub(crate) const MAX_ENTITY_NAME: usize = 200;
@@ -161,6 +167,22 @@ pub(super) fn edit_statblock_command(
         return Ok(Transition::empty());
     }
     let mut document = AnyEntity::from(statblock);
+    stamp(&mut document, env.now());
+    Ok(one_upsert(document, Vec::new()))
+}
+
+/// The `LevelUp` command: one more level with what the player chose for it.
+pub(super) fn level_up_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    choices: &LevelUp,
+    expected_rev: Option<u64>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    let statblock = load_statblock(state, entity, expected_rev)?;
+    let now = state.campaign().clock.now_s;
+    let (after, _) = level_up::apply(&statblock, choices, now, env)?;
+    let mut document = AnyEntity::from(after);
     stamp(&mut document, env.now());
     Ok(one_upsert(document, Vec::new()))
 }

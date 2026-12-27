@@ -1707,6 +1707,53 @@ async fn diagnostics_are_gated_and_report_actor_counters() {
 }
 
 #[tokio::test]
+async fn a_level_is_previewed_before_it_is_added() {
+    let fixture = fixture();
+    let path = format!("/api/v1/entities/{}/level-up", fixture.entity);
+    let sheet = format!("/api/v1/entities/{}", fixture.entity);
+    let choices = json!({
+        "class": { "type": "class", "class": "Fighter" },
+        "hit_die_roll": 4,
+    });
+
+    let (status, plan) = send(&fixture.router, auth_json(&path, choices.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{plan}");
+    assert_eq!(plan["total_level"], 1);
+    assert_eq!(plan["hit_points"]["maximum"], 36);
+    let (_, before) = send(&fixture.router, auth_request(Method::GET, &sheet)).await;
+    assert_eq!(before["body"]["hp"]["max"], 32, "a preview stores nothing");
+
+    let command = json!({
+        "type": "level_up",
+        "entity": fixture.entity,
+        "choices": choices,
+    });
+    let (status, body) = send(&fixture.router, auth_json("/api/v1/commands", command)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, after) = send(&fixture.router, auth_request(Method::GET, &sheet)).await;
+    assert_eq!(after["body"]["hp"]["max"], 36);
+    assert_eq!(after["body"]["levels"][0]["class"], "Fighter");
+
+    let refused = json!({
+        "class": { "type": "class", "class": "Fighter" },
+        "hit_die_roll": 40,
+    });
+    let (status, body) = send(&fixture.router, auth_json(&path, refused)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let mut player = auth_json(&path, choices);
+    player.headers_mut().insert(
+        AUTHORIZATION,
+        format!("Bearer {PLAYER_TOKEN}")
+            .parse()
+            .expect("a header value"),
+    );
+    let (status, _) = send(&fixture.router, player).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "the sheet is not shared");
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
 async fn the_admin_roster_lists_invites_and_is_dm_only() {
     // Arrange
     let fixture = fixture();
@@ -2108,6 +2155,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         Entities,
         EntityCheck,
         EntityDetail,
+        EntityLevelUp,
         EntitySheet,
         Feed,
         Health,
@@ -2160,6 +2208,11 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         ),
         (EntitySheet::METHOD, EntitySheet::path(fixture.entity), true),
         (EntityCheck::METHOD, EntityCheck::path(fixture.entity), true),
+        (
+            EntityLevelUp::METHOD,
+            EntityLevelUp::path(fixture.entity),
+            true,
+        ),
         (Commands::METHOD, Commands::ROUTE.to_owned(), true),
         (Feed::METHOD, Feed::path(None, 10), true),
         (

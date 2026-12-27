@@ -15,6 +15,7 @@ use crate::{
     authz::{self, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
     content::{ReferenceSource, materialize_content, weapon_named},
     error::EngineError,
+    level_up::{self, LevelUp, LevelUpPlan},
     rules::{self, DerivedSheet, RulesContext, SheetCheck, WrittenNumbers},
     state::WorkingSet,
 };
@@ -190,6 +191,52 @@ pub fn check_draft(
         content: &content,
     };
     Ok(rules::check(draft, written, &weapons, &context))
+}
+
+/// Says what one more level with these choices would change, without changing
+/// anything.
+///
+/// The access rules are those of [`derived_sheet`]. A subclass that only the DM
+/// may look up is not offered to a player.
+///
+/// # Errors
+///
+/// As [`derived_sheet`], and [`EngineError::Malformed`] for a creature, a level
+/// above 20 or a choice that no level can offer.
+#[inline]
+pub fn level_up_plan(
+    state: &dyn WorkingSet,
+    reference: &dyn ReferenceSource,
+    id: EntityId,
+    choices: &LevelUp,
+    viewer: PlayerId,
+) -> Result<LevelUpPlan, EngineError> {
+    let statblock = whole_statblock(state, id, viewer)?;
+    let now = state.campaign().clock.now_s;
+    let mut plan = level_up_draft(&statblock, choices, reference, now)?;
+    if !authz::dm(state.campaign(), viewer)
+        && let Some(offer) = &mut plan.offers.subclass
+    {
+        offer.known.retain(|known| !reference.is_dm_only(&known.id));
+    }
+    Ok(plan)
+}
+
+/// Says what one more level would change for a character that need not be in the
+/// campaign.
+///
+/// # Errors
+///
+/// [`EngineError::Malformed`] and [`EngineError::Content`] as
+/// [`level_up_plan`].
+#[inline]
+pub fn level_up_draft(
+    draft: &StatblockEntity,
+    choices: &LevelUp,
+    reference: &dyn ReferenceSource,
+    now: CampaignTime,
+) -> Result<LevelUpPlan, EngineError> {
+    level_up::plan(draft, choices, reference, now)
 }
 
 /// A statblock that `viewer` may read in full.

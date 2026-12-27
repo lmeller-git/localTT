@@ -89,6 +89,11 @@ pub(crate) fn apply_as(
             edit,
             expected_rev,
         } => editing::edit_statblock_command(state, *entity, edit, *expected_rev, env),
+        Command::LevelUp {
+            entity,
+            choices,
+            expected_rev,
+        } => editing::level_up_command(state, *entity, choices, *expected_rev, env),
         Command::SetOverride {
             entity,
             stat,

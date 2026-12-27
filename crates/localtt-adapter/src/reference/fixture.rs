@@ -113,6 +113,11 @@ impl ReferenceSource for FixtureSource {
     }
 
     #[inline]
+    fn subclasses(&self, class: &str) -> Result<Vec<ContentSummary>, ContentFault> {
+        self.index.subclasses(class)
+    }
+
+    #[inline]
     fn sources(&self) -> Vec<Provenance> {
         self.index.sources()
     }

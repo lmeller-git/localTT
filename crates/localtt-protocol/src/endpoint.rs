@@ -29,6 +29,8 @@ use crate::{
     FeedPageDto,
     HealthDto,
     InviteDto,
+    LevelUpDto,
+    LevelUpPlanDto,
     RosterAdminEntryDto,
     SheetCheckDto,
     SheetViewDto,
@@ -161,6 +163,11 @@ endpoint!(
     EntityCheck, Get, "/api/v1/entities/{id}/check", () => SheetCheckDto
 );
 endpoint!(
+    /// `POST /api/v1/entities/{id}/level-up`: what one more level with these
+    /// choices would change. Nothing is stored.
+    EntityLevelUp, Post, "/api/v1/entities/{id}/level-up", LevelUpDto => LevelUpPlanDto
+);
+endpoint!(
     /// `POST /api/v1/commands`: execute one command as the viewer.
     Commands, Post, "/api/v1/commands", CommandDto => CommandOutcomeDto
 );
@@ -279,6 +286,15 @@ impl EntityCheck {
     #[inline]
     pub fn path(id: EntityId) -> String {
         format!("/api/v1/entities/{id}/check")
+    }
+}
+
+impl EntityLevelUp {
+    /// The request path for the preview of one character's next level.
+    #[must_use]
+    #[inline]
+    pub fn path(id: EntityId) -> String {
+        format!("/api/v1/entities/{id}/level-up")
     }
 }
 

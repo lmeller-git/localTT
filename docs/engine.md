@@ -23,7 +23,9 @@ authority where this document and the implementation disagree.
   `EngineError` with identical variants and messages.
 - `authz/` - access predicates, entity/campaign views and feed visibility.
 - `import` - reads the fields of a filled-in sheet into a draft (section 6.1).
-- `services` - list/get/campaign/roster/sheet/check/feed reads over a `WorkingSet`.
+- `level_up` - one more level: the choices, the new sheet and the plan (section 4.7).
+- `services` - list/get/campaign/roster/sheet/check/level-up/feed reads over a
+  `WorkingSet`.
 - `content` - the engine-owned content model, the `ReferenceSource` port,
   `EmptyReference` and `materialize_content` (the content-resolution step
   of derivation, shared by the command handlers and the read services).
@@ -87,7 +89,7 @@ Clock, roster, handout and initiative-order commands are DM-only, except
 `SetInitiative`: the DM may add or update any statblock, while a player may only
 update a queued row whose statblock they already own. Its optional `hidden` is for the
 DM alone; without it a row keeps its state. Advancing the initiative
-queue selects the next participant who can act (section 4.7) without moving the clock; wrapping from the
+queue selects the next participant who can act (section 4.8) without moving the clock; wrapping from the
 last participant back to the first moves the clock by one round
 (`SECONDS_PER_ROUND`, 6 seconds), reusing the clock transition path so status
 expiry and dawn recharge run normally. Commands that mutate an
@@ -491,7 +493,32 @@ link. Feed entries are kept, and so is a `StatusSource.entity` that points at it
 
 An edit that changes nothing is an empty transition: no revision, no event.
 
-### 4.7 Life state
+### 4.7 Level-up
+
+`LevelUp` adds one level to a character with the choices in `level_up::LevelUp`, as one
+revision (`ENG-83`). `services::level_up_plan` takes the same choices, stores nothing and
+answers with what would change. Both run the same function, so the preview cannot promise
+something else than the command does.
+
+- The level goes to a class line, or to a class by name. A name that is on the sheet
+  already means that line. 20 levels are the end, in one class or together.
+- Hit points: the die (the average, rounded up, or a given roll; all of it at the first
+  level) plus the Constitution modifier, at least 1. A higher Constitution modifier also
+  counts for every earlier level. Current hit points rise with the maximum, except at 0.
+- Features and trackers follow the class lines as in `EditStatblock`. The first class
+  brings its saves. A second class adds its multiclassing proficiencies to the text boxes.
+- Choices: a subclass, up to two points on ability scores (not above 20), a feat, skills,
+  spells, and overrides to give up. Any level takes them; the plan says which ones this
+  level offers. A subclass that was skipped stays on offer.
+- Spells go into the block of the class, which starts with the ability of the class.
+- The plan lists what is still missing and the scores that multiclassing asks for, met or
+  not. Neither stops the command. Overridden numbers stay and are listed with what the
+  rules now give.
+
+`Malformed` is left for what cannot be meant: a creature, a line that is not on the sheet,
+a roll the die cannot show, a reference of another kind.
+
+### 4.8 Life state
 
 `LifeState::of(kind, hp, death_saves)` in core is derived and never stored, so the
 engine and the clients cannot disagree. Above 0 hit points a creature is `Up`. At 0
@@ -509,7 +536,7 @@ otherwise `Dying`; every other kind is `Dead`.
 - `AdvanceInitiative` passes over `Stable` and `Dead` participants. When nobody can
   act it moves on by one. `SetInitiativeTurn` still accepts anyone.
 
-### 4.8 Sharing
+### 4.9 Sharing
 
 `SetAcl` replaces a document's whole grant list, so sharing and withdrawing are the
 same command. Every grantee must be on the roster, as for `CreateEntity`; anyone
@@ -520,7 +547,7 @@ empty transition.
 A subscriber who gains access receives `EntityChanged`, and one who loses it
 `Forgotten`.
 
-### 4.9 Attached files
+### 4.10 Attached files
 
 `AttachFile` adds an uploaded file to a sheet, page or handout and `RemoveFile` takes
 one off. The engine sees id, name and size, never the bytes. A document has at most 50
@@ -661,6 +688,8 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 - `derived_sheet` requires full field visibility: a masked read is denied
   because derivation recomputes from hidden sections. It also refuses non-
   statblocks and materializes inventory references through the `ReferenceSource`.
+- `level_up_plan` has the access of `derived_sheet`. Subclasses that only the DM may look
+  up are not offered to a player.
 - `feed_after` is described in section 5.4.
 
 The read services take `&dyn WorkingSet`, not the store or the executor.

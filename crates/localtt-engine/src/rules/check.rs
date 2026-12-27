@@ -271,9 +271,9 @@ fn attacks(
 ) -> Vec<Finding> {
     let scores: BTreeMap<Ability, i32> = super::ABILITIES
         .into_iter()
-        .map(|ability| (ability, value(sheet, KnownStat::AbilityScore(ability))))
+        .map(|ability| (ability, stat_value(sheet, KnownStat::AbilityScore(ability))))
         .collect();
-    let proficiency = value(sheet, KnownStat::ProficiencyBonus);
+    let proficiency = stat_value(sheet, KnownStat::ProficiencyBonus);
     entity
         .body
         .attacks
@@ -294,7 +294,7 @@ fn attacks(
 }
 
 /// What the sheet counts with; 0 for a stat it does not derive.
-fn value(sheet: &DerivedSheet, stat: KnownStat) -> i32 {
+pub(crate) fn stat_value(sheet: &DerivedSheet, stat: KnownStat) -> i32 {
     let value = sheet.values.get(&StatKey::Known(stat));
     match value.map(|value| (&value.effective, value.computed)) {
         Some((Some(OverrideValue::Int(effective)), _)) => *effective,
@@ -304,7 +304,7 @@ fn value(sheet: &DerivedSheet, stat: KnownStat) -> i32 {
 }
 
 fn hit_points(written: i32, lines: &[Line<'_>], sheet: &DerivedSheet) -> Option<Finding> {
-    let constitution = value(sheet, KnownStat::AbilityModifier(Ability::Constitution));
+    let constitution = stat_value(sheet, KnownStat::AbilityModifier(Ability::Constitution));
     let level: i32 = lines.iter().map(|line| line.level).sum();
     let bonus = constitution.saturating_mul(level);
     let rolled: i32 = lines.iter().map(|line| line.hit_die * line.level).sum();
@@ -444,7 +444,11 @@ fn spells(entity: &StatblockEntity, lines: &[Line<'_>], sheet: &DerivedSheet) ->
 }
 
 /// How many spells a class that prepares them can have ready.
-fn prepared_spells(level: i32, casting: &ClassSpellcasting, sheet: &DerivedSheet) -> usize {
+pub(crate) fn prepared_spells(
+    level: i32,
+    casting: &ClassSpellcasting,
+    sheet: &DerivedSheet,
+) -> usize {
     let levels = match casting.progression {
         CasterProgression::Full | CasterProgression::Pact => level,
         CasterProgression::Half => level / 2,
@@ -454,7 +458,7 @@ fn prepared_spells(level: i32, casting: &ClassSpellcasting, sheet: &DerivedSheet
     if levels == 0 {
         return 0;
     }
-    let modifier = value(sheet, KnownStat::AbilityModifier(casting.ability));
+    let modifier = stat_value(sheet, KnownStat::AbilityModifier(casting.ability));
     usize::try_from(levels.saturating_add(modifier))
         .unwrap_or(0)
         .max(1)

@@ -54,6 +54,8 @@ use localtt_core::types::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::LevelUpDto;
+
 /// One line of a `transfer_items` command.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemMoveDto {
@@ -247,6 +249,16 @@ pub enum CommandDto {
         entity: EntityId,
         /// The new values; an absent field is left unchanged.
         edit: Box<StatblockEditDto>,
+        /// Optional compare-and-swap on the entity's revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_rev: Option<u64>,
+    },
+    /// Adds one level to a character, with the choices that come with it.
+    LevelUp {
+        /// The target character.
+        entity: EntityId,
+        /// What the player decided.
+        choices: Box<LevelUpDto>,
         /// Optional compare-and-swap on the entity's revision.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,

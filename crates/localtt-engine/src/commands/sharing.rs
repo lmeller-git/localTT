@@ -1,5 +1,5 @@
 //! Document sharing: the write path for access grants (see `docs/engine.md`
-//! section 4.8).
+//! section 4.9).
 
 use localtt_core::types::{AclEntry, AnyEntity, Campaign, EntityId};
 

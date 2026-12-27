@@ -428,6 +428,14 @@ pub trait ReferenceSource: Send + Sync {
     /// Ranked name autocomplete, deterministic order.
     fn autocomplete(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault>;
 
+    /// The subclasses of the class with this name, ordered by name.
+    ///
+    /// A source without subclass data has none.
+    #[inline]
+    fn subclasses(&self, _class: &str) -> Result<Vec<ContentSummary>, ContentFault> {
+        Ok(Vec::new())
+    }
+
     /// Sources (namespaces) currently loaded, in load order.
     fn sources(&self) -> Vec<Provenance>;
 }
@@ -606,6 +614,20 @@ pub(crate) mod test_classes {
                 .collect())
         }
 
+        fn subclasses(&self, class: &str) -> Result<Vec<ContentSummary>, ContentFault> {
+            let entries = entries().into_values();
+            Ok(entries
+                .filter(|entry| {
+                    matches!(&entry.data, ContentData::Subclass(data) if data.class == class)
+                })
+                .map(|entry| ContentSummary {
+                    id: entry.id,
+                    kind: entry.kind,
+                    name: entry.name,
+                })
+                .collect())
+        }
+
         fn sources(&self) -> Vec<Provenance> {
             Vec::new()
         }
@@ -678,6 +700,35 @@ pub(crate) mod test_classes {
             .collect()
     }
 
+    /// The fighter asks for one of two scores, the ranger for both of two.
+    fn multiclass(class: &str) -> Option<Multiclass> {
+        let needs = |any_of: &[Ability]| ScoreRequirement {
+            any_of: any_of.to_vec(),
+            minimum: 13,
+        };
+        let weapons = ["Simple weapons", "martial weapons"].map(str::to_owned);
+        match class {
+            "Fighter" => Some(Multiclass {
+                requires: vec![needs(&[Ability::Strength, Ability::Dexterity])],
+                armor: Vec::new(),
+                weapons: weapons.into(),
+                tools: Vec::new(),
+                skills: None,
+            }),
+            "Ranger" => Some(Multiclass {
+                requires: vec![needs(&[Ability::Dexterity]), needs(&[Ability::Wisdom])],
+                armor: vec!["Light armor".to_owned(), "shields".to_owned()],
+                weapons: weapons.into(),
+                tools: Vec::new(),
+                skills: Some(SkillChoice {
+                    choose: 1,
+                    from: Vec::new(),
+                }),
+            }),
+            _ => None,
+        }
+    }
+
     fn class(name: &str, hit_die: u8, progression: Option<CasterProgression>) -> ContentEntry {
         ContentEntry {
             id: RefId::parse(&format!("test:class/{}", name.to_lowercase()))
@@ -692,11 +743,19 @@ pub(crate) mod test_classes {
                 spellcasting: progression.map(|progression| ClassSpellcasting {
                     ability: Ability::Charisma,
                     progression,
-                    cantrips: Vec::new(),
-                    spells: Vec::new(),
+                    cantrips: if name == "Warlock" {
+                        vec![2, 2, 2, 3]
+                    } else {
+                        Vec::new()
+                    },
+                    spells: if name == "Warlock" {
+                        vec![2, 3, 4, 5]
+                    } else {
+                        Vec::new()
+                    },
                 }),
                 features: features(name),
-                multiclass: None,
+                multiclass: multiclass(name),
             }),
             provenance: Provenance {
                 namespace: Namespace::parse("test").expect("a literal namespace"),

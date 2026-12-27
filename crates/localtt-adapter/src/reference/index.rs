@@ -10,6 +10,7 @@ use std::{
 
 use localtt_core::types::{Namespace, RefId};
 use localtt_engine::content::{
+    ContentData,
     ContentEntry,
     ContentFault,
     ContentKind,
@@ -582,6 +583,28 @@ impl ReferenceSource for IndexedSources {
     #[inline]
     fn autocomplete(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
         self.rank(query, false)
+    }
+
+    #[inline]
+    fn subclasses(&self, class: &str) -> Result<Vec<ContentSummary>, ContentFault> {
+        let mut found = Vec::new();
+        for source in &self.sources {
+            let summaries = source.summaries.iter().filter(|summary| {
+                summary.kind == ContentKind::Subclass && !self.replaced.contains_key(&summary.id)
+            });
+            for summary in summaries {
+                if let Some(ContentEntry {
+                    data: ContentData::Subclass(data),
+                    ..
+                }) = source.reader.entry(&summary.id)?
+                    && data.class.trim().eq_ignore_ascii_case(class.trim())
+                {
+                    found.push(summary.clone());
+                }
+            }
+        }
+        found.sort_by(|left, right| (&left.name, &left.id).cmp(&(&right.name, &right.id)));
+        Ok(found)
     }
 
     #[inline]

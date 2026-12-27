@@ -16,6 +16,7 @@ mod weapons;
 use std::collections::BTreeMap;
 
 pub use check::{Count, Finding, SheetCheck, WrittenNumbers, check};
+pub(crate) use check::{prepared_spells, stat_value};
 pub(crate) use class_features::{fill_from_classes, follow_class_features};
 use localtt_core::types::{
     Abilities,
@@ -40,7 +41,7 @@ use localtt_core::types::{
     StatblockEntity,
     StatusId,
 };
-pub(crate) use tables::{SKILLS, follow_class_lines};
+pub(crate) use tables::{ClassLookup, SKILLS, class_name, follow_class_lines, highest_spell_level};
 pub(crate) use weapons::ability_label;
 pub use weapons::{DerivedAttack, WeaponAttackKind};
 
