@@ -202,6 +202,12 @@ pub const ENTITY_FILES_ROUTE: &str = "/api/v1/entities/{id}/files";
 /// viewers who may read the document.
 pub const ENTITY_FILE_ROUTE: &str = "/api/v1/entities/{id}/files/{file}";
 
+/// `POST /api/v1/import/sheet`: reads the filled-in character sheet (PDF) in the
+/// request body and answers with an [`ImportedSheetDto`](crate::ImportedSheetDto),
+/// or `null` for any other file. Nothing is stored. Not an [`Endpoint`], because
+/// the body is the file itself.
+pub const IMPORT_SHEET_ROUTE: &str = "/api/v1/import/sheet";
+
 /// The largest file that can be attached, in bytes.
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
 

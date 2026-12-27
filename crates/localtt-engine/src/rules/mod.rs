@@ -40,7 +40,8 @@ use localtt_core::types::{
     StatblockEntity,
     StatusId,
 };
-pub(crate) use tables::follow_class_lines;
+pub(crate) use tables::{SKILLS, follow_class_lines};
+pub(crate) use weapons::ability_label;
 pub use weapons::{DerivedAttack, WeaponAttackKind};
 
 use crate::{
@@ -169,7 +170,7 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
 
     // Skills.
     let mut skill_totals = BTreeMap::new();
-    for skill in tables::SKILLS {
+    for skill in SKILLS {
         let ability = tables::skill_ability(skill);
         let modifier = formula::ability_modifier(scores[&ability]);
         let mut base = vec![base_contribution(ContributionOp::Set, modifier)];
@@ -190,7 +191,7 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
     }
 
     // Passive scores: 10 plus the computed skill.
-    for skill in tables::SKILLS {
+    for skill in SKILLS {
         let base = vec![
             base_contribution(ContributionOp::Set, 10),
             base_contribution(ContributionOp::Add, skill_totals[&skill]),
@@ -674,7 +675,7 @@ fn group_members(group: StatGroup) -> Vec<StatKey> {
             .iter()
             .map(|ability| StatKey::Known(KnownStat::Save(*ability)))
             .collect(),
-        StatGroup::Check => tables::SKILLS
+        StatGroup::Check => SKILLS
             .iter()
             .map(|skill| StatKey::Known(KnownStat::Skill(*skill)))
             .collect(),

@@ -169,7 +169,7 @@ fn attack_key(kind: WeaponAttackKind) -> StatKey {
 }
 
 /// The display label of one ability.
-fn ability_label(ability: Ability) -> &'static str {
+pub(crate) fn ability_label(ability: Ability) -> &'static str {
     match ability {
         Ability::Strength => "Strength",
         Ability::Dexterity => "Dexterity",

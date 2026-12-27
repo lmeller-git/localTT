@@ -72,6 +72,7 @@ use crate::{
         ErrorResponse as ProtocolErrorResponse,
         FeedPageDto,
         HealthDto,
+        ImportedSheetDto,
         InviteDto,
         RosterAdminEntryDto,
         SheetCheckDto,
@@ -90,6 +91,7 @@ use crate::{
             EntitySheet,
             Feed,
             Health,
+            IMPORT_SHEET_ROUTE,
             MAX_FILE_BYTES,
             REFERENCE_FILE_ROUTE,
             ReferenceEntry,
@@ -190,6 +192,12 @@ fn api_router(state: ApiState) -> Router {
         .route(EntityDetail::ROUTE, get(entity).options(preflight))
         .route(EntitySheet::ROUTE, get(entity_sheet).options(preflight))
         .route(EntityCheck::ROUTE, get(entity_check).options(preflight))
+        .route(
+            IMPORT_SHEET_ROUTE,
+            post(import_sheet)
+                .options(preflight)
+                .layer(DefaultBodyLimit::max(MAX_FILE_BYTES)),
+        )
         .route(
             ENTITY_FILES_ROUTE,
             post(attach_file)
@@ -637,6 +645,23 @@ async fn attach_file(
         .await
         .map_err(ErrorResponse::from)?;
     Ok(Json(outcome.into()))
+}
+
+/// Reads the character sheet in the request body for the viewer.
+async fn import_sheet(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    request: Request,
+) -> Result<Json<Option<ImportedSheetDto>>, ErrorResponse> {
+    let bytes = Bytes::from_request(request, &state)
+        .await
+        .map_err(|rejection| body_rejection(rejection.status()))?;
+    let imported = state
+        .app
+        .read_sheet(viewer.id, bytes.into())
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(imported.map(Into::into)))
 }
 
 async fn attached_file(

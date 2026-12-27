@@ -22,6 +22,7 @@ authority where this document and the implementation disagree.
   `localtt_core::dice`; `dice::parse` and `dice::validate` map its `DiceError` onto
   `EngineError` with identical variants and messages.
 - `authz/` - access predicates, entity/campaign views and feed visibility.
+- `import` - reads the fields of a filled-in sheet into a draft (section 6.1).
 - `services` - list/get/campaign/roster/sheet/check/feed reads over a `WorkingSet`.
 - `content` - the engine-owned content model, the `ReferenceSource` port,
   `EmptyReference` and `materialize_content` (the content-resolution step
@@ -661,6 +662,26 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 - `feed_after` is described in section 5.4.
 
 The read services take `&dyn WorkingSet`, not the store or the executor.
+
+### 6.1 Reading a filled-in sheet
+
+`import::read_sheet` turns the form fields of the official 2014 sheet into a character
+that is not yet in the campaign (`ENG-81`). The adapter reads the fields out of the PDF
+(`pdf::form_fields`); any other form gives `None`.
+
+- A box is taken over where it can be read. Every filled box that is not, and every
+  missing essential, is in `unread`.
+- Score and modifier may be in either box; the larger number is the score. A lone number
+  up to 5, or one with a sign, is a modifier.
+- The class line is split into classes, subclasses and levels. The classes bring their
+  features; the feature boxes become one text entry each.
+- A ticked circle is a proficiency. On a sheet without any tick the bonuses tell. Twice
+  the proficiency bonus is expertise.
+- Calculated numbers go into `check_draft` (section 3.11), and the sheet uses the
+  calculated ones. Armor class is stored as an override and attacks as written lines.
+- Spent slots and hit dice become trackers with the calculated maximum.
+- Races, backgrounds, spells and items are linked by exact name. `5 javelins` is a count
+  only because a javelin is an item; long sentences in the equipment box go to the notes.
 
 ## 7. Deferred engine work
 

@@ -92,7 +92,7 @@ production, and the home of the end-to-end scenario suite.
   `clock`, `rules/`, `dice/`, `authz/`, `services`, `content`, `error`,
   `ports/`, and the feature-gated `testing`. The behaviour contract is in
   [`engine.md`](engine.md).
-- **adapter**: `store/` (SQLite, the `StoreBackup` capability, the
+- **adapter**: `pdf` (form fields of an uploaded sheet), `store/` (SQLite, the `StoreBackup` capability, the
   `ExportBundle` envelope and its decoder; `MemoryStore` under the `testing`
   feature), `load` (the one document pipeline: schema gate, migrations, parse),
   `reference/` (snapshot reader, index, aliases; `FixtureSource` under `testing`
@@ -314,6 +314,7 @@ auth failures and unknown API paths.
 | `GET /api/v1/entities/{id}/check` | `SheetCheckDto`: how a character compares with the rules; the access of the derived sheet |
 | `POST /api/v1/entities/{id}/files?name=` | attaches the body as a file, up to 20 MB; the document must be writable, which is checked before the body is read; returns `CommandOutcomeDto` |
 | `GET /api/v1/entities/{id}/files/{file}` | the bytes of an attached file, for viewers who may read the document's notes; pictures inline, the rest as a download |
+| `POST /api/v1/import/sheet` | reads the filled-in 2014 character sheet (PDF, up to 20 MB) in the body; answers `ImportedSheetDto`, or `null` for another file; stores nothing |
 | `POST /api/v1/commands` | tagged `CommandDto`; returns `CommandOutcomeDto` |
 | `GET /api/v1/feed?after=&limit=` | `FeedPageDto` with `trimmed_before`; default limit 100, capped at 500 |
 | `GET /api/v1/reference/search?q=&kind=&limit=` | content summaries; comma-separated kinds, default limit 20, capped at 100 |

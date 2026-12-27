@@ -15,6 +15,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{
         HeaderMap,
+        HeaderValue,
         Method,
         Request,
         StatusCode,
@@ -39,6 +40,7 @@ use axum::{
 };
 use futures_util::StreamExt;
 use localtt_adapter::{
+    pdf::sample::character_sheet,
     reference::{FixtureSource, IndexedSources},
     rng::ChaChaRng,
     store::{FileStore, MemoryStore, StoreBackup},
@@ -101,7 +103,7 @@ use crate::{
     compose::ServerEnv,
     identity::{VerifiedSnapshot, hash_token},
     net::LanAccess,
-    protocol::endpoint::MAX_FILE_BYTES,
+    protocol::endpoint::{IMPORT_SHEET_ROUTE, MAX_FILE_BYTES},
 };
 
 const TOKEN: &str = "test-token-0123456789abcdef";
@@ -713,6 +715,74 @@ async fn a_player_cannot_name_a_file_of_another_document() {
     let (status, body) = send(&fixture.router, auth_json("/api/v1/commands", attach)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["code"], "unsupported_command");
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+fn import(token: &str, body: Vec<u8>) -> Request<Body> {
+    let mut request = player_request(Method::POST, IMPORT_SHEET_ROUTE, token);
+    *request.body_mut() = Body::from(body);
+    request
+}
+
+#[tokio::test]
+async fn a_filled_in_sheet_is_read_but_not_stored() {
+    // Arrange
+    let fixture = fixture();
+    let pdf = character_sheet(
+        &[
+            ("CharacterName", "Brakka"),
+            ("ClassLevel", "Fighter 3"),
+            ("HPMax", "30"),
+        ],
+        &[],
+    );
+    let entities = || {
+        send(
+            &fixture.router,
+            auth_request(Method::GET, "/api/v1/entities"),
+        )
+    };
+    let (_, before) = entities().await;
+
+    // Act
+    let (status, body) = send(&fixture.router, import(PLAYER_TOKEN, pdf)).await;
+
+    // Assert
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["sheet"]["name"], "Brakka");
+    assert_eq!(body["sheet"]["owner"], json!(fixture.owner));
+    assert_eq!(entities().await.1, before);
+
+    let mut draft = body["sheet"].clone();
+    draft["kind"] = json!("pc");
+    let command = json!({"type": "create_entity", "entity": draft});
+    let mut request = player_request(Method::POST, "/api/v1/commands", PLAYER_TOKEN);
+    request
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    *request.body_mut() = Body::from(command.to_string());
+    let (status, body) = send(&fixture.router, request).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the draft is a valid entity: {body}"
+    );
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn only_members_read_sheets_and_another_file_is_none() {
+    let fixture = fixture();
+
+    let (status, _) = send(&fixture.router, import("wrong", Vec::new())).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    for file in [b"not a PDF".to_vec(), Vec::new()] {
+        let answer = send(&fixture.router, import(TOKEN, file)).await;
+        assert_eq!(answer, (StatusCode::OK, Value::Null));
+    }
+    let too_large = vec![b'x'; MAX_FILE_BYTES + 1];
+    let (status, _) = send(&fixture.router, import(TOKEN, too_large)).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     fixture.app.shutdown().await.expect("the actor stops");
 }
 

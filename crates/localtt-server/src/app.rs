@@ -15,7 +15,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use localtt_adapter::store::{FileFault, FileStore, StoreBackup};
+use localtt_adapter::{
+    pdf::form_fields,
+    store::{FileFault, FileStore, StoreBackup},
+};
 use localtt_core::types::{
     AttachedFile,
     EntityId,
@@ -48,6 +51,7 @@ use localtt_engine::{
         SearchQuery,
     },
     executor::{Executed, Executor},
+    import::{ImportedSheet, read_sheet},
     ports::store::{CampaignSnapshot, CampaignStore},
     rules::SheetCheck,
     services::{self, SheetView},
@@ -444,6 +448,35 @@ impl AppHandle {
         .await
         .map_err(|_| AppError::ContentTask)?
         .map_err(AppError::Content)
+    }
+
+    /// Reads a filled-in character sheet for `owner`; `None` when `pdf` is not
+    /// one. Nothing is stored.
+    ///
+    /// # Errors
+    ///
+    /// Propagates content faults; [`AppError::ContentTask`] when the blocking
+    /// read cannot join.
+    #[inline]
+    pub async fn read_sheet(
+        &self,
+        owner: PlayerId,
+        pdf: Vec<u8>,
+    ) -> Result<Option<ImportedSheet>, AppError> {
+        let content = Arc::clone(&self.inner.content);
+        tokio::task::spawn_blocking(move || {
+            let fields = match form_fields(&pdf) {
+                Ok(fields) => fields,
+                Err(fault) => {
+                    tracing::debug!(%fault, "an uploaded sheet cannot be read");
+                    return Ok(None);
+                }
+            };
+            read_sheet(fields, owner, content.as_ref())
+        })
+        .await
+        .map_err(|_| AppError::ContentTask)?
+        .map_err(AppError::Engine)
     }
 
     /// Resolves one reference entry by id without entering the actor queue.

@@ -71,11 +71,13 @@ pub use self::{
         DerivedSheetDto,
         DerivedValueDto,
         FindingDto,
+        ImportedSheetDto,
         PactSlotsDto,
         RollHintDto,
         SheetCheckDto,
         SheetViewDto,
         SlotMaximaDto,
+        UnreadDto,
         WeaponAttackKindDto,
     },
     view::{
