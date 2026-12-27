@@ -19,7 +19,13 @@ use localtt_core::types::{
     ShieldProperties,
     WeaponTag,
 };
-use localtt_engine::content::{ContentData, ContentEntry, ReferenceSource, SearchQuery};
+use localtt_engine::content::{
+    ClassFeatureKind,
+    ContentData,
+    ContentEntry,
+    ReferenceSource,
+    SearchQuery,
+};
 use tempfile::TempDir;
 
 const SRD_RING: &str = "srd2014:item/ring-of-protection";
@@ -107,10 +113,30 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
     };
     assert_eq!(class.hit_die, 10);
     assert_eq!(class.saves, [Ability::Dexterity, Ability::Charisma]);
+    let skills = class.skills.expect("it chooses skills");
+    assert_eq!((skills.choose, skills.from.len()), (2, 4));
+    let features: Vec<_> = class
+        .features
+        .iter()
+        .map(|feature| (feature.level, feature.name.as_str(), feature.kind))
+        .collect();
     assert_eq!(
-        class.spellcasting.expect("it casts").progression,
-        CasterProgression::Half
+        features,
+        [
+            (1, "Quick Draw", ClassFeatureKind::Feature),
+            (2, "Trick Shot", ClassFeatureKind::Feature),
+            (
+                4,
+                "Ability Score Improvement",
+                ClassFeatureKind::AbilityScores
+            ),
+        ]
     );
+    let casting = class.spellcasting.expect("it casts");
+    assert!(casting.cantrips.is_empty());
+    assert_eq!(casting.spells[..5], [0, 2, 3, 3, 4]);
+    assert_eq!(casting.spells.len(), 20);
+    assert_eq!(casting.progression, CasterProgression::Half);
 
     let extra = get(&source, SRD_RING).expect("the ring").ext;
     let look = extra
@@ -332,6 +358,10 @@ fn files_outside_the_known_folders_and_without_facts_are_reported() {
             "+++\nname = \"Bard\"\nhit_die = \"d7\"\n+++\n",
         ),
         (
+            "pack.home/classes/scout.md",
+            "+++\nname = \"Scout\"\nhit_die = \"d8\"\nfeatures = { 21 = [\"Late\"] }\n+++\n",
+        ),
+        (
             "pack.home/classes/monk.md",
             "+++\nname = \"Monk\"\nsaves = [\"str\"]\n+++\n",
         ),
@@ -348,6 +378,7 @@ fn files_outside_the_known_folders_and_without_facts_are_reported() {
         [
             "bard.md",
             "monk.md",
+            "scout.md",
             "Big Ring.md",
             "open.md",
             "plain.md",

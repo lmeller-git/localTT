@@ -18,6 +18,7 @@
 pub mod import;
 
 mod aliases;
+mod class_table;
 mod files;
 #[cfg(feature = "testing")]
 mod fixture;

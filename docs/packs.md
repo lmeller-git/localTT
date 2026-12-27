@@ -31,7 +31,9 @@ pack.home/
 | `dm_only` | all | `true` hides the entry from players' searches |
 | `hit_die` | class | such as `"d10"` |
 | `saves` | class | two of `str dex con int wis cha` |
-| `spellcasting` | class | `ability`, and `slots`: `full`, `half`, `third` or `pact` |
+| `skills` | class | how many to `choose`, and `from` which; without `from` any skill |
+| `spellcasting` | class | `ability`, and `slots`: `full`, `half`, `third` or `pact`; `cantrips` and `spells` say how many are known from a level on, such as `{ 1 = 2, 4 = 3 }` |
+| `features` | class | what each level brings (see Class features) |
 | `kind` | item | `weapon armor shield wondrous gear other` |
 | `attunement` | item | `true` when it needs attunement |
 | `weight`, `cost` | item | such as `"3 lb"` and `"15 gp"` |
@@ -42,6 +44,23 @@ pack.home/
 
 `to` takes the names the engine uses: `ac`, `save`, `save.wis`, `check`, `skill.stealth`,
 `attack`, `attack.ranged`, `spell.dc`, `initiative`, `speed` and so on.
+
+## Class features
+
+```toml
+[features]
+1 = ["Quick Draw"]
+2 = ["Trick Shot", "Gun Order"]
+4 = ["Ability Score Improvement"]
+7 = ["Gun Order feature"]
+9 = ["Quick Draw (two targets)"]
+```
+
+- A feature goes onto the sheet when a character reaches its level. Give its text a heading
+  with the same name, such as `### Quick Draw`, and it opens from the sheet.
+- Three kinds of names are not put on the sheet: `Ability Score Improvement`, a choice of
+  subclass (`Gun Order`, because a later row says `Gun Order feature`), and a name that was
+  there before, which stands for the same feature getting better.
 
 ## Conditions
 

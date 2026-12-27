@@ -23,18 +23,21 @@ use localtt_core::types::{
     Namespace,
     RefId,
     ShieldProperties,
+    Skill,
     WeaponProperties,
     WeaponTag,
 };
 use localtt_engine::{
     content::{
         ClassData,
+        ClassFeature,
         ClassSpellcasting,
         ContentData,
         ContentEntry,
         ContentKind,
         MonsterData,
         Provenance,
+        SkillChoice,
         SpellData,
     },
     dice,
@@ -42,6 +45,7 @@ use localtt_engine::{
 use serde_json::Value;
 
 use crate::reference::{
+    class_table::class_features,
     import::{ImportError, ImportReport, Importer},
     measures::{cost, digits, weight_oz},
     snapshot::SourceSnapshot,
@@ -721,6 +725,9 @@ fn weapon_damage(record: &Value, notes: &mut Vec<String>) -> Option<DiceExpr> {
     }
 }
 
+/// The most words in a skill's name: Sleight of Hand.
+const LONGEST_SKILL: usize = 3;
+
 /// The parts of a class the rules compute with; `None` with a note when the hit
 /// die is missing or unreadable.
 fn class_data(features: &Value, notes: &mut Vec<String>) -> Option<ClassData> {
@@ -736,8 +743,89 @@ fn class_data(features: &Value, notes: &mut Vec<String>) -> Option<ClassData> {
     Some(ClassData {
         hit_die,
         saves: class_saves(features, notes),
+        skills: class_skills(features, notes),
         spellcasting: class_spellcasting(features, notes),
+        features: class_table_features(features),
     })
+}
+
+/// The skills a new character may choose from, written as `Choose two from
+/// Arcana, History, and Religion` or `Choose any three`.
+fn class_skills(features: &Value, notes: &mut Vec<String>) -> Option<SkillChoice> {
+    let raw = optional_text(features, "prof-skills").filter(|raw| !raw.trim().is_empty())?;
+    // One record splits "Animal Handling" with a comma, so commas mean nothing.
+    let lower = raw.to_lowercase().replace(',', " ");
+    let (head, list) = lower.split_once(" from ").unwrap_or((&lower, ""));
+    let count = head.split_whitespace().find_map(|word| match word {
+        "one" => Some(1),
+        "two" => Some(2),
+        "three" => Some(3),
+        "four" => Some(4),
+        _ => None,
+    });
+    let Some(choose) = count else {
+        notes.push(format!("prof-skills {raw:?} has no count"));
+        return None;
+    };
+    let words: Vec<&str> = list
+        .split_whitespace()
+        .filter(|word| *word != "and")
+        .collect();
+    let mut from = Vec::new();
+    let mut rest = words.as_slice();
+    while !rest.is_empty() {
+        let named = (1..=rest.len().min(LONGEST_SKILL)).find_map(|length| {
+            let name = Value::String(rest[..length].join("_"));
+            Some((serde_json::from_value::<Skill>(name).ok()?, length))
+        });
+        if let Some((skill, length)) = named {
+            from.push(skill);
+            rest = &rest[length..];
+        } else {
+            notes.push(format!(
+                "prof-skills names {:?}, which is no skill",
+                rest[0]
+            ));
+            rest = &rest[1..];
+        }
+    }
+    Some(SkillChoice { choose, from })
+}
+
+/// One column of a class table, from the first level on.
+fn table_column<'a>(table: &'a str, name: &str) -> Option<Vec<&'a str>> {
+    let index = table
+        .lines()
+        .next()?
+        .split('|')
+        .position(|column| column.trim() == name)?;
+    // The second line only draws the table.
+    let cells = table
+        .lines()
+        .skip(2)
+        .map(|row| row.split('|').nth(index).unwrap_or_default().trim());
+    Some(cells.collect())
+}
+
+/// How many spells each level knows by a column of the class table; empty
+/// without that column. A dash is none.
+fn known_column(table: &str, name: &str) -> Vec<u8> {
+    table_column(table, name)
+        .unwrap_or_default()
+        .iter()
+        .map(|cell| cell.parse().unwrap_or(0))
+        .collect()
+}
+
+/// What each level brings, from the class table.
+fn class_table_features(features: &Value) -> Vec<ClassFeature> {
+    let table = optional_text(features, "table").unwrap_or_default();
+    let text = optional_text(features, "desc").unwrap_or_default();
+    let rows = table_column(&table, "Features").unwrap_or_default();
+    let rows = (1..=u8::MAX)
+        .zip(rows)
+        .flat_map(|(level, cell)| cell.split(',').map(move |name| (level, name)));
+    class_features(rows, &text)
 }
 
 /// The class's saving throw proficiencies; unknown names are dropped with a
@@ -772,9 +860,18 @@ fn class_spellcasting(features: &Value, notes: &mut Vec<String>) -> Option<Class
         notes.push("the class table has no known spell slot progression".to_owned());
         return None;
     };
+    let mut cantrips = known_column(&table, "Cantrips Known");
+    let mut spells = known_column(&table, "Spells Known");
+    // The bard's two columns are swapped at the source. No class ends up with
+    // more cantrips than spells.
+    if !spells.is_empty() && cantrips.last() > spells.last() {
+        std::mem::swap(&mut cantrips, &mut spells);
+    }
     Some(ClassSpellcasting {
         ability,
         progression,
+        cantrips,
+        spells,
     })
 }
 
@@ -1248,11 +1345,19 @@ mod tests {
         Namespace,
         RefId,
         ShieldProperties,
+        Skill,
         WeaponProperties,
         WeaponTag,
     };
     use localtt_engine::{
-        content::{ClassSpellcasting, ContentData, ContentEntry, ContentKind, SpellData},
+        content::{
+            ClassSpellcasting,
+            ContentData,
+            ContentEntry,
+            ContentKind,
+            SkillChoice,
+            SpellData,
+        },
         dice,
     };
     use serde_json::{Value, json};
@@ -1263,6 +1368,7 @@ mod tests {
         armor_dex_cap,
         armor_stealth,
         class_data,
+        class_skills,
         damage_type,
         level_label,
         optional_i32,
@@ -2005,10 +2111,58 @@ mod tests {
                 progression.map(|progression| ClassSpellcasting {
                     ability: Ability::Wisdom,
                     progression,
+                    cantrips: Vec::new(),
+                    spells: Vec::new(),
                 })
             );
         }
         assert!(notes.is_empty(), "{notes:?}");
+    }
+
+    #[test]
+    fn a_class_table_gives_skills_features_and_known_spells() {
+        let mut notes = Vec::new();
+        let class = class_data(
+            &json!({
+                "hit-dice": "1d8",
+                "prof-skills": "Choose two skills from Animal, Handling, Sleight of Hand, and Stealth",
+                "spellcasting-ability": "Charisma",
+                "desc": "### Song of Rest\n\nA soothing song.",
+                "table": "| Level | Features | Spells Known | Cantrips Known | 9th |\n\
+                          |---|---|---|---|---|\n\
+                          | 1st | Song of Rest (d6), Expertise | 2 | 4 | - |\n\
+                          | 2nd | - | 2 | 5 | - |",
+            }),
+            &mut notes,
+        )
+        .expect("the hit die reads");
+
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(
+            class.skills,
+            Some(SkillChoice {
+                choose: 2,
+                from: vec![Skill::AnimalHandling, Skill::SleightOfHand, Skill::Stealth],
+            })
+        );
+        let names: Vec<_> = class.features.iter().map(|feature| &feature.name).collect();
+        assert_eq!(names, ["Song of Rest", "Expertise"]);
+        let casting = class.spellcasting.expect("a caster");
+        assert_eq!(casting.cantrips, [2, 2], "the source swaps the columns");
+        assert_eq!(casting.spells, [4, 5]);
+
+        let any = class_skills(&json!({"prof-skills": "Choose any three"}), &mut notes);
+        assert_eq!(
+            any,
+            Some(SkillChoice {
+                choose: 3,
+                from: Vec::new(),
+            })
+        );
+        assert!(
+            class_skills(&json!({"prof-skills": "Choose some from Luck"}), &mut notes).is_none()
+        );
+        assert_eq!(notes.len(), 1);
     }
 
     #[test]

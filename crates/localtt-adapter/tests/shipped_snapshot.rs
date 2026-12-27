@@ -30,7 +30,7 @@ use localtt_core::{
     },
 };
 use localtt_engine::{
-    content::{ContentData, ReferenceSource},
+    content::{ClassData, ClassFeatureKind, ContentData, ReferenceSource},
     rules::{PactSlots, RulesContext, derive},
 };
 
@@ -209,5 +209,105 @@ fn every_shipped_class_derives_the_slots_its_table_prints() {
                 BTreeMap::from([(hit_die, i32::try_from(level).expect("a small level"))])
             );
         }
+    }
+}
+
+/// The twelve SRD classes by name, with the text that describes them.
+fn classes(source: &IndexedSources) -> Vec<(String, String, ClassData)> {
+    [
+        "barbarian",
+        "bard",
+        "cleric",
+        "druid",
+        "fighter",
+        "monk",
+        "paladin",
+        "ranger",
+        "rogue",
+        "sorcerer",
+        "warlock",
+        "wizard",
+    ]
+    .into_iter()
+    .map(|slug| {
+        let id = RefId::parse(&format!("srd2014:class/{slug}")).expect("a literal reference");
+        let entry = source.get(&id).expect("a lookup").expect("the class ships");
+        let ContentData::Class(data) = entry.data else {
+            panic!("{slug} carries a class payload");
+        };
+        (entry.name, entry.description, data)
+    })
+    .collect()
+}
+
+#[test]
+fn every_shipped_class_feature_has_its_text() {
+    for (class, text, data) in classes(&shipped()) {
+        let features = || {
+            data.features
+                .iter()
+                .filter(|feature| feature.kind == ClassFeatureKind::Feature)
+        };
+        assert!(features().any(|feature| feature.level == 1), "{class}");
+        for feature in features() {
+            let heading = format!("### {}", feature.name);
+            assert!(
+                text.lines().any(|line| line.trim_end() == heading),
+                "{class}: no text for {feature:?}"
+            );
+        }
+        let choices = |kind| {
+            data.features
+                .iter()
+                .filter(move |feature| feature.kind == kind)
+                .count()
+        };
+        assert!(choices(ClassFeatureKind::AbilityScores) >= 5, "{class}");
+        assert!(choices(ClassFeatureKind::Subclass) >= 3, "{class}");
+        assert!(
+            data.features.is_sorted_by_key(|feature| feature.level),
+            "{class}"
+        );
+    }
+}
+
+#[test]
+fn every_shipped_class_has_its_skill_choice_and_known_spells() {
+    for (class, _, data) in classes(&shipped()) {
+        let (choose, from) = match class.as_str() {
+            "Bard" => (3, 0),
+            "Druid" => (2, 8),
+            "Fighter" | "Ranger" => (if class == "Ranger" { 3 } else { 2 }, 8),
+            "Rogue" => (4, 11),
+            "Warlock" => (2, 7),
+            "Cleric" => (2, 5),
+            _ => (2, 6),
+        };
+        let skills = data.skills.expect("every class chooses skills");
+        assert_eq!(
+            (skills.choose, skills.from.len()),
+            (choose, from),
+            "{class}: {skills:?}"
+        );
+
+        // Levels 1 and 20; `None` where the class has no such column.
+        let ends = |counts: &[u8]| {
+            assert!(counts.is_empty() || counts.len() == 20, "{class}");
+            Some((*counts.first()?, *counts.last()?))
+        };
+        let known = data
+            .spellcasting
+            .map(|casting| (ends(&casting.cantrips), ends(&casting.spells)));
+        let expected = match class.as_str() {
+            "Bard" => Some((Some((2, 4)), Some((4, 22)))),
+            "Cleric" | "Wizard" => Some((Some((3, 5)), None)),
+            "Druid" => Some((Some((2, 4)), None)),
+            "Paladin" => Some((None, None)),
+            "Ranger" => Some((None, Some((0, 11)))),
+            "Sorcerer" => Some((Some((4, 6)), Some((2, 15)))),
+            "Warlock" => Some((Some((2, 4)), Some((2, 15)))),
+            _ => None,
+        };
+        assert_eq!(known, expected, "{class}");
     }
 }

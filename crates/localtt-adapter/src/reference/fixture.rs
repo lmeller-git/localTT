@@ -26,6 +26,8 @@ use localtt_core::types::{
 };
 use localtt_engine::content::{
     ClassData,
+    ClassFeature,
+    ClassFeatureKind,
     ClassSpellcasting,
     ContentData,
     ContentEntry,
@@ -108,6 +110,17 @@ impl ReferenceSource for FixtureSource {
     fn sources(&self) -> Vec<Provenance> {
         self.index.sources()
     }
+}
+
+/// Class features by the level that brings them.
+fn features(rows: &[(u8, &str)]) -> Vec<ClassFeature> {
+    rows.iter()
+        .map(|&(level, name)| ClassFeature {
+            level,
+            name: name.to_owned(),
+            kind: ClassFeatureKind::Feature,
+        })
+        .collect()
 }
 
 /// The fixture's pinned provenance.
@@ -310,25 +323,36 @@ fn catalog_entries() -> Vec<ContentEntry> {
             ContentKind::Class,
             "fighter",
             "Fighter",
-            "A master of martial combat.",
+            "A master of martial combat.\n\n\
+             ### Second Wind\n\nYou can regain hit points as a bonus action.\n\n\
+             ### Action Surge\n\nOn your turn, you can take one additional action.\n\n\
+             ### Extra Attack\n\nYou can attack twice.",
             ContentData::Class(ClassData {
                 hit_die: 10,
                 saves: vec![Ability::Strength, Ability::Constitution],
+                skills: None,
                 spellcasting: None,
+                features: features(&[(1, "Second Wind"), (2, "Action Surge"), (5, "Extra Attack")]),
             }),
         ),
         entry(
             ContentKind::Class,
             "wizard",
             "Wizard",
-            "A scholar of arcane magic.",
+            "A scholar of arcane magic.\n\n\
+             ### Spellcasting\n\nYou cast wizard spells from a spellbook.\n\n\
+             ### Arcane Recovery\n\nYou regain some spell slots on a short rest.",
             ContentData::Class(ClassData {
                 hit_die: 6,
                 saves: vec![Ability::Intelligence, Ability::Wisdom],
+                skills: None,
                 spellcasting: Some(ClassSpellcasting {
                     ability: Ability::Intelligence,
                     progression: CasterProgression::Full,
+                    cantrips: Vec::new(),
+                    spells: Vec::new(),
                 }),
+                features: features(&[(1, "Spellcasting"), (1, "Arcane Recovery")]),
             }),
         ),
         entry(

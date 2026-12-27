@@ -414,7 +414,8 @@ it.
   Strength requirement. A damage value of `"1"` becomes a constant one, `"0"`
   becomes no damage, and a malformed or unknown shape keeps a review note rather
   than failing the import.
-- Classes map into `ClassData`: hit die, saves, and the spellcasting ability with its
+- Classes map into `ClassData`: hit die, saves, the skill choice, what each level brings,
+  how many cantrips and spells are known, and the spellcasting ability with its
   slot progression, read from the class table's columns (`CONTENT-17`).
 - Sources are immutable per process; swapping or re-pinning data requires a
   restart. Direct async REST backends and remote search are deferred; the local

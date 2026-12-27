@@ -1427,6 +1427,16 @@ Design and rationale: the approved content design; the as-built pipeline is in
   which overwrite without counting as damage or healing: a correction must not trigger a
   concentration save. Race and background link to the reference as classes do.
   -- Accepted (2026-12-27).
+- **ENG-79: class features follow the class lines.** --
+  A class entry says what each level brings, so a new sheet starts with its features and a
+  new level adds its own. An entry on the sheet refers to the class and has no text of its
+  own; the browser shows the part of the class description under the feature's name. That
+  keeps sheets small and picks up corrections in a pack. Choices are left to the person:
+  subclass features and ability score increases stay in the data for a later level-up
+  screen. Saves are filled only on a new sheet, because a class changed later may be a
+  second one, which grants none. The converter reads all of this from the Open5e class
+  table and corrects the bard, whose columns for cantrips and spells are swapped there.
+  Amends CONTENT-17. -- Accepted (2026-12-27).
 - **ENG-78: a file belongs to one document and has its access (schema `1.9`).** --
   A shared library of files would need its own sharing rules, and a DM would have to
   remember them. Whoever reads the document's notes opens its files; whoever writes the

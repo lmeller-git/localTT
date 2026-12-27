@@ -135,7 +135,7 @@ pub(super) fn class_tables(
             *dice = dice.saturating_add(line.level);
         }
         let from_class = found
-            .and_then(|(_, class)| class.spellcasting)
+            .and_then(|(_, class)| class.spellcasting.as_ref())
             .map(|spellcasting| spellcasting.progression);
         if let Some(progression) = line.caster.or(from_class) {
             let class = found.map_or_else(
@@ -155,7 +155,7 @@ pub(super) fn class_tables(
 
 /// The class data a class line stands for: a reference by id, a typed name by
 /// the entry's name, ignoring case. Otherwise the warning to raise.
-fn class_data<'a>(
+pub(super) fn class_data<'a>(
     class: &RefOrText,
     content: &'a BTreeMap<RefId, ContentEntry>,
 ) -> Result<(&'a RefId, &'a ClassData), (WarningCode, String)> {

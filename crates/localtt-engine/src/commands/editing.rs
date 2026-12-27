@@ -8,6 +8,7 @@ use localtt_core::types::{
     AnyEntity,
     DeathSaves,
     EntityId,
+    FeatureEntryId,
     HandoutContent,
     KnownStat,
     OverrideValue,
@@ -148,6 +149,13 @@ pub(super) fn edit_statblock_command(
         let content_before = materialize_content(&before, env.reference())?;
         let content_after = materialize_content(&statblock, env.reference())?;
         rules::follow_class_lines(&before, &content_before, &mut statblock, &content_after);
+        rules::follow_class_features(
+            &before.body.levels,
+            &content_before,
+            &mut statblock.body,
+            &content_after,
+            &mut || FeatureEntryId::from_uuid(env.new_uuid()),
+        );
     }
     if statblock.body == before.body {
         return Ok(Transition::empty());

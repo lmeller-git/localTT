@@ -2,7 +2,17 @@
 name = "Gunslinger"
 hit_die = "d10"
 saves = ["dex", "cha"]
-spellcasting = { ability = "wis", slots = "half" }
+skills = { choose = 2, from = ["acrobatics", "perception", "sleight_of_hand", "stealth"] }
+
+[spellcasting]
+ability = "wis"
+slots = "half"
+spells = { 2 = 2, 3 = 3, 5 = 4 }
+
+[features]
+1 = ["Quick Draw"]
+2 = ["Trick Shot"]
+4 = ["Ability Score Improvement"]
 +++
 
 A wandering sharpshooter who works small magics into powder and lead.

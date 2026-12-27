@@ -42,6 +42,8 @@ pub use self::{
     },
     content::{
         ClassDataDto,
+        ClassFeatureDto,
+        ClassFeatureKindDto,
         ClassSpellcastingDto,
         ContentDataDto,
         ContentEntryDto,
@@ -49,6 +51,7 @@ pub use self::{
         ContentSummaryDto,
         FeatureDataDto,
         MonsterDataDto,
+        SkillChoiceDto,
         SourceInfoDto,
         SpellDataDto,
     },
