@@ -59,6 +59,8 @@ impl From<StatblockEditDto> for StatblockEdit {
         Self {
             abilities: dto.abilities,
             hp_max: dto.hp_max,
+            hp_current: dto.hp_current,
+            hp_temp: dto.hp_temp,
             speed: dto.speed,
             levels: dto.levels,
             saves: dto.saves,
@@ -440,6 +442,15 @@ impl TryFrom<CommandDto> for Command {
                 entity,
                 advance_seconds,
                 expected_rev,
+            }),
+            CommandDto::Rest {
+                rest,
+                entities,
+                advance_seconds,
+            } => Ok(Self::Rest {
+                rest,
+                entities,
+                advance_seconds,
             }),
             CommandDto::Roll {
                 entity,

@@ -166,6 +166,10 @@ async fn run_scenario(
         .click_menu("debug-button")
         .await
         .context("the debug panel closes")?;
+    browser.click("[data-testid='clock']").await?;
+    browser.click("[data-testid='rest-who'] summary").await?;
+    scenario.capture(browser, "time", DESKTOP).await?;
+    browser.click("[data-testid='popover-close']").await?;
     open_battle(browser, scenario).await?;
     browser
         .click_menu("theme-button")
@@ -270,22 +274,15 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
         .await?;
 
     browser.click("[data-testid='edit-button']").await?;
-    browser
-        .click("[data-testid='sheet-edit-form'] summary")
-        .await?;
     browser.scroll_top().await?;
     scenario.capture(browser, "sheet-edit", DESKTOP).await?;
-    for part in ["edit-traits", "edit-story"] {
-        browser
-            .click(&format!("[data-testid='{part}'] summary"))
-            .await?;
-    }
+    scenario.capture(browser, "sheet-edit", MOBILE).await?;
     scenario
         .capture_scrolled(
             browser,
             "sheet-edit-text",
             DESKTOP,
-            "[data-testid='edit-traits']",
+            "[data-testid='edit-languages']",
         )
         .await?;
     browser.click("[data-testid='edit-cancel']").await?;

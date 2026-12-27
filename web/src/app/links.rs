@@ -1,20 +1,28 @@
-//! The class box of a form, which links a picked class to its reference entry.
+//! A form box that links what is picked to its reference entry: class, race or
+//! background.
 
 use leptos::prelude::*;
 use localtt_core::types::ContentRef;
 use localtt_protocol::{ContentKindDto, ContentSummaryDto};
 
 use super::{api::search_kind, state::AppState};
-use crate::commands::{class_matches, same_class};
+use crate::commands::{name_matches, same_name};
 
-/// A class box with the matching classes below it.
+/// What linking a class does.
+pub(super) const CLASS_NOTE: &str = "Hit die and spell slots come from this class.";
+
+/// A box with the matching entries of one kind below it.
 ///
-/// Typing is enough: a name nobody knows is a homebrew class. Picking a match
-/// calls `on_pick` with the link; typing calls `on_type` with the text.
+/// Typing is enough: a name nobody knows is homebrew. Picking a match calls
+/// `on_pick` with the link; typing calls `on_type` with the text.
 #[component]
-pub(super) fn ClassField(
+pub(super) fn LinkField(
     state: RwSignal<AppState>,
+    label: &'static str,
+    kind: ContentKindDto,
     testid: &'static str,
+    /// What the link does, shown once there is one.
+    note: &'static str,
     #[prop(into)] value: Signal<String>,
     #[prop(into)] linked: Signal<bool>,
     on_type: Callback<String>,
@@ -26,17 +34,17 @@ pub(super) fn ClassField(
             hits.set(Vec::new());
             return;
         }
-        search_kind(state, text.clone(), ContentKindDto::Class, move |results| {
+        search_kind(state, text.clone(), kind, move |results| {
             // A slower answer to an earlier keystroke must not replace this one.
             if value.try_get_untracked().as_ref() == Some(&text) {
-                hits.set(class_matches(&text, results));
+                hits.set(name_matches(&text, results));
             }
         });
     };
     view! {
-        <div class="class-field">
+        <div class="link-field">
             <label>
-                <span>"Class"</span>
+                <span>{label}</span>
                 <input
                     type="text"
                     name=testid
@@ -55,7 +63,7 @@ pub(super) fn ClassField(
                 key=|hit| hit.id.clone()
                 children=move |hit| {
                     let label = if hits
-                        .with_untracked(|hits| hits.iter().filter(|other| same_class(other, &hit)).count())
+                        .with_untracked(|hits| hits.iter().filter(|other| same_name(other, &hit)).count())
                         > 1
                     {
                         format!("{} ({})", hit.name, hit.id.namespace())
@@ -66,7 +74,7 @@ pub(super) fn ClassField(
                         <button
                             type="button"
                             class="hit"
-                            data-testid="class-hit"
+                            data-testid="link-hit"
                             on:click=move |_| {
                                 hits.set(Vec::new());
                                 on_pick
@@ -82,8 +90,8 @@ pub(super) fn ClassField(
                 }
             />
             <Show when=move || linked.get()>
-                <small class="muted" data-testid="class-linked">
-                    "Hit die and spell slots come from this class."
+                <small class="muted" data-testid="linked">
+                    {note}
                 </small>
             </Show>
         </div>

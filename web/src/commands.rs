@@ -36,6 +36,7 @@ use localtt_core::{
         RefOrText,
         ResourceId,
         ResourceKind,
+        RestKind,
         RulesetId,
         SpellEntryId,
         SpellcastingBlockId,
@@ -89,7 +90,7 @@ pub fn linked_or_text(raw: &str, link: Option<&ContentRef>) -> RefOrText {
 ///
 /// The search also reads descriptions, and half the classes mention wizards.
 #[must_use]
-pub fn class_matches(text: &str, hits: Vec<ContentSummaryDto>) -> Vec<ContentSummaryDto> {
+pub fn name_matches(text: &str, hits: Vec<ContentSummaryDto>) -> Vec<ContentSummaryDto> {
     let text = text.trim().to_lowercase();
     hits.into_iter()
         .filter(|hit| hit.name.to_lowercase().contains(&text))
@@ -98,7 +99,7 @@ pub fn class_matches(text: &str, hits: Vec<ContentSummaryDto>) -> Vec<ContentSum
 
 /// Whether two hits have the same name, so a list must say where each is from.
 #[must_use]
-pub fn same_class(left: &ContentSummaryDto, right: &ContentSummaryDto) -> bool {
+pub fn same_name(left: &ContentSummaryDto, right: &ContentSummaryDto) -> bool {
     left.name.eq_ignore_ascii_case(&right.name)
 }
 
@@ -981,6 +982,33 @@ pub fn advance_clock_command(amount: &str, unit: ClockUnit) -> Result<CommandDto
     })
 }
 
+/// Builds a rest of `hours` for everyone in `entities`.
+///
+/// # Errors
+///
+/// A display message when the hours are not a whole number above zero, or are
+/// too large.
+pub fn rest_command(
+    rest: RestKind,
+    hours: &str,
+    entities: Vec<EntityId>,
+) -> Result<CommandDto, String> {
+    let hours = hours
+        .trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|hours| *hours > 0)
+        .ok_or_else(|| "a rest takes at least one whole hour".to_owned())?;
+    let advance_seconds = hours
+        .checked_mul(ClockUnit::Hours.seconds())
+        .ok_or_else(|| "that rest is too long".to_owned())?;
+    Ok(CommandDto::Rest {
+        rest,
+        entities,
+        advance_seconds,
+    })
+}
+
 /// Builds a dice-roll command; no audience means the campaign default.
 ///
 /// # Errors
@@ -1358,7 +1386,7 @@ mod tests {
     }
 
     #[test]
-    fn class_matches_look_at_names_only() {
+    fn matches_look_at_names_only() {
         let hit = |namespace: &str, name: &str| ContentSummaryDto {
             id: RefId::parse(&format!("{namespace}:class/{}", name.to_lowercase()))
                 .expect("a literal reference"),
@@ -1371,10 +1399,10 @@ mod tests {
             hit("pack.home", "wizard"),
         ];
 
-        let found = class_matches(" WIZ", hits);
+        let found = name_matches(" WIZ", hits);
 
         assert_eq!(found.len(), 2);
-        assert!(same_class(&found[0], &found[1]));
+        assert!(same_name(&found[0], &found[1]));
     }
 
     #[test]
@@ -1481,6 +1509,25 @@ mod tests {
             advance_clock_command("9223372036854775807", ClockUnit::Days),
             Err("clock advance is too large".to_owned())
         );
+    }
+
+    #[test]
+    fn a_rest_takes_whole_hours() {
+        let aria = EntityId::new();
+        assert_eq!(
+            rest_command(RestKind::Long, " 8 ", vec![aria]),
+            Ok(CommandDto::Rest {
+                rest: RestKind::Long,
+                entities: vec![aria],
+                advance_seconds: 28_800,
+            })
+        );
+        for hours in ["", "0", "-1", "1.5", "9223372036854775807"] {
+            assert!(
+                rest_command(RestKind::Short, hours, vec![aria]).is_err(),
+                "{hours} hours"
+            );
+        }
     }
 
     #[test]

@@ -32,6 +32,7 @@ use localtt_core::types::{
     RefOrText,
     ResourceId,
     ResourceKind,
+    RestKind,
     Size,
     Skill,
     SkillProficiency,
@@ -462,6 +463,16 @@ pub enum Command {
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
     },
+    /// A rest at the table: the clock moves once and everyone named recovers;
+    /// a DM command.
+    Rest {
+        /// Short or long.
+        rest: RestKind,
+        /// Who rests; repeated ids count once.
+        entities: Vec<EntityId>,
+        /// How long the rest takes; must be positive.
+        advance_seconds: i64,
+    },
     /// Rolls dice; the actor comes from [`Executor::execute_as`].
     ///
     /// [`Executor::execute_as`]: crate::executor::Executor::execute_as
@@ -647,6 +658,12 @@ pub struct StatblockEdit {
     /// Hit point maximum, at least 1. A creature at full hit points stays at
     /// full; a wounded one keeps its hit points up to the new maximum.
     pub hp_max: Option<i32>,
+    /// Current hit points written over the old number: no damage, no healing,
+    /// so temporary hit points and concentration stay as they are. At most the
+    /// maximum. Above zero it clears the death saves.
+    pub hp_current: Option<i32>,
+    /// Temporary hit points written over the old number; not negative.
+    pub hp_temp: Option<i32>,
     /// Movement speeds; none may be negative.
     pub speed: Option<Speed>,
     /// Class levels, 1 to 20 each, with unique ids.

@@ -78,20 +78,16 @@ pub(super) fn RollValue(
 #[component]
 pub(super) fn RollSlip(state: RwSignal<AppState>) -> impl IntoView {
     let slip = Memo::new(move |_| state.with(|state| state.last_roll.clone()));
+    // A new element per roll: one that is reused stays faded.
     view! {
         <div class="roll-slip-place" role="status">
-            {move || {
-                slip.get()
-                    .map(|slip| {
-                        view! {
-                            <div class="roll-slip" data-testid="roll-slip">
-                                <span>{slip.label}</span>
-                                <strong>{slip.total}</strong>
-                                <small>{slip.detail}</small>
-                            </div>
-                        }
-                    })
-            }}
+            <For each=move || slip.get() key=|slip| slip.id let:slip>
+                <div class="roll-slip" data-testid="roll-slip">
+                    <span>{slip.label}</span>
+                    <strong>{slip.total}</strong>
+                    <small>{slip.detail}</small>
+                </div>
+            </For>
         </div>
     }
 }

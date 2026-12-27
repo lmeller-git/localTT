@@ -2622,6 +2622,120 @@ fn a_rest_target_that_is_also_dawn_refilled_is_one_revision() {
     }
 }
 
+#[test]
+fn a_table_rest_moves_the_clock_once_and_rests_only_those_named() {
+    let (first, second, awake) = (EntityId::new(), EntityId::new(), EntityId::new());
+    let state = state_with_campaign(
+        campaign_with(200, 6, 0),
+        vec![
+            wizard(first, 32, 5, 0),
+            wizard(second, 20, 1, 3),
+            wizard(awake, 10, 4, 0),
+        ],
+    );
+
+    let transition = apply(
+        &state,
+        &Command::Rest {
+            rest: RestKind::Long,
+            entities: vec![second, first, second],
+            advance_seconds: 28_800,
+        },
+        &mut FixedEnv,
+    )
+    .expect("the table rests");
+
+    let campaign = transition.campaign.expect("the clock moved");
+    assert_eq!(campaign.clock.now_s, CampaignTime::from_seconds(28_800));
+    let mut rested = transition
+        .upserts
+        .iter()
+        .map(|document| match document {
+            AnyEntity::Statblock(document) => (document.id, document.body.hp.current, document.rev),
+            other => panic!("only statblocks rest, got {other:?}"),
+        })
+        .collect::<Vec<_>>();
+    rested.sort_unstable();
+    let mut expected = vec![(first, 32, 1), (second, 20, 1)];
+    expected.sort_unstable();
+    assert_eq!(rested, expected, "one revision each, and no one else");
+}
+
+#[test]
+fn a_table_rest_runs_out_timed_statuses_and_refills_at_dawn_once() {
+    let id = EntityId::new();
+    let mut document = wizard_with_resources(
+        id,
+        vec![resource(
+            ResourceId::new(),
+            "Dawn Crystal",
+            Formula::Const(2),
+            0,
+            Recharge::Dawn,
+        )],
+    );
+    let AnyEntity::Statblock(statblock) = &mut document else {
+        panic!("the wizard is a statblock");
+    };
+    let mut bless = until_rest_status("Bless", RestKind::Long);
+    bless.duration = StatusDuration::Timed {
+        expires_at: CampaignTime::from_seconds(60),
+    };
+    statblock.body.statuses = vec![bless];
+    let state = state_with_campaign(campaign_with(200, 6, 0), vec![document]);
+
+    let transition = apply(
+        &state,
+        &Command::Rest {
+            rest: RestKind::Short,
+            entities: vec![id],
+            advance_seconds: 30_000,
+        },
+        &mut FixedEnv,
+    )
+    .expect("a rest across dawn");
+
+    assert_eq!(transition.feed_appends.len(), 1, "the status ran out");
+    assert_eq!(transition.upserts.len(), 1);
+    match &transition.upserts[0] {
+        AnyEntity::Statblock(document) => {
+            assert_eq!(document.body.resources[0].current, 2);
+            assert_eq!(document.rev, 1);
+        }
+        other => panic!("the wizard is a statblock, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_table_rest_needs_time_and_creatures_that_exist() {
+    let id = EntityId::new();
+    let state = state_with_campaign(campaign_with(200, 6, 0), vec![wizard(id, 32, 5, 0)]);
+    let rest = |entities: Vec<EntityId>, advance_seconds: i64| {
+        apply(
+            &state,
+            &Command::Rest {
+                rest: RestKind::Long,
+                entities,
+                advance_seconds,
+            },
+            &mut FixedEnv,
+        )
+    };
+
+    for seconds in [0, -60] {
+        assert!(matches!(
+            rest(vec![id], seconds),
+            Err(EngineError::Malformed { .. })
+        ));
+    }
+    assert!(
+        rest(vec![id, EntityId::new()], 60).is_err(),
+        "an unknown creature stops the whole rest"
+    );
+    let nobody = rest(Vec::new(), 60).expect("time may pass with nobody resting");
+    assert!(nobody.upserts.is_empty());
+}
+
 /// A `CommandEnv` with a scripted die source, for roll commands.
 struct RollingEnv {
     rng: crate::dice::tests::ScriptedRng,

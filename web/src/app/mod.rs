@@ -2,7 +2,6 @@
 
 mod api;
 mod battle;
-mod classes;
 mod create;
 mod debug;
 mod desk;
@@ -13,6 +12,7 @@ mod entries;
 mod giving;
 mod initiative;
 mod inventory;
+mod links;
 mod login;
 mod paper;
 mod papers;
@@ -31,6 +31,7 @@ mod table;
 mod text;
 mod theme;
 mod vitals;
+mod write;
 
 use leptos::{mount::mount_to_body, prelude::*};
 use web_sys::window;

@@ -269,7 +269,7 @@ fn TrackerRow(
         .into_iter()
         .map(|filled| {
             if !writable {
-                return view! { <span class="pip" class:filled=filled></span> }.into_any();
+                return view! { <span class="pip fixed" class:filled=filled></span> }.into_any();
             }
             let command = line.tick(entity_id, filled);
             let title = if filled {

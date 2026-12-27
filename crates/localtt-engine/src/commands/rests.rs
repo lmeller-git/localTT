@@ -4,6 +4,8 @@
 //! The rest target is always rewritten (a rest is an explicit checkpoint), and
 //! a target that is also dawn-refilled is merged into a single new revision.
 
+use std::collections::BTreeSet;
+
 use localtt_core::types::{
     AnyEntity,
     CampaignTime,
@@ -66,6 +68,49 @@ pub(super) fn long_rest_command(
     )
 }
 
+/// The `Rest` command: the clock moves once, with everything that brings, and
+/// then the rest effect lands on each creature named, all in one transition.
+pub(super) fn table_rest_command(
+    state: &dyn WorkingSet,
+    rest: RestKind,
+    entities: &[EntityId],
+    advance_seconds: i64,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    if advance_seconds <= 0 {
+        return Err(EngineError::Malformed {
+            reason: format!("a rest takes time, got {advance_seconds} seconds"),
+        });
+    }
+    let resting = entities
+        .iter()
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|entity| Ok((entity, load_statblock(state, entity, None)?)))
+        .collect::<Result<Vec<_>, EngineError>>()?;
+    let old = state.campaign().clock.now_s;
+    let to = after_rest(old, advance_seconds)?;
+    let mut moved =
+        clock::clock_move(state, old, to)?.expect("a positive advance always moves the clock");
+    for (entity, stored) in resting {
+        let mut document = moved.touched.remove(&entity).unwrap_or(stored);
+        rest_effect(&mut document, rest, &mut moved.warnings);
+        moved.touched.insert(entity, document);
+    }
+    Ok(clock::finish(state, moved, env))
+}
+
+/// The instant a rest of `seconds` ends.
+fn after_rest(from: CampaignTime, seconds: i64) -> Result<CampaignTime, EngineError> {
+    from.seconds()
+        .checked_add(seconds)
+        .map(CampaignTime::from_seconds)
+        .ok_or_else(|| EngineError::Malformed {
+            reason: format!("rest advance {seconds} overflows campaign time"),
+        })
+}
+
 /// The shared arguments of the two rest commands.
 struct RestCommand {
     entity: EntityId,
@@ -96,14 +141,7 @@ fn rest_command(
     }
     let old = state.campaign().clock.now_s;
     let to = match advance_seconds {
-        Some(seconds) if seconds > 0 => {
-            let Some(moved) = old.seconds().checked_add(seconds) else {
-                return Err(EngineError::Malformed {
-                    reason: format!("rest advance {seconds} overflows campaign time"),
-                });
-            };
-            CampaignTime::from_seconds(moved)
-        }
+        Some(seconds) if seconds > 0 => after_rest(old, seconds)?,
         Some(_) | None => old,
     };
     match clock::clock_move(state, old, to)? {

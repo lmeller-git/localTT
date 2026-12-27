@@ -271,6 +271,11 @@ recharges and additionally:
 An optional clock advance is applied as part of the same transition. A rest
 target that is also dawn-refilled stays one revision.
 
+`Rest` is the same for the whole table and what the browser sends (`ENG-77`): a DM
+command with a kind, the creatures that rest and a duration above zero. The clock
+moves once, with expiries and dawn recharges, and then each creature named recovers.
+One unknown creature refuses the whole rest. `AdvanceClock` never counts as a rest.
+
 ### 3.9 `roll_parts`
 
 `roll_parts` derives the sheet, reads the stat's effective integer as `flat`,
@@ -433,12 +438,15 @@ characters.
 A handout that holds an item is `Malformed`.
 
 `EditStatblock` replaces the fields set in `StatblockEdit`: ability scores
-(1 to 30), hit point maximum (at least 1), speeds, class levels (1 to 20, unique
+(1 to 30), hit point maximum (at least 1), current and temporary hit points, speeds, class levels (1 to 20, unique
 ids), save and skill proficiencies, armor, weapon, tool and language text, senses,
 size, the identity box with experience, coins (none negative), the biography, manual
 attack lines and features (each with a name and a unique id, replaced as a list),
 exhaustion (up to 6) and inspiration. Challenge rating and creature type are for
 creature sheets only; a character sheet refuses them as `Malformed`.
+Current and temporary hit points are overwritten: no temporary points absorb
+anything and no concentration save follows. Current goes up to the maximum, and above
+zero it clears the death saves.
 With a new maximum, a creature at full hit points stays at full, and a wounded one
 keeps its hit points up to the new maximum.
 

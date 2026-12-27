@@ -37,6 +37,7 @@ use localtt_core::types::{
     RefOrText,
     ResourceId,
     ResourceKind,
+    RestKind,
     Size,
     Skill,
     SkillProficiency,
@@ -103,6 +104,12 @@ pub struct StatblockEditDto {
     /// Hit point maximum, at least 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hp_max: Option<i32>,
+    /// Current hit points written over the old number, at most the maximum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hp_current: Option<i32>,
+    /// Temporary hit points written over the old number; not negative.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hp_temp: Option<i32>,
     /// Movement speeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed: Option<Speed>,
@@ -563,6 +570,16 @@ pub enum CommandDto {
         /// Optional compare-and-swap on the entity's revision.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,
+    },
+    /// A rest at the table: the clock moves once and everyone named recovers;
+    /// a DM command.
+    Rest {
+        /// Short or long.
+        rest: RestKind,
+        /// Who rests; repeated ids count once.
+        entities: Vec<EntityId>,
+        /// How long the rest takes; must be positive.
+        advance_seconds: i64,
     },
     /// Rolls dice; the actor comes from the authenticated request.
     Roll {

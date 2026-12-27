@@ -1407,6 +1407,21 @@ Design and rationale: the approved content design; the as-built pipeline is in
   and text handouts are one "Page" form, because they differ only in looks. Rests are
   hidden from players, who experience them as the DM saying so; the engine still accepts
   a player's rest. -- Accepted (2026-12-26).
+- **ARCH-43: a sheet is written on in play, and Edit keeps its layout.** --
+  Read-only numbers sat in the same pale boxes as real fields, and the edit form was a
+  separate web form above the sheet. Now a box means it can be changed. What moves during
+  a session is written in place; names, scores, classes and story stay behind Edit, so a
+  stray press cannot change them. `EditStatblock` gained `hp_current` and `hp_temp`,
+  which overwrite without counting as damage or healing: a correction must not trigger a
+  concentration save. Race and background link to the reference as classes do.
+  -- Accepted (2026-12-27).
+- **ENG-77: a rest is time passing for the table.** --
+  The DM lets eight hours pass and whoever slept recovers, so `Rest` moves the clock once
+  and applies to everyone named, in one transition. Resting sheet by sheet would move the
+  clock once per sheet, or leave it to the DM to keep in step. The browser ticks everyone
+  who has hit points; the DM can change that, for a night watch or a dying friend.
+  `ShortRest` and `LongRest` stay for one creature, as the TUI uses them. Refines
+  PROC-9. -- Accepted (2026-12-26).
 - **ENG-76: a handout can hold prepared treasure, and a weapon its own bonus (schema `1.8`).**
   -- `HandoutContent::Loot` holds what an inventory entry holds: a linked or written item,
   a quantity and a look. `Item` stays for older campaigns; new handouts use `Loot`. It is

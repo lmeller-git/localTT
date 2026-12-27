@@ -104,7 +104,7 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
                             <CreatureForm state />
                         </Frame>
                         <ExpandedOnly state>
-                            <Frame state which=Popover::Clock title="Advance the clock">
+                            <Frame state which=Popover::Clock title="Time">
                                 <ClockForm state />
                             </Frame>
                         </ExpandedOnly>

@@ -299,7 +299,7 @@ Candidate command catalogue (v1 shape, not exhaustive):
 - HP: apply damage, heal, set temp HP, death save marks.
 - Resources: spend, restore, set, spend hit die (rolls via the dice system, heals).
 - Casting: cast spell (spends a slot, optional upcast, proposes concentration if the spell has the flag).
-- Rests: short rest, long rest (resets resources by recharge type, clears rest-typed statuses). They advance the clock only when asked (§9).
+- Rests: short rest, long rest (resets resources by recharge type, clears rest-typed statuses). At the table a rest is time passing: it advances the clock and everyone who rests recovers (`ENG-77`). Advancing the clock alone is not a rest.
 - Inventory: add/remove item, equip/unequip, attune/unattune.
 - Statuses: add, remove, dismiss, edit duration.
 - Concentration: begin (replaces any existing), end.
@@ -327,7 +327,7 @@ Commands never fail for rules reasons. They fail only for authorization, malform
 - Turn-relative effects ("until the end of the target's next turn") depend on initiative position, not elapsed time. The initiative queue tracks position, but without a turn engine the effect still expires by elapsed rounds; treat as "1 round" and leave exact timing to the table.
 - The clock is global. A split party shares one clock.
 
-**Implemented:** soft expiry (`L2`): an expired status stays on the sheet and stops contributing. A rest advances the clock only when asked (`PROC-9`).
+**Implemented:** soft expiry (`L2`): an expired status stays on the sheet and stops contributing. A rest at the table always takes time (`ENG-77`).
 
 ### 5.4 Concentration
 
@@ -505,7 +505,7 @@ The layers, commands and browsers harness are documented in
 
 | # | Question | Recommended default |
 |---|---|---|
-| L1 | Do rests auto-advance the clock? | Decided (`PROC-9`): only when asked. |
+| L1 | Do rests auto-advance the clock? | Decided (`ENG-77`): yes, a rest is time passing. |
 | L2 | Soft or hard expiry of statuses? | Soft: hidden from active bar, recoverable until dismissed or next long rest. |
 
 ### 9.3 Open

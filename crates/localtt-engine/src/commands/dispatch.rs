@@ -344,6 +344,11 @@ pub(crate) fn apply_as(
             advance_seconds,
             expected_rev,
         } => rests::long_rest_command(state, *entity, *advance_seconds, *expected_rev, env),
+        Command::Rest {
+            rest,
+            entities,
+            advance_seconds,
+        } => rests::table_rest_command(state, *rest, entities, *advance_seconds, env),
         Command::Roll {
             entity,
             spec,
