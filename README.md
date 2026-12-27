@@ -57,6 +57,10 @@ non-loopback bind requires `--lan` (`--lan` alone binds `0.0.0.0:8787`), which
 also allows detected LAN origins, and `--lan-host tt.local:8787` pins invite
 links. Allow another browser origin with `--origin http://localhost:5173`.
 
+Files attached to sheets and pages lie in `<campaign file>.files`. Copy that directory
+along when you move or back up a campaign; the startup backups and the JSON export do
+not contain it. A removed file stays there for up to 30 days, out of reach of the app.
+
 ## Build and serve the browser
 
 The shell is a nested Leptos workspace in `web/`, built with Trunk:
@@ -107,7 +111,7 @@ docker run --rm -p 8787:8787 -v localtt-data:/data localtt
 ```
 
 Open `http://localhost:8787/` and use the DM token printed in the container
-logs. The campaign, DM key and backups live in the `/data` volume, so they
+logs. The campaign, its files, the DM key and backups live in the `/data` volume, so they
 survive container replacement. The first start creates a campaign; set
 `LOCALTT_CAMPAIGN_NAME` and `LOCALTT_DM_NAME` to name it.
 

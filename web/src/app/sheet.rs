@@ -36,7 +36,7 @@ use super::{
     rolling::{self, RollValue, roll_check},
     spells::{SpellPanel, TrackerRows},
     state::AppState,
-    text::typed_text,
+    text::entity_text,
     vitals::{DeathSaveBoxes, LifeBadge, vitals},
     write::WriteBox,
 };
@@ -401,7 +401,7 @@ pub(super) fn StatblockPanel(
                 <ExpandedOnly state>
                     <section><h3>"Resources"</h3>{resource_lines}</section>
                 </ExpandedOnly>
-                <PaperLines state testid="story" lines=story prose=true />
+                <PaperLines state testid="story" lines=story prose=entity_id />
                 {move || {
                     notes
                         .get()
@@ -410,7 +410,7 @@ pub(super) fn StatblockPanel(
                             view! {
                                 <section class="paper-note note-box">
                                     <h3>"Notes"</h3>
-                                    <div class="content-text written">{typed_text(state, &notes)}</div>
+                                    <div class="content-text written">{entity_text(state, entity_id, notes)}</div>
                                 </section>
                             }
                         })

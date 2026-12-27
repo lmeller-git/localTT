@@ -76,6 +76,8 @@ pub enum ErrorCode {
     TooLarge,
     /// The transport request-body cap was exceeded.
     PayloadTooLarge,
+    /// The files of the campaign take as much as they may.
+    FilesFull,
     /// Too many failed authentication attempts.
     AuthRateLimited,
     /// The request origin is not allowed.

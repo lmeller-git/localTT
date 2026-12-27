@@ -488,6 +488,18 @@ empty transition.
 A subscriber who gains access receives `EntityChanged`, and one who loses it
 `Forgotten`.
 
+### 4.9 Attached files
+
+`AttachFile` adds an uploaded file to a sheet, page or handout and `RemoveFile` takes
+one off. The engine sees id, name and size, never the bytes. A document has at most 50
+files. Folders and control characters are cut from a name, which is then 1 to 120
+characters long; a name already taken gets `-2`, `-3` and so on, since text refers to
+files by name.
+
+Naming a file id gives access to that file, so clients cannot (`ENG-78`): `AttachFile`
+is not on the wire and only the upload route builds it, and `CreateEntity` with files
+is `Malformed`.
+
 ## 5. Authorization and views
 
 ### 5.1 Access algebra
@@ -536,7 +548,7 @@ the owner; a grantee does not learn who else has access.
 | `Attacks` | `attacks` |
 | `Features` | `features` |
 | `Statuses` | `statuses` |
-| `Notes` | `notes` on a statblock; `NoteView.text`; `HandoutView.content` |
+| `Notes` | `notes` on a statblock; `NoteView.text`; `HandoutView.content`; `EntityView.files` |
 
 The body is present when at least one carrier field other than `Name`, `Ac` or
 `Ext` is visible. The variant follows the entity kind: the six statblock kinds

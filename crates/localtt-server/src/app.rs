@@ -15,10 +15,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use localtt_adapter::store::StoreBackup;
+use localtt_adapter::store::{FileFault, FileStore, StoreBackup};
 use localtt_core::types::{
+    AttachedFile,
     EntityId,
     FeedEntryId,
+    FileId,
     HandoutContent,
     InventoryItem,
     PlayerId,
@@ -145,6 +147,7 @@ fn links_of(entity: &EntityView) -> Vec<RefId> {
 #[derive(Clone)]
 pub struct AppHandle {
     inner: Arc<Inner>,
+    files: Option<Arc<FileStore>>,
 }
 
 struct Inner {
@@ -204,7 +207,16 @@ impl AppHandle {
                 join: Mutex::new(Some(join)),
                 started,
             }),
+            files: None,
         })
+    }
+
+    /// Keeps attached files in `files`. Without it, uploads are refused.
+    #[must_use]
+    #[inline]
+    pub fn with_files(mut self, files: FileStore) -> Self {
+        self.files = Some(Arc::new(files));
+        self
     }
 
     /// The current roster-derived auth index.
@@ -236,6 +248,75 @@ impl AppHandle {
             reply,
         })
         .await
+    }
+
+    /// Stores `bytes` and attaches them to `entity` as a file called `name`.
+    ///
+    /// # Errors
+    ///
+    /// [`AppError::File`] when the bytes cannot be stored, and as
+    /// [`Self::execute`]. A refused file is not kept.
+    #[inline]
+    pub async fn attach_file(
+        &self,
+        actor: PlayerId,
+        entity: EntityId,
+        name: String,
+        bytes: Vec<u8>,
+    ) -> Result<CommandOutcome, AppError> {
+        let id = FileId::new();
+        let size = bytes.len() as u64;
+        self.with_file_store(move |files| files.save(id, &bytes))
+            .await?;
+        let command = Command::AttachFile {
+            entity,
+            file: AttachedFile { id, name, size },
+        };
+        let outcome = self.execute(actor, command).await;
+        // After any other failure the document may name the file already; the
+        // next cleanup decides.
+        if matches!(outcome, Err(AppError::Engine(_))) {
+            self.with_file_store(move |files| files.remove(id)).await?;
+        }
+        outcome
+    }
+
+    /// A file attached to `entity`, when `viewer` may read it.
+    ///
+    /// `Ok(None)` means there is no such file for this viewer.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::get_entity`], and [`AppError::File`] when the bytes cannot be
+    /// read.
+    #[inline]
+    pub async fn attached_file(
+        &self,
+        viewer: PlayerId,
+        entity: EntityId,
+        id: FileId,
+    ) -> Result<Option<(AttachedFile, Vec<u8>)>, AppError> {
+        let view = self.get_entity(viewer, entity).await?;
+        let file = view
+            .files
+            .and_then(|files| files.into_iter().find(|file| file.id == id));
+        let Some(file) = file else {
+            return Ok(None);
+        };
+        let bytes = self.with_file_store(move |files| files.read(id)).await?;
+        Ok(bytes.map(|bytes| (file, bytes)))
+    }
+
+    /// Runs `task` on the blocking pool with the directory of this campaign.
+    async fn with_file_store<T: Send + 'static>(
+        &self,
+        task: impl FnOnce(&FileStore) -> Result<T, FileFault> + Send + 'static,
+    ) -> Result<T, AppError> {
+        let files = Arc::clone(self.files.as_ref().ok_or(AppError::NoFiles)?);
+        tokio::task::spawn_blocking(move || task(&files))
+            .await
+            .map_err(|_| AppError::ContentTask)?
+            .map_err(AppError::File)
     }
 
     /// Every entity `viewer` may read.

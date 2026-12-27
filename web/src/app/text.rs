@@ -1,14 +1,15 @@
 //! Shows written text with its formatting, pictures and files.
 
 use leptos::prelude::*;
-use localtt_protocol::endpoint::reference_file_path;
+use localtt_core::types::EntityId;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_futures::spawn_local;
 
 use super::{session::handle_error, state::AppState};
 use crate::{
+    files::{self, FileKind},
     http::{self, FileUrl},
-    markup::{self, Block, Inline, TextSource},
+    markup::{self, Block, FileRef, Inline, TextSource},
 };
 
 /// Says under a long text box how to link a document kept elsewhere.
@@ -16,7 +17,7 @@ use crate::{
 pub(super) fn LinkHint() -> impl IntoView {
     view! {
         <small class="muted" data-testid="link-hint">
-            "Written elsewhere? Paste its web address and it becomes a link. [My story](address) gives it a name."
+            "Written elsewhere? Paste its web address here, or add the document as a file once this is saved."
         </small>
     }
 }
@@ -24,6 +25,19 @@ pub(super) fn LinkHint() -> impl IntoView {
 /// Shows text that somebody typed into the app.
 pub(super) fn typed_text(state: RwSignal<AppState>, text: &str) -> AnyView {
     formatted_text(state, text, &TextSource::default())
+}
+
+/// Shows text of a document, with the files attached to it.
+pub(super) fn entity_text(state: RwSignal<AppState>, entity: EntityId, text: String) -> AnyView {
+    let source = Memo::new(move |_| {
+        state.with(|state| {
+            state
+                .entity(entity)
+                .map(TextSource::of_entity)
+                .unwrap_or_default()
+        })
+    });
+    (move || source.with(|source| formatted_text(state, &text, source))).into_any()
 }
 
 /// Shows `text`, read the way its source is written.
@@ -107,30 +121,32 @@ fn line(state: RwSignal<AppState>, pieces: Vec<Inline>) -> AnyView {
                 <a href=target target="_blank" rel="noopener noreferrer">{line(state, inner)}</a>
             }
             .into_any(),
-            Inline::File(path, inner) => view! {
+            Inline::File(file, inner) => view! {
                 <button
                     type="button"
                     class="file-link"
                     data-testid="pack-file"
-                    on:click=move |_| save_file(state, path.clone())
+                    on:click=move |_| open_file(state, file.clone())
                 >
                     {line(state, inner)}
                 </button>
             }
             .into_any(),
-            Inline::Picture(path, about) => view! { <Picture state path about /> }.into_any(),
+            Inline::Picture(file, about) => {
+                view! { <Picture state path=file.path about /> }.into_any()
+            }
         })
         .collect_view()
         .into_any()
 }
 
-/// A picture of a pack. Its description stands in until it has loaded.
+/// A picture by its request path. Its description stands in until it has loaded.
 #[component]
-fn Picture(state: RwSignal<AppState>, path: String, about: String) -> impl IntoView {
+pub(super) fn Picture(state: RwSignal<AppState>, path: String, about: String) -> impl IntoView {
     let loaded = RwSignal::new(None::<Result<FileUrl, String>>);
     if let Some(token) = state.with_untracked(|state| state.token.clone()) {
         spawn_local(async move {
-            let picture = http::file(&reference_file_path(&path), &token).await;
+            let picture = http::file(&path, &token).await;
             // The text can be gone by now; the picture is dropped with it.
             let _ = loaded.try_set(Some(picture.map_err(|error| error.to_string())));
         });
@@ -156,30 +172,43 @@ fn Picture(state: RwSignal<AppState>, path: String, about: String) -> impl IntoV
     }
 }
 
-/// Fetches a file of a pack and hands it to the browser as a download.
+/// How long the address of an opened file stays valid, in milliseconds. The
+/// browser reads it after the call that opens it has returned.
+const OPEN_FOR: u32 = 60_000;
+
+/// Fetches a file and opens it: a PDF in a new tab, anything else as a download.
 ///
 /// A plain link cannot do this, because the server wants the token in a header.
-fn save_file(state: RwSignal<AppState>, path: String) {
+pub(super) fn open_file(state: RwSignal<AppState>, file: FileRef) {
     let Some(token) = state.with_untracked(|state| state.token.clone()) else {
         return;
     };
     spawn_local(async move {
-        match http::file(&reference_file_path(&path), &token).await {
-            Ok(file) => {
-                let name = path.rsplit('/').next().unwrap_or_default();
-                if let Some(anchor) = document()
-                    .create_element("a")
-                    .ok()
-                    .and_then(|element| element.dyn_into::<web_sys::HtmlAnchorElement>().ok())
-                {
-                    anchor.set_href(file.as_str());
-                    anchor.set_download(name);
-                    anchor.click();
-                    // The browser reads the address after the click returns.
-                    gloo_timers::future::TimeoutFuture::new(10_000).await;
+        match http::file(&file.path, &token).await {
+            Ok(url) => {
+                let shown = files::kind(&file.name, 0) == FileKind::Pdf
+                    && window()
+                        .open_with_url_and_target(url.as_str(), "_blank")
+                        .is_ok_and(|tab| tab.is_some());
+                // A browser that blocks the new tab still gets the file.
+                if !shown {
+                    save(url.as_str(), &file.name);
                 }
+                gloo_timers::future::TimeoutFuture::new(OPEN_FOR).await;
             }
             Err(error) => handle_error(state, &token, &error),
         }
     });
+}
+
+fn save(address: &str, name: &str) {
+    if let Some(anchor) = document()
+        .create_element("a")
+        .ok()
+        .and_then(|element| element.dyn_into::<web_sys::HtmlAnchorElement>().ok())
+    {
+        anchor.set_href(address);
+        anchor.set_download(name);
+        anchor.click();
+    }
 }

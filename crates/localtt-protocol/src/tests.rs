@@ -25,6 +25,7 @@ use localtt_core::{
         FeatureEntryId,
         FeedEntryId,
         FeedPayload,
+        FileId,
         Formula,
         Id,
         InlineItem,
@@ -514,6 +515,14 @@ fn command_golden_json_covers_every_variant() {
             expected_rev: None,
         },
         json!({"type": "set_override", "entity": entity, "stat": "ac"}),
+    );
+    assert_command_json(
+        CommandDto::RemoveFile {
+            entity,
+            file: FileId::from_uuid(entity.as_uuid()),
+            expected_rev: None,
+        },
+        json!({"type": "remove_file", "entity": entity, "file": entity}),
     );
     assert_command_json(
         CommandDto::SetAcl {
@@ -1194,6 +1203,18 @@ fn every_known_command_maps_to_its_engine_variant() {
         Command::SetAcl {
             entity,
             acl: Vec::new(),
+            expected_rev: Some(7),
+        }
+    );
+    maps!(
+        CommandDto::RemoveFile {
+            entity,
+            file: FileId::from_uuid(entity.as_uuid()),
+            expected_rev: Some(7),
+        },
+        Command::RemoveFile {
+            entity,
+            file: FileId::from_uuid(entity.as_uuid()),
             expected_rev: Some(7),
         }
     );
@@ -2185,6 +2206,7 @@ fn view_golden_json_is_per_viewer() {
         hidden: BTreeSet::new(),
         name: Some("Session note".to_owned()),
         ext: None,
+        files: None,
         body: None,
     };
     assert_eq!(

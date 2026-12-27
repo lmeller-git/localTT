@@ -41,7 +41,7 @@ use futures_util::StreamExt;
 use localtt_adapter::{
     reference::{FixtureSource, IndexedSources},
     rng::ChaChaRng,
-    store::{MemoryStore, StoreBackup},
+    store::{FileStore, MemoryStore, StoreBackup},
 };
 use localtt_core::{
     builders::{CampaignBuilder, StatblockBuilder},
@@ -63,6 +63,7 @@ use localtt_core::{
         InventoryItem,
         ItemLook,
         ItemState,
+        NoteBody,
         PlayerId,
         RefId,
         RefOrText,
@@ -100,6 +101,7 @@ use crate::{
     compose::ServerEnv,
     identity::{VerifiedSnapshot, hash_token},
     net::LanAccess,
+    protocol::endpoint::MAX_FILE_BYTES,
 };
 
 const TOKEN: &str = "test-token-0123456789abcdef";
@@ -145,6 +147,7 @@ struct Fixture {
     entity: EntityId,
     router: axum::Router,
     syncs: Arc<AtomicUsize>,
+    _files: tempfile::TempDir,
 }
 
 fn fixture() -> Fixture {
@@ -202,6 +205,8 @@ fn fixture_with(content: Arc<dyn ReferenceSource>) -> Fixture {
         content,
     )
     .expect("the actor starts");
+    let files = tempfile::tempdir().expect("a temporary directory");
+    let app = app.with_files(FileStore::new(files.path().join("files")));
     let state = state_for(
         app.clone(),
         OriginPolicy::new([ALLOWED_ORIGIN.to_owned()]),
@@ -216,6 +221,7 @@ fn fixture_with(content: Arc<dyn ReferenceSource>) -> Fixture {
         entity: entity_id,
         router,
         syncs,
+        _files: files,
     }
 }
 
@@ -560,6 +566,166 @@ async fn oversized_bodies_return_the_transport_error() {
 
     let (status, body) = send(&fixture.router, request).await;
 
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(body["code"], "payload_too_large");
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+fn upload(entity: impl std::fmt::Display, name: &str, token: &str, body: &str) -> Request<Body> {
+    Request::builder()
+        .method(Method::POST)
+        .uri(format!("/api/v1/entities/{entity}/files?name={name}"))
+        .header(AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::from(body.to_owned()))
+        .expect("the request builds")
+}
+
+/// Shares the fixture's entity with its player at `level`, or with nobody.
+async fn share(fixture: &Fixture, level: Option<&str>) {
+    let acl = level.map_or_else(
+        || json!([]),
+        |level| json!([{"player": fixture.owner, "level": level}]),
+    );
+    let command = json!({"type": "set_acl", "entity": fixture.entity, "acl": acl});
+    let (status, _) = send(&fixture.router, auth_json("/api/v1/commands", command)).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn an_attached_file_is_read_by_those_who_read_the_document() {
+    let fixture = fixture();
+    let entity = fixture.entity;
+
+    let (status, body) = send(
+        &fixture.router,
+        upload(entity, "My%20map.png", TOKEN, "pixels"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let file = &body["views"][0]["files"][0];
+    assert_eq!(file["name"], "My map.png");
+    assert_eq!(file["size"], 6);
+    let uri = format!(
+        "/api/v1/entities/{entity}/files/{}",
+        file["id"].as_str().expect("an id")
+    );
+
+    let read = async |token: &str| {
+        let request = player_request(Method::GET, &uri, token);
+        fixture
+            .router
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("the router responds")
+    };
+    let response = read(TOKEN).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[CONTENT_TYPE], "image/png");
+    assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    let bytes = to_bytes(response.into_body(), 100).await.expect("a body");
+    assert_eq!(&bytes[..], b"pixels");
+
+    assert_ne!(read(PLAYER_TOKEN).await.status(), StatusCode::OK);
+    share(&fixture, Some("read")).await;
+    assert_eq!(read(PLAYER_TOKEN).await.status(), StatusCode::OK);
+    share(&fixture, None).await;
+    assert_ne!(read(PLAYER_TOKEN).await.status(), StatusCode::OK);
+
+    let remove = json!({"type": "remove_file", "entity": entity, "file": file["id"]});
+    let (status, _) = send(&fixture.router, auth_json("/api/v1/commands", remove)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(read(TOKEN).await.status(), StatusCode::NOT_FOUND);
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn only_those_who_may_write_attach_files() {
+    let fixture = fixture();
+    let entity = fixture.entity;
+    let attach = async |token: &str| {
+        send(&fixture.router, upload(entity, "a.txt", token, "text"))
+            .await
+            .0
+    };
+
+    assert_ne!(attach(PLAYER_TOKEN).await, StatusCode::OK);
+    share(&fixture, Some("read")).await;
+    assert_eq!(attach(PLAYER_TOKEN).await, StatusCode::FORBIDDEN);
+    share(&fixture, Some("write")).await;
+    assert_eq!(attach(PLAYER_TOKEN).await, StatusCode::OK);
+    assert_eq!(attach("wrong").await, StatusCode::UNAUTHORIZED);
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn a_player_cannot_name_a_file_of_another_document() {
+    let fixture = fixture();
+    let secret = fixture.entity;
+    let (_, body) = send(&fixture.router, upload(secret, "secret.txt", TOKEN, "x")).await;
+    let file = body["views"][0]["files"][0].clone();
+
+    // Through the player's own document, which has no such file.
+    let own = EntityId::new();
+    let mut draft = Entity::builder(
+        EntityKind::Note,
+        own,
+        "Diary",
+        fixture.owner,
+        NoteBody {
+            text: String::new(),
+        },
+    )
+    .build()
+    .expect("a note body fits its kind");
+    let create = |entity: &Entity<NoteBody>| {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/commands")
+            .header(AUTHORIZATION, format!("Bearer {PLAYER_TOKEN}"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({"type": "create_entity", "entity": entity}).to_string(),
+            ))
+            .expect("the request builds")
+    };
+    draft.files = vec![serde_json::from_value(file.clone()).expect("an attached file")];
+    let (status, _) = send(&fixture.router, create(&draft)).await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a draft cannot bring files"
+    );
+
+    draft.files.clear();
+    let (status, _) = send(&fixture.router, create(&draft)).await;
+    assert_eq!(status, StatusCode::OK);
+    let id = file["id"].as_str().expect("an id");
+    let uri = format!("/api/v1/entities/{own}/files/{id}");
+    let (status, _) = send(
+        &fixture.router,
+        player_request(Method::GET, &uri, PLAYER_TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let attach = json!({"type": "attach_file", "entity": own, "file": file});
+    let (status, body) = send(&fixture.router, auth_json("/api/v1/commands", attach)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "unsupported_command");
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn an_upload_may_be_larger_than_a_command_but_has_a_limit() {
+    let fixture = fixture();
+    let entity = fixture.entity;
+    let large = "x".repeat(MAX_BODY_BYTES + 1);
+    let (status, _) = send(&fixture.router, upload(entity, "a.pdf", TOKEN, &large)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let too_large = "x".repeat(MAX_FILE_BYTES + 1);
+    let (status, body) = send(&fixture.router, upload(entity, "b.pdf", TOKEN, &too_large)).await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(body["code"], "payload_too_large");
     fixture.app.shutdown().await.expect("the actor stops");

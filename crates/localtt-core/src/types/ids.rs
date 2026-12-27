@@ -12,6 +12,7 @@ pub use uuid::Uuid;
 
 use crate::types::{
     AnyEntity,
+    AttachedFile,
     AttackEntry,
     Campaign,
     ClassLevel,
@@ -146,6 +147,8 @@ pub type InventoryEntryId = Id<InventoryEntry>;
 pub type AttackEntryId = Id<AttackEntry>;
 /// Feature entry id.
 pub type FeatureEntryId = Id<FeatureEntry>;
+/// Id of a file attached to an entity.
+pub type FileId = Id<AttachedFile>;
 /// Roll id.
 pub type RollId = Id<Roll>;
 

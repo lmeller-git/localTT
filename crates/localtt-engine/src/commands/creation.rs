@@ -53,6 +53,12 @@ pub(super) fn create_entity_command(
             ),
         });
     }
+    // The draft comes from a client, and naming a file id would open that file.
+    if !entity.files().is_empty() {
+        return Err(EngineError::Malformed {
+            reason: "a new entity has no files; they are uploaded to it".to_owned(),
+        });
+    }
     validate_name(entity.name())?;
     if let AnyEntity::Handout(handout) = &entity {
         inventory::validate_loot(&handout.body.content)?;
@@ -133,9 +139,11 @@ mod tests {
             Abilities,
             AclEntry,
             AclLevel,
+            AttachedFile,
             Campaign,
             EntityId,
             EntityKind,
+            FileId,
             PlayerId,
             SchemaVersion,
             UnixTime,
@@ -210,6 +218,22 @@ mod tests {
                 kind: EntityKind::Pc,
             }]
         );
+    }
+
+    #[test]
+    fn a_new_document_cannot_bring_files() {
+        let (campaign, dm, _player) = campaign();
+        let state = state_with(campaign, Vec::new());
+        let mut entity = draft(dm);
+        entity.files_mut().push(AttachedFile {
+            id: FileId::new(),
+            name: "someone-elses.png".to_owned(),
+            size: 1,
+        });
+
+        let refused = create_entity_command(&state, entity, Some(dm), UnixTime::from_seconds(NOW));
+
+        assert!(matches!(refused, Err(EngineError::Malformed { .. })));
     }
 
     #[test]

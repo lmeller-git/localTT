@@ -294,7 +294,7 @@ fn EditableFeature(
     });
     view! {
         <div class="feature-entry" data-testid="feature-entry">
-            <FeatureRow state feature />
+            <FeatureRow state entity_id feature />
             {edit}
         </div>
     }

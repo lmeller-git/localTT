@@ -7,6 +7,7 @@ use localtt_core::types::{
     Ability,
     AclEntry,
     AnyEntity,
+    AttachedFile,
     AttackEntry,
     Audience,
     Biography,
@@ -78,6 +79,8 @@ pub struct EntityView {
     pub name: Option<String>,
     /// Visible plugin bucket; absent when `Ext` is hidden.
     pub ext: Option<Ext>,
+    /// The attached files; absent when `Notes` is hidden.
+    pub files: Option<Vec<AttachedFile>>,
     /// The visible body family; absent when no carrier section is visible.
     pub body: Option<EntityViewBody>,
 }
@@ -439,6 +442,9 @@ pub(super) fn view_of(campaign: &Campaign, entity: &AnyEntity, viewer: PlayerId)
         ext: visible
             .contains(&ViewField::Ext)
             .then(|| entity.ext().clone()),
+        files: visible
+            .contains(&ViewField::Notes)
+            .then(|| entity.files().to_vec()),
         body: body_of(entity, &visible, access::dm(campaign, viewer)),
     }
 }
@@ -618,6 +624,7 @@ mod tests {
             FeatureCategory,
             FeatureEntryId,
             FieldMask,
+            FileId,
             Formula,
             ItemState,
             NoteBody,
@@ -759,6 +766,24 @@ mod tests {
                 text: "the secret".to_owned(),
             }))
         );
+    }
+
+    #[test]
+    fn files_are_seen_with_the_notes() {
+        let (campaign, owner, other) = campaign();
+        let file = AttachedFile {
+            id: FileId::new(),
+            name: "map.png".to_owned(),
+            size: 3,
+        };
+        for (mask, expected) in [
+            (ViewField::Hp, None),
+            (ViewField::Notes, Some(vec![file.clone()])),
+        ] {
+            let mut entity = note(owner, vec![read(other, &[mask])]);
+            entity.files_mut().push(file.clone());
+            assert_eq!(view_of(&campaign, &entity, other).files, expected);
+        }
     }
 
     /// A monster with every view section populated, for the mask sweep.

@@ -2,6 +2,7 @@
 
 use gloo_net::http::{Request, Response};
 use localtt_protocol::{
+    CommandOutcomeDto,
     ErrorBody,
     ErrorCode,
     endpoint::{Endpoint, Method},
@@ -9,7 +10,7 @@ use localtt_protocol::{
 use serde::{Serialize, de::DeserializeOwned};
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Blob, Url};
+use web_sys::{Blob, File, Url};
 
 const REQUEST_ID_HEADER: &str = "x-request-id";
 
@@ -70,6 +71,9 @@ impl std::fmt::Display for WebError {
                 code,
                 request_id,
             } => {
+                if *code == Some(ErrorCode::FilesFull) {
+                    return write!(formatter, "this campaign has no room for more files");
+                }
                 let code = code.map_or_else(|| "unknown".to_owned(), error_code_text);
                 match *status {
                     401 => write!(formatter, "the token was rejected ({code})")?,
@@ -79,6 +83,7 @@ impl std::fmt::Display for WebError {
                         formatter,
                         "the item changed; refresh and try again ({code})"
                     )?,
+                    413 => write!(formatter, "that is too large ({code})")?,
                     429 => write!(
                         formatter,
                         "too many failed authentication attempts ({code})"
@@ -228,8 +233,30 @@ impl Drop for FileUrl {
     }
 }
 
-/// GETs a file and gives it an address that a page element can use.
-pub(crate) async fn file(path: &str, token: &str) -> Result<FileUrl, WebError> {
+/// POSTs a file as it is and decodes the answer to the command.
+pub(crate) async fn upload(
+    path: &str,
+    token: &str,
+    file: &File,
+) -> Result<CommandOutcomeDto, WebError> {
+    let response = Request::post(path)
+        .header("Authorization", &auth_header(token))
+        .header("Content-Type", "application/octet-stream")
+        .body(JsValue::from(file))
+        .map_err(|error| WebError::Encode(error.to_string()))?
+        .send()
+        .await
+        .map_err(|error| WebError::Transport(error.to_string()))?;
+    decode(response).await
+}
+
+/// GETs the text of a file.
+pub(crate) async fn file_text(path: &str, token: &str) -> Result<String, WebError> {
+    let (_, text, _) = read(file_response(path, token).await?).await?;
+    Ok(text)
+}
+
+async fn file_response(path: &str, token: &str) -> Result<Response, WebError> {
     let response = Request::get(path)
         .header("Authorization", &auth_header(token))
         .send()
@@ -239,6 +266,12 @@ pub(crate) async fn file(path: &str, token: &str) -> Result<FileUrl, WebError> {
         let (status, text, request_id) = read(response).await?;
         return Err(status_error(status, &text, request_id));
     }
+    Ok(response)
+}
+
+/// GETs a file and gives it an address that a page element can use.
+pub(crate) async fn file(path: &str, token: &str) -> Result<FileUrl, WebError> {
+    let response = file_response(path, token).await?;
     let failed = |_: JsValue| WebError::Transport("the file did not arrive".to_owned());
     let response: web_sys::Response = response.into();
     let body = response.blob().map_err(failed)?;

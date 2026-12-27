@@ -7,6 +7,7 @@ use localtt_core::types::{
     Ability,
     AclEntry,
     AnyEntity,
+    AttachedFile,
     AttackEntry,
     Audience,
     Biography,
@@ -18,6 +19,7 @@ use localtt_core::types::{
     DiceExpr,
     EntityId,
     FeatureEntry,
+    FileId,
     Formula,
     Identity,
     InventoryEntryId,
@@ -168,6 +170,25 @@ pub enum Command {
         entity: EntityId,
         /// The complete new grant list; empty shares with nobody.
         acl: Vec<AclEntry>,
+        /// Optional compare-and-swap on the entity's revision.
+        expected_rev: Option<u64>,
+    },
+    /// Attaches a file whose bytes are stored already.
+    ///
+    /// Only the server builds this command, after it stored an upload; no client
+    /// can send it, because naming a file id would open that file.
+    AttachFile {
+        /// The document to attach to.
+        entity: EntityId,
+        /// The file; a name the document has gets a number.
+        file: AttachedFile,
+    },
+    /// Takes a file off a document.
+    RemoveFile {
+        /// The document that has the file.
+        entity: EntityId,
+        /// The file to remove.
+        file: FileId,
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
     },

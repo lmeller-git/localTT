@@ -16,6 +16,7 @@ use crate::types::{
     EntityError,
     EntityId,
     Ext,
+    FileId,
     InlineItem,
     InventoryItem,
     ItemLook,
@@ -25,6 +26,18 @@ use crate::types::{
     StatblockBody,
     UnixTime,
 };
+
+/// A file attached to an entity. The document only names it; the bytes are kept
+/// outside the campaign document.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct AttachedFile {
+    /// The id the bytes are stored under.
+    pub id: FileId,
+    /// The file name, unique within the entity.
+    pub name: String,
+    /// The size in bytes.
+    pub size: u64,
+}
 
 /// The eight kinds of entity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -119,6 +132,8 @@ pub struct Entity<B: Body> {
     pub schema_version: SchemaVersion,
     /// Plugin payload slot.
     pub ext: Ext,
+    /// Attached files, in the order they were added.
+    pub files: Vec<AttachedFile>,
     /// When the entity was created (wall clock).
     pub created_at: UnixTime,
     /// When the entity was last updated (wall clock).
@@ -174,6 +189,7 @@ impl<B: Body> Entity<B> {
             rev: 0,
             schema_version: SchemaVersion::CURRENT,
             ext: Ext::new(),
+            files: Vec::new(),
             created_at: None,
             updated_at: None,
         }
@@ -218,6 +234,7 @@ pub struct EntityBuilder<B: Body> {
     rev: u64,
     schema_version: SchemaVersion,
     ext: Ext,
+    files: Vec<AttachedFile>,
     created_at: Option<UnixTime>,
     updated_at: Option<UnixTime>,
 }
@@ -270,6 +287,13 @@ impl<B: Body> EntityBuilder<B> {
         self
     }
 
+    /// Sets the attached files.
+    #[inline]
+    pub fn files(mut self, files: Vec<AttachedFile>) -> Self {
+        self.files = files;
+        self
+    }
+
     /// Sets the creation time.
     #[inline]
     pub fn created_at(mut self, t: UnixTime) -> Self {
@@ -307,6 +331,7 @@ impl<B: Body> EntityBuilder<B> {
             rev: self.rev,
             schema_version: self.schema_version,
             ext: self.ext,
+            files: self.files,
             created_at: self.created_at.unwrap_or(UnixTime::from_seconds(0)),
             updated_at: self.updated_at.unwrap_or(UnixTime::from_seconds(0)),
             body: self.body,
@@ -341,6 +366,8 @@ struct EntityWire<B> {
     rev: u64,
     #[serde(default)]
     ext: Ext,
+    #[serde(default)]
+    files: Vec<AttachedFile>,
     created_at: UnixTime,
     updated_at: UnixTime,
     body: B,
@@ -349,9 +376,9 @@ struct EntityWire<B> {
 impl<B: Body> Serialize for Entity<B> {
     #[inline]
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        // The `parent` field is omitted when absent, so the hint must count 12
-        // fields plus `parent` only when it is written.
-        let fields = 12 + usize::from(self.parent.is_some());
+        // `parent` and `files` are omitted when absent, so the hint must count 12
+        // fields plus those that are written.
+        let fields = 12 + usize::from(self.parent.is_some()) + usize::from(!self.files.is_empty());
         let mut state = serializer.serialize_struct("Entity", fields)?;
         state.serialize_field("kind", &self.kind)?;
         state.serialize_field("id", &self.id)?;
@@ -365,6 +392,9 @@ impl<B: Body> Serialize for Entity<B> {
         state.serialize_field("rev", &self.rev)?;
         state.serialize_field("schema_version", &self.schema_version)?;
         state.serialize_field("ext", &self.ext)?;
+        if !self.files.is_empty() {
+            state.serialize_field("files", &self.files)?;
+        }
         state.serialize_field("created_at", &self.created_at)?;
         state.serialize_field("updated_at", &self.updated_at)?;
         state.serialize_field("body", &self.body)?;
@@ -392,6 +422,7 @@ impl<B: Body> EntityWire<B> {
             rev: self.rev,
             schema_version: SchemaVersion::CURRENT,
             ext: self.ext,
+            files: self.files,
             created_at: self.created_at,
             updated_at: self.updated_at,
             body: self.body,
@@ -558,6 +589,28 @@ impl AnyEntity {
             Self::Statblock(e) => &e.ext,
             Self::Note(e) => &e.ext,
             Self::Handout(e) => &e.ext,
+        }
+    }
+
+    /// The attached files.
+    #[must_use]
+    #[inline]
+    pub fn files(&self) -> &[AttachedFile] {
+        match self {
+            Self::Statblock(e) => &e.files,
+            Self::Note(e) => &e.files,
+            Self::Handout(e) => &e.files,
+        }
+    }
+
+    /// The attached files, to change them.
+    #[must_use]
+    #[inline]
+    pub fn files_mut(&mut self) -> &mut Vec<AttachedFile> {
+        match self {
+            Self::Statblock(e) => &mut e.files,
+            Self::Note(e) => &mut e.files,
+            Self::Handout(e) => &mut e.files,
         }
     }
 

@@ -9,6 +9,7 @@ mod detail;
 mod edit;
 mod entities;
 mod entries;
+mod files;
 mod giving;
 mod initiative;
 mod inventory;
@@ -441,6 +442,7 @@ mod tests {
             hidden: BTreeSet::new(),
             name: Some("Clues".to_owned()),
             ext: None,
+            files: None,
             body: Some(EntityViewBodyDto::Note(NoteViewDto {
                 text: format!("draft {rev}"),
             })),

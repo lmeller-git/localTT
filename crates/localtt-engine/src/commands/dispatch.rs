@@ -12,6 +12,7 @@ use crate::{
         creation,
         dice_cmd,
         editing,
+        files,
         hp,
         initiative,
         inventory,
@@ -101,6 +102,14 @@ pub(crate) fn apply_as(
             acl,
             expected_rev,
         } => sharing::set_acl_command(state, *entity, acl, *expected_rev, env),
+        Command::AttachFile { entity, file } => {
+            files::attach_file_command(state, *entity, file, env)
+        }
+        Command::RemoveFile {
+            entity,
+            file,
+            expected_rev,
+        } => files::remove_file_command(state, *entity, *file, *expected_rev, env),
         Command::DeleteEntity {
             entity,
             expected_rev,
