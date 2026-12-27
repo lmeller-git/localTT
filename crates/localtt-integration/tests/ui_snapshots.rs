@@ -208,7 +208,41 @@ async fn run_scenario(
         .await
         .context("the document carries the theme")?;
     scenario.capture(browser, "candlelight", DESKTOP).await?;
-    Ok(())
+    browser
+        .click_menu("theme-button")
+        .await
+        .context("the page goes on to the next theme")?;
+    // Last, because the battle counts the party.
+    import_sheet(browser, scenario).await
+}
+
+/// Fills a character from a PDF and shows what is left to do by hand.
+async fn import_sheet(browser: &Browser, scenario: &mut Scenario) -> anyhow::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("mira.pdf");
+    std::fs::write(&path, flows::filled_in_sheet())?;
+    flows::open_new(browser, "new-character").await?;
+    scenario.capture(browser, "new-character", DESKTOP).await?;
+    browser
+        .attach(
+            "[data-testid='import-sheet']",
+            path.to_str().context("the path is text")?,
+        )
+        .await?;
+    browser
+        .wait_for("[data-testid='import-open']")
+        .await
+        .context("the character is there with its PDF")?;
+    browser.wait_idle().await?;
+    for size in [DESKTOP, MOBILE] {
+        scenario
+            .capture_scrolled(browser, "import", size, "[data-testid='entity-detail']")
+            .await?;
+    }
+    browser
+        .set_window_size(DESKTOP.width(), DESKTOP.height())
+        .await?;
+    browser.scroll_top().await
 }
 
 /// Shows the desk, a running battle and a sheet open beside it.

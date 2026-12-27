@@ -166,6 +166,16 @@ async fn browser_attaches_files() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_fills_a_character_from_a_pdf() {
+    let mut journey = Journey::start("browser-import", "Browser Import")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = filled_from_pdf(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_edits_and_deletes_documents() {
     let mut journey = Journey::start("browser-editing", "Browser Editing")
         .await
@@ -1184,6 +1194,104 @@ async fn card_id(browser: &Browser, name: &str) -> anyhow::Result<String> {
         .attr("data-entity-id")
         .await?
         .with_context(|| format!("the card of {name} exposes its id"))
+}
+
+async fn filled_from_pdf(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
+    let mut player = Browser::launch(journey.server().base_url()).await?;
+    let result = import_as_player(&player, &invite_url).await;
+    if result.is_err() {
+        player.capture_failure("browser-import-player").await;
+    }
+    let shutdown = player.shutdown().await;
+    result?;
+    shutdown
+}
+
+/// A player makes a character of a filled-in PDF, in the simple view.
+async fn import_as_player(player: &Browser, invite_url: &str) -> anyhow::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let import = async |name: &str, bytes: &[u8]| {
+        let path = folder.path().join(name);
+        std::fs::write(&path, bytes)?;
+        let path = path.to_str().context("the path is text")?;
+        player.attach("[data-testid='import-sheet']", path).await
+    };
+    let notes = "[data-testid='import-notes']";
+    let finding = "[data-testid='import-finding']";
+    let keep = "[data-testid='keep-written']";
+    player.open(invite_url).await?;
+    player
+        .wait_attr("[data-testid='shell']", "data-state", "ready")
+        .await?;
+    player.show_detail("simple").await?;
+
+    flows::open_new(player, "new-character").await?;
+    import("letter.pdf", b"%PDF-1.4").await?;
+    player
+        .wait_text("[data-testid='error']", "is not the official 2014 sheet")
+        .await
+        .context("another PDF is refused with a reason")?;
+    player.click("[data-testid='error-dismiss']").await?;
+    player.wait_idle().await?;
+
+    import("mira.pdf", &flows::filled_in_sheet()).await?;
+    player
+        .wait_text(
+            "[data-testid='entity-detail'] [data-testid='entity-name']",
+            "Mira",
+        )
+        .await
+        .context("the new character opens")?;
+    player
+        .wait_text("[data-testid='identity']", "Wizard 3")
+        .await?;
+    player
+        .wait_text("[data-testid='unread']", "Level 1 slots: 3p | 2w")
+        .await
+        .context("a box that was not understood is listed with its text")?;
+    player
+        .wait_text("[data-testid='files']", "mira.pdf")
+        .await
+        .context("the PDF stays with the character")?;
+    player.wait_idle().await?;
+
+    // The calculated number counts until the written one is kept.
+    let stats = "[data-testid='entity-detail'] .stat-row";
+    let second = "[data-testid='slot-entry'][data-kind='spell-2']";
+    player.wait_text(stats, "+2").await?;
+    player.wait_text(second, "2/2").await?;
+    player.wait_count(finding, 2).await?;
+    player.click_text(keep, "Keep +3").await?;
+    player
+        .wait_text(stats, "+3")
+        .await
+        .context("the written initiative is on the sheet")?;
+    player.wait_count(finding, 1).await?;
+    player.wait_idle().await?;
+    player.click_text(keep, "Keep 3").await?;
+    player
+        .wait_text(second, "3/3")
+        .await
+        .context("the written slots are on the sheet")?;
+    player.wait_count(finding, 0).await?;
+    player.wait_idle().await?;
+
+    player.click("[data-testid='edit-button']").await?;
+    player
+        .wait_text(notes, "3p | 2w")
+        .await
+        .context("the list stays while the sheet is filled in")?;
+    player.click("[data-testid='import-open']").await?;
+    player
+        .close_new_tab()
+        .await
+        .context("the PDF is one click away")?;
+    player.click("[data-testid='edit-cancel']").await?;
+    player.click("[data-testid='import-done']").await?;
+    player.wait_count(notes, 0).await
 }
 
 async fn attached_files(journey: &mut Journey) -> anyhow::Result<()> {

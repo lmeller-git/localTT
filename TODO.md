@@ -8,13 +8,10 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Import screen for a filled-in PDF.** The server reads the official 2014 form into a
-   draft (`ENG-81`).
-   - Pick the PDF under "New character"; list once, above the form, what was not read and
-     what does not add up.
-   - Where a number differs, the calculated one counts, with a button to keep the written
-     one as an override.
-   - The PDF stays attached to the character. Any other PDF is only attached.
+1. **Level-up screen.** One more level step by step: hit points, new features, subclass,
+   ability scores, slots and spells. The class data already says what each level brings
+   (`ENG-79`), and the check (`ENG-80`) can review the result. An override does not grow
+   with the level, so the screen should ask about each one.
 
 ## Later
 
@@ -28,7 +25,6 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 | Weapon proficiency in derived attacks | manual attack lines prove insufficient |
 | Homebrew item editor for weapon and armor properties | manual attack lines and overrides prove insufficient |
 | Refill, restore and clamp for non-constant `Resource::max` (they warn and skip today) | a client can create such a resource |
-| Level-up screen: new features, subclass, ability scores, hit points, spells. The class data already says what each level brings (`ENG-79`) | the import is done |
 | Handwritten sheets: show each box as a picture, type the numbers by hand; no text recognition | there is an exported example with ink |
 | Write a character into the printed sheet as a PDF | someone wants to print one |
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |

@@ -1233,6 +1233,23 @@ small {
   outline-offset: 2px;
 }
 
+.fill-from-pdf {
+  margin-bottom: 0.8rem;
+}
+
+.fill-from-pdf p {
+  margin: 0.4rem 0 0;
+}
+
+.import-notes {
+  margin: 0.6rem 0 1rem;
+  overflow-wrap: anywhere;
+}
+
+.import-notes li {
+  margin-bottom: 0.25rem;
+}
+
 .file-link {
   padding: 0;
   border: none;

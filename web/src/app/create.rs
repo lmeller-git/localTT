@@ -7,6 +7,7 @@ use localtt_protocol::{ContentKindDto, ContentSummaryDto};
 use super::{
     api::{execute_command_then, load_content, run_task, search_kind, session_context},
     battle::join_battle,
+    import::FillFromPdf,
     inventory::ItemFields,
     links::{CLASS_NOTE, LinkField},
     state::AppState,
@@ -459,6 +460,7 @@ pub(super) fn CharacterForm(state: RwSignal<AppState>) -> impl IntoView {
     };
 
     view! {
+        <FillFromPdf state />
         <form class="command-form" data-testid="character-form" on:submit=submit>
             <label>
                 <span>"Name"</span>

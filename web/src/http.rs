@@ -2,7 +2,6 @@
 
 use gloo_net::http::{Request, Response};
 use localtt_protocol::{
-    CommandOutcomeDto,
     ErrorBody,
     ErrorCode,
     endpoint::{Endpoint, Method},
@@ -233,12 +232,12 @@ impl Drop for FileUrl {
     }
 }
 
-/// POSTs a file as it is and decodes the answer to the command.
-pub(crate) async fn upload(
+/// POSTs a file as it is and decodes the answer.
+pub(crate) async fn upload<T: DeserializeOwned>(
     path: &str,
     token: &str,
     file: &File,
-) -> Result<CommandOutcomeDto, WebError> {
+) -> Result<T, WebError> {
     let response = Request::post(path)
         .header("Authorization", &auth_header(token))
         .header("Content-Type", "application/octet-stream")

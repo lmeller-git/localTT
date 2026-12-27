@@ -4,6 +4,7 @@ use leptos::{html, prelude::*};
 use localtt_core::types::{AttachedFile, EntityId};
 use localtt_protocol::{CommandDto, EntityViewDto, endpoint::entity_file_path};
 use wasm_bindgen_futures::spawn_local;
+use web_sys::File;
 
 use super::{
     api::{execute_command, run_task},
@@ -199,8 +200,35 @@ fn FileText(state: RwSignal<AppState>, entity_id: EntityId, path: String) -> imp
 /// Picks files and attaches them, one after another.
 #[component]
 fn AddFiles(state: RwSignal<AppState>, entity_id: EntityId) -> impl IntoView {
+    let add = move |picked: Vec<File>| {
+        run_task(state, move |sender| async move {
+            for file in &picked {
+                sender.upload(entity_id, file).await?;
+            }
+            Ok(())
+        });
+    };
+    view! {
+        <FilePicker state label="Add a file..." testid="file-input" multiple=true on_pick=add />
+    }
+}
+
+/// A button that lets a person pick files from their device.
+///
+/// `on_pick` gets at least one file, and none that is too large to send.
+#[component]
+pub(super) fn FilePicker(
+    state: RwSignal<AppState>,
+    label: &'static str,
+    testid: &'static str,
+    #[prop(default = false)] multiple: bool,
+    /// The endings the device offers first; empty for every file.
+    #[prop(default = "")]
+    accept: &'static str,
+    on_pick: impl Fn(Vec<File>) + 'static,
+) -> impl IntoView {
     let input = NodeRef::<html::Input>::new();
-    let add = move |_| {
+    let pick = move |_| {
         let Some(input) = input.get_untracked() else {
             return;
         };
@@ -218,27 +246,22 @@ fn AddFiles(state: RwSignal<AppState>, entity_id: EntityId) -> impl IntoView {
             state.update(|state| state.fail(message));
             return;
         }
-        if picked.is_empty() {
-            return;
+        if !picked.is_empty() {
+            on_pick(picked);
         }
-        run_task(state, move |sender| async move {
-            for file in &picked {
-                sender.upload(entity_id, file).await?;
-            }
-            Ok(())
-        });
     };
     view! {
         <label class="file-add">
             <input
                 node_ref=input
                 type="file"
-                multiple
-                data-testid="file-input"
+                multiple=multiple
+                accept=accept
+                data-testid=testid
                 disabled=move || state.with(|state| state.busy)
-                on:change=add
+                on:change=pick
             />
-            <span>"Add a file..."</span>
+            <span>{label}</span>
         </label>
     }
 }

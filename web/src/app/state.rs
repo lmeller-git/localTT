@@ -33,6 +33,7 @@ use crate::{
     combat,
     format,
     format::RollSlipText,
+    import::ImportNotes,
     url::{Place, Screen},
 };
 
@@ -97,6 +98,8 @@ pub(super) struct AppState {
     pub(super) reading: Option<RefId>,
     /// The one form or list open on top of the screen.
     pub(super) popover: Option<Popover>,
+    /// What is left to do by hand on sheets read from a PDF.
+    pub(super) imports: BTreeMap<EntityId, ImportNotes>,
     /// The papers this browser has opened.
     pub(super) seen: BTreeSet<EntityId>,
     /// Derived sheets by entity; a stale one stays until its reload lands.
@@ -157,6 +160,7 @@ impl AppState {
         self.parked = None;
         self.reading = None;
         self.popover = None;
+        self.imports.clear();
         self.sheets.clear();
         self.stale_sheets.clear();
         self.sheets_loading = false;
@@ -407,6 +411,7 @@ impl AppState {
     pub(super) fn forget_entity(&mut self, id: EntityId) {
         self.entities.retain(|entity| entity.id != id);
         self.sheets.remove(&id);
+        self.imports.remove(&id);
         self.stale_sheets.remove(&id);
         self.concentration.retain(|prompt| prompt.entity != id);
         for open in [&mut self.selected, &mut self.parked] {

@@ -1435,6 +1435,13 @@ Design and rationale: the approved content design; the as-built pipeline is in
   is read: its fields have names, while any other layout would need its own mapping.
   `lopdf` reads the PDF; it is pure Rust, limits nesting and unpacking, and runs on the
   blocking pool where a fault cannot reach the actor. -- Accepted (2026-12-27).
+- **ENG-82: the character exists at once, and one list stays on top of its sheet.** --
+  What the reader missed is written in by hand, on the sheet, so the list belongs above
+  the sheet and not in a preview before it. It holds the unread boxes and the differences;
+  the calculated number counts, and a button turns the written one into an override or a
+  tracker with a fixed maximum. It is part of the simple view, because it is how paper
+  gets into the app. The list is kept by the browser until it is dismissed or the page
+  reloads; the PDF stays attached to the character. -- Accepted (2026-12-27).
 - **ENG-80: a check asks, it does not correct.** --
   Feats, items and a DM's word break the rules on purpose, so a finding names both
   numbers and changes nothing. Totals that species, feats and subclasses add to have
