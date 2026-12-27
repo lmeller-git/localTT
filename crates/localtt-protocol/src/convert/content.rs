@@ -2,6 +2,8 @@
 
 use localtt_engine::content::{
     ClassData,
+    ClassFeature,
+    ClassFeatureKind,
     ContentData,
     ContentEntry,
     ContentKind,
@@ -14,6 +16,8 @@ use localtt_engine::content::{
 
 use crate::{
     ClassDataDto,
+    ClassFeatureDto,
+    ClassFeatureKindDto,
     ClassSpellcastingDto,
     ContentDataDto,
     ContentEntryDto,
@@ -21,6 +25,7 @@ use crate::{
     ContentSummaryDto,
     FeatureDataDto,
     MonsterDataDto,
+    SkillChoiceDto,
     SourceInfoDto,
     SpellDataDto,
 };
@@ -132,10 +137,33 @@ impl From<ClassData> for ClassDataDto {
         Self {
             hit_die: data.hit_die,
             saves: data.saves,
+            skills: data.skills.map(|skills| SkillChoiceDto {
+                choose: skills.choose,
+                from: skills.from,
+            }),
             spellcasting: data.spellcasting.map(|casting| ClassSpellcastingDto {
                 ability: casting.ability,
                 progression: casting.progression,
+                cantrips: casting.cantrips,
+                spells: casting.spells,
             }),
+            features: data.features.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<ClassFeature> for ClassFeatureDto {
+    #[inline]
+    fn from(feature: ClassFeature) -> Self {
+        Self {
+            level: feature.level,
+            name: feature.name,
+            kind: match feature.kind {
+                ClassFeatureKind::Feature => ClassFeatureKindDto::Feature,
+                ClassFeatureKind::Improvement => ClassFeatureKindDto::Improvement,
+                ClassFeatureKind::Subclass => ClassFeatureKindDto::Subclass,
+                ClassFeatureKind::AbilityScores => ClassFeatureKindDto::AbilityScores,
+            },
         }
     }
 }

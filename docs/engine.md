@@ -248,6 +248,14 @@ lines granted moves to what the new lines grant, and what was spent stays spent.
 maximum set by hand, and a tracker of a kind the new lines no longer grant, stay as
 they are.
 
+Class features follow the lines the same way (`ENG-79`). When `EditStatblock` changes
+the lines, features that are newly granted are added as entries that refer to the class,
+and those no longer granted are removed, unless someone wrote on them. A name that is on
+the sheet is not added twice, and a feature removed by hand does not return. Subclass
+features, ability score increases and improvements of an earlier feature are in the class
+data but not put on the sheet. `CreateEntity` does the same for a sheet that lists no
+features, and gives a sheet without saves those of its first class.
+
 A line can also set its own `hit_die` (2 to 20 sides) and `caster` progression. They
 win over the class, which covers homebrew classes and subclasses that cast.
 

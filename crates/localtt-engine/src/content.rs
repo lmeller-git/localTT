@@ -20,6 +20,7 @@ use localtt_core::types::{
     Namespace,
     RefId,
     RefOrText,
+    Skill,
     StatblockEntity,
 };
 use serde::{Deserialize, Serialize};
@@ -128,10 +129,6 @@ pub struct ContentEntry {
 /// description text and in `ext`. Widening a payload is additive.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "document-shaped payload enum (core's InventoryItem has the same shape); boxing the item payload would ripple through every construction site and the target test constructs ContentData::Item(InlineItem { .. }) directly"
-)]
 pub enum ContentData {
     /// A spell.
     Spell(SpellData),
@@ -190,18 +187,81 @@ pub struct ClassData {
     pub hit_die: u8,
     /// The saving throws the class is proficient in.
     pub saves: Vec<Ability>,
+    /// The skills the class lets a new character choose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<SkillChoice>,
     /// How the class casts spells; `None` for a class without spell slots.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spellcasting: Option<ClassSpellcasting>,
+    /// What each level brings, in level order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<ClassFeature>,
+}
+
+/// A choice of skill proficiencies.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillChoice {
+    /// How many to choose.
+    pub choose: u8,
+    /// The skills to choose from; empty for any skill.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub from: Vec<Skill>,
+}
+
+/// One thing a class level brings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassFeature {
+    /// The class level that brings it.
+    pub level: u8,
+    /// Its name; for a [`ClassFeatureKind::Feature`] also the heading of its
+    /// text in the entry's description, where the source has one.
+    pub name: String,
+    /// What it is.
+    #[serde(default, skip_serializing_if = "ClassFeatureKind::is_feature")]
+    pub kind: ClassFeatureKind,
+}
+
+/// What a class level brings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClassFeatureKind {
+    /// A new feature, which goes onto the sheet.
+    #[default]
+    Feature,
+    /// A feature from an earlier level gets better.
+    Improvement,
+    /// The choice of a subclass, or something the chosen one brings.
+    Subclass,
+    /// Better ability scores, or a feat.
+    AbilityScores,
+}
+
+impl ClassFeatureKind {
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde passes a reference to skip_serializing_if"
+    )]
+    fn is_feature(&self) -> bool {
+        *self == Self::Feature
+    }
 }
 
 /// How a class casts spells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// The counts are per class level, the first for level 1, and empty where the
+/// class has no such limit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClassSpellcasting {
     /// The spellcasting ability.
     pub ability: Ability,
     /// How class levels advance the slot tables.
     pub progression: CasterProgression,
+    /// How many cantrips the class knows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cantrips: Vec<u8>,
+    /// How many spells the class knows; empty for a class that prepares them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spells: Vec<u8>,
 }
 
 /// Provenance of one imported snapshot, recorded per entry and reported by
@@ -468,6 +528,36 @@ pub(crate) mod test_classes {
         .collect()
     }
 
+    /// The fighter and the ranger share a feature, as in the real tables.
+    fn features(class: &str) -> Vec<ClassFeature> {
+        let rows: &[(u8, &str, ClassFeatureKind)] = match class {
+            "Fighter" => &[
+                (1, "Second Wind", ClassFeatureKind::Feature),
+                (2, "Action Surge", ClassFeatureKind::Feature),
+                (3, "Martial Archetype", ClassFeatureKind::Subclass),
+                (
+                    4,
+                    "Ability Score Improvement",
+                    ClassFeatureKind::AbilityScores,
+                ),
+                (5, "Extra Attack", ClassFeatureKind::Feature),
+                (11, "Extra Attack (2)", ClassFeatureKind::Improvement),
+            ],
+            "Ranger" => &[
+                (1, "Natural Explorer", ClassFeatureKind::Feature),
+                (5, "Extra Attack", ClassFeatureKind::Feature),
+            ],
+            _ => &[],
+        };
+        rows.iter()
+            .map(|&(level, name, kind)| ClassFeature {
+                level,
+                name: name.to_owned(),
+                kind,
+            })
+            .collect()
+    }
+
     fn class(name: &str, hit_die: u8, progression: Option<CasterProgression>) -> ContentEntry {
         ContentEntry {
             id: RefId::parse(&format!("test:class/{}", name.to_lowercase()))
@@ -477,11 +567,15 @@ pub(crate) mod test_classes {
             description: String::new(),
             data: ContentData::Class(ClassData {
                 hit_die,
-                saves: Vec::new(),
+                saves: vec![Ability::Wisdom],
+                skills: None,
                 spellcasting: progression.map(|progression| ClassSpellcasting {
                     ability: Ability::Charisma,
                     progression,
+                    cantrips: Vec::new(),
+                    spells: Vec::new(),
                 }),
+                features: features(name),
             }),
             provenance: Provenance {
                 namespace: Namespace::parse("test").expect("a literal namespace"),

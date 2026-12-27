@@ -151,6 +151,18 @@ async fn run_scenario(
     scenario
         .capture_scrolled(browser, "attacks", MOBILE, "[data-testid='attack-section']")
         .await?;
+    browser
+        .click("[data-testid='feature-row'] summary")
+        .await
+        .context("the class put features on the sheet")?;
+    browser
+        .wait_text("[data-testid='feature-row']", "from a spellbook")
+        .await?;
+    for size in [DESKTOP, MOBILE] {
+        scenario
+            .capture_scrolled(browser, "features", size, "[data-testid='features']")
+            .await?;
+    }
 
     browser
         .set_window_size(DESKTOP.width(), DESKTOP.height())

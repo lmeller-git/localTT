@@ -47,6 +47,7 @@ use localtt_core::{
         Role,
         RulesetId,
         SchemaVersion,
+        Skill,
         SpellEntryId,
         SpellcastingBlockId,
         StatKey,
@@ -71,6 +72,8 @@ use localtt_engine::{
     commands::{Command, Event, ItemMove, NewSpell, RollSpec, SpellPlacement, StatblockEdit},
     content::{
         ClassData,
+        ClassFeature,
+        ClassFeatureKind,
         ClassSpellcasting,
         ContentData,
         ContentEntry,
@@ -80,6 +83,7 @@ use localtt_engine::{
         FeatureData,
         MonsterData,
         Provenance,
+        SkillChoice,
         SpellData,
     },
     error::{ElementRef, EngineError, Warning, WarningCode},
@@ -2736,15 +2740,35 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
         ContentData::Class(ClassData {
             hit_die: 10,
             saves: vec![Ability::Wisdom, Ability::Charisma],
+            skills: Some(SkillChoice {
+                choose: 2,
+                from: vec![Skill::AnimalHandling],
+            }),
             spellcasting: Some(ClassSpellcasting {
                 ability: Ability::Charisma,
                 progression: CasterProgression::Half,
+                cantrips: vec![2],
+                spells: vec![4],
             }),
+            features: [
+                ClassFeatureKind::Feature,
+                ClassFeatureKind::Improvement,
+                ClassFeatureKind::Subclass,
+                ClassFeatureKind::AbilityScores,
+            ]
+            .map(|kind| ClassFeature {
+                level: 3,
+                name: "Rage".to_owned(),
+                kind,
+            })
+            .into(),
         }),
         ContentData::Class(ClassData {
             hit_die: 12,
             saves: Vec::new(),
+            skills: None,
             spellcasting: None,
+            features: Vec::new(),
         }),
         ContentData::Text,
     ];

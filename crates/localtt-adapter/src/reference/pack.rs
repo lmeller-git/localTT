@@ -29,6 +29,7 @@ use localtt_core::{
         Namespace,
         RefId,
         ShieldProperties,
+        Skill,
         StatKey,
         WeaponProperties,
         WeaponTag,
@@ -43,11 +44,13 @@ use localtt_engine::content::{
     ContentKind,
     ContentSummary,
     Provenance,
+    SkillChoice,
 };
 use serde::{Deserialize, Serialize};
 use toml::Value;
 
 use crate::reference::{
+    class_table::class_features,
     files::{LinkedFiles, file_links, link_file, record},
     index::SkippedSource,
     measures::{cost, weight_oz},
@@ -107,6 +110,9 @@ struct Common {
     unidentified: Option<ItemLook>,
 }
 
+/// The highest level of a class.
+const MAX_LEVEL: u8 = 20;
+
 /// The facts of a class file.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,7 +123,20 @@ struct ClassFacts {
     dm_only: bool,
     hit_die: Option<String>,
     saves: Option<Vec<Ability>>,
+    skills: Option<SkillFacts>,
     spellcasting: Option<SpellcastingFacts>,
+    /// Names by the level that brings them.
+    features: Option<BTreeMap<String, Vec<String>>>,
+}
+
+/// The skills a class lets a new character choose.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillFacts {
+    choose: u8,
+    /// Any skill without it.
+    #[serde(default)]
+    from: Vec<Skill>,
 }
 
 /// How a class casts.
@@ -126,6 +145,12 @@ struct ClassFacts {
 struct SpellcastingFacts {
     ability: Ability,
     slots: CasterProgression,
+    /// How many cantrips are known from a level on.
+    #[serde(default)]
+    cantrips: BTreeMap<String, u8>,
+    /// How many spells are known from a level on.
+    #[serde(default)]
+    spells: BTreeMap<String, u8>,
 }
 
 /// The facts of an item file.
@@ -278,7 +303,7 @@ impl Pack {
         let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
         let (facts, description) = split(&text)?;
         let (common, data) = match kind {
-            ContentKind::Class => class(facts)?,
+            ContentKind::Class => class(facts, &description)?,
             _ => item(facts, &description)?,
         };
         if let Some(target) = common.replaces {
@@ -478,23 +503,77 @@ fn common(name: String, replaces: Option<String>, dm_only: bool) -> Result<Commo
     })
 }
 
-fn class(facts: &str) -> Result<(Common, ContentData), String> {
+fn class(facts: &str, description: &str) -> Result<(Common, ContentData), String> {
     let facts: ClassFacts = toml::from_str(facts).map_err(|error| error.to_string())?;
     let data = match facts.hit_die {
         Some(raw) => ContentData::Class(ClassData {
             hit_die: hit_die(&raw)?,
             saves: facts.saves.unwrap_or_default(),
-            spellcasting: facts.spellcasting.map(|casting| ClassSpellcasting {
-                ability: casting.ability,
-                progression: casting.slots,
+            skills: facts.skills.map(|skills| SkillChoice {
+                choose: skills.choose,
+                from: skills.from,
             }),
+            spellcasting: facts.spellcasting.map(spellcasting).transpose()?,
+            features: by_level("features", facts.features.unwrap_or_default()).map(|levels| {
+                let rows = levels
+                    .iter()
+                    .flat_map(|(level, names)| names.iter().map(|name| (*level, name.as_str())));
+                class_features(rows, description)
+            })?,
         }),
-        None if facts.saves.is_some() || facts.spellcasting.is_some() => {
-            return Err("a class with saves or spellcasting also needs a hit_die".to_owned());
+        None if facts.saves.is_some()
+            || facts.skills.is_some()
+            || facts.spellcasting.is_some()
+            || facts.features.is_some() =>
+        {
+            return Err(
+                "a class with saves, skills, spellcasting or features also needs a hit_die"
+                    .to_owned(),
+            );
         }
         None => ContentData::Text,
     };
     Ok((common(facts.name, facts.replaces, facts.dm_only)?, data))
+}
+
+fn spellcasting(facts: SpellcastingFacts) -> Result<ClassSpellcasting, String> {
+    Ok(ClassSpellcasting {
+        ability: facts.ability,
+        progression: facts.slots,
+        cantrips: known("cantrips", facts.cantrips)?,
+        spells: known("spells", facts.spells)?,
+    })
+}
+
+/// Fills the levels between those where a count changes.
+fn known(field: &str, steps: BTreeMap<String, u8>) -> Result<Vec<u8>, String> {
+    let steps = by_level(field, steps)?;
+    if steps.is_empty() {
+        return Ok(Vec::new());
+    }
+    let count = |level| {
+        steps
+            .range(..=level)
+            .next_back()
+            .map_or(0, |(_, count)| *count)
+    };
+    Ok((1..=MAX_LEVEL).map(count).collect())
+}
+
+/// Reads the levels, which TOML keeps as text, and so puts them in order.
+fn by_level<T>(field: &str, table: BTreeMap<String, T>) -> Result<BTreeMap<u8, T>, String> {
+    table
+        .into_iter()
+        .map(|(raw, value)| {
+            let level = raw
+                .parse()
+                .ok()
+                .filter(|level| (1..=MAX_LEVEL).contains(level));
+            let level =
+                level.ok_or_else(|| format!("{field}: {raw:?} is not a level from 1 to 20"))?;
+            Ok((level, value))
+        })
+        .collect()
 }
 
 fn hit_die(raw: &str) -> Result<u8, String> {

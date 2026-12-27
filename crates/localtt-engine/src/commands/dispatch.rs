@@ -72,7 +72,7 @@ pub(crate) fn apply_as(
             initiative::set_initiative_turn_command(state, *entity)
         }
         Command::CreateEntity { entity } => {
-            creation::create_entity_command(state, entity.as_ref().clone(), actor, env.now())
+            creation::create_entity_command(state, entity.as_ref().clone(), actor, env)
         }
         Command::RenameEntity {
             entity,

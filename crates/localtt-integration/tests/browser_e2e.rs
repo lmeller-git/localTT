@@ -1714,28 +1714,35 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
     }
     browser.click("[data-testid='feature-add'] summary").await?;
     browser
-        .fill("[data-testid='feature-form-name']", "Second Wind")
+        .fill(
+            "[data-testid='feature-add'] [data-testid='feature-form-name']",
+            "Lucky",
+        )
         .await?;
     browser
         .fill(
-            "[data-testid='feature-form-text']",
-            "Regain 1d10+3 hit points.",
+            "[data-testid='feature-add'] [data-testid='feature-form-text']",
+            "Roll another d20 and choose.",
         )
         .await?;
-    browser.click("[data-testid='feature-form-save']").await?;
     browser
-        .wait_text("[data-testid='feature-entry']", "Second Wind")
+        .click("[data-testid='feature-add'] [data-testid='feature-form-save']")
+        .await?;
+    browser
+        .wait_text("[data-testid='feature-entry']", "Lucky")
         .await
         .context("the feature is on the sheet")?;
     browser.wait_idle().await?;
+    let listed = browser.count("[data-testid='feature-entry']").await?;
+    ensure!(listed > 1, "the features of the class are gone");
     browser
         .click("[data-testid='feature-edit'] summary")
         .await?;
     browser.click("[data-testid='feature-remove']").await?;
     browser
-        .wait_count("[data-testid='feature-entry']", 0)
+        .wait_count("[data-testid='feature-entry']", listed - 1)
         .await
-        .context("the feature is removed")?;
+        .context("a class feature can be removed")?;
     Ok(())
 }
 
@@ -2733,6 +2740,30 @@ async fn classes(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text("[data-testid='slot-entry'][data-kind='hit-10']", "5/5")
         .await
         .context("a typed class counts without being picked")?;
+    let features = "[data-testid='feature-row']";
+    browser
+        .click_text(&format!("{features} summary"), "Action Surge")
+        .await
+        .context("a new sheet has the features of its class")?;
+    browser
+        .wait_text(features, "you can take one additional action")
+        .await
+        .context("a class feature unfolds to its own text")?;
+    ensure!(
+        !browser
+            .text(&format!("{features}[open]"))
+            .await?
+            .contains("Second Wind"),
+        "a feature shows the text of another"
+    );
+    browser
+        .wait_attr(
+            "[data-testid='check-row'][data-stat='save.con'] .mark",
+            "title",
+            "Proficient",
+        )
+        .await
+        .context("a new sheet has the saves of its class")?;
 
     browser.click("[data-testid='edit-button']").await?;
     browser.fill("[data-testid='edit-class']", "wiz").await?;
@@ -2756,6 +2787,14 @@ async fn classes(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text("[data-testid='slot-entry'][data-kind='spell-3']", "2/2")
         .await
         .context("the picked class brings its slots")?;
+    browser
+        .wait_text(features, "Arcane Recovery")
+        .await
+        .context("the picked class brings its features")?;
+    browser
+        .wait_count(features, 2)
+        .await
+        .context("the features of the old class are gone")?;
     browser.wait_idle().await?;
 
     browser.click("[data-testid='edit-button']").await?;

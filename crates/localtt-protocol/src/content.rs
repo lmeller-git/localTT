@@ -14,6 +14,7 @@ use localtt_core::types::{
     InlineItem,
     Namespace,
     RefId,
+    Skill,
 };
 use serde::{Deserialize, Serialize};
 
@@ -140,10 +141,6 @@ pub struct ContentEntryDto {
 /// Structured payload, typed per kind; tagged `type` like the engine payload.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "document-shaped payload enum (core's InventoryItem has the same shape); one entry is built per request"
-)]
 pub enum ContentDataDto {
     /// A spell.
     Spell(SpellDataDto),
@@ -202,18 +199,78 @@ pub struct ClassDataDto {
     pub hit_die: u8,
     /// The saving throws the class is proficient in.
     pub saves: Vec<Ability>,
+    /// The skills the class lets a new character choose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<SkillChoiceDto>,
     /// How the class casts spells, when it has spell slots.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spellcasting: Option<ClassSpellcastingDto>,
+    /// What each level brings, in level order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<ClassFeatureDto>,
 }
 
-/// How a class casts spells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A choice of skill proficiencies.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillChoiceDto {
+    /// How many to choose.
+    pub choose: u8,
+    /// The skills to choose from; empty for any skill.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub from: Vec<Skill>,
+}
+
+/// One thing a class level brings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassFeatureDto {
+    /// The class level that brings it.
+    pub level: u8,
+    /// Its name.
+    pub name: String,
+    /// What it is.
+    #[serde(default, skip_serializing_if = "ClassFeatureKindDto::is_feature")]
+    pub kind: ClassFeatureKindDto,
+}
+
+/// What a class level brings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClassFeatureKindDto {
+    /// A new feature.
+    #[default]
+    Feature,
+    /// A feature from an earlier level gets better.
+    Improvement,
+    /// The choice of a subclass, or something the chosen one brings.
+    Subclass,
+    /// Better ability scores, or a feat.
+    AbilityScores,
+}
+
+impl ClassFeatureKindDto {
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde passes a reference to skip_serializing_if"
+    )]
+    fn is_feature(&self) -> bool {
+        *self == Self::Feature
+    }
+}
+
+/// How a class casts spells. The counts are per class level, the first for
+/// level 1.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClassSpellcastingDto {
     /// The spellcasting ability.
     pub ability: Ability,
     /// How class levels advance the slot tables.
     pub progression: CasterProgression,
+    /// How many cantrips the class knows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cantrips: Vec<u8>,
+    /// How many spells the class knows; empty for a class that prepares them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spells: Vec<u8>,
 }
 
 impl ContentEntryDto {

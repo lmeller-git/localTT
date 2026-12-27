@@ -143,6 +143,32 @@ pub fn parse(text: &str, source: &TextSource) -> Vec<Block> {
     reader.blocks()
 }
 
+/// The part of a Markdown text under the heading `title`, up to the next
+/// heading of the same or a higher rank. The heading itself is left out.
+#[must_use]
+pub fn section<'a>(text: &'a str, title: &str) -> Option<&'a str> {
+    let rank = |line: &str| {
+        let marks = line.len() - line.trim_start_matches('#').len();
+        (marks > 0 && line[marks..].starts_with(' ')).then_some(marks)
+    };
+    let mut start = None;
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let end = offset + line.len();
+        match (rank(line), start) {
+            (Some(marks), None) if line[marks..].trim().eq_ignore_ascii_case(title.trim()) => {
+                start = Some((marks, end));
+            }
+            (Some(marks), Some((own, from))) if marks <= own => {
+                return Some(text[from..offset].trim());
+            }
+            _ => {}
+        }
+        offset = end;
+    }
+    start.map(|(_, from)| text[from..].trim())
+}
+
 fn events(text: &str) -> Parser<'_> {
     Parser::new_ext(text, Options::ENABLE_TABLES)
 }
@@ -574,6 +600,19 @@ mod tests {
                 Inline::Web("https://example.com/a.png".to_owned(), vec![text("Far")]),
             ])]
         );
+    }
+
+    #[test]
+    fn a_section_ends_at_the_next_heading_of_its_rank() {
+        let text = "### Rage\n\nAngry.\n\n#### Ending\n\nTired.\n\n### Rage Beyond\n\nEnd.";
+
+        assert_eq!(
+            section(text, "rage"),
+            Some("Angry.\n\n#### Ending\n\nTired.")
+        );
+        assert_eq!(section(text, "Ending"), Some("Tired."));
+        assert_eq!(section(text, "Rage Beyond"), Some("End."));
+        assert_eq!(section(text, "Angry."), None);
     }
 
     #[test]
