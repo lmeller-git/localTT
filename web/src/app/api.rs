@@ -405,7 +405,7 @@ pub(super) fn load_content(
     id: RefId,
     on_entry: impl FnOnce(ContentEntryDto) + 'static,
 ) {
-    let Some(token) = state.with(|state| state.token.clone()) else {
+    let Some(token) = state.with_untracked(|state| state.token.clone()) else {
         return;
     };
     spawn_local(async move {

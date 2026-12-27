@@ -48,9 +48,9 @@ impl Journey {
         Self::with_server(name, server).await
     }
 
-    /// As [`Self::start`], in a window as narrow as a phone.
+    /// As [`Self::start_with_pack`], in a window as narrow as a phone.
     pub(crate) async fn start_phone(name: &'static str, campaign: &str) -> anyhow::Result<Self> {
-        let server = TestServer::start(campaign)
+        let server = TestServer::start_with_pack(campaign)
             .await
             .with_context(|| format!("starting the {campaign} server"))?;
         let browser = Browser::launch_phone(server.base_url()).await;

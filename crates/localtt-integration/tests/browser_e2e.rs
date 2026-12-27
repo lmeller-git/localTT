@@ -197,7 +197,7 @@ async fn browser_edits_and_deletes_documents() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_levels_a_character_up() {
-    let mut journey = Journey::start("browser-level-up", "Browser Level Up")
+    let mut journey = Journey::start_with_pack("browser-level-up", "Browser Level Up")
         .await
         .expect("the browser-test server and browser start");
     let outcome = level_up(&mut journey).await;
@@ -3086,7 +3086,9 @@ async fn level_up_the_fighter(browser: &Browser) -> anyhow::Result<()> {
         .await?;
     let features = "[data-testid='features']";
     browser.wait_text(features, "Improved Critical").await?;
-    browser.wait_text(features, "Fighting Style: Defense").await?;
+    browser
+        .wait_text(features, "Fighting Style: Defense")
+        .await?;
     Ok(())
 }
 

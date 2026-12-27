@@ -269,6 +269,10 @@ impl LevelUpDraft {
             option.pick.feature == pool.feature && option.pick.name.eq_ignore_ascii_case(name)
         };
         let had = self.options.iter().any(is_it);
+        let mut known = pool.open.iter().map(|option| option.name.as_str());
+        let spelled = known
+            .find(|known| known.eq_ignore_ascii_case(name))
+            .unwrap_or(name);
         let single = pool.total.saturating_sub(pool.chosen.len()) == 1;
         self.options
             .retain(|option| !(is_it(option) || (single && option.pick.feature == pool.feature)));
@@ -277,7 +281,7 @@ impl LevelUpDraft {
                 source: pool.source.clone(),
                 pick: OptionPickDto {
                     feature: pool.feature.clone(),
-                    name: name.to_owned(),
+                    name: spelled.to_owned(),
                 },
             });
         }
@@ -334,6 +338,23 @@ pub fn written(name: &str, learns: LearnsDto, cantrip: bool) -> NewSpellDto {
         level: cantrip.then_some(0),
         prepared: is_ready(learns, cantrip),
     }
+}
+
+/// A spell by its name: the entry when the reference has one, else as written.
+#[must_use]
+pub fn by_name(
+    spells: &[SpellSummaryDto],
+    name: &str,
+    learns: LearnsDto,
+    cantrip: bool,
+) -> NewSpellDto {
+    let entry = spells
+        .iter()
+        .find(|spell| spell.name.eq_ignore_ascii_case(name.trim()));
+    entry.map_or_else(
+        || written(name, learns, cantrip),
+        |spell| learned(spell, learns),
+    )
 }
 
 fn is_ready(learns: LearnsDto, cantrip: bool) -> bool {
@@ -880,6 +901,9 @@ mod tests {
         assert!(!written("Snow", LearnsDto::Spellbook, false).prepared);
         assert!(written("Snow", LearnsDto::Spellbook, true).prepared);
         assert_eq!(written("Snow", LearnsDto::Known, false).level, None);
+        let typed = |name| by_name(std::slice::from_ref(&spell), name, LearnsDto::Known, false);
+        assert_eq!(typed(" sleep"), learned(&spell, LearnsDto::Known));
+        assert_eq!(typed("Snow"), written("Snow", LearnsDto::Known, false));
     }
 
     #[test]
@@ -986,10 +1010,15 @@ mod tests {
     #[test]
     fn a_single_option_is_replaced_and_several_add_up() {
         let mut draft = LevelUpDraft::default();
-        let style = pool("Fighting Style", "srd2014:class/fighter", 1, &[]);
+        let mut style = pool("Fighting Style", "srd2014:class/fighter", 1, &[]);
+        style.open = vec![ChoiceOptionDto {
+            name: "Defense".to_owned(),
+            level: None,
+            needs: None,
+        }];
         let sights = pool("Invocations", "srd2014:class/warlock", 3, &["Leap"]);
 
-        for name in ["Archery", "Defense"] {
+        for name in ["Archery", "defense"] {
             draft.toggle_option(&style, name);
         }
         for name in ["Sight", " Mask ", "sight", " "] {

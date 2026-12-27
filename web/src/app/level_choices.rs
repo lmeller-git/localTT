@@ -32,6 +32,7 @@ use crate::{
         Pick,
         Progress,
         SpellFilter,
+        by_name,
         has_list,
         hidden_spells,
         learned,
@@ -928,8 +929,12 @@ fn SpellPicker(
     let ranks =
         move || groups.with(|groups| groups.iter().map(|(level, _)| *level).collect::<Vec<_>>());
     let add = move |name: String| {
-        let spell = written(&name, learns(), cantrips);
-        draft.update(|draft| draft.toggle_spell(spell));
+        let spell = spells.with_untracked(|spells| by_name(spells, &name, learns(), cantrips));
+        draft.update(|draft| {
+            if !draft.has_spell(&spell.name) {
+                draft.toggle_spell(spell);
+            }
+        });
     };
     let testid = if cantrips {
         "level-up-cantrip-name"
