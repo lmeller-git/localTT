@@ -522,9 +522,21 @@ something else than the command does.
 - Features and trackers follow the class lines as in `EditStatblock`. The first class
   brings its saves. A second class adds its multiclassing proficiencies to the text boxes.
 - Choices: a subclass, up to two points on ability scores (not above 20), a feat, skills,
-  spells, and overrides to give up. Any level takes them; the plan says which ones this
-  level offers. A subclass that was skipped stays on offer.
-- Spells go into the block of the class, which starts with the ability of the class.
+  expertise, options of class features, spells, a spell to trade, and overrides to give up.
+  Any level takes them; the plan says which ones this level offers. A subclass or option
+  that was skipped stays on offer.
+- Skills come from the list of the class at the first level of all, from the multiclassing
+  rule for another class, and from a subclass that gives some.
+- An option becomes a feature such as `Fighting Style: Defense`, linked to the class that
+  describes it. When there is one to choose in all, it replaces the plain entry. What is
+  open is counted by the rule that the check uses (section 3.11).
+- Spells go into the block of the class, which starts with the ability of the class. The
+  plan counts cantrips and spells apart, each as "have" and "total". Known spells and those
+  in a spellbook grow by what the level brings, so one from a scroll or a feat does not use
+  that up; prepared spells are counted against what the class can prepare. A class that
+  knows its spells may trade one.
+- Spells that the subclass has always prepared are written down by themselves at the level
+  that brings them, and count apart.
 - The plan lists what is still missing and the scores that multiclassing asks for, met or
   not. Neither stops the command. Overridden numbers stay and are listed with what the
   rules now give.
