@@ -768,6 +768,7 @@ so the same call serves the empty form and the finished one.
   because the first block gives the spell save DC.
 - A background without data is the player's own: two skills, two tools or languages, a
   feature by name. A race or class without data takes whatever is written in.
+- `score_order` names the scores from the one the class needs most, as a suggestion.
 - `missing` lists what is open. A choice that is not offered, such as one left over from
   another race, does not count and is no error.
 

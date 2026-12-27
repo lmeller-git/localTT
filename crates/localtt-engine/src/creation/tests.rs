@@ -462,6 +462,8 @@ fn what_two_sources_give_may_be_something_else() {
     };
     assert_eq!(draft.plan.skills, Some(any_skill));
     assert!(draft.plan.missing.contains(&Undecided::Skills(1)));
+    let fixed = BTreeSet::from([Skill::History, Skill::Perception]);
+    assert_eq!(draft.plan.fixed_skills, fixed);
     // Smith's tools come from the fighter and from the guard.
     let training: Vec<_> = draft
         .plan
@@ -502,6 +504,29 @@ fn what_two_sources_give_may_be_something_else() {
     let tools = &draft.plan.training[2].tools;
     assert!(!tools.contains(&"drum".to_owned()), "{tools:?}");
     assert!(tools.contains(&"thieves' tools".to_owned()));
+}
+
+#[test]
+fn scores_are_suggested_for_the_class() {
+    let order = |class: Option<LevelUp>| {
+        let choices = NewCharacter {
+            class,
+            ..NewCharacter::default()
+        };
+        made(&choices).plan.score_order
+    };
+
+    // The source asks a ranger for two scores and a fighter for one of two.
+    assert_eq!(
+        order(first_level("Ranger"))[..3],
+        [Ability::Dexterity, Ability::Wisdom, Ability::Charisma]
+    );
+    assert_eq!(
+        order(first_level("Fighter"))[..2],
+        [Ability::Strength, Ability::Constitution]
+    );
+    let any = order(None);
+    assert_eq!((any.len(), any[0]), (6, Ability::Constitution));
 }
 
 #[test]

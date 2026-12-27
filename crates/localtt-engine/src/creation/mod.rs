@@ -185,6 +185,10 @@ pub struct CreationPlan {
     pub class: Option<LevelUpPlan>,
     /// What the background gives.
     pub background: BackgroundOffer,
+    /// The scores from the one the class needs most, as a suggestion.
+    pub score_order: Vec<Ability>,
+    /// The skills that race and background give without a choice.
+    pub fixed_skills: BTreeSet<Skill>,
     /// Skills that race and background leave to choose.
     pub skills: Option<SkillChoice>,
     /// Tools and languages to choose.

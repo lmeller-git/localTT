@@ -217,6 +217,7 @@ impl Maker<'_> {
     }
 
     fn lists(&mut self) -> Result<(), EngineError> {
+        self.plan.score_order = score_order(self.origins.class());
         self.plan.classes = self.list(ContentKind::Class)?;
         self.plan.backgrounds = self.list(ContentKind::Background)?;
         for entry in self.list(ContentKind::Race)? {
@@ -392,6 +393,7 @@ impl Maker<'_> {
                 free += 1;
             }
         }
+        self.plan.fixed_skills = skills.keys().copied().collect();
         let mut offers: Vec<SkillChoice> = sources
             .iter()
             .filter_map(|training| training.skill_choice.clone())
@@ -591,6 +593,33 @@ impl Maker<'_> {
         self.sheet.body.inventory = bag.into_entries();
         Ok(())
     }
+}
+
+/// The scores from the one the class needs most: what multiclassing asks for,
+/// then what every class can use.
+fn score_order(class: Option<&ClassData>) -> Vec<Ability> {
+    let needed = class.and_then(|class| class.multiclass.as_ref());
+    let needed = needed
+        .into_iter()
+        .flat_map(|multiclass| &multiclass.requires);
+    // Of scores that can stand for each other one is enough.
+    let mut order: Vec<Ability> = needed
+        .filter_map(|needed| needed.any_of.first().copied())
+        .collect();
+    let casting = class.and_then(|class| class.spellcasting.as_ref());
+    order.extend(casting.map(|casting| casting.ability));
+    order.push(Ability::Constitution);
+    order.extend(class.into_iter().flat_map(|class| class.saves.iter()));
+    order.extend([
+        Ability::Dexterity,
+        Ability::Wisdom,
+        Ability::Strength,
+        Ability::Charisma,
+        Ability::Intelligence,
+    ]);
+    let mut seen = BTreeSet::new();
+    order.retain(|ability| seen.insert(*ability));
+    order
 }
 
 /// Two choices of skills as one; a list only counts when both have one.

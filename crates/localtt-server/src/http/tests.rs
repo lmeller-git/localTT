@@ -1818,6 +1818,13 @@ async fn a_character_is_drafted_before_it_is_created() {
         count(&before) + 1,
         "only the command stores it"
     );
+    let id = draft["sheet"]["id"].as_str().expect("an id");
+    let stored = format!("/api/v1/entities/{id}");
+    let (_, stored) = send(&fixture.router, auth_request(Method::GET, &stored)).await;
+    for part in ["features", "resources", "hp", "levels"] {
+        let (stored, sent) = (&stored["body"][part], &draft["sheet"]["body"][part]);
+        assert_eq!(stored, sent, "{part} is stored as drafted");
+    }
 
     let mut player = auth_json(path, choices);
     player.headers_mut().insert(

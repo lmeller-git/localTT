@@ -154,6 +154,8 @@ impl From<CreationPlan> for CreationPlanDto {
             race: plan.race.into(),
             class: plan.class.map(Into::into),
             background: plan.background.into(),
+            score_order: plan.score_order,
+            fixed_skills: plan.fixed_skills,
             skills: plan.skills.map(Into::into),
             training: all(plan.training),
             equipment: all(plan.equipment),
