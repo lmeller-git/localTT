@@ -11,20 +11,13 @@ use super::{
     api::{Sender, Stop, execute_command, execute_command_then, run_task, select_entity},
     create::CreatureForm,
     detail::{ExpandedOnly, expanded},
+    selection::{SelectBox, Selection},
     sheet::AttackPanel,
     state::{AppState, ConcentrationPrompt},
     text::typed_text,
-    vitals::{DeathSaveBoxes, HpBar, LifeBadge, StatusChips, Vitals, vitals},
+    vitals::{DeathSaveBoxes, HpBar, HpEntry, LifeBadge, StatusChips, Vitals, vitals},
 };
-use crate::{
-    combat::{self, CONDITIONS, HpChange, StatusDraft},
-    commands,
-    format,
-    trackers,
-};
-
-/// The selected rows; the flag marks a creature that saved for half damage.
-type Selection = RwSignal<BTreeMap<EntityId, bool>>;
+use crate::{combat, commands, format, trackers};
 
 #[component]
 pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
@@ -48,19 +41,9 @@ pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
     });
     let active = Memo::new(move |_| ids.with(|ids| !ids.is_empty()));
     let current = Memo::new(move |_| order.with(|order| order.current));
-    let selection: Selection = RwSignal::new(BTreeMap::new());
-    Effect::new(move |_| {
-        let ids = ids.get();
-        if selection.with_untracked(|rows| rows.keys().any(|id| !ids.contains(id))) {
-            selection.update(|rows| rows.retain(|id, _| ids.contains(id)));
-        }
-    });
-    let expanded = expanded(state);
-    Effect::new(move |_| {
-        if !expanded.get() {
-            selection.set(BTreeMap::new());
-        }
-    });
+    // Only rows of this list show the mark for half damage.
+    let selection = Selection::get();
+    Effect::new(move |_| ids.with(|ids| selection.unmark_except(ids)));
     let round = move || {
         let round = order.with(|order| order.round);
         if round == 0 {
@@ -164,13 +147,12 @@ pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
                         <ExpandedOnly state>
                             <ConcentrationPrompts state />
                             {move || current.get().map(|id| view! { <TurnCard state id /> })}
-                            <SelectionBar state selection />
                         </ExpandedOnly>
                         <ol class="battle-list">
                             <For
                                 each=move || ids.get()
                                 key=|id| *id
-                                children=move |id| view! { <BattleRow state id order selection /> }
+                                children=move |id| view! { <BattleRow state id order /> }
                             />
                         </ol>
                     }
@@ -480,164 +462,13 @@ fn TurnCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
     }
 }
 
-/// Changes that apply to every selected row.
-#[component]
-fn SelectionBar(state: RwSignal<AppState>, selection: Selection) -> impl IntoView {
-    let count = Memo::new(move |_| selection.with(BTreeMap::len));
-    let amount = RwSignal::new(String::new());
-    let status = RwSignal::new(StatusDraft::default());
-    let change = move |change: HpChange| {
-        let value = match commands::parse_amount(&amount.get_untracked()) {
-            Ok(value) => value,
-            Err(message) => {
-                state.update(|state| state.fail(message));
-                return;
-            }
-        };
-        let rows = selection.get_untracked();
-        run_task(state, move |sender| async move {
-            for (id, saved) in &rows {
-                sender.send(&change.command(*id, value, *saved)).await?;
-                // A refusal later in the loop leaves only untouched rows
-                // selected, so a retry cannot hit a creature twice.
-                selection.update(|selected| {
-                    selected.remove(id);
-                });
-            }
-            selection.set(rows.into_keys().map(|id| (id, false)).collect());
-            amount.set(String::new());
-            Ok(())
-        });
-    };
-    let add_status = move |event: leptos::ev::SubmitEvent| {
-        event.prevent_default();
-        let now = state.with_untracked(AppState::now);
-        let draft = status.get_untracked();
-        let commands = selection.with_untracked(|rows| {
-            rows.keys()
-                .map(|id| draft.command(*id, now).map(|command| (*id, command)))
-                .collect::<Result<Vec<_>, _>>()
-        });
-        match commands {
-            Ok(commands) => run_task(state, move |sender| async move {
-                for (id, command) in &commands {
-                    sender.send(command).await?;
-                    selection.update(|selected| {
-                        selected.remove(id);
-                    });
-                }
-                status.set(StatusDraft::default());
-                Ok(())
-            }),
-            Err(message) => state.update(|state| state.fail(message)),
-        }
-    };
-    let hp_button = move |kind: HpChange, label: &'static str, testid: &'static str| {
-        view! {
-            <button
-                type="button"
-                data-testid=testid
-                disabled=move || state.with(|state| state.busy)
-                on:click=move |_| change(kind)
-            >
-                {label}
-            </button>
-        }
-    };
-    let any = Memo::new(move |_| count.get() > 0);
-
-    move || {
-        any.get().then(|| {
-            view! {
-                <div class="selection-bar" data-testid="selection-bar">
-                    <div class="command-bar">
-                        <strong>{move || format!("{} selected", count.get())}</strong>
-                        <label class="amount">
-                            <span>"Amount"</span>
-                            <input
-                                type="number"
-                                min="0"
-                                name="selection_amount"
-                                data-testid="selection-amount"
-                                prop:value=move || amount.get()
-                                on:input=move |event| amount.set(event_target_value(&event))
-                            />
-                        </label>
-                        {hp_button(HpChange::Damage, "Damage", "selection-damage")}
-                        {hp_button(HpChange::Heal, "Heal", "selection-heal")}
-                        {hp_button(HpChange::Temp, "Temp HP", "selection-temp")}
-                        <button
-                            type="button"
-                            data-testid="selection-none"
-                            on:click=move |_| selection.update(BTreeMap::clear)
-                        >
-                            "Deselect"
-                        </button>
-                    </div>
-                    <form class="command-bar" data-testid="status-form" on:submit=add_status>
-                        <label class="amount status-name">
-                            <span>"Status"</span>
-                            <input
-                                type="text"
-                                list="conditions"
-                                name="status_name"
-                                data-testid="status-name"
-                                prop:value=move || status.get().name
-                                on:input=move |event| {
-                                    status.update(|draft| draft.name = event_target_value(&event));
-                                }
-                            />
-                        </label>
-                        <datalist id="conditions">
-                            {CONDITIONS.map(|name| view! { <option value=name></option> }).collect_view()}
-                        </datalist>
-                        <label class="amount">
-                            <span>"Rounds"</span>
-                            <input
-                                type="number"
-                                min="1"
-                                name="status_rounds"
-                                data-testid="status-rounds"
-                                placeholder="open"
-                                prop:value=move || status.get().rounds
-                                on:input=move |event| {
-                                    status.update(|draft| draft.rounds = event_target_value(&event));
-                                }
-                            />
-                        </label>
-                        <label class="check">
-                            <input
-                                type="checkbox"
-                                data-testid="status-concentration"
-                                prop:checked=move || status.get().concentration
-                                on:change=move |event| {
-                                    status
-                                        .update(|draft| draft.concentration = event_target_checked(&event));
-                                }
-                            />
-                            <span>"Concentration"</span>
-                        </label>
-                        <button
-                            type="submit"
-                            data-testid="status-add"
-                            disabled=move || state.with(|state| state.busy)
-                        >
-                            "Add status"
-                        </button>
-                    </form>
-                </div>
-            }
-        })
-    }
-}
-
 #[component]
 fn BattleRow(
     state: RwSignal<AppState>,
     id: EntityId,
     order: Memo<InitiativeViewDto>,
-    selection: Selection,
 ) -> impl IntoView {
+    let selection = Selection::get();
     let vitals = vitals(state, id);
     let entry = Memo::new(move |_| {
         order.with(|order| {
@@ -663,28 +494,17 @@ fn BattleRow(
             );
         }
     };
-    let selected = Memo::new(move |_| selection.with(|rows| rows.contains_key(&id)));
+    let selected = Memo::new(move |_| selection.holds(id));
     let name = move || {
         vitals
             .with(|vitals| vitals.as_ref().map(|vitals| vitals.name.clone()))
             .or_else(|| entry.with(|entry| entry.as_ref().map(|entry| entry.name.clone())))
     };
-    let label = move || format!("Select {}", name().unwrap_or_default());
     let value = move || entry.with(|entry| entry.as_ref().map(|entry| entry.value));
     let ac =
         move || vitals.with(|vitals| vitals.as_ref().map(|vitals| format!("AC {}", vitals.ac)));
     let down = move || vitals.with(|vitals| vitals.as_ref().is_some_and(Vitals::is_down));
     let expanded = expanded(state);
-    let hp_entry = RwSignal::new(String::new());
-    let change_hp = move |event: leptos::ev::SubmitEvent| {
-        event.prevent_default();
-        match combat::hp_entry_command(id, &hp_entry.get_untracked()) {
-            Ok(command) => {
-                execute_command_then(state, command, move || hp_entry.set(String::new()));
-            }
-            Err(message) => state.update(|state| state.fail(message)),
-        }
-    };
     let new_value = RwSignal::new(String::new());
     let change_value = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
@@ -706,24 +526,9 @@ fn BattleRow(
             data-testid="initiative-row"
             data-entity-id=id.to_string()
         >
-            <ExpandedOnly state><input
-                type="checkbox"
-                class="battle-select"
-                data-testid="initiative-select"
-                aria-label=label
-                prop:checked=move || selected.get()
-                on:change=move |event| {
-                    let checked = event_target_checked(&event);
-                    selection
-                        .update(|rows| {
-                            if checked {
-                                rows.insert(id, false);
-                            } else {
-                                rows.remove(&id);
-                            }
-                        });
-                }
-            /></ExpandedOnly>
+            <ExpandedOnly state>
+                <SelectBox id name=Signal::derive(name) testid="initiative-select" />
+            </ExpandedOnly>
             <strong class="initiative-value">{value}</strong>
             <div class="battle-who">
                 <button
@@ -754,17 +559,9 @@ fn BattleRow(
                                     <input
                                         type="checkbox"
                                         data-testid="initiative-saved"
-                                        prop:checked=move || {
-                                            selection.with(|rows| rows.get(&id).copied().unwrap_or(false))
-                                        }
+                                        prop:checked=move || selection.is_marked(id)
                                         on:change=move |event| {
-                                            let saved = event_target_checked(&event);
-                                            selection
-                                                .update(|rows| {
-                                                    if let Some(row) = rows.get_mut(&id) {
-                                                        *row = saved;
-                                                    }
-                                                });
+                                            selection.mark(id, event_target_checked(&event));
                                         }
                                     />
                                     <span>"half damage"</span>
@@ -775,18 +572,7 @@ fn BattleRow(
             </div>
             <div class="battle-hp">
                 <HpBar vitals />
-                <form on:submit=change_hp>
-                    <input
-                        type="text"
-                        inputmode="numeric"
-                        data-testid="initiative-hp"
-                        aria-label="Damage, or healing with a plus"
-                        title="8 deals damage, +5 heals"
-                        placeholder="8 / +5"
-                        prop:value=move || hp_entry.get()
-                        on:input=move |event| hp_entry.set(event_target_value(&event))
-                    />
-                </form>
+                <HpEntry state id testid="initiative-hp" />
             </div>
             <div class="chips">
                 <LifeBadge vitals />

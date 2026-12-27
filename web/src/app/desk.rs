@@ -5,10 +5,12 @@ use localtt_core::types::{EntityId, PlayerId};
 
 use super::{
     api::select_entity,
+    detail::ExpandedOnly,
     edit::ClearFallen,
     popover::NewButton,
+    selection::SelectBox,
     state::AppState,
-    vitals::{HpBar, LifeBadge, StatusChips, vitals},
+    vitals::{HpBar, HpEntry, LifeBadge, StatusChips, vitals},
 };
 use crate::{
     format,
@@ -186,7 +188,7 @@ fn Cast(state: RwSignal<AppState>, table: Memo<Table>) -> impl IntoView {
     }
 }
 
-/// One document as a card that opens it.
+/// One creature as a card: press it to open the sheet, or change its hit points.
 #[component]
 fn DeskCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
     let title = Memo::new(move |_| {
@@ -207,23 +209,34 @@ fn DeskCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
     let down =
         move || vitals.with(|vitals| vitals.as_ref().is_some_and(super::vitals::Vitals::is_down));
     let selected = move || state.with(AppState::sheet_id) == Some(id);
+    let name = Signal::derive(move || title.get().map(|(name, _)| name));
     view! {
-        <button
-            type="button"
-            class="entity-row desk-card"
+        <div
+            class="desk-card"
             class:selected=selected
             class:down=down
+            data-testid="desk-card"
+            data-entity-id=id.to_string()
+        >
+            <ExpandedOnly state>
+                <SelectBox id name testid="card-select" />
+            </ExpandedOnly>
+        <button
+            type="button"
+            class="entity-row"
             data-testid="entity-row"
             data-entity-id=id.to_string()
             on:click=move |_| select_entity(state, id)
         >
             <span class="desk-card-head">
-                <span class="entity-name">{move || title.get().map(|(name, _)| name)}</span>
+                <span class="entity-name">{move || name.get()}</span>
                 <small class="numbers">{numbers}</small>
             </span>
             <span class="entity-kind">{move || title.get().map(|(_, kind)| kind)}</span>
             <HpBar vitals />
             <span class="chips"><LifeBadge vitals /><StatusChips state id vitals editable=false /></span>
         </button>
+            <HpEntry state id testid="card-hp" />
+        </div>
     }
 }

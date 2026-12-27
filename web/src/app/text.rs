@@ -11,6 +11,16 @@ use crate::{
     markup::{self, Block, Inline, TextSource},
 };
 
+/// Says under a long text box how to link a document kept elsewhere.
+#[component]
+pub(super) fn LinkHint() -> impl IntoView {
+    view! {
+        <small class="muted" data-testid="link-hint">
+            "Written elsewhere? Paste its web address and it becomes a link. [My story](address) gives it a name."
+        </small>
+    }
+}
+
 /// Shows text that somebody typed into the app.
 pub(super) fn typed_text(state: RwSignal<AppState>, text: &str) -> AnyView {
     formatted_text(state, text, &TextSource::default())

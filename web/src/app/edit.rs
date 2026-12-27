@@ -11,6 +11,7 @@ use super::{
     create::DraftField,
     links::{CLASS_NOTE, LinkField},
     state::AppState,
+    text::LinkHint,
 };
 use crate::{
     editing::{
@@ -172,6 +173,7 @@ fn PageForm(
                                 }
                             ></textarea>
                         </label>
+                        <LinkHint />
                     }
                 })}
             <FormButtons state on_cancel=Callback::new(move |()| close()) />
@@ -690,6 +692,7 @@ fn StoryFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
         </div>
         <DraftText draft label="Appearance" testid="edit-appearance" read=|d| &d.biography.appearance write=|d| &mut d.biography.appearance />
         <DraftText draft label="Backstory" testid="edit-backstory" read=|d| &d.biography.backstory write=|d| &mut d.biography.backstory />
+        <LinkHint />
         <DraftText draft label="Allies and organizations" testid="edit-allies" read=|d| &d.biography.allies write=|d| &mut d.biography.allies />
         <DraftField draft label="Faction" testid="edit-faction" read=|d| &d.biography.faction write=|d| &mut d.biography.faction />
         <DraftText draft label="Treasure" testid="edit-treasure" read=|d| &d.biography.treasure write=|d| &mut d.biography.treasure />

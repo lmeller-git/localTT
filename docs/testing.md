@@ -76,6 +76,7 @@ DM browser stays open.
 | `browser_hides_an_ambush` | a goblin hidden as it joins, a player in a second browser seeing neither its row, its name nor its turn, and both appearing without a reload once it is shown |
 | `browser_initiative_queue` | adding a participant, starting the encounter without a clock tick, advancing through the first turn, wrapping into the next round, and clearing the order |
 | `browser_dm_runs_a_battle` | a quick player from a paper sheet, typed initiative, two goblins from the reference rolled in, damage and healing from a row, one amount on several rows with half for a save, a timed status running out after a round, the concentration save prompt, a player going from dying to stable and back, and a sheet opening beside the tracker |
+| `browser_acts_from_the_overview` | damage and healing written on a card without opening its sheet, two selected characters damaged at once without a battle, both given a linked longsword from one search, and a pasted web address in a page becoming a link |
 | `browser_edits_and_deletes_documents` | unsaved note text surviving a switch to another document, a renamed and rewritten note, a changed AC and maximum on a sheet, then in the simple view: one box from every part of the sheet form (class line, identity with a linked race, a skill, languages, story), hit points, coins, exhaustion and inspiration written on the sheet itself, checks and an attack rolled from the sheet, each with a visible result, hit dice spent and gained with a level, an attack and a feature written on it, deletion asking first, and clearing fallen monsters once they are out of the battle |
 | `browser_simple_view_is_enough_to_play` | a new browser starting in the simple view, every paper-sheet box on an open sheet, a battle run in it without any expanded control, a death save ticked, facts such as dying and a status still showing, switching both ways mid-battle, and the remembered choice |
 | `browser_reconnects_and_resyncs` | a server restart on the same origin, a command applied while no client is subscribed, and the reconnect resyncing the sheet over REST |
@@ -111,7 +112,8 @@ runs one scenario against a fresh campaign:
    and capture each with the "New..." list, the papers and the log;
 8. open the debug panel and capture the diagnostics snapshot on desktop;
 9. add two quick players and capture the DM overview;
-10. run a battle with four goblins and capture the tracker, then with a sheet
+10. run a battle with four goblins and capture the tracker, the form that gives an item
+   and the selection bar at narrow width, then the tracker with a sheet
    open beside it at desktop and narrow widths;
 11. capture the battle in the candlelight theme.
 

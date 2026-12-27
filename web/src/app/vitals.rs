@@ -4,7 +4,10 @@ use leptos::prelude::*;
 use localtt_core::types::{DeathSaves, EntityId, EntityKind, Hp, LifeState};
 use localtt_protocol::CommandDto;
 
-use super::{api::execute_command, state::AppState};
+use super::{
+    api::{execute_command, execute_command_then},
+    state::AppState,
+};
 use crate::{
     combat::{self, StatusMark},
     format,
@@ -223,5 +226,38 @@ pub(super) fn DeathSaveBoxes(
                 </span>
             }
         })
+    }
+}
+
+/// Writes damage or healing straight onto one creature.
+#[component]
+pub(super) fn HpEntry(
+    state: RwSignal<AppState>,
+    id: EntityId,
+    testid: &'static str,
+) -> impl IntoView {
+    let entry = RwSignal::new(String::new());
+    let submit = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        match combat::hp_entry_command(id, &entry.get_untracked()) {
+            Ok(command) => {
+                execute_command_then(state, command, move || entry.set(String::new()));
+            }
+            Err(message) => state.update(|state| state.fail(message)),
+        }
+    };
+    view! {
+        <form class="hp-entry" on:submit=submit>
+            <input
+                type="text"
+                inputmode="numeric"
+                data-testid=testid
+                aria-label="Damage, or healing with a plus"
+                title="8 deals damage, +5 heals"
+                placeholder="8 / +5"
+                prop:value=move || entry.get()
+                on:input=move |event| entry.set(event_target_value(&event))
+            />
+        </form>
     }
 }

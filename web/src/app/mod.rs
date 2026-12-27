@@ -21,6 +21,7 @@ mod reference;
 mod rolling;
 mod roster;
 mod screens;
+mod selection;
 mod session;
 mod share;
 mod sheet;

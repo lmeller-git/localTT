@@ -212,7 +212,9 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
 
     let select = "[data-testid='initiative-row']:nth-child(odd) [data-testid='initiative-select']";
     for _ in 0..browser.count(select).await? {
-        browser.click(&format!("{select}:not(:checked)")).await?;
+        let next = format!("{select}:not(:checked)");
+        browser.scroll_to(&next).await?;
+        browser.click(&next).await?;
     }
     browser
         .fill("[data-testid='selection-amount']", "5")
@@ -244,6 +246,19 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
     browser.wait_idle().await?;
     browser.scroll_top().await?;
     scenario.capture(browser, "battle", DESKTOP).await?;
+    browser.click("[data-testid='selection-give']").await?;
+    browser.wait_for("[data-testid='give-names']").await?;
+    scenario.capture(browser, "give", DESKTOP).await?;
+    browser.click("[data-testid='popover-close']").await?;
+    browser.scroll_to("[data-testid='desk-card']").await?;
+    scenario.capture(browser, "desk-selected", MOBILE).await?;
+    browser
+        .set_window_size(DESKTOP.width(), DESKTOP.height())
+        .await?;
+    // The bar for the selection lies over the lower rows until they are scrolled up.
+    browser
+        .scroll_to("[data-testid='initiative-row']:nth-child(3)")
+        .await?;
 
     browser
         .click_text("[data-testid='initiative-open']", "Aria Vale")

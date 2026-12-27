@@ -10,6 +10,7 @@ use super::{
     inventory::ItemFields,
     links::{CLASS_NOTE, LinkField},
     state::AppState,
+    text::LinkHint,
 };
 use crate::{
     combat::{CreatureDraft, QuickPlayerDraft, Seat},
@@ -294,6 +295,7 @@ pub(super) fn PageForm(state: RwSignal<AppState>) -> impl IntoView {
                     }
                 ></textarea>
             </label>
+            <LinkHint />
             <Show when=move || is_dm.get()>
                 <label class="check">
                     <input

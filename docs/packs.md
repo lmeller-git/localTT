@@ -82,7 +82,8 @@ the entry's file:
   read one of them. A file that no entry links to is not served.
 
 Notes, handouts, features and descriptions typed into the app are formatted the same way,
-but there a single line break stays a line break, and they cannot show pictures.
+but there a single line break stays a line break, and they cannot show pictures. A web
+address becomes a link by itself, for example to a shared PDF.
 
 ## Entries only the DM can see
 

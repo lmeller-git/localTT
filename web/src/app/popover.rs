@@ -9,6 +9,7 @@ use web_sys::{HtmlElement, window};
 use super::{
     create::{CharacterForm, CreatureForm, ItemForm, PageForm, QuickPlayerForm},
     detail::{ExpandedOnly, expanded},
+    selection::GiveForm,
     state::AppState,
     table::{ClockForm, DiceForm},
 };
@@ -36,6 +37,8 @@ pub(super) enum Popover {
     New(NewForm),
     Dice,
     Clock,
+    /// An item for everyone who is selected on the overview.
+    Give,
 }
 
 /// Opens the list of things to make.
@@ -106,6 +109,9 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
                         <ExpandedOnly state>
                             <Frame state which=Popover::Clock title="Time">
                                 <ClockForm state />
+                            </Frame>
+                            <Frame state which=Popover::Give title="Give an item">
+                                <GiveForm state />
                             </Frame>
                         </ExpandedOnly>
                     }
