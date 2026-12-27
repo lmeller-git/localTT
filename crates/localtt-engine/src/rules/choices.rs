@@ -132,21 +132,35 @@ pub(crate) fn option_pools(
         .collect()
 }
 
-/// The choices of named options that one class line has a part in.
+/// The choices of named options that one class line has a part in, with the
+/// options that this line allows.
 pub(crate) fn option_pools_of(
     line: &ClassLevel,
     body: &StatblockBody,
     content: &BTreeMap<RefId, ContentEntry>,
 ) -> Vec<OptionPool> {
-    let gives = |feature: &str| {
-        choices(line, content).any(|(_, choice)| {
-            choice.feature == feature
-                && choice.kind == ClassChoiceKind::Option
-                && choice.count_at(line.level) > 0
-        })
-    };
     let mut pools = option_pools(body, content);
-    pools.retain(|pool| gives(&pool.feature));
+    pools.retain_mut(|pool| {
+        let mut own = Vec::new();
+        let mut gives = false;
+        for (source, choice) in choices(line, content) {
+            let counts = choice.kind == ClassChoiceKind::Option && choice.count_at(line.level) > 0;
+            if !counts || choice.feature != pool.feature {
+                continue;
+            }
+            if !gives {
+                pool.source = source.clone();
+            }
+            gives = true;
+            own.extend(choice.from.iter().map(|option| option.name.as_str()));
+        }
+        // A subclass that lists none takes them from its class.
+        if !own.is_empty() {
+            pool.open
+                .retain(|option| own.contains(&option.name.as_str()));
+        }
+        gives
+    });
     pools
 }
 

@@ -749,6 +749,25 @@ fn a_level_asks_only_for_the_options_of_its_class() {
 }
 
 #[test]
+fn a_second_class_offers_its_own_options_of_a_shared_choice() {
+    let sheet = character(&[("Fighter", 1), ("Paladin", 1)]);
+    let paladin = another(LevelIn::Line(sheet.body.levels[1].id));
+
+    let (_, plan) = level_with(&Choosing, &sheet, &paladin);
+
+    let [pool] = &plan.offers.options[..] else {
+        panic!("one choice: {:?}", plan.offers.options);
+    };
+    let open: Vec<_> = pool
+        .open
+        .iter()
+        .map(|option| option.name.as_str())
+        .collect();
+    assert_eq!((pool.total, open), (2, vec!["Defense", "Dueling"]));
+    assert_eq!(pool.source.as_str(), "test:class/paladin");
+}
+
+#[test]
 fn the_first_level_offers_the_skills_of_the_class() {
     let offer = |lines: &[(&str, i32)]| {
         let sheet = character(lines);
