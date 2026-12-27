@@ -17,11 +17,13 @@ use localtt_core::types::{
     FeatureCategory,
     InlineItem,
     InventoryItem,
+    ItemProperties,
     Namespace,
     RefId,
     RefOrText,
     Skill,
     StatblockEntity,
+    WeaponProperties,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -416,8 +418,8 @@ impl ReferenceSource for EmptyReference {
     }
 }
 
-/// How many same-prefix classes a name lookup considers.
-const CLASS_NAME_HITS: usize = 32;
+/// How many entries with the same beginning a name lookup considers.
+const SAME_NAME_HITS: usize = 32;
 
 /// Materializes the entries a statblock's derivation reads: one per item
 /// reference and one per class line.
@@ -456,19 +458,59 @@ pub(crate) fn materialize_content(
 }
 
 /// The class a typed name stands for: the best-ranked one with exactly that
-/// name, ignoring case and surrounding space. A DM-only class needs a link, so
-/// that guessing its name tells a player nothing.
+/// name, ignoring case and surrounding space.
 fn class_named(name: &str, reference: &dyn ReferenceSource) -> Result<Option<RefId>, ContentFault> {
+    entry_named(ContentKind::Class, name, reference)
+}
+
+/// The best-ranked entry of `kind` with exactly this name, ignoring case and
+/// surrounding space. A DM-only entry needs a link, so that guessing its name
+/// tells a player nothing.
+fn entry_named(
+    kind: ContentKind,
+    name: &str,
+    reference: &dyn ReferenceSource,
+) -> Result<Option<RefId>, ContentFault> {
     let name = name.trim();
+    if name.is_empty() {
+        return Ok(None);
+    }
     let hits = reference.autocomplete(&SearchQuery {
         text: name,
-        kinds: &[ContentKind::Class],
-        limit: CLASS_NAME_HITS,
+        kinds: &[kind],
+        limit: SAME_NAME_HITS,
     })?;
     Ok(hits
         .into_iter()
         .find(|hit| hit.name.eq_ignore_ascii_case(name) && !reference.is_dm_only(&hit.id))
         .map(|hit| hit.id))
+}
+
+/// The weapon a written attack line is named after. A magic bonus in the name,
+/// as in `Longsword +1`, does not count.
+///
+/// # Errors
+///
+/// [`EngineError::Content`] when the source fails.
+pub(crate) fn weapon_named(
+    name: &str,
+    reference: &dyn ReferenceSource,
+) -> Result<Option<WeaponProperties>, EngineError> {
+    let words: Vec<&str> = name
+        .split_whitespace()
+        .filter(|word| !word.starts_with('+'))
+        .collect();
+    let id = entry_named(ContentKind::Item, &words.join(" "), reference)
+        .map_err(EngineError::Content)?;
+    let Some(id) = id else { return Ok(None) };
+    let entry = reference.get(&id).map_err(EngineError::Content)?;
+    Ok(entry.and_then(|entry| match entry.data {
+        ContentData::Item(InlineItem {
+            properties: Some(ItemProperties::Weapon(weapon)),
+            ..
+        }) => Some(weapon),
+        _ => None,
+    }))
 }
 
 /// A few classes for the crate's tests, one per way of casting.

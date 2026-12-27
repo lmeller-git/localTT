@@ -22,7 +22,7 @@ authority where this document and the implementation disagree.
   `localtt_core::dice`; `dice::parse` and `dice::validate` map its `DiceError` onto
   `EngineError` with identical variants and messages.
 - `authz/` - access predicates, entity/campaign views and feed visibility.
-- `services` - list/get/campaign/roster/sheet/feed reads over a `WorkingSet`.
+- `services` - list/get/campaign/roster/sheet/check/feed reads over a `WorkingSet`.
 - `content` - the engine-owned content model, the `ReferenceSource` port,
   `EmptyReference` and `materialize_content` (the content-resolution step
   of derivation, shared by the command handlers and the read services).
@@ -321,6 +321,27 @@ and damage of that weapon alone (`ENG-76`).
 The add-inventory command accepts a reference only when its `RefId` kind is
 `item`; any other kind is `Malformed`. A missing item entry is still accepted and
 degrades with `UnresolvedReference` during derivation.
+
+### 3.11 Checking a sheet
+
+`rules::check` compares a character with the rules and returns `Finding`s (`ENG-80`).
+`services::check_sheet` runs it for a viewer who may read the whole sheet;
+`services::check_draft` runs it for a character that is not in the campaign, together
+with numbers someone wrote down.
+
+| Compared | How |
+|---|---|
+| Written values, slots and hit dice | must equal the calculated ones |
+| To-hit bonus of a written attack | the weapon with exactly that name, plus up to 3 for magic |
+| Maximum hit points | must be possible with the hit dice and Constitution |
+| Saves | those of one of the classes; more are expected from level 14 |
+| Skills | class and two from the background, plus 2 for species and feats |
+| Cantrips and spells | what the class knows or can prepare, plus 2 cantrips and the spells a subclass prepares; a spell without a level may be the missing one |
+| Spell levels | no higher than the highest slot, except with Pact Magic |
+
+An overridden stat was changed on purpose and is not reported. Damage is not compared,
+because fighting styles and feats change it. When a class has no data, only written
+values and attacks are compared, and `unknown_classes` names it.
 
 ## 4. Dice
 

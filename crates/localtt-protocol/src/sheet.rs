@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use localtt_core::types::{
     Ability,
+    AttackEntryId,
     DamageType,
     DiceExpr,
     EntityId,
@@ -16,6 +17,7 @@ use localtt_core::types::{
     InventoryEntryId,
     OverrideValue,
     ResourceId,
+    ResourceKind,
     StatKey,
     StatusId,
 };
@@ -200,4 +202,102 @@ pub struct DerivedAttackDto {
     pub hint: RollHintDto,
     /// The attack-bonus contributions in application order.
     pub breakdown: Vec<ContributionDto>,
+}
+
+/// How a character compares with the rules.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SheetCheckDto {
+    /// The differences; each can be on purpose.
+    pub findings: Vec<FindingDto>,
+    /// Classes without data. What depends on them was not checked.
+    pub unknown_classes: Vec<String>,
+}
+
+/// One difference between a sheet and the rules.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum FindingDto {
+    /// A written value is not the calculated one.
+    Value {
+        /// The stat.
+        stat: StatKey,
+        /// What is written.
+        written: i32,
+        /// What the rules give.
+        calculated: i32,
+    },
+    /// Slots or hit dice have another maximum than the classes give.
+    Tracker {
+        /// Which slots or dice.
+        kind: ResourceKind,
+        /// What is written.
+        written: i32,
+        /// What the classes give.
+        calculated: i32,
+    },
+    /// The hit point maximum cannot be rolled with these classes.
+    HitPoints {
+        /// The maximum on the sheet.
+        written: i32,
+        /// The lowest possible roll.
+        lowest: i32,
+        /// The highest possible roll.
+        highest: i32,
+    },
+    /// An attack line does not fit its weapon.
+    Attack {
+        /// The attack line.
+        id: AttackEntryId,
+        /// Its name.
+        name: String,
+        /// The bonus on the line.
+        written: i32,
+        /// The bonus with proficiency and no magic.
+        calculated: i32,
+    },
+    /// The class gives proficiency in these saves, and the sheet lacks it.
+    MissingSaves {
+        /// The saves.
+        saves: Vec<Ability>,
+    },
+    /// Proficiency in saves that no class on the sheet starts with.
+    ExtraSaves {
+        /// The saves.
+        saves: Vec<Ability>,
+    },
+    /// More or fewer skills than class and background give.
+    Skills {
+        /// How many there are, and should be.
+        count: CountDto,
+    },
+    /// More or fewer cantrips than the classes know.
+    Cantrips {
+        /// How many there are, and should be.
+        count: CountDto,
+    },
+    /// More spells than the classes know or prepare, or fewer than they know.
+    Spells {
+        /// How many there are, and should be.
+        count: CountDto,
+    },
+    /// A spell of a level that no slot reaches.
+    SpellLevel {
+        /// The spell.
+        name: String,
+        /// Its level.
+        level: u8,
+        /// The highest level there is a slot for.
+        highest: u8,
+    },
+}
+
+/// How many there are, and how many the rules give.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CountDto {
+    /// How many are on the sheet.
+    pub written: usize,
+    /// The fewest the rules give.
+    pub lowest: usize,
+    /// The most the rules usually give.
+    pub highest: usize,
 }

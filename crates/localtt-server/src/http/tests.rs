@@ -2036,6 +2036,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         Diagnostics,
         Endpoint,
         Entities,
+        EntityCheck,
         EntityDetail,
         EntitySheet,
         Feed,
@@ -2088,6 +2089,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
             true,
         ),
         (EntitySheet::METHOD, EntitySheet::path(fixture.entity), true),
+        (EntityCheck::METHOD, EntityCheck::path(fixture.entity), true),
         (Commands::METHOD, Commands::ROUTE.to_owned(), true),
         (Feed::METHOD, Feed::path(None, 10), true),
         (

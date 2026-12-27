@@ -8,17 +8,10 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Check a sheet against the rules.** Works on any character, not only an imported one.
-   A finding asks whether a difference is on purpose; it is never an error.
-   - Firm: ability modifiers, proficiency bonus, saves, skills, initiative, passive
-     perception, spell save DC, slots, to-hit bonus, and whether the maximum hit points are
-     possible.
-   - Loose, because species, feats and subclasses add some: how many skills and spells.
-   - Not: damage (fighting styles change it) and classes without data. Say what was not
-     checked.
-2. **Fill a new character from the official 2014 form-fillable PDF.** Best effort: fill
+1. **Fill a new character from the official 2014 form-fillable PDF.** Best effort: fill
    what can be read, list the rest once above the form, keep the PDF attached.
    - Players put score and modifier in either box; the pair tells which is which.
+   - `services::check_draft` compares what is written with the rules (`ENG-80`).
    - Where a number differs, the calculated one counts, with a button to keep the written
      one as an override. AC and attacks are kept as written.
    - The features box stays one text entry. Equipment is split at commas and linked by

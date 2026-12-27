@@ -1252,6 +1252,15 @@ small {
   color: var(--amber);
 }
 
+.sheet-check {
+  margin-top: 1rem;
+}
+
+.sheet-check ul {
+  margin: 0.2rem 0 0.4rem;
+  padding-left: 1.2rem;
+}
+
 .derived {
   margin-top: 1rem;
   border-top: 1px solid var(--rule);

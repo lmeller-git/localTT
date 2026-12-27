@@ -311,6 +311,7 @@ auth failures and unknown API paths.
 | `GET /api/v1/entities?kind=` | `list_entities` for the viewer |
 | `GET /api/v1/entities/{id}` | `get_entity` view |
 | `GET /api/v1/entities/{id}/sheet` | derived sheet |
+| `GET /api/v1/entities/{id}/check` | `SheetCheckDto`: how a character compares with the rules; the access of the derived sheet |
 | `POST /api/v1/entities/{id}/files?name=` | attaches the body as a file, up to 20 MB; the document must be writable, which is checked before the body is read; returns `CommandOutcomeDto` |
 | `GET /api/v1/entities/{id}/files/{file}` | the bytes of an attached file, for viewers who may read the document's notes; pictures inline, the rest as a download |
 | `POST /api/v1/commands` | tagged `CommandDto`; returns `CommandOutcomeDto` |

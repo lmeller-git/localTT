@@ -1,12 +1,21 @@
 //! Read-only services over the working set (see `docs/engine.md` section 5).
 
-use localtt_core::types::{AnyEntity, EntityId, FeedEntryId, PlayerId};
+use std::collections::BTreeMap;
+
+use localtt_core::types::{
+    AnyEntity,
+    CampaignTime,
+    EntityId,
+    FeedEntryId,
+    PlayerId,
+    StatblockEntity,
+};
 
 use crate::{
     authz::{self, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
-    content::{ReferenceSource, materialize_content},
+    content::{ReferenceSource, materialize_content, weapon_named},
     error::EngineError,
-    rules::{self, DerivedSheet, RulesContext},
+    rules::{self, DerivedSheet, RulesContext, SheetCheck, WrittenNumbers},
     state::WorkingSet,
 };
 
@@ -120,35 +129,12 @@ pub fn derived_sheet(
     id: EntityId,
     viewer: PlayerId,
 ) -> Result<SheetView, EngineError> {
-    let Some(entity) = state.entity(id)? else {
-        return Err(EngineError::NotFound {
-            entity: id,
-            element: None,
-        });
-    };
-    let campaign = state.campaign();
-    if !authz::can_read(campaign, &entity, viewer) {
-        return Err(EngineError::Unauthorized {
-            actor: viewer,
-            entity: Some(id),
-        });
-    }
-    if !authz::view_of(campaign, &entity, viewer).hidden.is_empty() {
-        return Err(EngineError::Unauthorized {
-            actor: viewer,
-            entity: Some(id),
-        });
-    }
-    let AnyEntity::Statblock(statblock) = &entity else {
-        return Err(EngineError::Malformed {
-            reason: format!("entity {id} is not a statblock"),
-        });
-    };
-    let content = materialize_content(statblock, reference)?;
+    let statblock = whole_statblock(state, id, viewer)?;
+    let content = materialize_content(&statblock, reference)?;
     let sheet = rules::derive(
-        statblock,
+        &statblock,
         &RulesContext {
-            now: campaign.clock.now_s,
+            now: state.campaign().clock.now_s,
             content: &content,
         },
     );
@@ -157,6 +143,82 @@ pub fn derived_sheet(
         rev: statblock.rev,
         sheet,
     })
+}
+
+/// Compares one character with the rules, for one viewer.
+///
+/// The access rules are those of [`derived_sheet`]: a masked read is denied,
+/// because a finding would tell what the mask hides.
+///
+/// # Errors
+///
+/// As [`derived_sheet`].
+#[inline]
+pub fn check_sheet(
+    state: &dyn WorkingSet,
+    reference: &dyn ReferenceSource,
+    id: EntityId,
+    viewer: PlayerId,
+) -> Result<SheetCheck, EngineError> {
+    let statblock = whole_statblock(state, id, viewer)?;
+    let now = state.campaign().clock.now_s;
+    check_draft(&statblock, &WrittenNumbers::default(), reference, now)
+}
+
+/// Compares a character that need not be in the campaign with the rules, and
+/// `written` numbers with the calculated ones.
+///
+/// # Errors
+///
+/// [`EngineError::Content`] when the reference source fails.
+#[inline]
+pub fn check_draft(
+    draft: &StatblockEntity,
+    written: &WrittenNumbers,
+    reference: &dyn ReferenceSource,
+    now: CampaignTime,
+) -> Result<SheetCheck, EngineError> {
+    let content = materialize_content(draft, reference)?;
+    let mut weapons = BTreeMap::new();
+    for line in &draft.body.attacks {
+        if let Some(weapon) = weapon_named(&line.name, reference)? {
+            weapons.insert(line.id, weapon);
+        }
+    }
+    let context = RulesContext {
+        now,
+        content: &content,
+    };
+    Ok(rules::check(draft, written, &weapons, &context))
+}
+
+/// A statblock that `viewer` may read in full.
+fn whole_statblock(
+    state: &dyn WorkingSet,
+    id: EntityId,
+    viewer: PlayerId,
+) -> Result<StatblockEntity, EngineError> {
+    let Some(entity) = state.entity(id)? else {
+        return Err(EngineError::NotFound {
+            entity: id,
+            element: None,
+        });
+    };
+    let campaign = state.campaign();
+    if !authz::can_read(campaign, &entity, viewer)
+        || !authz::view_of(campaign, &entity, viewer).hidden.is_empty()
+    {
+        return Err(EngineError::Unauthorized {
+            actor: viewer,
+            entity: Some(id),
+        });
+    }
+    match entity {
+        AnyEntity::Statblock(statblock) => Ok(statblock),
+        AnyEntity::Note(_) | AnyEntity::Handout(_) => Err(EngineError::Malformed {
+            reason: format!("entity {id} is not a statblock"),
+        }),
+    }
 }
 
 /// One ascending page of feed entries the viewer may see.

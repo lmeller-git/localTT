@@ -49,6 +49,7 @@ use localtt_engine::{
     },
     executor::{Executed, Executor},
     ports::store::{CampaignSnapshot, CampaignStore},
+    rules::SheetCheck,
     services::{self, SheetView},
     state::{LoadedCampaign, WorkingSet},
 };
@@ -399,6 +400,17 @@ impl AppHandle {
             .await
     }
 
+    /// How one character compares with the rules.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::sheet`].
+    #[inline]
+    pub async fn check(&self, viewer: PlayerId, id: EntityId) -> Result<SheetCheck, AppError> {
+        self.request(|reply| Request::Check { viewer, id, reply })
+            .await
+    }
+
     /// Searches reference content without entering the actor queue.
     ///
     /// The query runs on the blocking pool because a source may read files.
@@ -705,6 +717,11 @@ enum Request {
         id: EntityId,
         reply: oneshot::Sender<Result<SheetView, AppError>>,
     },
+    Check {
+        viewer: PlayerId,
+        id: EntityId,
+        reply: oneshot::Sender<Result<SheetCheck, AppError>>,
+    },
     Subscribe {
         viewer: PlayerId,
         token_hash: Option<TokenHash>,
@@ -754,7 +771,8 @@ impl Request {
             | Self::FeedAfter { .. }
             | Self::Campaign { .. }
             | Self::RosterAdmin { .. }
-            | Self::Sheet { .. } => RequestKind::Read,
+            | Self::Sheet { .. }
+            | Self::Check { .. } => RequestKind::Read,
             Self::Subscribe { .. } => RequestKind::Subscribe,
             Self::Save { .. } => RequestKind::Save,
             Self::Stats { .. } => RequestKind::Stats,
@@ -872,6 +890,18 @@ where
             }
             Request::Sheet { viewer, id, reply } => {
                 let result = services::derived_sheet(
+                    self.working_set(),
+                    self.executor.reference(),
+                    id,
+                    viewer,
+                )
+                .map_err(AppError::Engine);
+                let failed = result.is_err();
+                let _ = reply.send(result);
+                (false, failed)
+            }
+            Request::Check { viewer, id, reply } => {
+                let result = services::check_sheet(
                     self.working_set(),
                     self.executor.reference(),
                     id,
@@ -1175,6 +1205,7 @@ mod tests {
             FeedEntry,
             FeedEntryId,
             FeedPayload,
+            FieldMask,
             KnownStat,
             PlayerId,
             StatKey,
@@ -1713,6 +1744,31 @@ mod tests {
                 actor,
                 entity: Some(id)
             })) if actor == fixture.other && id == fixture.entity_id
+        ));
+        app.shutdown().await.expect("the actor stops");
+    }
+
+    #[tokio::test]
+    async fn a_check_needs_the_whole_sheet() {
+        let mut fixture = fixture(Vec::new());
+        let AnyEntity::Statblock(sheet) = &mut fixture.entity else {
+            panic!("the fixture is a sheet");
+        };
+        sheet.acl.push(AclEntry {
+            player: fixture.other,
+            level: AclLevel::Read,
+            field_mask: Some(FieldMask::default()),
+        });
+        let (app, _syncs) = start_app(&fixture);
+
+        let check = app
+            .check(fixture.owner, fixture.entity_id)
+            .await
+            .expect("the owner checks their sheet");
+        assert_eq!(check, SheetCheck::default());
+        assert!(matches!(
+            app.check(fixture.other, fixture.entity_id).await,
+            Err(AppError::Engine(EngineError::Unauthorized { .. }))
         ));
         app.shutdown().await.expect("the actor stops");
     }
