@@ -1483,6 +1483,7 @@ mod tests {
             ContentData,
             ContentEntry,
             ContentKind,
+            ScoreRequirement,
             SkillChoice,
             SpellData,
         },
@@ -1499,6 +1500,7 @@ mod tests {
         class_skills,
         damage_type,
         level_label,
+        multiclass,
         optional_i32,
         parse_measures,
         parse_range,
@@ -2291,6 +2293,144 @@ mod tests {
             class_skills(&json!({"prof-skills": "Choose some from Luck"}), &mut notes).is_none()
         );
         assert_eq!(notes.len(), 1);
+    }
+
+    /// The two tables of the multiclassing rule, as the source prints them.
+    const MULTICLASSING: &str = "Text.\n\n\
+        **Multiclassing Prerequisites (table)**\n\n\
+        | Class | Ability Score Minimum |\n|---|---|\n\
+        | Fighter | Strength 13 or Dexterity 13 |\n\
+        | Monk | Dexterity 13 and Wisdom 13 |\n\
+        | Ranger | Dexterity 13 and Wisdom 13 |\n\
+        | Bard | Charisma 13 |\n\n\
+        **Multiclassing Proficiencies (table)**\n\n\
+        | Class | Proficiencies Gained |\n|---|---|\n\
+        | Fighter | Light armor, medium armor, shields, simple weapons, martial weapons |\n\
+        | Monk | Simple weapons, shortswords |\n\
+        | Ranger | Light armor, one skill from the class's skill list |\n\
+        | Bard | Light armor, one skill of your choice, one musical instrument (such as a lute, a drum) |\n";
+
+    #[test]
+    fn the_multiclassing_tables_say_what_a_class_asks_for_and_gives() {
+        let data = class_data(
+            &json!({
+                "hit-dice": "1d10",
+                "prof-skills": "Choose three from Stealth and Survival",
+            }),
+            &mut Vec::new(),
+        )
+        .expect("the hit die reads");
+        let mut notes = Vec::new();
+        let mut read = |class: &str| multiclass(MULTICLASSING, class, &data, &mut notes);
+
+        let fighter = read("Fighter").expect("it is listed");
+        assert_eq!(
+            fighter.requires,
+            [ScoreRequirement {
+                any_of: vec![Ability::Strength, Ability::Dexterity],
+                minimum: 13,
+            }]
+        );
+        assert_eq!(fighter.armor, ["light armor", "medium armor", "shields"]);
+        assert_eq!(fighter.weapons, ["simple weapons", "martial weapons"]);
+        assert_eq!(fighter.skills, None);
+
+        let monk = read("Monk").expect("it is listed");
+        assert_eq!(monk.requires.len(), 2);
+        assert_eq!(monk.weapons, ["simple weapons", "shortswords"]);
+
+        let ranger = read("Ranger").expect("it is listed");
+        assert_eq!(
+            ranger.skills,
+            Some(SkillChoice {
+                choose: 1,
+                from: vec![Skill::Stealth, Skill::Survival],
+            })
+        );
+
+        let bard = read("Bard").expect("it is listed");
+        assert_eq!(bard.tools, ["one musical instrument"]);
+        assert_eq!(
+            bard.skills,
+            Some(SkillChoice {
+                choose: 1,
+                from: Vec::new(),
+            })
+        );
+
+        assert_eq!(read("Gunslinger"), None);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+    }
+
+    #[test]
+    fn subclasses_and_feats_keep_what_the_source_says_about_them() {
+        let mut records = minimal_records();
+        for (file, value) in &mut records {
+            match *file {
+                "classes" => {
+                    *value = json!([{
+                        "name": "Paladin",
+                        "features": {
+                            "hit-dice": "1d10",
+                            "desc": "### Sacred Oath\n\nSwear one.",
+                            "table": "| Level | Features |\n|---|---|\n\
+                                      | 1st | Divine Sense |\n\
+                                      | 2nd | Sacred Oath |\n\
+                                      | 3rd | Sacred Oath feature |",
+                        },
+                        "subtypes": [{
+                            "name": "Oaths",
+                            "desc": "##### Channel Divinity\n\nTwo options.\n\n\
+                                     ##### Purity of Spirit\n\nBeginning at 15th level, you are safe.",
+                        }],
+                    }]);
+                }
+                "sections" => {
+                    *value = json!([{"name": "Multiclassing", "desc": MULTICLASSING}]);
+                }
+                "feats" => {
+                    *value = json!([{
+                        "name": "Grappler",
+                        "prerequisite": "Strength 13 or higher",
+                        "desc": "You hold on.",
+                    }]);
+                }
+                _ => {}
+            }
+        }
+        let dir = write_dataset(&records);
+
+        let snapshot = importer().import(dir.path()).expect("the dataset converts");
+
+        let oath = entry_of(&snapshot.entries, "srd2014:subclass/oath-of-devotion");
+        let ContentData::Subclass(data) = &oath.data else {
+            panic!("expected a subclass payload, got {:?}", oath.data);
+        };
+        assert_eq!(data.class, "Paladin");
+        let features: Vec<_> = data
+            .features
+            .iter()
+            .map(|feature| (feature.level, feature.name.as_str()))
+            .collect();
+        assert_eq!(
+            features,
+            [(2, "Channel Divinity"), (15, "Purity of Spirit")]
+        );
+        let ids = |(old, new): &(RefId, RefId)| (old.to_string(), new.to_string());
+        assert_eq!(
+            snapshot.aliases.iter().map(ids).collect::<Vec<_>>(),
+            [(
+                "srd2014:subclass/oaths".to_owned(),
+                "srd2014:subclass/oath-of-devotion".to_owned()
+            )]
+        );
+        let paladin = entry_of(&snapshot.entries, "srd2014:class/paladin");
+        assert!(paladin.needs_review, "the tables do not list the paladin");
+        let feat = entry_of(&snapshot.entries, "srd2014:feat/grappler");
+        assert_eq!(
+            feat.description,
+            "*Prerequisite: Strength 13 or higher*\n\nYou hold on."
+        );
     }
 
     #[test]

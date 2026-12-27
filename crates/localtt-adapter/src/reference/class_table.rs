@@ -78,6 +78,7 @@ pub(crate) fn class_features<'a>(
 /// each and names the level under it, as in `Starting at 7th level`.
 ///
 /// One that names no level comes with the choice of the subclass, at `first`.
+#[cfg(feature = "convert")]
 pub(crate) fn subclass_features(text: &str, first: u8) -> Vec<ClassFeature> {
     let mut features: Vec<ClassFeature> = Vec::new();
     let mut section: Option<(&str, String)> = None;
@@ -105,6 +106,7 @@ pub(crate) fn subclass_features(text: &str, first: u8) -> Vec<ClassFeature> {
 }
 
 /// The first level a text names, such as 3 in `At 3rd, 5th and 7th level`.
+#[cfg(feature = "convert")]
 fn named_level(text: &str) -> Option<u8> {
     let mut first = None;
     for word in text.split_whitespace() {
@@ -121,6 +123,7 @@ fn named_level(text: &str) -> Option<u8> {
 }
 
 /// The number in `1st`, `2nd` or `11th`, as far as it is a level.
+#[cfg(feature = "convert")]
 fn ordinal(word: &str) -> Option<u8> {
     let digits = ["st", "nd", "rd", "th"]
         .into_iter()
@@ -143,6 +146,7 @@ fn headings(text: &str) -> Vec<&str> {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "convert")]
     #[test]
     fn subclass_features_take_the_level_from_their_text() {
         let text = "A path.\n\n##### Tenets\n\nBe kind.\n\n\
