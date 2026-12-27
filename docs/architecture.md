@@ -341,7 +341,7 @@ and stops reconnecting on `Revoked`, `401` or `429`.
 Static assets are public; `/api` and `/ws` stay guarded. `--web-dir` enables the
 SPA and assets through `ServeDir`; API catch-alls return authenticated JSON so
 unknown API paths never return HTML. Static responses carry no-store, `nosniff`,
-`DENY`, `no-referrer` and a generated CSP that permits the Trunk loader,
+`DENY`, `no-referrer` and a generated CSP that permits the Trunk loader by its hash,
 WebAssembly and every enabled loopback/LAN `ws://` origin.
 
 `localtt` can run the TUI, `tui --serve`, or headless `serve`. The DM key is
