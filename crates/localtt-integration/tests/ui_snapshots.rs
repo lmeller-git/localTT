@@ -235,6 +235,12 @@ async fn level_up(browser: &Browser, scenario: &mut Scenario) -> anyhow::Result<
             .capture_scrolled(browser, "level-up", size, "[data-testid='level-up']")
             .await?;
     }
+    if browser.count("[data-testid='level-up-spell-list']").await? > 0 {
+        let spells = "[data-testid='level-up-spells']";
+        scenario
+            .capture_scrolled(browser, "level-up-spells", DESKTOP, spells)
+            .await?;
+    }
     browser.click("[data-testid='level-up-new-class']").await?;
     browser
         .fill("[data-testid='level-up-class']", "Fighter")

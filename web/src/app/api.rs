@@ -12,6 +12,7 @@ use localtt_protocol::{
     EventDto,
     FeedEntryViewDto,
     ImportedSheetDto,
+    SpellSummaryDto,
     endpoint::{self, Endpoint as _},
 };
 use wasm_bindgen_futures::spawn_local;
@@ -412,6 +413,24 @@ pub(super) fn load_content(
             .await
         {
             Ok(entry) if active(state, &token) => on_entry(entry),
+            Ok(_) => {}
+            Err(error) => handle_error(state, &token, &error),
+        }
+    });
+}
+
+/// Loads every spell with its level and classes, for a form.
+pub(super) fn load_spells(
+    state: RwSignal<AppState>,
+    on_spells: impl FnOnce(Vec<SpellSummaryDto>) + 'static,
+) {
+    let Some(token) = state.with_untracked(|state| state.token.clone()) else {
+        return;
+    };
+    spawn_local(async move {
+        match http::get::<endpoint::ReferenceSpells>(endpoint::ReferenceSpells::ROUTE, &token).await
+        {
+            Ok(spells) if active(state, &token) => on_spells(spells),
             Ok(_) => {}
             Err(error) => handle_error(state, &token, &error),
         }

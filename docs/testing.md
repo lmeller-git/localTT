@@ -63,7 +63,7 @@ DM browser stays open.
 
 ## Journeys
 
-`just e2e` runs twenty-eight journeys, each against its own fresh campaign:
+`just e2e` runs twenty-nine journeys, each against its own fresh campaign:
 
 | Test | Covers |
 |---|---|
@@ -80,7 +80,7 @@ DM browser stays open.
 | `browser_acts_from_the_overview` | damage and healing written on a card without opening its sheet, two selected characters damaged at once without a battle, both given a linked longsword from one search, and a pasted web address in a page becoming a link |
 | `browser_attaches_files` | a picture, a Markdown file and a PDF added to a letter, the PDF opening in its own tab, the picture moving into the text once the text names it, and a player in a second browser seeing both but no way to change them, then losing one as the DM removes it |
 | `browser_fills_a_character_from_a_pdf` | a player in the simple view: another PDF refused with a reason, a made-up sheet becoming an open character with its PDF attached, a box that was not understood listed with its text, a written initiative and slot count kept in place of the calculated ones, and the list staying while the sheet is edited until it is dismissed |
-| `browser_levels_a_character_up` | a fighter taking level 4 with the average hit points filled in, a skipped subclass and two ability points listed as missing, both chosen with the hit points following Constitution, a roll taken back; then a first wizard level whose Intelligence is too low, named but not refused, with a cantrip from the search |
+| `browser_levels_a_character_up` | a fighter taking level 4 with the average hit points filled in and a skipped subclass, a fighting style and two ability points listed as missing, all chosen with the hit points following Constitution, a style replaced by another after reading its text, a roll taken back; then a first wizard level whose Intelligence is too low, named but not refused, with cantrips and book spells counted apart, spells of other classes on request and one typed by hand; then a paladin without cantrips, whose style adds to that of the fighter |
 | `browser_edits_and_deletes_documents` | unsaved note text surviving a switch to another document, a renamed and rewritten note, a changed AC and maximum on a sheet, then in the simple view: one box from every part of the sheet form (class line, identity with a linked race, a skill, languages, story), hit points, coins, exhaustion and inspiration written on the sheet itself, checks and an attack rolled from the sheet, each with a visible result, hit dice spent and gained with a level, an attack and a feature written on it, deletion asking first, and clearing fallen monsters once they are out of the battle |
 | `browser_simple_view_is_enough_to_play` | a new browser starting in the simple view, every paper-sheet box on an open sheet, a battle run in it without any expanded control, a death save ticked, facts such as dying and a status still showing, switching both ways mid-battle, and the remembered choice |
 | `browser_reconnects_and_resyncs` | a server restart on the same origin, a command applied while no client is subscribed, and the reconnect resyncing the sheet over REST |

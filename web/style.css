@@ -2822,12 +2822,71 @@ button.pip:disabled {
   font-weight: 700;
 }
 
-.level-extra {
-  margin-top: 0.9rem;
+.step-count {
+  font-family: var(--font-body);
+  font-size: 0.8em;
 }
 
-.level-extra > summary {
+.level-up ul.pick-list {
+  max-height: 17rem;
+  margin: 0.4rem 0;
+  padding: 0;
+  overflow: auto;
+  border-block: 1px solid var(--rule);
+  list-style: none;
+}
+
+.level-up .pick-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pick-level h5 {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: 0;
+  padding: 0.25rem 0.4rem;
+  background: var(--paper);
+}
+
+.pick-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  padding: 0.2rem 0.4rem;
+}
+
+.pick-row:nth-child(even) {
+  background: var(--row);
+}
+
+.pick-row .check {
+  flex: 1 1 12rem;
+}
+
+.pick-text > summary {
   cursor: pointer;
+}
+
+.pick-text[open] {
+  flex-basis: 100%;
+}
+
+.level-up .picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  padding: 0;
+  list-style: none;
+}
+
+.picked li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .sheet-edit .field-row label.narrow {

@@ -1,6 +1,9 @@
 //! The choices for a new level as they are being made, and the plan in words.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use localtt_core::types::{
     Ability,
@@ -12,20 +15,30 @@ use localtt_core::types::{
     RefId,
     RefOrText,
     Skill,
+    SpellEntry,
+    SpellEntryId,
+    SpellcastingBlock,
     StatKey,
 };
 use localtt_protocol::{
+    ChoiceOptionDto,
     CommandDto,
     HitPointGainDto,
     KeptNumberDto,
+    LearnsDto,
     LevelInDto,
     LevelUpDto,
     LevelUpPlanDto,
     MissingDto,
     NewSpellDto,
     NumberChangeDto,
+    OptionPickDto,
+    OptionPoolDto,
     RequirementDto,
-    SpellCountsDto,
+    SpellDataDto,
+    SpellOfferDto,
+    SpellPoolDto,
+    SpellSummaryDto,
 };
 
 use crate::{
@@ -69,6 +82,15 @@ impl Pick {
     }
 }
 
+/// An option of a class feature, with the entry that describes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChosenOption {
+    /// The class or subclass that gives the choice.
+    pub source: RefId,
+    /// The feature and the option.
+    pub pick: OptionPickDto,
+}
+
 /// The choices for one new level.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LevelUpDraft {
@@ -82,14 +104,22 @@ pub struct LevelUpDraft {
     pub roll: Option<u8>,
     /// The subclass.
     pub subclass: Pick,
+    /// Whether the level brings a feat in place of points.
+    pub takes_feat: bool,
     /// Points on ability scores.
     pub points: BTreeMap<Ability, u8>,
     /// The feat.
     pub feat: Pick,
     /// New skill proficiencies.
     pub skills: BTreeSet<Skill>,
+    /// Skills with expertise from now on.
+    pub expertise: BTreeSet<Skill>,
+    /// Options of class features.
+    pub options: Vec<ChosenOption>,
     /// New spells.
     pub spells: Vec<NewSpellDto>,
+    /// A known spell that is traded for one of them.
+    pub forget: Option<SpellEntryId>,
     /// Overrides to give up.
     pub release: BTreeSet<StatKey>,
 }
@@ -116,6 +146,21 @@ impl LevelUpDraft {
         }
     }
 
+    /// Starts over when another class is named, for the same reason.
+    pub fn class_changed(&mut self) {
+        *self = Self {
+            class: std::mem::take(&mut self.class),
+            hit_die: self.hit_die,
+            ..Self::default()
+        };
+    }
+
+    /// Drops the options that only the subclass of before had.
+    pub fn subclass_changed(&mut self) {
+        self.options
+            .retain(|option| option.source.kind() == "class");
+    }
+
     /// The choices to send; `None` until a class is named.
     #[must_use]
     pub fn choices(&self) -> Option<LevelUpDto> {
@@ -138,7 +183,14 @@ impl LevelUpDraft {
                 .collect(),
             feat: self.feat.choice(),
             skills: self.skills.clone(),
+            expertise: self.expertise.clone(),
+            options: self
+                .options
+                .iter()
+                .map(|option| option.pick.clone())
+                .collect(),
             spells: self.spells.clone(),
+            forget: self.forget,
             release: self.release.clone(),
         })
     }
@@ -149,10 +201,19 @@ impl LevelUpDraft {
         self.points.get(&ability).copied().unwrap_or(0)
     }
 
+    /// Takes a feat in place of points, or the other way round.
+    pub fn take_feat(&mut self, feat: bool) {
+        self.takes_feat = feat;
+        self.points.clear();
+        self.feat = Pick::default();
+    }
+
     /// Whether another point fits on an ability with this score on the sheet.
+    /// Some feats bring one point of their own.
     #[must_use]
     pub fn can_raise(&self, ability: Ability, score: i32) -> bool {
-        self.points.values().sum::<u8>() < MAX_POINTS
+        let most = if self.takes_feat { 1 } else { MAX_POINTS };
+        self.points.values().sum::<u8>() < most
             && score + i32::from(self.points_on(ability)) < MAX_SCORE
     }
 
@@ -176,21 +237,285 @@ impl LevelUpDraft {
             .filter(|roll| (1..=die.unwrap_or(20)).contains(roll));
     }
 
-    /// Adds a spell, or removes it when it is there.
-    pub fn toggle_spell(&mut self, name: &str, reference: Option<RefId>, level: Option<u8>) {
+    /// Takes a skill, or gives it back.
+    pub fn toggle_skill(&mut self, skill: Skill) {
+        if !self.skills.remove(&skill) {
+            self.skills.insert(skill);
+        } else {
+            self.expertise.remove(&skill);
+        }
+    }
+
+    /// Takes expertise in a skill, or gives it back.
+    pub fn toggle_expertise(&mut self, skill: Skill) {
+        if !self.expertise.remove(&skill) {
+            self.expertise.insert(skill);
+        }
+    }
+
+    /// The options chosen now for one feature.
+    pub fn options_of<'a>(&'a self, feature: &'a str) -> impl Iterator<Item = &'a str> {
+        self.options
+            .iter()
+            .filter(move |option| option.pick.feature == feature)
+            .map(|option| option.pick.name.as_str())
+    }
+
+    /// Takes an option, or gives it back. Where there is room for one, the new
+    /// one replaces the other.
+    pub fn toggle_option(&mut self, pool: &OptionPoolDto, name: &str) {
         let name = name.trim();
-        let count = self.spells.len();
-        self.spells
-            .retain(|spell| !spell.name.eq_ignore_ascii_case(name));
-        if self.spells.len() == count && !name.is_empty() {
-            self.spells.push(NewSpellDto {
-                name: name.to_owned(),
-                reference,
-                level,
-                prepared: true,
+        let is_it = |option: &ChosenOption| {
+            option.pick.feature == pool.feature && option.pick.name.eq_ignore_ascii_case(name)
+        };
+        let had = self.options.iter().any(is_it);
+        let single = pool.total.saturating_sub(pool.chosen.len()) == 1;
+        self.options
+            .retain(|option| !(is_it(option) || (single && option.pick.feature == pool.feature)));
+        if !had && !name.is_empty() {
+            self.options.push(ChosenOption {
+                source: pool.source.clone(),
+                pick: OptionPickDto {
+                    feature: pool.feature.clone(),
+                    name: name.to_owned(),
+                },
             });
         }
     }
+
+    /// The new cantrips, or the other new spells.
+    pub fn picked(&self, cantrips: bool) -> impl Iterator<Item = &NewSpellDto> {
+        self.spells
+            .iter()
+            .filter(move |spell| (spell.level == Some(0)) == cantrips)
+    }
+
+    /// Whether a spell with this name is among the new ones.
+    #[must_use]
+    pub fn has_spell(&self, name: &str) -> bool {
+        self.spells
+            .iter()
+            .any(|spell| spell.name.eq_ignore_ascii_case(name.trim()))
+    }
+
+    /// Adds a spell, or removes it when it is there.
+    pub fn toggle_spell(&mut self, spell: NewSpellDto) {
+        let name = spell.name.trim();
+        if self.has_spell(name) {
+            self.spells
+                .retain(|other| !other.name.eq_ignore_ascii_case(name));
+        } else if !name.is_empty() {
+            self.spells.push(NewSpellDto {
+                name: name.to_owned(),
+                ..spell
+            });
+        }
+    }
+}
+
+/// A spell from the reference as a class learns it. What goes into a spellbook
+/// is not prepared yet.
+#[must_use]
+pub fn learned(spell: &SpellSummaryDto, learns: LearnsDto) -> NewSpellDto {
+    NewSpellDto {
+        name: spell.name.clone(),
+        reference: Some(spell.id.clone()),
+        level: Some(spell.data.level),
+        prepared: is_ready(learns, spell.data.level == 0),
+    }
+}
+
+/// A spell that nothing is known about.
+#[must_use]
+pub fn written(name: &str, learns: LearnsDto, cantrip: bool) -> NewSpellDto {
+    NewSpellDto {
+        name: name.trim().to_owned(),
+        reference: None,
+        level: cantrip.then_some(0),
+        prepared: is_ready(learns, cantrip),
+    }
+}
+
+fn is_ready(learns: LearnsDto, cantrip: bool) -> bool {
+    cantrip || learns != LearnsDto::Spellbook
+}
+
+/// Which spells of the reference to show.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SpellFilter {
+    /// Cantrips, or everything else.
+    pub cantrips: bool,
+    /// Also those that are not on the list of the class.
+    pub every_class: bool,
+    /// A part of the name.
+    pub text: String,
+}
+
+/// Whether any spell of the reference names the class; a class from elsewhere
+/// may have no list.
+#[must_use]
+pub fn has_list(spells: &[SpellSummaryDto], offer: &SpellOfferDto) -> bool {
+    spells.iter().any(|spell| on_list(spell, offer))
+}
+
+/// Whether the class has the spell on its list, by itself or from the subclass.
+#[must_use]
+pub fn on_list(spell: &SpellSummaryDto, offer: &SpellOfferDto) -> bool {
+    let same = |name: &String, other: &str| name.eq_ignore_ascii_case(other);
+    let mut classes = spell.data.classes.iter();
+    classes.any(|class| same(class, &offer.class))
+        || offer.also.iter().any(|name| same(name, &spell.name))
+}
+
+/// The spells on the sheet that belong to a class.
+///
+/// They stand in the block named after it. A character with a `single` class
+/// may have named the block otherwise.
+#[must_use]
+pub fn own_spells(blocks: &[SpellcastingBlock], class: &str, single: bool) -> Vec<SpellEntry> {
+    blocks
+        .iter()
+        .filter(|block| single || ref_text(&block.source).trim().eq_ignore_ascii_case(class))
+        .flat_map(|block| block.spells.iter().cloned())
+        .collect()
+}
+
+/// The names, in small letters, of the spells that cannot be taken again. One
+/// that is only noted down can still be prepared.
+#[must_use]
+pub fn hidden_spells(own: &[SpellEntry], offer: &SpellOfferDto) -> BTreeSet<String> {
+    let taken = |spell: &&SpellEntry| {
+        spell.prepared || spell.level == Some(0) || offer.learns != LearnsDto::Prepared
+    };
+    own.iter()
+        .filter(taken)
+        .map(|spell| &spell.name)
+        .chain(&offer.always)
+        .map(|name| name.trim().to_lowercase())
+        .collect()
+}
+
+/// What an option asks for, such as `level 5, Pact of the Blade`.
+#[must_use]
+pub fn needs_text(option: &ChoiceOptionDto) -> String {
+    let level = option.level.map(|level| format!("level {level}"));
+    let parts: Vec<_> = level.into_iter().chain(option.needs.clone()).collect();
+    parts.join(", ")
+}
+
+/// The spells that the class can take now, by level and name.
+#[must_use]
+pub fn spell_choices(
+    spells: &[SpellSummaryDto],
+    offer: &SpellOfferDto,
+    sheet: &BTreeSet<String>,
+    filter: &SpellFilter,
+) -> Vec<(u8, Vec<SpellSummaryDto>)> {
+    let every_class = filter.every_class || !has_list(spells, offer);
+    let text = filter.text.trim().to_lowercase();
+    let mut levels: BTreeMap<u8, Vec<SpellSummaryDto>> = BTreeMap::new();
+    for spell in spells {
+        let level = spell.data.level;
+        let name = spell.name.to_lowercase();
+        if (level == 0) == filter.cantrips
+            && (level == 0 || level <= offer.highest_level)
+            && (every_class || on_list(spell, offer))
+            && name.contains(&text)
+            && !sheet.contains(&name)
+        {
+            levels.entry(level).or_default().push(spell.clone());
+        }
+    }
+    for group in levels.values_mut() {
+        group.sort_by(|left, right| left.name.cmp(&right.name));
+    }
+    levels.into_iter().collect()
+}
+
+/// What a player wants to know before opening a spell, such as `ritual`.
+#[must_use]
+pub fn spell_tags(data: &SpellDataDto, classes: bool) -> String {
+    let mut tags = Vec::new();
+    if data.concentration {
+        tags.push("concentration".to_owned());
+    }
+    if data.ritual {
+        tags.push("ritual".to_owned());
+    }
+    if classes {
+        tags.extend(data.classes.iter().cloned());
+    }
+    tags.join(", ")
+}
+
+/// What the spells of a class are called.
+#[must_use]
+pub fn pool_title(learns: LearnsDto) -> &'static str {
+    match learns {
+        LearnsDto::Known => "Known spells",
+        LearnsDto::Spellbook => "Spells in the book",
+        LearnsDto::Prepared => "Prepared spells",
+    }
+}
+
+/// How far a choice is, such as `2 of 5`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Progress {
+    /// How many are chosen.
+    pub have: usize,
+    /// How many there are to choose.
+    pub total: usize,
+}
+
+impl Progress {
+    /// How many are still to choose.
+    #[must_use]
+    pub fn open(self) -> usize {
+        self.total.saturating_sub(self.have)
+    }
+
+    /// Whether it is as many as there should be.
+    #[must_use]
+    pub fn done(self) -> bool {
+        self.have == self.total
+    }
+}
+
+impl From<SpellPoolDto> for Progress {
+    fn from(pool: SpellPoolDto) -> Self {
+        Self {
+            have: pool.have,
+            total: pool.total,
+        }
+    }
+}
+
+impl fmt::Display for Progress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} of {}", self.have, self.total)?;
+        match self.have.saturating_sub(self.total) {
+            0 => Ok(()),
+            more => write!(f, ", {more} too many"),
+        }
+    }
+}
+
+/// What else there is to know about the spells from level 1 on.
+#[must_use]
+pub fn spell_notes(offer: &SpellOfferDto) -> Vec<String> {
+    let mut notes = vec![format!("Up to level {}.", offer.highest_level)];
+    if let (LearnsDto::Spellbook, Some(prepared)) = (offer.learns, offer.prepared) {
+        notes.push(format!(
+            "You can have {prepared} of them prepared; mark those on the sheet."
+        ));
+    }
+    if offer.any_class > 0 {
+        notes.push(format!(
+            "{} of the new ones may come from any class.",
+            offer.any_class
+        ));
+    }
+    notes
 }
 
 /// The command that adds the level to version `rev` of the sheet.
@@ -289,39 +614,11 @@ pub fn missing_text(missing: &MissingDto) -> String {
         ),
         MissingDto::Skills { count } => some(*count, "skill"),
         MissingDto::Cantrips { count } => some(*count, "cantrip"),
-        MissingDto::Spells { count } => some(*count, "spell"),
+        MissingDto::Spells { count } => format!("{} to learn", some(*count, "spell")),
+        MissingDto::Prepared { count } => format!("{} to prepare", some(*count, "spell")),
+        MissingDto::Expertise { count } => format!("{} for expertise", some(*count, "skill")),
+        MissingDto::Options { feature, count } => format!("{feature}: choose {count}"),
     }
-}
-
-/// How many spells the level brings.
-#[must_use]
-pub fn spell_text(counts: &SpellCountsDto) -> String {
-    let mut parts = Vec::new();
-    let new = |count: usize, one: &str| {
-        let plural = if count == 1 { "" } else { "s" };
-        format!("{count} new {one}{plural}")
-    };
-    if counts.cantrips > 0 {
-        parts.push(new(counts.cantrips, "cantrip"));
-    }
-    if counts.learned > 0 {
-        parts.push(new(counts.learned, "spell"));
-    }
-    if let Some(prepared) = counts.prepared.filter(|prepared| *prepared > 0) {
-        parts.push(format!("you can prepare {prepared}"));
-    }
-    if parts.is_empty() {
-        return "No new spells at this level.".to_owned();
-    }
-    let mut text = parts.join(", ");
-    if counts.highest_level > 0 {
-        text.push_str(&format!(", up to level {}", counts.highest_level));
-    }
-    let mut letters = text.chars();
-    letters
-        .next()
-        .map(|first| first.to_uppercase().chain(letters).chain(['.']).collect())
-        .unwrap_or_default()
 }
 
 /// What changes by itself, split into what a player looks for and the many
@@ -402,7 +699,7 @@ pub fn hit_point_total(gain: &HitPointGainDto) -> String {
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::ResourceKind;
+    use localtt_core::types::{Id, ResourceKind};
     use localtt_protocol::{OffersDto, TrackerChangeDto};
 
     use super::*;
@@ -510,21 +807,256 @@ mod tests {
         }
     }
 
+    fn entry(name: &str, level: u8, classes: &[&str]) -> SpellSummaryDto {
+        SpellSummaryDto {
+            id: RefId::parse(&format!("srd2014:spell/{}", name.to_lowercase()))
+                .expect("a literal reference"),
+            name: name.to_owned(),
+            data: SpellDataDto {
+                level,
+                concentration: name == "Bless",
+                school: "Evocation".to_owned(),
+                ritual: name == "Alarm",
+                classes: classes.iter().map(|class| (*class).to_owned()).collect(),
+            },
+        }
+    }
+
+    fn offer(class: &str) -> SpellOfferDto {
+        SpellOfferDto {
+            ability: Ability::Charisma,
+            class: class.to_owned(),
+            also: vec!["Shield".to_owned()],
+            highest_level: 1,
+            cantrips: SpellPoolDto::default(),
+            spells: SpellPoolDto { have: 1, total: 3 },
+            learns: LearnsDto::Prepared,
+            prepared: Some(3),
+            any_class: 0,
+            always: Vec::new(),
+            trade: false,
+        }
+    }
+
+    fn pool(feature: &str, source: &str, total: usize, chosen: &[&str]) -> OptionPoolDto {
+        OptionPoolDto {
+            feature: feature.to_owned(),
+            source: RefId::parse(source).expect("a literal reference"),
+            total,
+            chosen: chosen.iter().map(|name| (*name).to_owned()).collect(),
+            open: Vec::new(),
+        }
+    }
+
     #[test]
     fn a_spell_is_added_once_and_taken_back() {
+        let known = |name, level| learned(&entry(name, level, &[]), LearnsDto::Known);
         let mut draft = LevelUpDraft::default();
-        draft.toggle_spell("Light", None, Some(0));
-        draft.toggle_spell("Hex", None, Some(1));
-        draft.toggle_spell("  ", None, None);
-        assert_eq!(draft.spells.len(), 2);
+        draft.toggle_spell(known("Light", 0));
+        draft.toggle_spell(known("Hex", 1));
+        draft.toggle_spell(written(" ", LearnsDto::Known, false));
+        draft.toggle_spell(written(" Frostbite ", LearnsDto::Known, true));
+        let names = |cantrips| -> Vec<String> {
+            let picked = draft.picked(cantrips);
+            picked.map(|spell| spell.name.clone()).collect()
+        };
+        assert_eq!(names(true), ["Light", "Frostbite"]);
+        assert_eq!(names(false), ["Hex"]);
+        assert!(draft.has_spell("hex"));
 
-        draft.toggle_spell("light", None, Some(0));
-        let names: Vec<_> = draft
-            .spells
-            .iter()
-            .map(|spell| spell.name.as_str())
-            .collect();
-        assert_eq!(names, ["Hex"]);
+        draft.toggle_spell(written("light", LearnsDto::Known, true));
+
+        assert!(!draft.has_spell("Light"));
+        assert_eq!(draft.spells.len(), 2);
+    }
+
+    #[test]
+    fn only_a_spellbook_holds_spells_that_are_not_prepared() {
+        let spell = entry("Sleep", 1, &["Wizard"]);
+        let ready = |learns| learned(&spell, learns).prepared;
+
+        assert!(ready(LearnsDto::Known) && ready(LearnsDto::Prepared));
+        assert!(!ready(LearnsDto::Spellbook));
+        assert!(!written("Snow", LearnsDto::Spellbook, false).prepared);
+        assert!(written("Snow", LearnsDto::Spellbook, true).prepared);
+        assert_eq!(written("Snow", LearnsDto::Known, false).level, None);
+    }
+
+    #[test]
+    fn the_spells_on_offer_fit_the_class_and_the_level() {
+        let spells = [
+            entry("Heroism", 1, &["Bard", "Paladin"]),
+            entry("Bless", 1, &["Cleric", "Paladin"]),
+            entry("Shield", 1, &["Wizard"]),
+            entry("Sleep", 1, &["Wizard"]),
+            entry("Aid", 2, &["Paladin"]),
+            entry("Light", 0, &["Cleric"]),
+        ];
+        let sheet = BTreeSet::from(["heroism".to_owned()]);
+        let names = |class: &str, filter: SpellFilter| -> Vec<(u8, Vec<String>)> {
+            spell_choices(&spells, &offer(class), &sheet, &filter)
+                .into_iter()
+                .map(|(level, group)| (level, group.into_iter().map(|spell| spell.name).collect()))
+                .collect()
+        };
+        let list = |level, names: &[&str]| {
+            let names = names.iter().map(|name| (*name).to_owned()).collect();
+            vec![(level, names)]
+        };
+
+        // Shield comes from the subclass, Heroism is on the sheet already.
+        let own = names("Paladin", SpellFilter::default());
+        assert_eq!(own, list(1, &["Bless", "Shield"]));
+        let every = SpellFilter {
+            every_class: true,
+            text: " sl".to_owned(),
+            ..SpellFilter::default()
+        };
+        assert_eq!(names("Paladin", every), list(1, &["Sleep"]));
+        let cantrips = SpellFilter {
+            cantrips: true,
+            ..SpellFilter::default()
+        };
+        assert_eq!(names("Paladin", cantrips.clone()), []);
+        assert_eq!(names("Cleric", cantrips), list(0, &["Light"]));
+    }
+
+    #[test]
+    fn a_spell_on_the_sheet_is_not_offered_again() {
+        let block = |source: &str, spells: Vec<SpellEntry>| SpellcastingBlock {
+            id: Id::new(),
+            source: RefOrText::Text(source.to_owned()),
+            ability: Ability::Charisma,
+            spells,
+        };
+        let spell = |name: &str, level, prepared| {
+            SpellEntry::new(name)
+                .with_level(level)
+                .with_prepared(prepared)
+        };
+        let blocks = [
+            block(
+                "paladin ",
+                vec![spell("Bless", 1, true), spell("Aid", 2, false)],
+            ),
+            block("Wizard", vec![spell("Light", 0, false)]),
+        ];
+        let mut offer = offer("Paladin");
+        offer.always = vec!["Sanctuary".to_owned()];
+
+        let own = own_spells(&blocks, "Paladin", false);
+        assert_eq!(own.len(), 2);
+        assert_eq!(own_spells(&blocks, "Paladin", true).len(), 3);
+        // Aid is noted down and can still be prepared.
+        let hidden: Vec<_> = hidden_spells(&own, &offer).into_iter().collect();
+        assert_eq!(hidden, ["bless", "sanctuary"]);
+        offer.learns = LearnsDto::Known;
+        assert_eq!(hidden_spells(&own, &offer).len(), 3);
+    }
+
+    #[test]
+    fn an_option_says_what_it_asks_for() {
+        let option = |level, needs: Option<&str>| {
+            needs_text(&ChoiceOptionDto {
+                name: "Thirsting Blade".to_owned(),
+                level,
+                needs: needs.map(str::to_owned),
+            })
+        };
+
+        assert_eq!(option(None, None), "");
+        assert_eq!(
+            option(Some(5), Some("Pact of the Blade")),
+            "level 5, Pact of the Blade"
+        );
+    }
+
+    #[test]
+    fn a_class_without_a_list_sees_every_spell() {
+        let spells = [entry("Bless", 1, &["Cleric"])];
+        let mut unknown = offer("Witch");
+        unknown.also.clear();
+
+        assert!(!has_list(&spells, &unknown));
+        let all = spell_choices(&spells, &unknown, &BTreeSet::new(), &SpellFilter::default());
+
+        assert_eq!(all.len(), 1);
+    }
+
+    #[test]
+    fn a_single_option_is_replaced_and_several_add_up() {
+        let mut draft = LevelUpDraft::default();
+        let style = pool("Fighting Style", "srd2014:class/fighter", 1, &[]);
+        let sights = pool("Invocations", "srd2014:class/warlock", 3, &["Leap"]);
+
+        for name in ["Archery", "Defense"] {
+            draft.toggle_option(&style, name);
+        }
+        for name in ["Sight", " Mask ", "sight", " "] {
+            draft.toggle_option(&sights, name);
+        }
+
+        let of = |feature| draft.options_of(feature).collect::<Vec<_>>();
+        assert_eq!(of("Fighting Style"), ["Defense"]);
+        assert_eq!(of("Invocations"), ["Mask"]);
+        draft.toggle_option(&style, "defense");
+        assert_eq!(draft.options_of("Fighting Style").count(), 0);
+    }
+
+    #[test]
+    fn another_class_or_subclass_drops_what_belonged_to_it() {
+        let mut draft = LevelUpDraft::level_in(None);
+        draft.class.text = "Sorcerer".to_owned();
+        draft.hit_die = Some(6);
+        let magic = pool("Metamagic", "srd2014:class/sorcerer", 2, &[]);
+        let dragon = pool("Dragon Ancestor", "srd2014:subclass/draconic", 1, &[]);
+        draft.toggle_option(&magic, "Subtle Spell");
+        draft.toggle_option(&dragon, "Red");
+        assert_eq!(
+            draft.choices().map(|choices| choices.options.len()),
+            Some(2)
+        );
+
+        draft.subclass_changed();
+        assert_eq!(draft.options_of("Dragon Ancestor").count(), 0);
+        assert_eq!(draft.options_of("Metamagic").count(), 1);
+
+        draft.class_changed();
+        assert_eq!(
+            (draft.class.text.as_str(), draft.hit_die),
+            ("Sorcerer", Some(6))
+        );
+        assert!(draft.options.is_empty());
+    }
+
+    #[test]
+    fn expertise_leaves_with_its_skill() {
+        let mut draft = LevelUpDraft::default();
+        draft.toggle_skill(Skill::Stealth);
+        draft.toggle_expertise(Skill::Stealth);
+        draft.toggle_expertise(Skill::Arcana);
+        assert_eq!(draft.expertise.len(), 2);
+
+        draft.toggle_expertise(Skill::Arcana);
+        draft.toggle_skill(Skill::Stealth);
+
+        assert!(draft.skills.is_empty() && draft.expertise.is_empty());
+    }
+
+    #[test]
+    fn a_feat_takes_the_place_of_the_points() {
+        let mut draft = LevelUpDraft::default();
+        draft.move_point(Ability::Wisdom, true);
+
+        draft.take_feat(true);
+        assert_eq!(draft.points_on(Ability::Wisdom), 0);
+        assert!(draft.can_raise(Ability::Wisdom, 10));
+        draft.move_point(Ability::Wisdom, true);
+        assert!(!draft.can_raise(Ability::Wisdom, 10), "a feat brings one");
+        draft.feat.text = "Observant".to_owned();
+
+        draft.take_feat(false);
+        assert_eq!((draft.feat.text.as_str(), draft.points.len()), ("", 0));
     }
 
     #[test]
@@ -614,7 +1146,16 @@ mod tests {
             ),
             (MissingDto::Skills { count: 1 }, "1 skill"),
             (MissingDto::Cantrips { count: 3 }, "3 cantrips"),
-            (MissingDto::Spells { count: 2 }, "2 spells"),
+            (MissingDto::Spells { count: 2 }, "2 spells to learn"),
+            (MissingDto::Prepared { count: 1 }, "1 spell to prepare"),
+            (MissingDto::Expertise { count: 2 }, "2 skills for expertise"),
+            (
+                MissingDto::Options {
+                    feature: "Metamagic".to_owned(),
+                    count: 2,
+                },
+                "Metamagic: choose 2",
+            ),
         ] {
             assert_eq!(missing_text(&missing), text);
         }
@@ -624,22 +1165,36 @@ mod tests {
 
     #[test]
     fn spells_are_counted_in_words() {
-        let mut counts = SpellCountsDto {
-            ability: Ability::Charisma,
-            cantrips: 1,
-            learned: 2,
-            prepared: None,
-            highest_level: 3,
-        };
+        let text = |have, total| Progress::from(SpellPoolDto { have, total }).to_string();
+        let progress = |have| Progress { have, total: 2 };
+        assert_eq!([0, 2, 3].map(|have| progress(have).open()), [2, 0, 0]);
         assert_eq!(
-            spell_text(&counts),
-            "1 new cantrip, 2 new spells, up to level 3."
+            [0, 2, 3].map(|have| progress(have).done()),
+            [false, true, false]
         );
-        counts.cantrips = 0;
-        counts.learned = 0;
-        assert_eq!(spell_text(&counts), "No new spells at this level.");
-        counts.prepared = Some(5);
-        assert_eq!(spell_text(&counts), "You can prepare 5, up to level 3.");
+        assert_eq!(text(1, 3), "1 of 3");
+        assert_eq!(text(3, 3), "3 of 3");
+        assert_eq!(text(5, 3), "5 of 3, 2 too many");
+
+        let mut book = offer("Wizard");
+        assert_eq!(spell_notes(&book), ["Up to level 1."]);
+        book.learns = LearnsDto::Spellbook;
+        book.any_class = 2;
+        assert_eq!(
+            spell_notes(&book)[1..],
+            [
+                "You can have 3 of them prepared; mark those on the sheet.",
+                "2 of the new ones may come from any class.",
+            ]
+        );
+        assert_eq!(pool_title(LearnsDto::Prepared), "Prepared spells");
+        assert_eq!(pool_title(LearnsDto::Spellbook), "Spells in the book");
+        assert_eq!(pool_title(LearnsDto::Known), "Known spells");
+
+        let bless = entry("Bless", 1, &["Cleric", "Paladin"]).data;
+        assert_eq!(spell_tags(&bless, false), "concentration");
+        assert_eq!(spell_tags(&bless, true), "concentration, Cleric, Paladin");
+        assert_eq!(spell_tags(&entry("Alarm", 1, &[]).data, false), "ritual");
     }
 
     #[test]
