@@ -3516,17 +3516,16 @@ async fn formatted_text(journey: &mut Journey) -> anyhow::Result<()> {
     )
     .await
     .context("the browser can draw the picture")?;
-    // A download leaves the page, so a script in the page notes what is saved.
+    // A download leaves the page, so the page notes what is saved. The policy of
+    // the page lets no script be added to it, only its functions be replaced.
     dm.wait_js(
-        "const script = document.createElement('script'); \
-         script.textContent = ` \
-             let file = null; \
-             const address = URL.createObjectURL; \
-             URL.createObjectURL = blob => { file = blob; return address.call(URL, blob); }; \
-             HTMLAnchorElement.prototype.click = async function () { \
-                 document.body.dataset.saved = this.download + '|' + await file.text(); \
-             };`; \
-         document.head.append(script); return true;",
+        "let file = null; \
+         const address = URL.createObjectURL; \
+         URL.createObjectURL = blob => { file = blob; return address.call(URL, blob); }; \
+         HTMLAnchorElement.prototype.click = async function () { \
+             document.body.dataset.saved = this.download + '|' + await file.text(); \
+         }; \
+         return true;",
     )
     .await?;
     dm.click("[data-testid='pack-file']").await?;

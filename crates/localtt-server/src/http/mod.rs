@@ -27,6 +27,7 @@ use tokio::net::TcpListener;
 use crate::{app::AppHandle, error::AppError, net::LanAccess};
 
 mod auth;
+mod csp;
 mod request_id;
 mod routes;
 mod ws;

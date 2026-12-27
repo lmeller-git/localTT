@@ -573,9 +573,9 @@ contract now lives in `docs/engine.md`.
   SPA routes, while `/api` and `/api/{*rest}` answer authenticated
   JSON 404s so clients never parse HTML as an API response. Static responses get
   no-store, `nosniff`, `DENY`, `no-referrer` and a CSP allowing the Trunk inline
-  loader (`'unsafe-inline'`), WebAssembly and loopback WebSockets. Replacing the
-  inline-loader allowance with a hash/nonce is deferred. -- Accepted (M4c,
-  2026-10-22).
+  loader (by its hash since 2026-12-27, computed from `index.html` per page load so that
+  a client rebuilt under a running server still starts), WebAssembly and loopback
+  WebSockets. -- Accepted (M4c, 2026-10-22).
 - **ARCH-19: `CampaignView` carries the authenticated viewer, and the browser
   derives its owner from it.** -- The view is already projected per roster
   member, so adding `viewer: PlayerId` is additive and avoids a second session
