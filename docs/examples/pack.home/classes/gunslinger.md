@@ -12,7 +12,13 @@ spells = { 2 = 2, 3 = 3, 5 = 4 }
 [features]
 1 = ["Quick Draw"]
 2 = ["Trick Shot"]
+3 = ["Gun Order"]
 4 = ["Ability Score Improvement"]
+7 = ["Gun Order feature"]
+
+[multiclass]
+requires = ["dex"]
+weapons = ["firearms"]
 +++
 
 A wandering sharpshooter who works small magics into powder and lead.

@@ -12,13 +12,14 @@ use localtt_core::types::{
     StatblockBody,
 };
 
-use super::tables::class_data;
+use super::tables::{class_data, subclass_data};
 use crate::content::{ClassFeatureKind, ContentEntry};
 
-/// A feature that a class line grants.
+/// A feature that a class line grants, from its class or its subclass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Granted<'a> {
-    class: &'a RefId,
+    /// The class or subclass.
+    source: &'a RefId,
     name: &'a str,
 }
 
@@ -26,7 +27,7 @@ impl Granted<'_> {
     /// Whether `entry` is this feature as it was put on the sheet, with nothing
     /// written or attached since.
     fn untouched(&self, entry: &FeatureEntry) -> bool {
-        entry.reference.as_ref() == Some(self.class)
+        entry.reference.as_ref() == Some(self.source)
             && entry.name == self.name
             && entry.text.is_none()
             && entry.resource_id.is_none()
@@ -39,7 +40,7 @@ impl Granted<'_> {
             id,
             category: FeatureCategory::Class,
             name: self.name.to_owned(),
-            reference: Some(self.class.clone()),
+            reference: Some(self.source.clone()),
             text: None,
             resource_id: None,
             modifiers: Vec::new(),
@@ -48,26 +49,34 @@ impl Granted<'_> {
     }
 }
 
-/// The features `lines` grant, line by line and in level order.
+/// The features `lines` grant, line by line: those of the class in level order,
+/// then those of its subclass.
 ///
-/// Subclass features, better ability scores and improvements of an earlier
-/// feature are left out: the first two are choices, and the last is part of a
-/// feature that is there already.
+/// The choice of a subclass, better ability scores and improvements of an
+/// earlier feature are left out: the first two are choices, and the last is
+/// part of a feature that is there already.
 fn granted<'a>(
     lines: &[ClassLevel],
     content: &'a BTreeMap<RefId, ContentEntry>,
 ) -> Vec<Granted<'a>> {
     lines
         .iter()
-        .filter_map(|line| Some((line.level, class_data(&line.class, content).ok()?)))
-        .flat_map(|(level, (class, data))| {
-            data.features
+        .flat_map(|line| {
+            let class = class_data(&line.class, content)
+                .ok()
+                .map(|(id, data)| (line.level, id, &data.features));
+            let subclass =
+                subclass_data(line, content).map(|(id, data)| (line.level, id, &data.features));
+            class.into_iter().chain(subclass)
+        })
+        .flat_map(|(level, source, features)| {
+            features
                 .iter()
                 .filter(move |feature| {
                     feature.kind == ClassFeatureKind::Feature && i32::from(feature.level) <= level
                 })
                 .map(move |feature| Granted {
-                    class,
+                    source,
                     name: &feature.name,
                 })
         })
@@ -227,6 +236,36 @@ mod tests {
 
         change(&mut body, vec![line("Fighter", 2)]);
         assert_eq!(names(&body), ["Second Wind", "Action Surge"]);
+    }
+
+    #[test]
+    fn a_subclass_brings_its_features_and_takes_them_along() {
+        let champion = |level| ClassLevel {
+            subclass: Some(RefOrText::Text("champion".to_owned())),
+            ..line("Fighter", level)
+        };
+        let mut body = sheet(vec![line("Fighter", 3)]);
+        assert_eq!(names(&body), ["Second Wind", "Action Surge"]);
+
+        change(&mut body, vec![champion(7)]);
+        assert_eq!(
+            names(&body),
+            [
+                "Second Wind",
+                "Action Surge",
+                "Extra Attack",
+                "Improved Critical",
+                "Remarkable Athlete"
+            ]
+        );
+        let source = body.features[3].reference.as_ref().map(ToString::to_string);
+        assert_eq!(source.as_deref(), Some("test:subclass/champion"));
+
+        change(&mut body, vec![line("Fighter", 7)]);
+        assert_eq!(
+            names(&body),
+            ["Second Wind", "Action Surge", "Extra Attack"]
+        );
     }
 
     #[test]

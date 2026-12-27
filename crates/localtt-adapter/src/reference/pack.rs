@@ -37,20 +37,25 @@ use localtt_core::{
 };
 use localtt_engine::content::{
     ClassData,
+    ClassFeature,
+    ClassFeatureKind,
     ClassSpellcasting,
     ContentData,
     ContentEntry,
     ContentFault,
     ContentKind,
     ContentSummary,
+    Multiclass,
     Provenance,
+    ScoreRequirement,
     SkillChoice,
+    SubclassData,
 };
 use serde::{Deserialize, Serialize};
 use toml::Value;
 
 use crate::reference::{
-    class_table::class_features,
+    class_table::{MAX_LEVEL, class_features},
     files::{LinkedFiles, file_links, link_file, record},
     index::SkippedSource,
     measures::{cost, weight_oz},
@@ -64,8 +69,9 @@ pub(crate) const PACK_FILE: &str = "pack.toml";
 const FENCE: &str = "+++";
 
 /// The folders that hold entries, and the kind each one gives them.
-const FOLDERS: [(&str, ContentKind); 2] = [
+const FOLDERS: [(&str, ContentKind); 3] = [
     ("classes", ContentKind::Class),
+    ("subclasses", ContentKind::Subclass),
     ("items", ContentKind::Item),
 ];
 
@@ -110,9 +116,6 @@ struct Common {
     unidentified: Option<ItemLook>,
 }
 
-/// The highest level of a class.
-const MAX_LEVEL: u8 = 20;
-
 /// The facts of a class file.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -127,6 +130,49 @@ struct ClassFacts {
     spellcasting: Option<SpellcastingFacts>,
     /// Names by the level that brings them.
     features: Option<BTreeMap<String, Vec<String>>>,
+    multiclass: Option<MulticlassFacts>,
+}
+
+/// The facts of a subclass file.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SubclassFacts {
+    name: String,
+    replaces: Option<String>,
+    #[serde(default)]
+    dm_only: bool,
+    /// The name of its class.
+    class: String,
+    /// Names by the class level that brings them.
+    #[serde(default)]
+    features: BTreeMap<String, Vec<String>>,
+}
+
+/// Taking a class as a further one.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MulticlassFacts {
+    /// The abilities that have to reach the minimum.
+    #[serde(default)]
+    requires: Vec<Ability>,
+    /// Whether one of them is enough.
+    #[serde(default)]
+    any: bool,
+    /// The score to reach.
+    #[serde(default = "usual_minimum")]
+    minimum: u8,
+    #[serde(default)]
+    armor: Vec<String>,
+    #[serde(default)]
+    weapons: Vec<String>,
+    #[serde(default)]
+    tools: Vec<String>,
+    skills: Option<SkillFacts>,
+}
+
+/// The score every class of the rules asks for.
+const fn usual_minimum() -> u8 {
+    13
 }
 
 /// The skills a class lets a new character choose.
@@ -304,6 +350,7 @@ impl Pack {
         let (facts, description) = split(&text)?;
         let (common, data) = match kind {
             ContentKind::Class => class(facts, &description)?,
+            ContentKind::Subclass => subclass(facts)?,
             _ => item(facts, &description)?,
         };
         if let Some(target) = common.replaces {
@@ -509,10 +556,7 @@ fn class(facts: &str, description: &str) -> Result<(Common, ContentData), String
         Some(raw) => ContentData::Class(ClassData {
             hit_die: hit_die(&raw)?,
             saves: facts.saves.unwrap_or_default(),
-            skills: facts.skills.map(|skills| SkillChoice {
-                choose: skills.choose,
-                from: skills.from,
-            }),
+            skills: facts.skills.map(skill_choice),
             spellcasting: facts.spellcasting.map(spellcasting).transpose()?,
             features: by_level("features", facts.features.unwrap_or_default()).map(|levels| {
                 let rows = levels
@@ -520,20 +564,76 @@ fn class(facts: &str, description: &str) -> Result<(Common, ContentData), String
                     .flat_map(|(level, names)| names.iter().map(|name| (*level, name.as_str())));
                 class_features(rows, description)
             })?,
+            multiclass: facts.multiclass.map(multiclass),
         }),
         None if facts.saves.is_some()
             || facts.skills.is_some()
             || facts.spellcasting.is_some()
-            || facts.features.is_some() =>
+            || facts.features.is_some()
+            || facts.multiclass.is_some() =>
         {
             return Err(
-                "a class with saves, skills, spellcasting or features also needs a hit_die"
+                "a class with saves, skills, spellcasting, features or multiclass also needs a \
+                 hit_die"
                     .to_owned(),
             );
         }
         None => ContentData::Text,
     };
     Ok((common(facts.name, facts.replaces, facts.dm_only)?, data))
+}
+
+fn subclass(facts: &str) -> Result<(Common, ContentData), String> {
+    let facts: SubclassFacts = toml::from_str(facts).map_err(|error| error.to_string())?;
+    if facts.class.trim().is_empty() {
+        return Err("class is empty".to_owned());
+    }
+    let features = by_level("features", facts.features)?
+        .into_iter()
+        .flat_map(|(level, names)| {
+            names.into_iter().map(move |name| ClassFeature {
+                level,
+                name,
+                kind: ClassFeatureKind::Feature,
+            })
+        })
+        .collect();
+    let data = ContentData::Subclass(SubclassData {
+        class: facts.class.trim().to_owned(),
+        features,
+    });
+    Ok((common(facts.name, facts.replaces, facts.dm_only)?, data))
+}
+
+fn skill_choice(facts: SkillFacts) -> SkillChoice {
+    SkillChoice {
+        choose: facts.choose,
+        from: facts.from,
+    }
+}
+
+fn multiclass(facts: MulticlassFacts) -> Multiclass {
+    let minimum = facts.minimum;
+    let groups = if facts.any {
+        vec![facts.requires]
+    } else {
+        facts
+            .requires
+            .into_iter()
+            .map(|ability| vec![ability])
+            .collect()
+    };
+    Multiclass {
+        requires: groups
+            .into_iter()
+            .filter(|any_of| !any_of.is_empty())
+            .map(|any_of| ScoreRequirement { any_of, minimum })
+            .collect(),
+        armor: facts.armor,
+        weapons: facts.weapons,
+        tools: facts.tools,
+        skills: facts.skills.map(skill_choice),
+    }
 }
 
 fn spellcasting(facts: SpellcastingFacts) -> Result<ClassSpellcasting, String> {

@@ -125,18 +125,39 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
         [
             (1, "Quick Draw", ClassFeatureKind::Feature),
             (2, "Trick Shot", ClassFeatureKind::Feature),
+            (3, "Gun Order", ClassFeatureKind::Subclass),
             (
                 4,
                 "Ability Score Improvement",
                 ClassFeatureKind::AbilityScores
             ),
+            (7, "Gun Order feature", ClassFeatureKind::Subclass),
         ]
     );
+    let multiclass = class.multiclass.expect("it can be a second class");
+    assert_eq!(multiclass.requires.len(), 1);
+    assert_eq!(multiclass.requires[0].any_of, [Ability::Dexterity]);
+    assert_eq!(multiclass.requires[0].minimum, 13);
+    assert_eq!(multiclass.weapons, ["firearms"]);
     let casting = class.spellcasting.expect("it casts");
     assert!(casting.cantrips.is_empty());
     assert_eq!(casting.spells[..5], [0, 2, 3, 3, 4]);
     assert_eq!(casting.spells.len(), 20);
     assert_eq!(casting.progression, CasterProgression::Half);
+
+    let ContentData::Subclass(order) = get(&source, "pack.home:subclass/deadeye")
+        .expect("the subclass")
+        .data
+    else {
+        panic!("a subclass with data");
+    };
+    assert_eq!(order.class, "Gunslinger");
+    let gained: Vec<_> = order
+        .features
+        .iter()
+        .map(|feature| (feature.level, feature.name.as_str()))
+        .collect();
+    assert_eq!(gained, [(3, "Steady Aim"), (7, "Ricochet")]);
 
     let extra = get(&source, SRD_RING).expect("the ring").ext;
     let look = extra
@@ -573,4 +594,59 @@ fn a_file_link_on_disk_cannot_lead_out_of_the_pack() {
             .expect("a lookup")
             .is_none()
     );
+}
+
+#[test]
+fn a_multiclass_rule_may_ask_for_any_of_two_scores() {
+    let class = |facts: &str| {
+        let text = format!("+++\nname = \"Duelist\"\nhit_die = \"d8\"\n{facts}\n+++\n");
+        let root = user_root(&[
+            ("pack.home/pack.toml", "name = \"Home\""),
+            ("pack.home/classes/duelist.md", &text),
+        ]);
+        let entry = get(&load(root.path()).source, "pack.home:class/duelist").expect("the class");
+        let ContentData::Class(class) = entry.data else {
+            panic!("a class with data");
+        };
+        class
+            .multiclass
+            .expect("the rule")
+            .requires
+            .into_iter()
+            .map(|score| (score.any_of, score.minimum))
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        class("[multiclass]\nrequires = [\"str\", \"dex\"]\nany = true\nminimum = 15"),
+        [(vec![Ability::Strength, Ability::Dexterity], 15)]
+    );
+    assert_eq!(
+        class("[multiclass]\nrequires = [\"str\", \"dex\"]"),
+        [
+            (vec![Ability::Strength], 13),
+            (vec![Ability::Dexterity], 13)
+        ]
+    );
+    assert_eq!(class("[multiclass]\narmor = [\"light armor\"]"), []);
+}
+
+#[test]
+fn a_subclass_needs_its_class() {
+    let root = user_root(&[
+        ("pack.home/pack.toml", "name = \"Home\""),
+        (
+            "pack.home/subclasses/lost.md",
+            "+++\nname = \"Lost\"\n+++\n",
+        ),
+        (
+            "pack.home/subclasses/blank.md",
+            "+++\nname = \"Blank\"\nclass = \" \"\n+++\n",
+        ),
+    ]);
+
+    let loaded = load(root.path());
+
+    assert_eq!(loaded.skipped.len(), 2, "{:?}", loaded.skipped);
+    assert!(get(&loaded.source, "pack.home:subclass/lost").is_none());
 }

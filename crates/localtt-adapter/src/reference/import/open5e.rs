@@ -31,21 +31,25 @@ use localtt_engine::{
     content::{
         ClassData,
         ClassFeature,
+        ClassFeatureKind,
         ClassSpellcasting,
         ContentData,
         ContentEntry,
         ContentKind,
         MonsterData,
+        Multiclass,
         Provenance,
+        ScoreRequirement,
         SkillChoice,
         SpellData,
+        SubclassData,
     },
     dice,
 };
 use serde_json::Value;
 
 use crate::reference::{
-    class_table::class_features,
+    class_table::{class_features, subclass_features},
     import::{ImportError, ImportReport, Importer},
     measures::{cost, digits, weight_oz},
     snapshot::SourceSnapshot,
@@ -59,6 +63,10 @@ const LICENSE: &str = "CC-BY-4.0";
 const ATTRIBUTION: &str = "This work includes material taken from the System Reference Document 5.1 (\"SRD 5.1\") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.";
 /// The canonical source URL.
 const URL: &str = "https://dnd.wizards.com/resources/systems-reference-document";
+/// What the source calls the only paladin oath it has.
+const MISNAMED_OATH: &str = "Oaths";
+/// The name of that oath in its own text.
+const OATH: &str = "Oath of Devotion";
 /// The per-entry ext slot: the source record verbatim.
 const EXT_KEY: &str = "src.open5e";
 
@@ -111,6 +119,13 @@ impl Importer for Open5eImporter {
         for record in &read_records(input, "conditions")? {
             catalog.text("conditions.json", ContentKind::Condition, record)?;
         }
+        let sections = read_records(input, "sections")?;
+        catalog.multiclassing = sections
+            .iter()
+            .filter(|record| optional_text(record, "name").as_deref() == Some("Multiclassing"))
+            .find_map(|record| optional_text(record, "desc"))
+            .unwrap_or_default();
+
         for record in &read_records(input, "classes")? {
             catalog.class("classes.json", record)?;
         }
@@ -123,7 +138,7 @@ impl Importer for Open5eImporter {
         for record in &read_records(input, "feats")? {
             catalog.feat("feats.json", record)?;
         }
-        for record in &read_records(input, "sections")? {
+        for record in &sections {
             catalog.text("sections.json", ContentKind::Rule, record)?;
         }
 
@@ -186,6 +201,10 @@ struct Catalog {
     claimed: BTreeMap<RefId, String>,
     /// Review notes per entry id.
     review: BTreeMap<RefId, Vec<String>>,
+    /// Ids that entries had under a name the source gets wrong.
+    aliases: Vec<(RefId, RefId)>,
+    /// The text of the multiclassing rule, whose tables belong to the classes.
+    multiclassing: String,
 }
 
 impl Catalog {
@@ -204,6 +223,8 @@ impl Catalog {
             entries: Vec::new(),
             claimed: BTreeMap::new(),
             review: BTreeMap::new(),
+            aliases: Vec::new(),
+            multiclassing: String::new(),
         }
     }
 
@@ -455,7 +476,19 @@ impl Catalog {
                 )
             })?;
         let mut notes = Vec::new();
-        let data = class_data(features, &mut notes).map_or(ContentData::Text, ContentData::Class);
+        let mut data = class_data(features, &mut notes);
+        if let Some(data) = &mut data
+            && !self.multiclassing.is_empty()
+        {
+            data.multiclass = multiclass(&self.multiclassing, &name, data, &mut notes);
+        }
+        let first = data
+            .iter()
+            .flat_map(|data| &data.features)
+            .find(|feature| feature.kind == ClassFeatureKind::Subclass)
+            .map_or(1, |feature| feature.level);
+        let data = data.map_or(ContentData::Text, ContentData::Class);
+        let class = name.clone();
         self.push(
             file,
             record,
@@ -469,17 +502,29 @@ impl Catalog {
         )?;
 
         for subtype in optional_array(record, file, "subtypes")?.unwrap_or_default() {
+            let printed = text(subtype, file, "name")?;
+            let misnamed = printed == MISNAMED_OATH;
+            let description = text(subtype, file, "desc")?;
+            let features = subclass_features(&description, first);
             self.push(
                 file,
                 subtype,
                 Mapped {
-                    name: text(subtype, file, "name")?,
+                    name: if misnamed { OATH.to_owned() } else { printed },
                     kind: ContentKind::Subclass,
-                    description: text(subtype, file, "desc")?,
-                    data: ContentData::Text,
+                    description,
+                    data: ContentData::Subclass(SubclassData {
+                        class: class.clone(),
+                        features,
+                    }),
                     notes: Vec::new(),
                 },
             )?;
+            if misnamed {
+                let renamed = self.entry_id(file, ContentKind::Subclass, OATH)?;
+                let old = self.entry_id(file, ContentKind::Subclass, MISNAMED_OATH)?;
+                self.aliases.push((old, renamed));
+            }
         }
         Ok(())
     }
@@ -525,6 +570,11 @@ impl Catalog {
     fn feat(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
         let name = text(record, file, "name")?;
         let mut description = text(record, file, "desc")?.trim_end().to_owned();
+        if let Some(needs) = optional_text(record, "prerequisite")
+            && !needs.trim().is_empty()
+        {
+            description = format!("*Prerequisite: {}*\n\n{description}", needs.trim());
+        }
         if let Some(bullets) = optional_array(record, file, "effects_desc")?
             && !bullets.is_empty()
         {
@@ -575,24 +625,16 @@ impl Catalog {
         )
     }
 
-    /// Adds one mapped entry, deriving the slug and guarding against
-    /// collisions.
-    fn push(&mut self, file: &str, record: &Value, mapped: Mapped) -> Result<(), ImportError> {
-        let Mapped {
-            name,
-            kind,
-            description,
-            data,
-            notes,
-        } = mapped;
-        let slug = slugify(&name);
+    /// The id of the entry called `name`.
+    fn entry_id(&self, file: &str, kind: ContentKind, name: &str) -> Result<RefId, ImportError> {
+        let slug = slugify(name);
         if slug.is_empty() {
             return Err(corrupt(
                 file,
                 format!("record {name} produces an empty slug"),
             ));
         }
-        let id = RefId::parse(&format!(
+        RefId::parse(&format!(
             "{}:{}/{slug}",
             self.provenance.namespace.as_str(),
             kind.as_str()
@@ -602,7 +644,19 @@ impl Catalog {
                 file,
                 format!("record {name} derives an invalid id: {error}"),
             )
-        })?;
+        })
+    }
+
+    /// Adds one mapped entry, guarding against collisions.
+    fn push(&mut self, file: &str, record: &Value, mapped: Mapped) -> Result<(), ImportError> {
+        let Mapped {
+            name,
+            kind,
+            description,
+            data,
+            notes,
+        } = mapped;
+        let id = self.entry_id(file, kind, &name)?;
         let origin = format!("{file}: {name}");
         if let Some(first) = self.claimed.get(&id) {
             return Err(ImportError::Collision {
@@ -642,7 +696,7 @@ impl Catalog {
         SourceSnapshot {
             provenance: self.provenance,
             entries: self.entries,
-            aliases: Vec::new(),
+            aliases: self.aliases,
             report: ImportReport {
                 format: "open5e".to_owned(),
                 source_revision,
@@ -746,6 +800,80 @@ fn class_data(features: &Value, notes: &mut Vec<String>) -> Option<ClassData> {
         skills: class_skills(features, notes),
         spellcasting: class_spellcasting(features, notes),
         features: class_table_features(features),
+        multiclass: None,
+    })
+}
+
+/// What the multiclassing rule says about `class`; `None` with a note when its
+/// tables do not list it.
+fn multiclass(
+    rule: &str,
+    class: &str,
+    data: &ClassData,
+    notes: &mut Vec<String>,
+) -> Option<Multiclass> {
+    let cell = |title: &str, column: &str| {
+        let table = rule.split_once(title)?.1.trim_start_matches(['*', '\n']);
+        let classes = table_column(table, "Class")?;
+        let row = classes.iter().position(|name| *name == class)?;
+        table_column(table, column)?.get(row).copied()
+    };
+    let scores = cell(
+        "Multiclassing Prerequisites (table)",
+        "Ability Score Minimum",
+    );
+    let gained = cell(
+        "Multiclassing Proficiencies (table)",
+        "Proficiencies Gained",
+    );
+    let (Some(scores), Some(gained)) = (scores, gained) else {
+        notes.push("the multiclassing tables do not list the class".to_owned());
+        return None;
+    };
+    let mut multiclass = Multiclass {
+        requires: scores
+            .split(" and ")
+            .filter_map(score_requirement)
+            .collect(),
+        ..Multiclass::default()
+    };
+    // Remarks in parentheses are advice, and one of them has a comma.
+    let gained = gained.split('(').next().unwrap_or_default();
+    for name in gained.split(',').map(str::trim) {
+        let lower = name.to_lowercase();
+        if lower.contains(" skill ") {
+            let from = if lower.contains("skill list") {
+                data.skills.as_ref().map(|skills| skills.from.clone())
+            } else {
+                None
+            };
+            multiclass.skills = Some(SkillChoice {
+                choose: 1,
+                from: from.unwrap_or_default(),
+            });
+        } else if lower.ends_with("armor") || lower == "shields" {
+            multiclass.armor.push(lower);
+        } else if lower.ends_with("weapons") || lower == "shortswords" {
+            multiclass.weapons.push(lower);
+        } else if !lower.is_empty() && lower != "-" {
+            multiclass.tools.push(lower);
+        }
+    }
+    Some(multiclass)
+}
+
+/// Reads `Strength 13 or Dexterity 13`.
+fn score_requirement(text: &str) -> Option<ScoreRequirement> {
+    let scores: Vec<(Ability, u8)> = text
+        .split(" or ")
+        .filter_map(|score| {
+            let (name, minimum) = score.trim().split_once(' ')?;
+            Some((ability_named(name)?, minimum.parse().ok()?))
+        })
+        .collect();
+    Some(ScoreRequirement {
+        minimum: scores.first()?.1,
+        any_of: scores.into_iter().map(|(ability, _)| ability).collect(),
     })
 }
 

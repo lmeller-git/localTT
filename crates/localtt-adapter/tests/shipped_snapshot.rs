@@ -311,3 +311,96 @@ fn every_shipped_class_has_its_skill_choice_and_known_spells() {
         assert_eq!(known, expected, "{class}");
     }
 }
+
+#[test]
+fn every_shipped_class_says_what_a_second_class_needs() {
+    for (class, _, data) in classes(&shipped()) {
+        let multiclass = data.multiclass.expect("the rule lists every class");
+        let abilities: Vec<usize> = multiclass
+            .requires
+            .iter()
+            .map(|score| score.any_of.len())
+            .collect();
+        let expected: &[usize] = match class.as_str() {
+            "Fighter" => &[2],
+            "Monk" | "Paladin" | "Ranger" => &[1, 1],
+            _ => &[1],
+        };
+        assert_eq!(abilities, expected, "{class}");
+        assert!(
+            multiclass.requires.iter().all(|score| score.minimum == 13),
+            "{class}"
+        );
+        let skills = multiclass
+            .skills
+            .map(|skills| (skills.choose, skills.from.len()));
+        let expected = match class.as_str() {
+            "Bard" => Some((1, 0)),
+            "Ranger" => Some((1, 8)),
+            "Rogue" => Some((1, 11)),
+            _ => None,
+        };
+        assert_eq!(skills, expected, "{class}");
+        assert_eq!(
+            multiclass.tools.len(),
+            usize::from(class == "Bard" || class == "Rogue")
+        );
+        let trained = !multiclass.armor.is_empty() || !multiclass.weapons.is_empty();
+        assert_eq!(trained, class != "Sorcerer" && class != "Wizard", "{class}");
+    }
+}
+
+#[test]
+fn every_shipped_subclass_brings_features_at_the_levels_of_its_class() {
+    let source = shipped();
+    let classes = classes(&source);
+    for (slug, class) in [
+        ("champion", "Fighter"),
+        ("circle-of-the-land", "Druid"),
+        ("college-of-lore", "Bard"),
+        ("draconic-bloodline", "Sorcerer"),
+        ("hunter", "Ranger"),
+        ("life-domain", "Cleric"),
+        // The source calls it "Oaths", which still leads here.
+        ("oaths", "Paladin"),
+        ("path-of-the-berserker", "Barbarian"),
+        ("school-of-evocation", "Wizard"),
+        ("the-fiend", "Warlock"),
+        ("thief", "Rogue"),
+        ("way-of-the-open-hand", "Monk"),
+    ] {
+        let id = RefId::parse(&format!("srd2014:subclass/{slug}")).expect("a literal reference");
+        let entry = source.get(&id).expect("a lookup").expect("it ships");
+        let ContentData::Subclass(data) = entry.data else {
+            panic!("{slug} carries a subclass payload");
+        };
+        assert_eq!(data.class, class);
+        let (_, _, class_data) = classes
+            .iter()
+            .find(|(name, _, _)| name == class)
+            .expect("its class ships");
+        let mut announced: Vec<u8> = class_data
+            .features
+            .iter()
+            .filter(|feature| feature.kind == ClassFeatureKind::Subclass)
+            .map(|feature| feature.level)
+            .collect();
+        if slug == "circle-of-the-land" {
+            // Its spells start one level later, which the table leaves out.
+            announced.insert(1, 3);
+        }
+        let mut brought: Vec<u8> = data.features.iter().map(|feature| feature.level).collect();
+        brought.dedup();
+        assert_eq!(brought, announced, "{slug}");
+        for feature in &data.features {
+            let heading = format!("##### {}", feature.name);
+            assert!(
+                entry
+                    .description
+                    .lines()
+                    .any(|line| line.trim_end() == heading),
+                "{slug}: no text for {feature:?}"
+            );
+        }
+    }
+}

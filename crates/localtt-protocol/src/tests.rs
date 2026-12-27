@@ -82,9 +82,12 @@ use localtt_engine::{
         ContentSummary,
         FeatureData,
         MonsterData,
+        Multiclass,
         Provenance,
+        ScoreRequirement,
         SkillChoice,
         SpellData,
+        SubclassData,
     },
     error::{ElementRef, EngineError, Warning, WarningCode},
     ports::store::StoreFault,
@@ -2762,6 +2765,19 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
                 kind,
             })
             .into(),
+            multiclass: Some(Multiclass {
+                requires: vec![ScoreRequirement {
+                    any_of: vec![Ability::Strength, Ability::Dexterity],
+                    minimum: 13,
+                }],
+                armor: vec!["light armor".to_owned()],
+                weapons: vec!["simple weapons".to_owned()],
+                tools: vec!["thieves' tools".to_owned()],
+                skills: Some(SkillChoice {
+                    choose: 1,
+                    from: Vec::new(),
+                }),
+            }),
         }),
         ContentData::Class(ClassData {
             hit_die: 12,
@@ -2769,6 +2785,15 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
             skills: None,
             spellcasting: None,
             features: Vec::new(),
+            multiclass: None,
+        }),
+        ContentData::Subclass(SubclassData {
+            class: "Fighter".to_owned(),
+            features: vec![ClassFeature {
+                level: 3,
+                name: "Improved Critical".to_owned(),
+                kind: ClassFeatureKind::Feature,
+            }],
         }),
         ContentData::Text,
     ];
