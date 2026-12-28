@@ -21,7 +21,7 @@ localtt-engine = { path = "../localtt-engine" }
 lopdf = { version = "0.48.0", default-features = false }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 rand_chacha = "0.10.0"
-rusqlite = { version = "0.40.2", features = ["backup", "bundled"] }
+rusqlite = { version = "0.40.2", features = ["backup", "bundled"], optional = true }
 rustybuzz = "0.20"
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -32,6 +32,12 @@ toml = "1.2.3"
 workspace = true
 
 [features]
+default = ["sqlite"]
+# The campaign store in a SQLite file. It needs a C compiler and a file system,
+# so a browser build leaves it out.
+sqlite = ["dep:rusqlite"]
+# The free rules inside the program, for a page that has no folder to read.
+srd = []
 # The offline Open5e converter and its `localtt-content-convert` binary.
 convert = []
 # In-memory test doubles (`MemoryStore`, `FixtureSource`) and sample character

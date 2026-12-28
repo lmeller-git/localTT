@@ -20,7 +20,7 @@ web-build:
 
 web-test:
     cd web && cargo test --locked --all-targets
-    cd web && WASM_BINDGEN_USE_BROWSER=1 WASM_BINDGEN_TEST_TIMEOUT=120 cargo test --locked --target wasm32-unknown-unknown --lib
+    cd web && WASM_BINDGEN_USE_BROWSER=1 WASM_BINDGEN_TEST_TIMEOUT=120 cargo test --locked --target wasm32-unknown-unknown --lib --test rules
 
 web-serve: web-build
     cargo run -p localtt-server --bin localtt -- serve --web-dir web/dist --lan

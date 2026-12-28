@@ -74,6 +74,17 @@ impl DirSnapshot {
     }
 }
 
+/// The summary of every index row.
+pub(crate) fn summaries_of(rows: &[IndexRow]) -> Vec<ContentSummary> {
+    rows.iter()
+        .map(|row| ContentSummary {
+            id: row.id.clone(),
+            kind: row.kind,
+            name: row.name.clone(),
+        })
+        .collect()
+}
+
 impl SnapshotReader for DirSnapshot {
     #[inline]
     fn provenance(&self) -> &Provenance {
@@ -82,15 +93,7 @@ impl SnapshotReader for DirSnapshot {
 
     #[inline]
     fn summaries(&self) -> Result<Vec<ContentSummary>, ContentFault> {
-        Ok(self
-            .rows
-            .iter()
-            .map(|row| ContentSummary {
-                id: row.id.clone(),
-                kind: row.kind,
-                name: row.name.clone(),
-            })
-            .collect())
+        Ok(summaries_of(&self.rows))
     }
 
     #[inline]

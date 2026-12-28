@@ -324,8 +324,13 @@ pub(crate) struct AliasRow {
 pub(crate) fn read_index(dir: &Path) -> Result<IndexFile, ContentFault> {
     let path = dir.join("index.json");
     let bytes = fs::read(&path).map_err(|error| io_fault(&path, &error))?;
+    parse_index(&path, &bytes)
+}
+
+/// [`read_index`] on the content of the file; `path` only names it in a fault.
+pub(crate) fn parse_index(path: &Path, bytes: &[u8]) -> Result<IndexFile, ContentFault> {
     let file: IndexFile =
-        serde_json::from_slice(&bytes).map_err(|error| json_fault(&path, &error))?;
+        serde_json::from_slice(bytes).map_err(|error| json_fault(path, &error))?;
     if file.snapshot_version != CURRENT_SNAPSHOT_VERSION {
         return Err(ContentFault::SnapshotVersionRefused {
             found: file.snapshot_version,
@@ -381,6 +386,16 @@ pub(crate) fn read_entry(
     reader
         .read_until(b'\n', &mut line)
         .map_err(|error| io_fault(&path, &error))?;
+    parse_entry(&path, &line, row, provenance)
+}
+
+/// [`read_entry`] on the line itself; `path` only names the file in a fault.
+pub(crate) fn parse_entry(
+    path: &Path,
+    line: &[u8],
+    row: &IndexRow,
+    provenance: &Provenance,
+) -> Result<ContentEntry, ContentFault> {
     if line.is_empty() {
         return Err(corrupt(format!(
             "{}: no entry line at offset {}",
@@ -389,7 +404,7 @@ pub(crate) fn read_entry(
         )));
     }
     let record: EntryRecord =
-        serde_json::from_slice(&line).map_err(|error| json_fault(&path, &error))?;
+        serde_json::from_slice(line).map_err(|error| json_fault(path, &error))?;
     if record.id != row.id || record.kind != row.kind || record.name != row.name {
         return Err(corrupt(format!(
             "entry at offset {} disagrees with its index row {}",
@@ -405,14 +420,17 @@ pub(crate) fn read_entry(
 pub(crate) fn read_aliases(dir: &Path) -> Result<Vec<AliasRow>, ContentFault> {
     let path = dir.join("aliases.json");
     match fs::read(&path) {
-        Ok(bytes) => {
-            let file: AliasFile =
-                serde_json::from_slice(&bytes).map_err(|error| json_fault(&path, &error))?;
-            Ok(file.rows)
-        }
+        Ok(bytes) => parse_aliases(&path, &bytes),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(io_fault(&path, &error)),
     }
+}
+
+/// [`read_aliases`] on the content of the file; `path` only names it in a fault.
+pub(crate) fn parse_aliases(path: &Path, bytes: &[u8]) -> Result<Vec<AliasRow>, ContentFault> {
+    let file: AliasFile =
+        serde_json::from_slice(bytes).map_err(|error| json_fault(path, &error))?;
+    Ok(file.rows)
 }
 
 /// Checks an entry against its snapshot provenance: the id's kind segment and
