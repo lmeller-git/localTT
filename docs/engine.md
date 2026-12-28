@@ -342,7 +342,8 @@ against `attack.melee` or `attack.ranged`, so matching modifiers and the
 `Attack` group apply with the usual staging rules, and advantage or disadvantage
 contributions become the line's hint. The generic attack keys and their
 overrides do not feed a weapon line: a per-weapon key is out of scope. The
-damage bonus is the same ability modifier; versatile dice, damage type and
+damage bonus is the same ability modifier. A weapon in the state `BothHands` counts as
+equipped and deals its versatile damage as its damage (`ENG-95`). Versatile dice, damage type and
 range are copied from the weapon for display. A weapon's own `bonus` counts for the attack
 and damage of that weapon alone (`ENG-76`). `shield_in_the_way` says that the attack, or
 its versatile damage, takes the hand of an equipped shield (`ENG-93`).
@@ -478,8 +479,9 @@ starts concentration when the resolved spell requires it or the client requested
 - Conditions that take away actions, or the voice of a spell with a spoken part, warn
   `CastHindered`, and so does worn armor without the proficiency (section 3.5) and a
   spell with gestures or a material when both hands are full: with a shield and a weapon,
-  or with two light melee weapons (`ENG-93`). An equipped focus or a holy symbol is in
-  hand already and makes the gestures of a spell with a material; War Caster makes any.
+  or with two light melee weapons (`ENG-93`) while nothing is held with both hands. An
+  equipped focus or a holy symbol is in hand already and makes the gestures of a spell
+  with a material; War Caster makes any.
 - A `Hint` in the feed says who cast what with which slot. What the spell does is up to
   the table.
 

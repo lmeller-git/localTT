@@ -87,6 +87,7 @@ pub(super) fn item_state(state: ItemState) -> Option<&'static str> {
     match state {
         ItemState::Carried => None,
         ItemState::Equipped => Some("equipped"),
+        ItemState::BothHands => Some("in both hands"),
         ItemState::Stowed => Some("stowed"),
     }
 }
@@ -223,6 +224,18 @@ mod tests {
             (4_107_542_400, (2100, 3, 1)),
         ] {
             assert_eq!(date(UnixTime::from_seconds(seconds)), day, "{seconds}");
+        }
+    }
+
+    #[test]
+    fn only_a_carried_item_needs_no_word() {
+        for (state, word) in [
+            (ItemState::Carried, None),
+            (ItemState::Equipped, Some("equipped")),
+            (ItemState::BothHands, Some("in both hands")),
+            (ItemState::Stowed, Some("stowed")),
+        ] {
+            assert_eq!(item_state(state), word);
         }
     }
 

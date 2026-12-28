@@ -47,6 +47,7 @@ pub(super) fn InventoryAddForm(state: RwSignal<AppState>, entity_id: EntityId) -
                 >
                     <option value="carried">"Carried"</option>
                     <option value="equipped">"Equipped"</option>
+                    <option value="both hands">"Equipped, both hands"</option>
                     <option value="stowed">"Stowed"</option>
                 </select>
             </label>
@@ -340,6 +341,7 @@ pub(super) fn InventoryRow(
                         >
                             <option value="carried">"Carried"</option>
                             <option value="equipped">"Equipped"</option>
+                            <option value="both hands">"Equipped, both hands"</option>
                             <option value="stowed">"Stowed"</option>
                         </select>
                     </label>

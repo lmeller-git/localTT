@@ -1083,6 +1083,7 @@ pub fn parse_item_state(value: &str) -> Option<ItemState> {
     match value {
         "carried" => Some(ItemState::Carried),
         "equipped" => Some(ItemState::Equipped),
+        "both hands" => Some(ItemState::BothHands),
         "stowed" => Some(ItemState::Stowed),
         _ => None,
     }

@@ -72,8 +72,22 @@ pub enum ItemState {
     Carried,
     /// Worn or wielded.
     Equipped,
+    /// Wielded with both hands.
+    BothHands,
     /// Packed away.
     Stowed,
+}
+
+impl ItemState {
+    /// Whether the entry is worn or wielded, with one hand or with both.
+    #[must_use]
+    #[inline]
+    pub const fn is_equipped(self) -> bool {
+        match self {
+            Self::Equipped | Self::BothHands => true,
+            Self::Carried | Self::Stowed => false,
+        }
+    }
 }
 
 /// Full inline item definition.

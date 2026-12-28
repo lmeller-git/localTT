@@ -683,6 +683,7 @@ pub const fn item_state_label(state: ItemState) -> &'static str {
     match state {
         ItemState::Carried => "carried",
         ItemState::Equipped => "equipped",
+        ItemState::BothHands => "both hands",
         ItemState::Stowed => "stowed",
     }
 }
@@ -918,6 +919,7 @@ mod tests {
     fn inventory_states_have_form_labels() {
         assert_eq!(item_state_label(ItemState::Carried), "carried");
         assert_eq!(item_state_label(ItemState::Equipped), "equipped");
+        assert_eq!(item_state_label(ItemState::BothHands), "both hands");
         assert_eq!(item_state_label(ItemState::Stowed), "stowed");
     }
 

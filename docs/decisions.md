@@ -191,6 +191,9 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-17: schema `1.12` adds the item state `both_hands`.** -- See `ENG-95`. An older
+  build refuses a sheet that uses it, as with the conditions of `1.6`; one that does not
+  use it still opens. -- Accepted (2026-12-28).
 - **DATA-16: a document can name the one it was copied from (schema `1.11`).** -- A player
   tries things on a copy, and a campaign has to recognize whose copy it is. `origin` is a
   field of the header and not `ext`, because the engine reads it. It is the direct source;
@@ -218,6 +221,13 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-95: "both hands" is a state of the item, not a guess.** -- What is equipped does
+  not say how a longsword is held, so the player says it: the attack line then shows the
+  larger dice, and two light weapons beside it are on the belt. It is a fourth `ItemState`
+  and not a flag, because a stowed weapon has no grip. It does not stand in the way of a
+  spell: a hand can let go of the weapon to cast. Nobody has to set it, since the
+  versatile damage stays a roll of its own on an equipped weapon. -- Accepted
+  (2026-12-28).
 - **ENG-94: passive scores and speed follow what is worn.** -- Disadvantage on a skill is
   -5 on its passive score, and armor that is too heavy costs 10 feet, both as the book
   says. A warning alone was not enough: the numbers are read out by the DM, who does not

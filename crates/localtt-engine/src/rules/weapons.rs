@@ -12,6 +12,7 @@ use localtt_core::types::{
     DiceExpr,
     InventoryEntryId,
     ItemProperties,
+    ItemState,
     KnownStat,
     StatKey,
     WeaponProperties,
@@ -58,7 +59,8 @@ pub struct DerivedAttack {
     /// The ability modifier and the weapon's own bonus, added to each damage
     /// line.
     pub damage_bonus: i32,
-    /// The versatile damage dice, when the weapon has them.
+    /// The versatile damage dice, when the weapon has them and is not held with
+    /// both hands already.
     pub versatile_damage: Option<DiceExpr>,
     /// The weapon's damage type, when known.
     pub damage_type: Option<DamageType>,
@@ -137,6 +139,12 @@ pub(super) fn derive(
             });
         }
         let staged = stage_key(&attack_key(kind), base, pendings, resolved);
+        // Held with both hands, the versatile damage is the damage.
+        let both_hands = source.entry.state == ItemState::BothHands;
+        let (damage, versatile_damage) = match &weapon.versatile_damage {
+            Some(versatile) if both_hands => (versatile, None),
+            versatile => (damage, versatile.clone()),
+        };
         attacks.push(DerivedAttack {
             entry: source.entry.id,
             name: source.entry.known_name().to_owned(),
@@ -145,12 +153,13 @@ pub(super) fn derive(
             attack_bonus: staged.computed.expect("the attack base stages a `Set`"),
             damage: damage.clone(),
             damage_bonus: modifier.saturating_add(magic),
-            versatile_damage: weapon.versatile_damage.clone(),
+            versatile_damage,
             damage_type: weapon.damage_type,
             range_ft: weapon.range_ft,
             proficiency,
             shield_in_the_way: shield
-                && (weapon.tags.contains(&WeaponTag::TwoHanded)
+                && (both_hands
+                    || weapon.tags.contains(&WeaponTag::TwoHanded)
                     || weapon.versatile_damage.is_some()),
             hint: staged.hint.unwrap_or(RollHint::Normal),
             breakdown: staged.breakdown,
@@ -1059,5 +1068,12 @@ mod tests {
         assert_eq!(blocked(&entity), [true, true, false]);
         entity.body.inventory[3].state = ItemState::Carried;
         assert_eq!(blocked(&entity), [false, false, false]);
+
+        entity.body.inventory[1].state = ItemState::BothHands;
+        let longsword = derive_sheet(&entity).attacks.remove(1);
+        assert_eq!(Some(longsword.damage), dice(10));
+        assert_eq!(longsword.versatile_damage, None);
+        entity.body.inventory[3].state = ItemState::Equipped;
+        assert_eq!(blocked(&entity), [true, true, false]);
     }
 }

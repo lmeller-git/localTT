@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use localtt_core::types::{InventoryEntry, InventoryItem, ItemState, RefId};
+use localtt_core::types::{InventoryEntry, InventoryItem, RefId};
 
 use crate::content::{ContentData, ContentEntry};
 
@@ -96,7 +96,7 @@ pub(super) fn carried(
         Some(_) | None => name.contains("focus") || description.contains("spellcasting focus"),
     };
     suits.then(|| {
-        if item.state == ItemState::Equipped || is_one(&HOLY) {
+        if item.state.is_equipped() || is_one(&HOLY) {
             Carried::InHand
         } else {
             Carried::WithinReach
@@ -106,7 +106,7 @@ pub(super) fn carried(
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::{Ext, InlineItem, InventoryEntryId, ItemKind};
+    use localtt_core::types::{Ext, InlineItem, InventoryEntryId, ItemKind, ItemState};
 
     use super::*;
 

@@ -309,6 +309,7 @@ fn item_state(state: ItemState) -> &'static str {
     match state {
         ItemState::Carried => "carried",
         ItemState::Equipped => "equipped",
+        ItemState::BothHands => "both hands",
         ItemState::Stowed => "stowed",
     }
 }
@@ -702,10 +703,10 @@ fn modifier(score: i32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::builders::CampaignBuilder;
+    use localtt_core::{builders::CampaignBuilder, types::ItemState};
     use ratatui::{Terminal, backend::TestBackend};
 
-    use super::draw;
+    use super::{draw, item_state};
     use crate::{
         app::FeedPage,
         tui::state::{ContentBrowser, CreateForm, Mode, TuiState},
@@ -740,6 +741,18 @@ mod tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect()
+    }
+
+    #[test]
+    fn every_item_state_has_its_word() {
+        for (state, word) in [
+            (ItemState::Carried, "carried"),
+            (ItemState::Equipped, "equipped"),
+            (ItemState::BothHands, "both hands"),
+            (ItemState::Stowed, "stowed"),
+        ] {
+            assert_eq!(item_state(state), word);
+        }
     }
 
     #[test]
@@ -815,7 +828,7 @@ mod tests {
         character.item_inline(
             "Longsword",
             localtt_core::types::ItemKind::Weapon,
-            localtt_core::types::ItemState::Equipped,
+            ItemState::Equipped,
             false,
             false,
         );
