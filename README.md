@@ -64,7 +64,8 @@ not contain it. A removed file stays there for up to 30 days, out of reach of th
 ## Character builder
 
 Players can make characters, level them up and try things out without a server. The result is
-a PDF, which a campaign opens under "New..." and "Character". The rules are the free ones (SRD 5.1).
+a PDF, which a campaign opens under "New..." and "Character", as a new character or as an update
+of the one it has. "Save as PDF" on a sheet goes the other way. The rules are the free ones (SRD 5.1).
 
 ```sh
 just builder-build   # needs Trunk, see below
@@ -108,8 +109,8 @@ a trusted network.
 The shell stores the token in `localStorage`, reads health, campaign, entities,
 sheets, feed and reference content over REST, resyncs from `/ws`, and posts the
 core command forms:
-character and handout creation, inventory add/edit/remove, handout hand-out,
-HP/temp/rest, dice rolls, clock advance and save. A DM also gets a roster panel
+sheets with guided creation and level-up, inventory, pages and handouts with
+files, battle, rests, dice, the clock and PDF import and export. A DM also gets a roster panel
 for seats, one-time invite links, reissue, revoke and two-step removal; opening
 an invite link joins as that player, and an existing session asks before the
 link replaces it. Static assets are public; the

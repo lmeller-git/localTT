@@ -60,7 +60,7 @@ Both views work on the same campaign, so switching loses nothing. The simple vie
 - Authoritative rules enforcement. The app **suggests**, it never blocks (§2, principle 2).
 - Accounts, cloud sync, internet-facing deployment, DRM or content locking.
 - Hosting non-SRD copyrighted content. We do not scrape sites and do not redistribute WotC material beyond what the SRD licenses permit.
-- PDF import/export, level-up wizards, and scripting are **future** features (§6), though the design must not make them hard.
+- Scripting is a **future** feature (§6), though the design must not make it hard.
 
 ---
 
@@ -385,7 +385,7 @@ Internally audiences are sets, so "DM reveals to one player" is a later addition
 2. The player opens the link; a long random token is stored in the browser (cookie or localStorage). The server stores only its hash.
 3. On return, the token reconnects them to the same slot and all entities they own. If it is lost, the DM reissues a link.
 
-This beats storing session state on the player's machine: state lives in one place, so there is nothing to sync or reconcile. Players can additionally export their own sheet as JSON.
+This beats storing session state on the player's machine: state lives in one place, so there is nothing to sync or reconcile. Players can additionally save their own sheet as a PDF, change it in the character builder without the server, and merge it back.
 
 **DM identity:** a DM key (URL with token) is printed at startup. Its hash is persisted in the campaign roster so a bookmark survives restarts, and the key itself is kept owner-only on disk (`M5` DM key).
 
@@ -401,7 +401,7 @@ This beats storing session state on the player's machine: state lives in one pla
 - Entity bodies are **JSON documents** inside rows. The structure is still evolving and relational queries over sheet internals are not needed. Extract only what is queried (id, kind, owner, parent, name, rev, ACL).
 - Likely tables: campaign meta (schema version, clock, settings), players, entities, ACL entries, feed. Exact DDL is for the implementer.
 - **Schema versioning from day one:** `schema_version` on the campaign and on every entity document. Migrations are pure functions over the JSON. The loader MUST refuse a file with a newer major version than it supports instead of silently dropping data. Commit fixture campaign files from each version and test migrations against them.
-- Export/import to plain JSON as an escape hatch and for player-side backups.
+- Export/import to plain JSON as an escape hatch. A player saves a single character as a PDF that carries its data.
 - Backups: use SQLite's online backup mechanism (not a raw file copy while the server runs, especially in WAL mode) and take an automatic backup on startup.
 - Reference data (SRD and packs) lives **outside** the campaign file. Campaign data stores `RefId` plus name snapshots; used entries are not vendored into the campaign file (`CONTENT-4`).
 - SQLite is synchronous; run it on a dedicated thread or via `spawn_blocking`, behind the single-writer command executor.
@@ -435,10 +435,10 @@ This beats storing session state on the player's machine: state lives in one pla
 
 | Future feature | What to keep in mind now |
 |---|---|
-| **PDF export/import** | Stored fields mirror paper sheet boxes with stable, documented keys; free-text boxes exist. Export reads display values (`override ?? computed`). Import is best-effort: unmapped data goes to notes/`ext` and the result lands in a "needs review" state. Implement as `SheetExporter`/`SheetImporter` adapters with data-driven field maps per sheet template. Do not bundle official WotC PDFs; users supply their own. Generating our own layout via HTML print CSS is the lowest-risk first export. |
+| **PDF export/import** | Built: a filled-in official sheet is read (`ENG-81`), and a character is saved as a PDF with its data inside (`STORE-19`). Never bundle official WotC PDFs. Writing into the official sheet stays out. |
 | **Other frontends** | The server API is frontend-agnostic: REST + WebSocket + generated OpenAPI/JSON Schema, plus generated TypeScript types. A first-party web UI is embedded later. A CLI or TUI client for the DM is conceivable. Keep payloads light for phones. |
 | **Plugins / scripting** | Extract `core::types` into its own crate. Use a namespaced `ext: Map<Namespace, Json>` on campaign, entity, item and feature types for plugin data. Reserve (do not build) a custom-formula extension point. Content packs (data only) come first; code plugins (e.g. WASM, or an embedded scripting language) are a much later option. Stable IDs and versioned serialization are the preconditions. |
-| **Level-up and multiclass helper** | Possible only because levels, classes and choices are stored as base data and everything else is derived. Implement as a ruleset-data-driven wizard that produces ordinary base-data edits. Not a core feature. |
+| **Level-up and multiclass helper** | Built (`ENG-83`, `ENG-87`): levels, classes and choices are base data and everything else is derived, so the forms only produce ordinary edits. |
 | **2024 edition** | Ruleset ID on every entity, ruleset data bundles, minimal hooks interface. Review the actual rule differences before adding a second ruleset. |
 | **Combat mode** | A layer driving `advance_clock(6s)` per round plus automated initiative and action tokens. Must not require status model changes. The plain DM-owned ordered initiative list with no automation already ships as the middle path. |
 | **Expected damage / hit rate** | Roll AST, individual d20 results, crit range and `RollContext` are stored from the start. |
@@ -500,7 +500,7 @@ The layers, commands and browsers harness are documented in
 | D9 | Equip state tracked per inventory entry; no action-economy modeling. |
 | D10 | DM-controlled campaign clock; rounds derived (6s); no combat mode for now. |
 | D11 | Dice with audience control built early; feed generalizes the roll log. |
-| D12 | PDF import/export, level-up helper, scripting are later. |
+| D12 | Scripting is later. PDF import/export and the level-up helper were, and are built. |
 
 ### 9.2 Deferred implementation details (maintainer: "late details")
 
@@ -547,7 +547,7 @@ Verify current maintenance status and license of every candidate before adopting
 | QR / discovery | `qrcode`; `mdns-sd` | QR for join links; mDNS optional. |
 | Observability / errors | `tracing`, `thiserror` (libraries), `anyhow` (binary) | |
 | Testing | `proptest`, `insta` (snapshots), `cargo-nextest` | See §7. |
-| PDF (later) | `lopdf` (AcroForm fill/read); `printpdf`; HTML print CSS via the browser | Prefer print CSS first; AcroForm only with user-supplied sheets. |
+| PDF | `lopdf` to read, `krilla` to write | Pages of our own (`ARCH-48`); official sheets are only read. |
 | Plugins (much later) | WASM (`wasmtime`, `extism`); scripting (`rhai`, `mlua`) | Content packs first; code plugins only after types are stable. |
 | Frontend (later) | Out of scope | Anything with a WebSocket client; phone-first layout. |
 
@@ -569,7 +569,7 @@ Each step should be useful and testable on its own, using in-memory adapters unt
 7. **`adapter`: reference data:** SRD 2014 import, ID scheme, search, content-pack loader, attribution.
 8. **`server`:** REST + commands, WebSocket with per-recipient fan-out, invite/join flow, DM key, startup banner with QR, OpenAPI and TS type generation.
 9. **Notes, handouts, summons** and remaining polish.
-10. **Later:** PDF export then import, first-party frontend, level-up helper, expected-damage tooling, plugin story, companion derivation, 2024 ruleset.
+10. **Later:** expected-damage tooling, plugin story, companion derivation, 2024 ruleset.
 
 ---
 
