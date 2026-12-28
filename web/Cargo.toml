@@ -12,11 +12,25 @@ description = "Read-only browser client for local-tt."
 resolver = "3"
 
 [dependencies]
+localtt-adapter = { path = "../crates/localtt-adapter", default-features = false, features = ["srd"], optional = true }
 localtt-core = { path = "../crates/localtt-core" }
+localtt-engine = { path = "../crates/localtt-engine", optional = true }
 localtt-protocol = { path = "../crates/localtt-protocol" }
+percent-encoding = { version = "2.3.2", optional = true }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 serde = "1"
 serde_json = "1"
+
+[features]
+# The character builder: the rules answer inside the page instead of a server.
+builder = [
+  "dep:getrandom",
+  "dep:js-sys",
+  "dep:localtt-adapter",
+  "dep:localtt-engine",
+  "dep:percent-encoding",
+  "localtt-protocol/engine",
+]
 
 [profile.release]
 opt-level = "s"
@@ -30,17 +44,21 @@ path = "src/main.rs"
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_error_panic_hook = "0.1"
 futures-util = "0.3"
+# Gives the dice and the PDF code the random numbers of the browser.
+getrandom = { version = "0.4.3", features = ["wasm_js"], optional = true }
 gloo-net = { version = "0.6", features = ["http", "websocket"] }
 gloo-timers = { version = "0.3", features = ["futures"] }
+js-sys = { version = "0.3", optional = true }
 leptos = { version = "0.8.6", features = ["csr"] }
 # Feature-unifies core's v7 ids onto the browser RNG when this workspace is WASM.
 uuid = { version = "1.28.0", features = ["js"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Window", "Storage", "Location", "Document", "Element", "HtmlElement", "Node", "Headers", "History", "Navigator", "Clipboard", "EventTarget", "KeyboardEvent", "Blob", "File", "FileList", "HtmlAnchorElement", "HtmlInputElement", "Response", "Url"] }
+web-sys = { version = "0.3", features = ["Window", "Storage", "Location", "Document", "Element", "HtmlElement", "Node", "Headers", "History", "Navigator", "Clipboard", "EventTarget", "KeyboardEvent", "Blob", "File", "FileList", "HtmlAnchorElement", "HtmlInputElement", "Response", "ResponseInit", "Url"] }
+
+[[test]]
+name = "rules"
+required-features = ["builder"]
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
-getrandom = { version = "0.4.3", features = ["wasm_js"] }
-localtt-adapter = { path = "../crates/localtt-adapter", default-features = false, features = ["srd"] }
-localtt-engine = { path = "../crates/localtt-engine" }
 wasm-bindgen-test = "0.3"

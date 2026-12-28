@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Direction agreed (2026-12-28); steps 1 to 3 of section 5 are built; the pages of step 2 are fine for now |
+| **Status** | Direction agreed (2026-12-28); steps 1 to 4 of section 5 are built; the pages of step 2 are fine for now |
 | **Scope** | Export and import of one character, a standalone browser page, merging into a campaign |
 | **Afterwards** | As-built details move to `docs/`, decisions to `docs/decisions.md`, and this file goes away |
 

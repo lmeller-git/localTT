@@ -724,7 +724,10 @@ actor. A denial produces no transition, no events, no warnings and no writes.
   statblocks and materializes inventory references through the `ReferenceSource`.
 - `level_up_plan` has the access of `derived_sheet`. Subclasses that only the DM may look
   up are not offered to a player.
-- `feed_after` is described in section 5.4.
+- `feed_after` is described in section 5.4. `feed_page` adds the oldest kept id when the
+  ring dropped entries after the cursor.
+- `outcome` gives an actor what a committed command changed for them: the views they can
+  still read, the campaign if it changed, and the visible new feed entries.
 
 The read services take `&dyn WorkingSet`, not the store or the executor.
 

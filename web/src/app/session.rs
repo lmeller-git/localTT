@@ -18,6 +18,7 @@ use super::{
     state::{AppState, DebugLevel, Session},
 };
 use crate::{
+    BUILDER,
     format,
     http::{self, WebError},
     url,
@@ -177,7 +178,9 @@ pub(super) async fn load_initial(state: RwSignal<AppState>, token: String) -> bo
             let first = state.with(|state| state.campaign.is_none());
             let campaign_name = health.campaign_name.clone();
             let notice = format::protocol_notice(health.protocol_version);
-            store_token(&token);
+            if !BUILDER {
+                store_token(&token);
+            }
             state.update(|state| {
                 state.session = Session::Ready;
                 state.health = Some(health);
@@ -267,6 +270,11 @@ pub(super) fn handle_stream_event(state: RwSignal<AppState>, token: String, even
 }
 
 pub(super) async fn watch_stream(state: RwSignal<AppState>, token: String, mut needs_resync: bool) {
+    if BUILDER {
+        // Nobody else changes anything, except another tab (see `alone`).
+        state.update(|state| state.stream_status = "live".to_owned());
+        return;
+    }
     loop {
         if !active(state, &token) {
             break;

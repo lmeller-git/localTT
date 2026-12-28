@@ -4,9 +4,9 @@ The browser client has five test layers:
 
 | Layer | Command | What it covers |
 |---|---|---|
-| Native | `just web-test` | Pure command builders, formatting and join-link helpers. |
+| Native | `just web-test` | Pure command builders, formatting and join-link helpers; with the feature `builder` also the answers and the storage of the character builder. |
 | WASM smoke | `just web-test` | Mounts the login shell in headless Firefox; covers the auth-stale classifier and credential-state reset. |
-| WASM rules | `just web-test` | Runs the rules, the built-in reference data and the PDF code inside headless Firefox (`web/tests/rules.rs`). |
+| WASM builder | `just web-test` | The client with the feature `builder`: makes a character without a server, and runs the rules and the PDF code (`web/tests/rules.rs`) in headless Firefox. |
 | Browser E2E | `just e2e` | Real HTTP and WebSocket server, built Trunk assets, and a headless Firefox session through geckodriver. |
 | UI snapshots | `just ui-shot` | A representative browser journey captured at desktop and narrow viewports with a semantic report. |
 

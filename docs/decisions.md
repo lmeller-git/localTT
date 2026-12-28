@@ -11,6 +11,19 @@ PROC-8 has the current verdict.
 
 ## Architecture and boundaries
 
+- **ARCH-50: the character builder is the campaign client with its answers inside the page.**
+  -- The screens must stay the same without a copy, so the switch sits below them: every
+  request goes through `send` in `web/src/http.rs`, and with the feature `builder` the page
+  answers it with the same JSON on the same routes. Behind it runs the engine on a hidden
+  campaign with one player, not the DM, so the limits are those of a player. A feature
+  instead of a choice at run time keeps the rules (4 MB) out of the campaign client. What a
+  command changed for its viewer moved from the server into `services::outcome`, so both use
+  it. Characters are kept in the local storage of the browser, one text each: it is simple,
+  a failed write refuses the command, and of the usual 5 MB a character takes some
+  kilobytes. A character
+  keeps the file it came from, so its next PDF still holds the version its campaign knows.
+  Addresses are in the fragment, because the page can lie in any folder. -- Accepted
+  (2026-12-28).
 - **ARCH-49: the adapter builds for the browser without its `sqlite` feature, and `srd` puts
   the free rules inside the program.** -- The builder page (RFC-0006) needs the reference data
   and the PDF code, but SQLite needs a C compiler and a file system. A feature is smaller

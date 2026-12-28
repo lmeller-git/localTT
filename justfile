@@ -20,7 +20,9 @@ web-build:
 
 web-test:
     cd web && cargo test --locked --all-targets
-    cd web && WASM_BINDGEN_USE_BROWSER=1 WASM_BINDGEN_TEST_TIMEOUT=120 cargo test --locked --target wasm32-unknown-unknown --lib --test rules
+    cd web && cargo test --locked --all-targets --features builder
+    cd web && WASM_BINDGEN_USE_BROWSER=1 WASM_BINDGEN_TEST_TIMEOUT=120 cargo test --locked --target wasm32-unknown-unknown --lib
+    cd web && WASM_BINDGEN_USE_BROWSER=1 WASM_BINDGEN_TEST_TIMEOUT=120 cargo test --locked --target wasm32-unknown-unknown --features builder --lib --test rules
 
 web-serve: web-build
     cargo run -p localtt-server --bin localtt -- serve --web-dir web/dist --lan
@@ -40,13 +42,17 @@ lint-rs:
     cd web && cargo +nightly fmt --all -- --check
     cargo clippy --all-targets --all-features -- -D warnings
     cd web && cargo clippy --all-targets -- -D warnings
+    cd web && cargo clippy --all-targets --features builder -- -D warnings
     cd web && cargo clippy --all-targets --target wasm32-unknown-unknown -- -D warnings
+    cd web && cargo clippy --all-targets --target wasm32-unknown-unknown --features builder -- -D warnings
 
 check-rs:
     cargo doc --workspace --no-deps
     cargo hack --feature-powerset check
     cd web && cargo check --all-targets
+    cd web && cargo check --all-targets --features builder
     cd web && cargo check --all-targets --target wasm32-unknown-unknown
+    cd web && cargo check --all-targets --target wasm32-unknown-unknown --features builder
 
 fmt:
     cargo +nightly fmt --all

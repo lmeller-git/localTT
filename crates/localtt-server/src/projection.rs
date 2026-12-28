@@ -5,14 +5,12 @@
 //! adapters convert them into the protocol's `*Dto` types at the edge, and the
 //! TUI reads them directly. [`StreamEvent`] carries ids so a subscriber
 //! refetches through its own authorization; [`CommandOutcome`] and [`FeedPage`]
-//! carry views already projected for the acting or reading viewer.
+//! come from the engine and carry views already projected for the acting or
+//! reading viewer.
 
 use localtt_core::types::{EntityId, FeedEntryId};
-use localtt_engine::{
-    authz::{CampaignView, EntityView, FeedEntryView},
-    executor::Executed,
-};
-use localtt_protocol::{ActorStatsDto, CommandOutcomeDto, FeedPageDto, StreamEventDto};
+pub use localtt_engine::services::{CommandOutcome, FeedPage};
+use localtt_protocol::{ActorStatsDto, StreamEventDto};
 
 /// One event on a viewer's projected stream.
 ///
@@ -34,32 +32,6 @@ pub enum StreamEvent {
     Revoked,
     /// The subscriber fell behind; drop local projections and resync.
     Lagged,
-}
-
-/// The acting client's post-commit projection.
-///
-/// Views are scoped to the actor. Other subscribers get id-only
-/// [`StreamEvent`]s and refetch through their own viewer.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CommandOutcome {
-    /// Warnings and delivery hints returned by the engine.
-    pub executed: Executed,
-    /// Fresh views of entities the actor can still read.
-    pub views: Vec<EntityView>,
-    /// The fresh campaign view when the campaign document changed.
-    pub campaign: Option<CampaignView>,
-    /// Fresh views of the visible entries appended by this command.
-    pub feed: Vec<FeedEntryView>,
-}
-
-/// One ascending feed page plus the ring-trim signal.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FeedPage {
-    /// Visible entries after the cursor, ascending.
-    pub entries: Vec<FeedEntryView>,
-    /// Oldest retained id when the cursor sits below the ring, so the client
-    /// knows entries between its cursor and the retained window were lost.
-    pub trimmed_before: Option<FeedEntryId>,
 }
 
 /// Counters and queue state of the single-writer actor.
@@ -97,28 +69,6 @@ impl From<StreamEvent> for StreamEventDto {
     }
 }
 
-impl From<CommandOutcome> for CommandOutcomeDto {
-    #[inline]
-    fn from(outcome: CommandOutcome) -> Self {
-        Self {
-            executed: outcome.executed.into(),
-            views: outcome.views.into_iter().map(Into::into).collect(),
-            campaign: outcome.campaign.map(Into::into),
-            feed: outcome.feed.into_iter().map(Into::into).collect(),
-        }
-    }
-}
-
-impl From<FeedPage> for FeedPageDto {
-    #[inline]
-    fn from(page: FeedPage) -> Self {
-        Self {
-            entries: page.entries.into_iter().map(Into::into).collect(),
-            trimmed_before: page.trimmed_before,
-        }
-    }
-}
-
 impl From<ActorStats> for ActorStatsDto {
     #[inline]
     fn from(stats: ActorStats) -> Self {
@@ -141,7 +91,9 @@ mod tests {
     use localtt_engine::{
         commands::Event,
         error::{Warning, WarningCode},
+        executor::Executed,
     };
+    use localtt_protocol::{CommandOutcomeDto, FeedPageDto};
     use serde_json::json;
 
     use super::*;
