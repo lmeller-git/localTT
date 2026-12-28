@@ -9,8 +9,8 @@ use std::path::Path;
 
 use anyhow::{Context, ensure};
 use localtt_adapter::{character::CharacterFile, pdf::PdfFile};
-use localtt_core::types::EntityId;
-use localtt_engine::commands::Command;
+use localtt_core::types::{EntityId, UnixTime};
+use localtt_engine::{commands::Command, content::EmptyReference};
 use support::{
     browser::Browser,
     flows::{self, Character},
@@ -194,6 +194,16 @@ async fn browser_saves_a_character_and_opens_it_again() {
         .await
         .expect("the browser-test server and browser start");
     let outcome = saved_as_pdf(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_updates_a_character_from_a_pdf() {
+    let mut journey = Journey::start("browser-update", "Browser Update")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = updated_from_pdf(&mut journey).await;
     journey.finish(outcome).await;
 }
 
@@ -1539,8 +1549,12 @@ async fn save_and_open_again(
     player.click("[data-testid='left-out-done']").await?;
     player.wait_count("[data-testid='left-out']", 0).await?;
 
-    // Mira is still there, so the file makes a second one.
+    // Mira is still there, so the player says that this is a second one.
     import(&saved).await?;
+    player
+        .wait_text("[data-testid='already-here']", "Mira is already")
+        .await?;
+    player.click("[data-testid='import-second']").await?;
     player
         .wait_attr_change(sheet, "data-entity-id", &mira)
         .await
@@ -1553,6 +1567,96 @@ async fn save_and_open_again(
         .await
         .context("the PDF stays with the character")?;
     player.wait_idle().await
+}
+
+/// A character changes in the campaign and in its PDF, and the player brings
+/// the two together.
+async fn updated_from_pdf(journey: &mut Journey) -> anyhow::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let base_url = journey.server().base_url();
+    let mut browser = Browser::launch_saving_to(base_url, folder.path()).await?;
+    let result = update(&browser, journey.server().token(), folder.path()).await;
+    if result.is_err() {
+        browser.capture_failure("browser-update-sheet").await;
+    }
+    let shutdown = browser.shutdown().await;
+    result?;
+    shutdown
+}
+
+async fn update(browser: &Browser, token: &str, folder: &Path) -> anyhow::Result<()> {
+    let name = "[data-testid='entity-name']";
+    let question = "[data-testid='update-question']";
+    let taken = "[data-testid='update-taken']";
+    let coins = "[data-testid='coins']";
+    let confirm = "[data-testid='update-confirm']";
+    let import = async |path: &Path| {
+        flows::open_new(browser, "new-character").await?;
+        let path = path.to_str().context("the path is text")?;
+        browser.attach("[data-testid='import-sheet']", path).await?;
+        browser.click("[data-testid='import-update']").await
+    };
+    browser.enter_simple_campaign(token).await?;
+    flows::create_character(browser, &Character::new("Aria").class("Wizard").level(3)).await?;
+    browser.click("[data-testid='save-pdf']").await?;
+    let saved = folder.join("Aria.pdf");
+    let pdf = flows::downloaded(&saved).await?;
+    browser.wait_idle().await?;
+
+    // Outside, Aria gets another name and some coins; here she gets others.
+    let read = CharacterFile::from_pdf(&PdfFile::read(&pdf)?)?;
+    let file = read.context("the PDF carries the character")?.file;
+    let mut outside = file.character().clone();
+    outside.name = "Aria the Bold".to_owned();
+    outside.body.coins.gp = 7;
+    let changed = file.changed(outside, UnixTime::from_seconds(4_000_000_000));
+    let path = folder.join("Aria the Bold.pdf");
+    std::fs::write(&path, changed.to_pdf(&EmptyReference)?)?;
+    flows::write_box(browser, "coin-gp", "50").await?;
+    browser.wait_text(coins, "50").await?;
+
+    import(&path).await?;
+    browser
+        .wait_text(taken, "Name - Aria to Aria the Bold")
+        .await
+        .context("what only the PDF changed needs no question")?;
+    browser.wait_count(taken, 1).await?;
+    browser.wait_count(question, 1).await?;
+    browser
+        .wait_text("[data-testid='update-campaign']", "50 gp")
+        .await?;
+    browser
+        .wait_attr("[data-testid='update-campaign']", "aria-pressed", "true")
+        .await
+        .context("the campaign's side stays until the player picks")?;
+    browser
+        .click_text("[data-testid='update-file']", "7 gp")
+        .await?;
+    browser.click(confirm).await?;
+    browser.wait_text(name, "Aria the Bold").await?;
+    browser.wait_count("[data-testid='update']", 0).await?;
+    browser
+        .wait_text("[data-testid='files']", "Before the update.pdf")
+        .await
+        .context("the old sheet is kept")?;
+    browser.wait_idle().await?;
+    browser.wait_text(coins, "7").await?;
+
+    // The same file again has nothing to offer, unless everything is taken.
+    flows::write_box(browser, "coin-gp", "9").await?;
+    browser.wait_text(coins, "9").await?;
+    import(&path).await?;
+    browser.wait_count(question, 1).await?;
+    browser.wait_attr(confirm, "disabled", "true").await?;
+    browser.click("[data-testid='update-everything']").await?;
+    browser.wait_text(taken, "Coins - 9 gp to 7 gp").await?;
+    browser.wait_count(question, 0).await?;
+    let findings = browser.audit().await?;
+    ensure!(findings.is_empty(), "the form: {findings:?}");
+    browser.click("[data-testid='update-cancel']").await?;
+    browser.wait_count("[data-testid='update']", 0).await?;
+    browser.wait_text(coins, "9").await?;
+    browser.wait_idle().await
 }
 
 /// The page a player opens from disk; there is no server in this journey.

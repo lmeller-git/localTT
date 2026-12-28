@@ -2927,6 +2927,46 @@ button.pip:disabled {
   text-align: center;
 }
 
+.steps ul.update-questions {
+  padding: 0;
+  list-style: none;
+}
+
+.update-part h4 {
+  margin-top: 0.9rem;
+}
+
+.update-questions > li {
+  margin-bottom: 0.7rem;
+}
+
+.update-questions h5 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.update-questions .choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: 0.35rem;
+}
+
+.update-questions button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: auto;
+  max-height: 14rem;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.update-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .level-up > .actions {
   margin-top: 1rem;
 }

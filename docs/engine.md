@@ -593,8 +593,9 @@ characters long; a name already taken gets `-2`, `-3` and so on, since text refe
 files by name.
 
 Naming a file id gives access to that file, so clients cannot (`ENG-78`): `AttachFile`
-is not on the wire and only the upload route builds it, and `CreateEntity` with files
-is `Malformed`. `ImportCharacter` drops them.
+is not on the wire and only the upload route builds it, `UpdateCharacter` has its own route
+because it attaches the old version, and `CreateEntity` with files is `Malformed`.
+`ImportCharacter` drops them.
 
 ## 5. Authorization and views
 
@@ -806,9 +807,11 @@ sheet: whoever reads all of it.
 ### 6.4 Updating a character from a file
 
 `UpdateCharacter` merges a character from a file into the one in the campaign, as one
-revision (`ENG-89`). `services::update_plan` takes the same `merge::CharacterUpdate`, stores
-nothing and says what is taken and what is a question. `services::update_target` finds the
-character to update: the one with the file's id, else its origin.
+revision (`ENG-89`), and attaches `backup`, the version before. `services::update_plan` takes
+the same `merge::CharacterUpdate`, stores nothing and says what is taken and what is a
+question, with both sides as an export shows them and the revision it is about.
+`services::update_target` finds the character of the same ruleset to update: the one with the
+file's id, else its origin.
 
 Three versions are compared: the campaign's, the file's, and `shared`, the last one both had.
 

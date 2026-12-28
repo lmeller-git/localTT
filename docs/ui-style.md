@@ -61,6 +61,10 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Cards and battle rows act alike.** Both have the box for damage (`8`) and healing (`+5`), and both share one `Selection`. What applies to several people goes in the selection bar, which sits at the bottom so that ticking someone moves nothing. The box on an overview holds a change, so it is empty; the box on a sheet holds the number itself.
 - **Long text can point elsewhere.** A pasted web address becomes a link; put `LinkHint` under every box for long text.
 - **"Save as PDF" sits beside "Edit" on a character**, in both views, for whoever reads the whole sheet. One click saves; a note box then lists what the file leaves out, if anything.
+- **A PDF of a character that is here already asks first**: update it, or add a second one. The
+  update opens above the sheet like the level-up. Only what both sides changed is a question,
+  with one button per side that shows its value, and the campaign's is picked until the player
+  picks. What comes from the PDF is listed. "Everything from the PDF" is the other way.
 - **Files sit under the document they belong to.** Pictures and Markdown show in place. Anyone who may write the document can add one, in both views; the section is absent when there is nothing to see or do.
 - **A critical hit** is a switch on the attack line: a natural 20 sets it, the next damage roll doubles the dice and clears it.
 - **Every roll shows its result on the page** in the roll slip, whatever screen is open. The log is for looking back.

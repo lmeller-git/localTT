@@ -13,6 +13,7 @@ use super::{
     import::ImportList,
     inventory::ItemName,
     level_up::LevelUpForm,
+    merge::UpdateForm,
     share::SharePanel,
     sheet::StatblockPanel,
     state::{AppState, is_paper},
@@ -294,6 +295,7 @@ fn EntityPage(
             }}
             <LeftOutList left_out />
             <ImportList state entity_id />
+            <UpdateForm state entity_id />
             <Show when=move || levelling.get() && !editing.get()>
                 <LevelUpForm state entity_id open=levelling />
             </Show>

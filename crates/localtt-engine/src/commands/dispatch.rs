@@ -80,8 +80,15 @@ pub(crate) fn apply_as(
         Command::UpdateCharacter {
             entity,
             update,
+            backup,
             expected_rev,
-        } => editing::update_character_command(state, *entity, update, *expected_rev, env),
+        } => {
+            let before = editing::Before {
+                rev: *expected_rev,
+                backup: backup.as_ref(),
+            };
+            editing::update_character_command(state, *entity, update, &before, env)
+        }
         Command::RenameEntity {
             entity,
             name,

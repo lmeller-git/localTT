@@ -193,6 +193,20 @@ impl CharacterFile {
         (shared.campaign == campaign).then(|| shared.character.as_ref().unwrap_or(&self.character))
     }
 
+    /// Whether `campaign` got the character with this file, and `later` was made
+    /// from it.
+    ///
+    /// For a file attached to a character: it can stand in for the shared version
+    /// that `later` does not hold. A file that `campaign` itself wrote shows what
+    /// happened there, which the holder of `later` never saw.
+    #[must_use]
+    #[inline]
+    pub fn came_before(&self, later: &Self, campaign: CampaignId) -> bool {
+        self.character.id == later.character.id
+            && self.exported_at <= later.exported_at
+            && self.shared_with(campaign).is_none()
+    }
+
     /// The character as a PDF that carries this file. Its pages show the values
     /// that `reference` gives.
     ///
@@ -424,5 +438,26 @@ mod tests {
                 "{what}: {read:?}"
             );
         }
+    }
+
+    #[test]
+    fn only_an_older_file_from_elsewhere_came_before() {
+        let campaign = CampaignId::new();
+        let at = UnixTime::from_seconds;
+        let known = aria();
+        let later = CharacterFile::new(known.clone(), at(20));
+        let came_before = |file: &CharacterFile| file.came_before(&later, campaign);
+
+        assert!(came_before(&CharacterFile::new(known.clone(), at(10))));
+        assert!(came_before(&CharacterFile::new(known.clone(), at(20))));
+        assert!(!came_before(&CharacterFile::new(known.clone(), at(21))));
+        assert!(!came_before(&CharacterFile::new(aria(), at(10))));
+        let elsewhere = CampaignId::new();
+        let from = |campaign| CharacterFile::from_campaign(known.clone(), campaign, at(10));
+        assert!(came_before(&from(elsewhere)));
+        assert!(
+            !came_before(&from(campaign)),
+            "it shows what happened in the campaign"
+        );
     }
 }

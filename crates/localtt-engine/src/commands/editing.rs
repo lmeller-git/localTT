@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use localtt_core::types::{
     Abilities,
     AnyEntity,
+    AttachedFile,
     DeathSaves,
     EntityId,
     FeatureEntryId,
@@ -23,6 +24,7 @@ use super::{
     Event,
     StatblockEdit,
     Transition,
+    files,
     initiative,
     load_statblock,
     load_target,
@@ -197,16 +199,22 @@ pub(super) fn level_up_command(
     Ok(one_upsert(document, Vec::new()))
 }
 
+/// The version of a character that an update starts from.
+pub(super) struct Before<'a> {
+    pub(super) rev: u64,
+    pub(super) backup: Option<&'a AttachedFile>,
+}
+
 /// The `UpdateCharacter` command: takes what changed in a file, and what the
 /// player decided for it.
 pub(super) fn update_character_command(
     state: &dyn WorkingSet,
     entity: EntityId,
     update: &CharacterUpdate,
-    expected_rev: u64,
+    start: &Before<'_>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
-    let before = load_statblock(state, entity, Some(expected_rev))?;
+    let before = load_statblock(state, entity, Some(start.rev))?;
     let now = state.campaign().clock.now_s;
     let (mut after, _) = merge::apply(&before, update, now, env.reference())?;
     after.name = validate_name(&after.name)?.to_owned();
@@ -215,6 +223,9 @@ pub(super) fn update_character_command(
     }
     let name = (after.name != before.name).then(|| after.name.clone());
     let mut document = AnyEntity::from(after);
+    if let Some(backup) = start.backup {
+        files::attach(document.files_mut(), backup)?;
+    }
     stamp(&mut document, env.now());
     let mut transition = one_upsert(document, Vec::new());
     if let Some(name) = name {

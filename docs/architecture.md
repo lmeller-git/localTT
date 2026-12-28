@@ -318,6 +318,8 @@ auth failures and unknown API paths.
 | `GET /api/v1/entities/{id}/sheet` | derived sheet |
 | `GET /api/v1/entities/{id}/check` | `SheetCheckDto`: how a character compares with the rules; the access of the derived sheet |
 | `POST /api/v1/entities/{id}/level-up` | `LevelUpDto`; answers `LevelUpPlanDto`: what one more level with these choices would change and what is still to choose; stores nothing; the access of the derived sheet |
+| `POST /api/v1/entities/{id}/update/plan` | `CharacterUpdateDto`, up to 5 MB; answers `MergePlanDto`: what a character from a file would change and what is to decide; stores nothing |
+| `POST /api/v1/entities/{id}/update` | `UpdateCharacterRequest`, up to 5 MB; updates the character and attaches the version before as `Before the update.pdf` |
 | `POST /api/v1/characters/draft` | `NewCharacterDto`; answers `CharacterDraftDto`: the sheet of a new character with these choices, its numbers and what is still to choose; stores nothing |
 | `POST /api/v1/entities/{id}/files?name=` | attaches the body as a file, up to 20 MB; the document must be writable, which is checked before the body is read; returns `CommandOutcomeDto` |
 | `GET /api/v1/entities/{id}/files/{file}` | the bytes of an attached file, for viewers who may read the document's notes; pictures inline, the rest as a download |
@@ -385,6 +387,11 @@ each start. `--lan` is the only way to bind a non-loopback address.
   4 MiB, and runs each document through the schema gate. It finds the data also in merged
   files; two different characters in one file are refused. A newer minor version is read
   and reported, a newer major is refused.
+- **A character that is there already can be updated** (`ARCH-52`). `POST /import/sheet`
+  then names it in `update`, with the last version that both had: the one in the file, or
+  else the one in the oldest attached PDF with the same character id that is not newer than
+  the file and that this campaign did not write itself. The client sends both back for the
+  plan and for the update, so the server keeps nothing in between.
 - **Its pages** (`adapter::pages`, `ARCH-48`) are drawn with `krilla` and the fonts in
   `crates/localtt-adapter/fonts/`. `canvas` holds fonts and marks, `flow` breaks text into
   columns and pages, `mod` says what a sheet shows and in which order. The marks of all

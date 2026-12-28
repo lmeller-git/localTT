@@ -11,6 +11,15 @@ PROC-8 has the current verdict.
 
 ## Architecture and boundaries
 
+- **ARCH-52: an update from a PDF is planned on the server and confirmed in one request.**
+  -- The import answers with the character it could update and the shared version; the
+  client sends them back, as it does with an imported sheet, so nothing waits on the server.
+  A file from the builder holds no shared version, so the server looks for the PDF of the
+  first import, which is attached anyway. It must have the same character id and be no newer
+  than the file, or a change would look like its opposite. The update has a route of its own:
+  it makes the PDF of the old version, and a client may not name a file. Without that PDF
+  there is no update, since the app has no undo. The form is in both views, like the import
+  it belongs to. -- Accepted (2026-12-28).
 - **ARCH-51: the character builder is one HTML file.** -- A browser opens a folder from disk
   as an empty page, because it refuses to load a program from there. `web/examples/single_file.rs`
   therefore puts styles, fonts and the compressed program into one page of 6 MB, the same for
@@ -1504,8 +1513,8 @@ Design and rationale: the approved content design; the as-built pipeline is in
   campaign's side.** -- With the last shared version most differences have one obvious
   answer, and only a real contradiction reaches the player. The preview and the command
   share one function and the same choices, as for a level-up (ENG-83), so the screen cannot
-  promise something else. The plan names parts and holds the file's side only: the viewer
-  has the campaign's side already, and a merged sheet would give away an unidentified item.
+  promise something else. The plan names parts and holds both sides as an export shows them,
+  because a merged sheet would give away an unidentified item.
   Two different levels are one question, because hit points of one and spells of the other
   make no character. Both sides may add the same spell under different ids, so entries are
   also recognized by reference or name. Implements RFC-0006 section 4. -- Accepted

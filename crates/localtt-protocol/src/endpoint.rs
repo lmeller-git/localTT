@@ -19,6 +19,7 @@ use localtt_core::types::{EntityId, FeedEntryId, FileId, PlayerId, RefId};
 use crate::{
     CampaignViewDto,
     CharacterDraftDto,
+    CharacterUpdateDto,
     CommandDto,
     CommandOutcomeDto,
     ContentEntryDto,
@@ -33,12 +34,14 @@ use crate::{
     LeftOutDto,
     LevelUpDto,
     LevelUpPlanDto,
+    MergePlanDto,
     NewCharacterDto,
     RosterAdminEntryDto,
     SheetCheckDto,
     SheetViewDto,
     SourceInfoDto,
     SpellSummaryDto,
+    UpdateCharacterRequest,
 };
 
 /// The WebSocket route; it takes the token as `?token=` because the browser
@@ -170,6 +173,16 @@ endpoint!(
     /// `POST /api/v1/entities/{id}/level-up`: what one more level with these
     /// choices would change. Nothing is stored.
     EntityLevelUp, Post, "/api/v1/entities/{id}/level-up", LevelUpDto => LevelUpPlanDto
+);
+endpoint!(
+    /// `POST /api/v1/entities/{id}/update/plan`: what an update from a file would
+    /// change, and what is to decide. Nothing is stored.
+    EntityUpdatePlan, Post, "/api/v1/entities/{id}/update/plan", CharacterUpdateDto => MergePlanDto
+);
+endpoint!(
+    /// `POST /api/v1/entities/{id}/update`: updates a character from a file, and
+    /// attaches the version before as a PDF.
+    EntityUpdate, Post, "/api/v1/entities/{id}/update", UpdateCharacterRequest => CommandOutcomeDto
 );
 endpoint!(
     /// `GET /api/v1/entities/{id}/export`: what the PDF of a character would
@@ -338,6 +351,24 @@ impl EntityLevelUp {
     }
 }
 
+impl EntityUpdatePlan {
+    /// The request path for the preview of an update.
+    #[must_use]
+    #[inline]
+    pub fn path(id: EntityId) -> String {
+        format!("/api/v1/entities/{id}/update/plan")
+    }
+}
+
+impl EntityUpdate {
+    /// The request path for updating one character.
+    #[must_use]
+    #[inline]
+    pub fn path(id: EntityId) -> String {
+        format!("/api/v1/entities/{id}/update")
+    }
+}
+
 impl Feed {
     /// The request path for one feed page, optionally after a cursor.
     #[must_use]
@@ -433,6 +464,16 @@ mod tests {
             (
                 EntityCheck::path(entity),
                 EntityCheck::ROUTE,
+                entity.to_string(),
+            ),
+            (
+                EntityUpdatePlan::path(entity),
+                EntityUpdatePlan::ROUTE,
+                entity.to_string(),
+            ),
+            (
+                EntityUpdate::path(entity),
+                EntityUpdate::ROUTE,
                 entity.to_string(),
             ),
             (

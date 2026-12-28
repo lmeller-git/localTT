@@ -40,7 +40,11 @@ use axum::{
 };
 use futures_util::StreamExt;
 use localtt_adapter::{
-    pdf::sample::{character_sheet, merged},
+    character::CharacterFile,
+    pdf::{
+        PdfFile,
+        sample::{character_sheet, merged},
+    },
     reference::{FixtureSource, IndexedSources},
     rng::ChaChaRng,
     store::{FileStore, MemoryStore, StoreBackup},
@@ -70,11 +74,13 @@ use localtt_core::{
         RefId,
         RefOrText,
         StatKey,
+        StatblockEntity,
+        UnixTime,
     },
 };
 use localtt_engine::{
     commands::{Command, RollSpec, StatblockEdit},
-    content::ReferenceSource,
+    content::{EmptyReference, ReferenceSource},
     ports::store::{CampaignSnapshot, CampaignStore, StatePatch, StoreFault},
 };
 use serde_json::{Value, json};
@@ -104,7 +110,15 @@ use crate::{
     compose::ServerEnv,
     identity::{VerifiedSnapshot, hash_token},
     net::LanAccess,
-    protocol::endpoint::{EntityExport, IMPORT_SHEET_ROUTE, MAX_FILE_BYTES, entity_pdf_path},
+    protocol::endpoint::{
+        EntityExport,
+        EntityUpdate,
+        EntityUpdatePlan,
+        IMPORT_SHEET_ROUTE,
+        MAX_FILE_BYTES,
+        attach_file_path,
+        entity_pdf_path,
+    },
 };
 
 const TOKEN: &str = "test-token-0123456789abcdef";
@@ -150,7 +164,7 @@ struct Fixture {
     entity: EntityId,
     router: axum::Router,
     syncs: Arc<AtomicUsize>,
-    _files: tempfile::TempDir,
+    files: tempfile::TempDir,
 }
 
 fn fixture() -> Fixture {
@@ -224,7 +238,7 @@ fn fixture_with(content: Arc<dyn ReferenceSource>) -> Fixture {
         entity: entity_id,
         router,
         syncs,
-        _files: files,
+        files,
     }
 }
 
@@ -816,6 +830,7 @@ async fn an_exported_character_comes_back_as_a_copy_or_as_itself() {
     assert_eq!(copy["sheet"]["owner"], json!(fixture.owner));
     assert_eq!(copy["sheet"]["origin"], json!(aria));
     assert_ne!(copy["sheet"]["id"], json!(aria));
+    assert_eq!(copy["update"], Value::Null, "it belongs to somebody else");
     let add = json!({"type": "import_character", "character": copy["sheet"]});
     let (status, body) = send(&fixture.router, player_command(&add)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -826,6 +841,187 @@ async fn an_exported_character_comes_back_as_a_copy_or_as_itself() {
     let (_, back) = send(&fixture.router, import(PLAYER_TOKEN, pdf)).await;
     assert_eq!(back["sheet"]["id"], json!(aria));
     assert_eq!(back["sheet"]["origin"], Value::Null);
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+fn carried(pdf: &[u8]) -> CharacterFile {
+    let pdf = PdfFile::read(pdf).expect("this is a PDF");
+    let read = CharacterFile::from_pdf(&pdf).expect("the data is whole");
+    read.expect("the PDF carries a character").file
+}
+
+fn printed(file: &CharacterFile) -> Vec<u8> {
+    file.to_pdf(&EmptyReference).expect("nothing to look up")
+}
+
+/// What the client sends back after it read `imported`.
+fn update_of(imported: &Value, choices: &Value) -> Value {
+    json!({
+        "character": imported["sheet"],
+        "shared": imported["update"]["shared"],
+        "choices": choices,
+    })
+}
+
+#[tokio::test]
+async fn a_changed_character_updates_the_one_in_the_campaign() {
+    // Arrange: Aria leaves, gets a name and coins outside, and coins inside.
+    let fixture = fixture();
+    let aria = fixture.entity;
+    let (_, pdf) = exported(&fixture, aria, TOKEN).await;
+    let file = carried(&pdf);
+    let mut outside = file.character().clone();
+    outside.name = "Aria the Bold".to_owned();
+    outside.body.coins.gp = 7;
+    let pdf = printed(&file.changed(outside, UnixTime::from_seconds(4_000_000_000)));
+    let coins = json!({"type": "edit_statblock", "entity": aria, "edit": {
+        "coins": {"cp": 0, "sp": 0, "ep": 0, "gp": 50, "pp": 0},
+    }});
+    let (status, body) = send(&fixture.router, auth_json("/api/v1/commands", coins)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // Act: the file is read, the plan asked for, and the update made.
+    let (_, imported) = send(&fixture.router, import(TOKEN, pdf)).await;
+    assert_eq!(imported["update"]["entity"], json!(aria));
+    assert_eq!(imported["update"]["shared"]["name"], "Aria");
+    let path = EntityUpdatePlan::path(aria);
+    let update = update_of(&imported, &json!({}));
+    let (status, plan) = send(&fixture.router, auth_json(&path, update)).await;
+    assert_eq!(status, StatusCode::OK, "{plan}");
+    assert_eq!(plan["taken"], json!(["name"]));
+    assert_eq!(plan["questions"], json!(["coins"]));
+    assert_eq!(plan["ours"]["name"], "Aria");
+    let request = json!({
+        "update": update_of(&imported, &json!({"from_file": ["coins"]})),
+        "expected_rev": plan["rev"],
+    });
+    let path = EntityUpdate::path(aria);
+    let (status, body) = send(&fixture.router, auth_json(&path, request.clone())).await;
+
+    // Assert
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let uri = format!("/api/v1/entities/{aria}");
+    let (_, after) = send(&fixture.router, auth_request(Method::GET, &uri)).await;
+    assert_eq!(after["name"], "Aria the Bold");
+    assert_eq!(after["body"]["coins"]["gp"], 7);
+    assert_eq!(after["rev"], json!(plan["rev"].as_u64().map(|rev| rev + 1)));
+    assert_eq!(after["files"][0]["name"], "Before the update.pdf");
+    let backup = format!(
+        "{uri}/files/{}",
+        after["files"][0]["id"].as_str().expect("an id")
+    );
+    let (_, _, backup) = send_raw(&fixture.router, auth_request(Method::GET, &backup)).await;
+    let backup = carried(&backup);
+    assert_eq!(backup.character().name, "Aria");
+    assert_eq!(backup.character().body.coins.gp, 50);
+
+    // An answer to an old sheet is refused, and its backup is not kept.
+    let (status, _) = send(&fixture.router, auth_json(&path, request)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let kept = fs::read_dir(fixture.files.path().join("files"));
+    assert_eq!(kept.expect("the directory is there").count(), 1);
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn an_update_without_a_change_leaves_nothing_behind() {
+    let fixture = fixture();
+    let aria = fixture.entity;
+    let (_, pdf) = exported(&fixture, aria, TOKEN).await;
+    let (_, imported) = send(&fixture.router, import(TOKEN, pdf)).await;
+    let uri = format!("/api/v1/entities/{aria}");
+    let (_, before) = send(&fixture.router, auth_request(Method::GET, &uri)).await;
+
+    let request = json!({
+        "update": update_of(&imported, &json!({})),
+        "expected_rev": before["rev"],
+    });
+    let update = auth_json(&EntityUpdate::path(aria), request);
+    let (status, body) = send(&fixture.router, update).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, after) = send(&fixture.router, auth_request(Method::GET, &uri)).await;
+    assert_eq!(after, before);
+    let kept = fs::read_dir(fixture.files.path().join("files"));
+    assert_eq!(kept.map_or(0, Iterator::count), 0);
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn the_pdf_of_the_first_import_says_what_both_had() {
+    // Arrange: a character made outside comes in with its PDF.
+    let fixture = fixture();
+    let saved = |character: StatblockEntity, seconds| {
+        printed(&CharacterFile::new(
+            character,
+            UnixTime::from_seconds(seconds),
+        ))
+    };
+    let (_, aria) = exported(&fixture, fixture.entity, TOKEN).await;
+    let mut made = carried(&aria).into_character();
+    made.id = EntityId::new();
+    made.name = "Borin".to_owned();
+    let first = saved(made.clone(), 2_000);
+    let (_, imported) = send(&fixture.router, import(PLAYER_TOKEN, first.clone())).await;
+    assert_eq!(imported["update"], Value::Null);
+    let add = json!({"type": "import_character", "character": imported["sheet"]});
+    let (status, body) = send(&fixture.router, player_command(&add)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let offer = async |seconds| {
+        let mut later = made.clone();
+        later.name = "Borin the Old".to_owned();
+        let request = import(PLAYER_TOKEN, saved(later, seconds));
+        let (_, imported) = send(&fixture.router, request).await;
+        assert_eq!(imported["update"]["entity"], json!(made.id));
+        imported["update"]["shared"]["name"].clone()
+    };
+    assert_eq!(offer(3_000).await, Value::Null, "no PDF is attached yet");
+
+    // Act
+    for (name, bytes) in [
+        ("notes.pdf", b"no PDF".to_vec()),
+        ("Aria.pdf", aria),
+        ("Borin.PDF", first),
+    ] {
+        let path = attach_file_path(made.id, name);
+        let mut request = player_request(Method::POST, &path, PLAYER_TOKEN);
+        *request.body_mut() = Body::from(bytes);
+        let (status, body) = send(&fixture.router, request).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    // Assert
+    assert_eq!(offer(3_000).await, "Borin");
+    assert_eq!(
+        offer(1_000).await,
+        Value::Null,
+        "an older file did not come from the one that was imported"
+    );
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn only_who_may_write_the_sheet_plans_and_makes_an_update() {
+    let fixture = fixture();
+    let aria = fixture.entity;
+    let (_, pdf) = exported(&fixture, aria, TOKEN).await;
+    let (_, imported) = send(&fixture.router, import(TOKEN, pdf)).await;
+    let update = update_of(&imported, &json!({"everything": true}));
+    let request = json!({"update": update, "expected_rev": 0});
+
+    for (path, body) in [
+        (EntityUpdatePlan::path(aria), update),
+        (EntityUpdate::path(aria), request),
+    ] {
+        let mut sent = auth_json(&path, body);
+        let token = format!("Bearer {PLAYER_TOKEN}");
+        sent.headers_mut()
+            .insert(AUTHORIZATION, token.parse().expect("a header"));
+        let (status, _) = send(&fixture.router, sent).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        let (status, _) = send(&fixture.router, auth_json(&path, json!({}))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+    }
     fixture.app.shutdown().await.expect("the actor stops");
 }
 
