@@ -75,6 +75,7 @@ use crate::{
         HealthDto,
         ImportedSheetDto,
         InviteDto,
+        LeftOutDto,
         LevelUpDto,
         LevelUpPlanDto,
         NewCharacterDto,
@@ -90,10 +91,12 @@ use crate::{
             Diagnostics,
             ENTITY_FILE_ROUTE,
             ENTITY_FILES_ROUTE,
+            ENTITY_PDF_ROUTE,
             Endpoint,
             Entities,
             EntityCheck,
             EntityDetail,
+            EntityExport,
             EntityLevelUp,
             EntitySheet,
             Feed,
@@ -180,6 +183,8 @@ fn api_router(state: ApiState) -> Router {
         .route(EntityDetail::ROUTE, get(entity).options(preflight))
         .route(EntitySheet::ROUTE, get(entity_sheet).options(preflight))
         .route(EntityCheck::ROUTE, get(entity_check).options(preflight))
+        .route(EntityExport::ROUTE, get(entity_export).options(preflight))
+        .route(ENTITY_PDF_ROUTE, get(entity_pdf).options(preflight))
         .route(EntityLevelUp::ROUTE, post(level_up_plan).options(preflight))
         .route(
             CharacterDraft::ROUTE,
@@ -687,7 +692,39 @@ async fn attach_file(
     Ok(Json(outcome.into()))
 }
 
-/// Reads the character sheet in the request body for the viewer.
+/// Says what the PDF of a character would leave out.
+async fn entity_export(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Json<LeftOutDto>, ErrorResponse> {
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let entity = parse_entity_id(&raw)?;
+    let left_out = state
+        .app
+        .left_out(viewer.id, entity)
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(left_out.into()))
+}
+
+/// Answers with the PDF of a character.
+async fn entity_pdf(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Response, ErrorResponse> {
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let entity = parse_entity_id(&raw)?;
+    let pdf = state
+        .app
+        .character_pdf(viewer.id, entity)
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(file_response("character.pdf", pdf))
+}
+
+/// Reads the character in the request body for the viewer.
 async fn import_sheet(
     State(state): State<ApiState>,
     Extension(viewer): Extension<Viewer>,

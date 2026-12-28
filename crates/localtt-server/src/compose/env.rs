@@ -52,14 +52,19 @@ impl ServerEnv {
     }
 }
 
+/// The time of day on this machine.
+pub(crate) fn wall_clock() -> UnixTime {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    UnixTime::from_seconds(i64::try_from(seconds).unwrap_or(i64::MAX))
+}
+
 impl CommandEnv for ServerEnv {
     #[inline]
     fn now(&self) -> UnixTime {
-        let seconds = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_secs())
-            .unwrap_or(0);
-        UnixTime::from_seconds(i64::try_from(seconds).unwrap_or(i64::MAX))
+        wall_clock()
     }
 
     #[inline]

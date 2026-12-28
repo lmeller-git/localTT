@@ -78,6 +78,10 @@ pub enum ErrorCode {
     PayloadTooLarge,
     /// The files of the campaign take as much as they may.
     FilesFull,
+    /// The character in a PDF needs a newer version of the server.
+    CharacterTooNew,
+    /// A PDF carries a character, but it is damaged or not the only one.
+    CharacterUnreadable,
     /// Too many failed authentication attempts.
     AuthRateLimited,
     /// The request origin is not allowed.

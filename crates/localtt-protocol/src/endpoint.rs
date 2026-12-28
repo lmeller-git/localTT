@@ -30,6 +30,7 @@ use crate::{
     FeedPageDto,
     HealthDto,
     InviteDto,
+    LeftOutDto,
     LevelUpDto,
     LevelUpPlanDto,
     NewCharacterDto,
@@ -171,6 +172,11 @@ endpoint!(
     EntityLevelUp, Post, "/api/v1/entities/{id}/level-up", LevelUpDto => LevelUpPlanDto
 );
 endpoint!(
+    /// `GET /api/v1/entities/{id}/export`: what the PDF of a character would
+    /// leave out.
+    EntityExport, Get, "/api/v1/entities/{id}/export", () => LeftOutDto
+);
+endpoint!(
     /// `POST /api/v1/characters/draft`: the sheet of a new character with these
     /// choices, and what is still open. Nothing is stored.
     CharacterDraft, Post, "/api/v1/characters/draft", NewCharacterDto => CharacterDraftDto
@@ -222,9 +228,14 @@ pub const ENTITY_FILES_ROUTE: &str = "/api/v1/entities/{id}/files";
 /// viewers who may read the document.
 pub const ENTITY_FILE_ROUTE: &str = "/api/v1/entities/{id}/files/{file}";
 
-/// `POST /api/v1/import/sheet`: reads the filled-in character sheet (PDF) in the
-/// request body and answers with an [`ImportedSheetDto`](crate::ImportedSheetDto),
-/// or `null` for any other file. Nothing is stored. Not an [`Endpoint`], because
+/// `GET /api/v1/entities/{id}/export/pdf`: the character as a PDF that carries it
+/// whole, for viewers who may read all of the sheet. Not an [`Endpoint`], because
+/// it does not answer in JSON.
+pub const ENTITY_PDF_ROUTE: &str = "/api/v1/entities/{id}/export/pdf";
+
+/// `POST /api/v1/import/sheet`: reads the PDF in the request body, which is a
+/// filled-in character sheet or carries a character, and answers with an
+/// [`ImportedSheetDto`](crate::ImportedSheetDto), or `null` for any other file. Nothing is stored. Not an [`Endpoint`], because
 /// the body is the file itself.
 pub const IMPORT_SHEET_ROUTE: &str = "/api/v1/import/sheet";
 
@@ -246,6 +257,13 @@ pub fn attach_file_path(entity: EntityId, name: &str) -> String {
 #[inline]
 pub fn entity_file_path(entity: EntityId, file: FileId) -> String {
     format!("/api/v1/entities/{entity}/files/{file}")
+}
+
+/// The request path for the PDF of one character.
+#[must_use]
+#[inline]
+pub fn entity_pdf_path(entity: EntityId) -> String {
+    format!("/api/v1/entities/{entity}/export/pdf")
 }
 
 impl RosterReissueInvite {
@@ -299,6 +317,15 @@ impl EntityCheck {
     #[inline]
     pub fn path(id: EntityId) -> String {
         format!("/api/v1/entities/{id}/check")
+    }
+}
+
+impl EntityExport {
+    /// The request path for what an export leaves out.
+    #[must_use]
+    #[inline]
+    pub fn path(id: EntityId) -> String {
+        format!("/api/v1/entities/{id}/export")
     }
 }
 
@@ -406,6 +433,16 @@ mod tests {
             (
                 EntityCheck::path(entity),
                 EntityCheck::ROUTE,
+                entity.to_string(),
+            ),
+            (
+                EntityExport::path(entity),
+                EntityExport::ROUTE,
+                entity.to_string(),
+            ),
+            (
+                entity_pdf_path(entity),
+                ENTITY_PDF_ROUTE,
                 entity.to_string(),
             ),
             (

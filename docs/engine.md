@@ -22,7 +22,9 @@ authority where this document and the implementation disagree.
   `localtt_core::dice`; `dice::parse` and `dice::validate` map its `DiceError` onto
   `EngineError` with identical variants and messages.
 - `authz/` - access predicates, entity/campaign views and feed visibility.
-- `import` - reads the fields of a filled-in sheet into a draft (section 6.1).
+- `import` - reads the fields of a filled-in sheet into a draft (section 6.1), and takes a
+  character that a file carried.
+- `transfer` - what of a character leaves a campaign, and enters one (section 6.3).
 - `level_up` - one more level: the choices, the new sheet and the plan (section 4.7).
 - `creation` - a new character: the choices, its sheet and the plan (section 6.2).
 - `services` - list/get/campaign/roster/sheet/check/level-up/feed reads over a
@@ -589,7 +591,7 @@ files by name.
 
 Naming a file id gives access to that file, so clients cannot (`ENG-78`): `AttachFile`
 is not on the wire and only the upload route builds it, and `CreateEntity` with files
-is `Malformed`.
+is `Malformed`. `ImportCharacter` drops them.
 
 ## 5. Authorization and views
 
@@ -700,7 +702,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 | `AdvanceClock`, `SetClock`, roster commands, `GiveHandout`, `IdentifyItem`, `AddInventoryItem` with a look | `Dm` | `entity: None` |
 | `RemoveInitiative`, `ClearInitiative`, `AdvanceInitiative`, `SetInitiativeTurn` | `Dm` | `entity: None` |
 | `SetInitiative` | `Owner(entity)` | `entity: Some(id)` |
-| `CreateEntity` | `Member` | `entity: None` |
+| `CreateEntity`, `ImportCharacter` | `Member` | `entity: None` |
 | `Roll { entity: None, .. }` | `Member` | `entity: None` |
 | `Roll { entity: Some(id), .. }` | `Read(id)` | `entity: Some(id)` |
 | `TransferItems`, `TransferCoins` | `Write(source)` | `entity: Some(source)` |
@@ -774,6 +776,23 @@ so the same call serves the empty form and the finished one.
 
 `Malformed` is left for a score outside 1 to 30, a reference of another kind, and what
 `level_up` refuses.
+
+### 6.3 A character outside its campaign
+
+`transfer::export_character` gives a player character as it leaves the campaign, and a
+`LeftOut` with the names of what stays behind (`ENG-88`). Access is that of the derived
+sheet: whoever reads all of it.
+
+- It holds what the player knows, also when the DM exports: an unidentified item is the
+  plain item it looks like, under the same entry id.
+- Files, companions, access grants, the parent and every status with a time of the
+  campaign clock stay behind. The other statuses lose a source on another sheet.
+- The character keeps its id. `copy_of` gives it another one and sets `origin` to the old
+  one (`DATA-16`).
+- `import::take_character` cleans a character from a file in the same way, gives it to the
+  person who brings it, and makes a copy when the id is taken.
+- `ImportCharacter` adds it, and cleans once more, since the client sends it. It takes the
+  sheet as it is, while `CreateEntity` fills in the features and saves of the classes.
 
 ## 7. Deferred engine work
 

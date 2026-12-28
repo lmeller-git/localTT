@@ -422,3 +422,32 @@ fn attached_files_are_written_only_when_there_are_some() {
     let read: AnyEntity = serde_json::from_value(json).expect("the note loads");
     assert_eq!(read.files(), note.files);
 }
+
+#[test]
+fn an_origin_is_written_only_for_a_copy() {
+    let origin = EntityId::new();
+    let builder = |text: &str| {
+        let body = NoteBody {
+            text: text.to_owned(),
+        };
+        Entity::builder(
+            EntityKind::Note,
+            EntityId::new(),
+            "Note",
+            PlayerId::new(),
+            body,
+        )
+    };
+    let note = builder("first").build().expect("a note body fits its kind");
+    let json = serde_json::to_value(&note).expect("the note serializes");
+    assert!(json.get("origin").is_none());
+
+    let copy = builder("copy")
+        .origin(origin)
+        .build()
+        .expect("a note body fits its kind");
+    let json = serde_json::to_value(&copy).expect("the copy serializes");
+    let read: AnyEntity = serde_json::from_value(json).expect("the copy loads");
+    let read = read.as_note().expect("a note");
+    assert_eq!((read.origin, read), (Some(origin), &copy));
+}

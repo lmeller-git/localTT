@@ -24,3 +24,4 @@ pub mod services;
 pub mod state;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+pub mod transfer;

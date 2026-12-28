@@ -442,3 +442,61 @@ fn armor_class_and_attacks_stay_as_written() {
         ("Longbow", Some(7), "1d8 + 5")
     );
 }
+
+/// Aria, a fighter without a listed feature.
+fn carried_character(kind: EntityKind) -> StatblockEntity {
+    let mut builder = StatblockBuilder::character();
+    builder.abilities(Abilities::all(12)).hp(12, 7).class_level(
+        RefOrText::Text("Fighter".to_owned()),
+        2,
+        None,
+    );
+    builder
+        .build_entity(kind, EntityId::new(), "Aria", PlayerId::new())
+        .expect("abilities and hp are set")
+}
+
+#[test]
+fn a_carried_character_changes_only_its_owner() {
+    let character = carried_character(EntityKind::Pc);
+    let owner = PlayerId::new();
+    let carried = Carried { newer: true };
+
+    let imported = take_character(character.clone(), carried, owner, None, &TestClasses)
+        .expect("it is a player character");
+
+    let mut expected = character;
+    expected.owner = owner;
+    assert_eq!(imported.sheet, expected);
+    assert_eq!((imported.unread, imported.carried), (vec![], Some(carried)));
+}
+
+#[test]
+fn a_carried_character_whose_id_is_taken_becomes_a_copy() {
+    let character = carried_character(EntityKind::Pc);
+    let carried = Carried { newer: false };
+    let copy = EntityId::new();
+
+    let imported = take_character(
+        character.clone(),
+        carried,
+        PlayerId::new(),
+        Some(copy),
+        &TestClasses,
+    )
+    .expect("it is a player character");
+
+    let sheet = imported.sheet;
+    assert_eq!((sheet.id, sheet.origin), (copy, Some(character.id)));
+    assert_eq!(sheet.body, character.body);
+}
+
+#[test]
+fn only_player_characters_are_taken_from_a_file() {
+    let creature = carried_character(EntityKind::Monster);
+    let carried = Carried { newer: false };
+
+    let refused = take_character(creature, carried, PlayerId::new(), None, &TestClasses);
+
+    assert!(matches!(refused, Err(EngineError::Malformed { .. })));
+}

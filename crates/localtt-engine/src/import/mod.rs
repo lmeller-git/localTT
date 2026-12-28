@@ -67,6 +67,7 @@ use crate::{
     error::EngineError,
     rules::{self, DerivedSheet, RulesContext, SheetCheck, WrittenNumbers},
     services::check_draft,
+    transfer,
 };
 
 /// The highest level of a character.
@@ -90,6 +91,17 @@ pub struct ImportedSheet {
     pub unread: Vec<Unread>,
     /// How the numbers on the sheet compare with the rules.
     pub check: SheetCheck,
+    /// Set when the file carried the character as data, so that nothing had to
+    /// be read from boxes.
+    pub carried: Option<Carried>,
+}
+
+/// About a character that a file carried as data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Carried {
+    /// A newer version wrote the file. What this one does not know is missing
+    /// from the sheet.
+    pub newer: bool,
 }
 
 /// A box that has to be filled by hand.
@@ -129,6 +141,39 @@ pub fn read_sheet(
     reader.read(owner).map(Some)
 }
 
+/// Takes a character that a file carried as data, for `owner`.
+///
+/// `copy` is the id it gets when its own is taken; the copy remembers where it
+/// came from.
+///
+/// # Errors
+///
+/// [`EngineError::Malformed`] for anything but a player character, and
+/// [`EngineError::Content`] when the reference source fails.
+#[inline]
+pub fn take_character(
+    character: StatblockEntity,
+    carried: Carried,
+    owner: PlayerId,
+    copy: Option<EntityId>,
+    reference: &dyn ReferenceSource,
+) -> Result<ImportedSheet, EngineError> {
+    transfer::require_character(&character)?;
+    let now = CampaignTime::from_seconds(0);
+    let mut sheet = transfer::portable(character, now);
+    sheet.owner = owner;
+    if let Some(copy) = copy {
+        sheet = transfer::copy_of(sheet, copy);
+    }
+    let check = check_draft(&sheet, &WrittenNumbers::default(), reference, now)?;
+    Ok(ImportedSheet {
+        sheet,
+        unread: Vec::new(),
+        check,
+        carried: Some(carried),
+    })
+}
+
 /// Works through the form. Every box is taken out when it is read, so what is
 /// left at the end was not understood.
 struct Reader<'a> {
@@ -166,6 +211,7 @@ impl Reader<'_> {
             sheet,
             unread: self.unread,
             check,
+            carried: None,
         })
     }
 

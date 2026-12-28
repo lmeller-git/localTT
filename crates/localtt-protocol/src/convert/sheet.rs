@@ -1,7 +1,7 @@
 //! Conversions between the engine's `sheet` types and their DTOs.
 
 use localtt_engine::{
-    import::{ImportedSheet, Unread},
+    import::{Carried, ImportedSheet, Unread},
     rules::{
         Contribution,
         ContributionOp,
@@ -20,9 +20,11 @@ use localtt_engine::{
         WeaponProficiency,
     },
     services::SheetView,
+    transfer::LeftOut,
 };
 
 use crate::{
+    CarriedDto,
     ContributionDto,
     ContributionOpDto,
     ContributionSourceDto,
@@ -33,6 +35,7 @@ use crate::{
     DerivedValueDto,
     FindingDto,
     ImportedSheetDto,
+    LeftOutDto,
     PactSlotsDto,
     RollHintDto,
     SheetCheckDto,
@@ -330,6 +333,27 @@ impl From<ImportedSheet> for ImportedSheetDto {
             sheet: Box::new(imported.sheet),
             unread: imported.unread.into_iter().map(Into::into).collect(),
             check: imported.check.into(),
+            carried: imported.carried.map(Into::into),
+        }
+    }
+}
+
+impl From<Carried> for CarriedDto {
+    #[inline]
+    fn from(carried: Carried) -> Self {
+        Self {
+            newer: carried.newer,
+        }
+    }
+}
+
+impl From<LeftOut> for LeftOutDto {
+    #[inline]
+    fn from(left_out: LeftOut) -> Self {
+        Self {
+            files: left_out.files,
+            companions: left_out.companions,
+            effects: left_out.effects,
         }
     }
 }

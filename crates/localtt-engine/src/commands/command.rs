@@ -42,6 +42,7 @@ use localtt_core::types::{
     SpellEntryId,
     SpellcastingBlockId,
     StatKey,
+    StatblockEntity,
     StatusDuration,
     StatusId,
     StatusKind,
@@ -122,6 +123,16 @@ pub enum Command {
     CreateEntity {
         /// The draft document; its header fields are validated and stamped.
         entity: Box<AnyEntity>,
+    },
+    /// Adds a player character that comes from a file, for its owner.
+    ///
+    /// The access rules are those of [`Self::CreateEntity`]. The sheet is taken
+    /// as it is: nothing is filled in from its classes, because what is missing
+    /// there was left out on purpose. What only means something in another
+    /// campaign is dropped (see [`crate::transfer`]).
+    ImportCharacter {
+        /// The character; its id must be fresh.
+        character: Box<StatblockEntity>,
     },
     /// Renames a document of any kind, and its row in the initiative order.
     RenameEntity {

@@ -1,8 +1,8 @@
 //! Filling a new character from a PDF.
 
 use leptos::prelude::*;
-use localtt_core::types::{AnyEntity, EntityId};
-use localtt_protocol::{CommandDto, EntityViewBodyDto, FindingDto, endpoint::entity_file_path};
+use localtt_core::types::EntityId;
+use localtt_protocol::{EntityViewBodyDto, FindingDto, endpoint::entity_file_path};
 use web_sys::File;
 
 use super::{
@@ -14,7 +14,7 @@ use super::{
 use crate::{
     check::{finding_text, unchecked_text},
     files::{self, FileKind},
-    import::{ImportNotes, keep_command, keepable, unread_text},
+    import::{ImportNotes, add_command, keep_command, keepable, unread_text},
     markup::FileRef,
 };
 
@@ -55,24 +55,20 @@ fn import(state: RwSignal<AppState>, file: File) {
         let Some(imported) = sender.read_sheet(&file).await? else {
             state.update(|state| {
                 state.fail(format!(
-                    "{} is not the official 2014 sheet, so nothing was read. Create the \
-                     character by hand and add the file to it.",
+                    "{} is not the official 2014 sheet and holds no character data, so nothing \
+                     was read. If localtt made it, another program removed the data: use the \
+                     original file. Otherwise create the character by hand and add the file to \
+                     it.",
                     file.name()
                 ));
             });
             return Ok(());
         };
         let notes = ImportNotes::of(&imported);
-        let mut sheet = *imported.sheet;
-        sheet.ruleset = ruleset;
-        let id = sheet.id;
-        sender
-            .send(&CommandDto::CreateEntity {
-                entity: Box::new(AnyEntity::from(sheet)),
-            })
-            .await?;
+        let id = imported.sheet.id;
+        sender.send(&add_command(imported, ruleset)).await?;
         state.update(|state| {
-            state.imports.insert(id, notes);
+            state.imports.extend(notes.map(|notes| (id, notes)));
             state.popover = None;
             state.open(id);
         });
@@ -94,7 +90,17 @@ pub(super) fn ImportList(state: RwSignal<AppState>, entity_id: EntityId) -> impl
             view! {
                 <section class="note-box import-notes" data-testid="import-notes">
                     <h3>"Filled from the PDF"</h3>
-                    <UnreadBoxes notes=notes.clone() />
+                    {if notes.newer {
+                        view! {
+                            <p data-testid="import-newer">
+                                "A newer version of localtt made this PDF. What this version does \
+                                 not know is missing here."
+                            </p>
+                        }
+                            .into_any()
+                    } else {
+                        view! { <UnreadBoxes notes=notes.clone() /> }.into_any()
+                    }}
                     <Differences state entity_id notes />
                     <div class="actions">
                         <OpenPdf state entity_id />

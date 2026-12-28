@@ -35,6 +35,7 @@ mod content;
 mod env;
 
 pub use env::ServerEnv;
+pub(crate) use env::wall_clock;
 
 pub use crate::{
     config::ConfigError,

@@ -112,6 +112,7 @@ pub use self::{
     outcome::{CommandOutcomeDto, ExecutedDto, FeedPageDto, StreamEventDto},
     roster::{CreateRosterEntryRequest, InviteDto},
     sheet::{
+        CarriedDto,
         ContributionDto,
         ContributionOpDto,
         ContributionSourceDto,
@@ -122,6 +123,7 @@ pub use self::{
         DerivedValueDto,
         FindingDto,
         ImportedSheetDto,
+        LeftOutDto,
         PactSlotsDto,
         RollHintDto,
         SheetCheckDto,

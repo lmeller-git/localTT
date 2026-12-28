@@ -361,8 +361,9 @@ pub struct CountDto {
     pub highest: usize,
 }
 
-/// A character read from a filled-in sheet. It is not in the campaign until it
-/// is sent back in a `CreateEntity` command.
+/// A character read from a PDF. It is not in the campaign until it is sent back:
+/// in an `ImportCharacter` command when the file carried it as data, and in a
+/// `CreateEntity` command when it was read from the boxes of a sheet.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportedSheetDto {
     /// The character, as far as it could be read.
@@ -371,6 +372,29 @@ pub struct ImportedSheetDto {
     pub unread: Vec<UnreadDto>,
     /// How the numbers on the sheet compare with the rules.
     pub check: SheetCheckDto,
+    /// Set when the file carried the character as data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried: Option<CarriedDto>,
+}
+
+/// About a character that a file carried as data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarriedDto {
+    /// A newer version wrote the file, and what this one does not know is
+    /// missing from the sheet.
+    pub newer: bool,
+}
+
+/// What the PDF of a character does not contain, by name. Rolls and handouts
+/// are never in it, so they are not listed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftOutDto {
+    /// The attached files.
+    pub files: Vec<String>,
+    /// The companions, summons and familiars.
+    pub companions: Vec<String>,
+    /// The statuses that end at a time of the campaign clock.
+    pub effects: Vec<String>,
 }
 
 /// A box that has to be filled by hand.

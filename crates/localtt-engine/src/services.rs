@@ -269,7 +269,7 @@ pub fn level_up_draft(
 }
 
 /// A statblock that `viewer` may read in full.
-fn whole_statblock(
+pub(crate) fn whole_statblock(
     state: &dyn WorkingSet,
     id: EntityId,
     viewer: PlayerId,

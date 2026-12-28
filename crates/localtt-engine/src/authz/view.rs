@@ -513,7 +513,7 @@ fn known_content(content: &HandoutContent, dm: bool) -> HandoutContent {
 
 /// The entry as the viewer knows it. A player gets the look of an unidentified
 /// item as if it were a plain item written by hand, with no sign of more.
-fn known(entry: &InventoryEntry, dm: bool) -> InventoryEntry {
+pub(super) fn known(entry: &InventoryEntry, dm: bool) -> InventoryEntry {
     let mut entry = entry.clone();
     if dm {
         return entry;
