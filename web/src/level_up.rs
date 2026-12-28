@@ -581,13 +581,16 @@ pub fn hit_point_text(gain: &HitPointGainDto) -> String {
         "{rolled} ({from}) {} Constitution",
         spaced(gain.constitution)
     );
+    if gain.traits != 0 {
+        text.push_str(&format!(" {} from traits", spaced(gain.traits)));
+    }
     if gain.earlier_levels != 0 {
         text.push_str(&format!(
             " {} for the levels before, because Constitution changed",
             spaced(gain.earlier_levels)
         ));
     }
-    if gain.gained > rolled + gain.constitution + gain.earlier_levels {
+    if gain.gained > rolled + gain.constitution + gain.traits + gain.earlier_levels {
         text.push_str(", but at least 1");
     }
     text
@@ -745,6 +748,7 @@ mod tests {
             die: Some(10),
             first: false,
             constitution: 2,
+            traits: 0,
             earlier_levels: 0,
             average: Some(6),
             rolled: Some(6),
@@ -1113,6 +1117,13 @@ mod tests {
             }),
             "6 (the average of a d10) + 2 Constitution + 3 for the levels before, because \
              Constitution changed"
+        );
+        assert_eq!(
+            text(|gain| {
+                gain.traits = 1;
+                gain.gained = 9;
+            }),
+            "6 (the average of a d10) + 2 Constitution + 1 from traits"
         );
         assert!(
             text(|gain| {

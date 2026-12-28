@@ -305,9 +305,11 @@ fn write(
 }
 
 /// The block with the spells of a class: the one named after it, or the only
-/// one when no other class can have written it.
+/// one when no other class can have written it. The cantrips of a race have
+/// their own.
 fn block_of(body: &StatblockBody, line: &ClassLevel, classes: ClassLookup<'_>) -> Option<usize> {
     let class = rules::class_name(&line.class);
+    let of_class = |block: &&SpellcastingBlock| !rules::is_of_race(block, body);
     let own = body.spellcasting.iter().position(|block| {
         rules::class_name(&block.source)
             .trim()
@@ -323,7 +325,11 @@ fn block_of(body: &StatblockBody, line: &ClassLevel, classes: ClassLookup<'_>) -
             .class(&line.class)
             .is_none_or(|data| data.spellcasting.is_none());
         let others = body.levels.iter().filter(|other| other.id != line.id);
-        body.spellcasting.len() == 1 && (unclear || !others.into_iter().any(casts))
+        let blocks = body.spellcasting.iter().filter(of_class).count();
+        blocks == 1 && (unclear || !others.into_iter().any(casts))
     };
-    own.or_else(|| alone().then_some(0))
+    own.or_else(|| {
+        let first = body.spellcasting.iter().position(|block| of_class(&block));
+        first.filter(|_| alone())
+    })
 }

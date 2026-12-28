@@ -5,9 +5,14 @@
 
 mod command;
 mod content;
+mod creation;
 mod error;
 mod event;
 mod level_up;
 mod outcome;
 mod sheet;
 mod view;
+
+fn all<T, D: From<T>>(items: Vec<T>) -> Vec<D> {
+    items.into_iter().map(D::from).collect()
+}

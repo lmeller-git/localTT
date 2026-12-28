@@ -263,7 +263,7 @@ pub fn check(
     // One class without data leaves every total open.
     if unknown_classes.is_empty() && !lines.is_empty() {
         findings.extend(trackers(entity, written, &sheet));
-        findings.extend(hit_points(entity.body.hp.max, &lines, &sheet));
+        findings.extend(hit_points(entity, &lines, &sheet, ctx));
         findings.extend(saves(entity, &lines));
         findings.extend(skills(entity, &lines, ctx));
         findings.extend(expertise(entity, &lines, ctx));
@@ -359,10 +359,18 @@ pub(crate) fn stat_value(sheet: &DerivedSheet, stat: KnownStat) -> i32 {
     }
 }
 
-fn hit_points(written: i32, lines: &[Line<'_>], sheet: &DerivedSheet) -> Option<Finding> {
+fn hit_points(
+    entity: &StatblockEntity,
+    lines: &[Line<'_>],
+    sheet: &DerivedSheet,
+    ctx: &RulesContext<'_>,
+) -> Option<Finding> {
+    let written = entity.body.hp.max;
     let constitution = stat_value(sheet, KnownStat::AbilityModifier(Ability::Constitution));
     let level: i32 = lines.iter().map(|line| line.level).sum();
-    let bonus = constitution.saturating_mul(level);
+    let bonus = constitution
+        .saturating_mul(level)
+        .saturating_add(choices::hit_points_from_traits(&entity.body, ctx.content));
     let rolled: i32 = lines.iter().map(|line| line.hit_die * line.level).sum();
     // The first level is the full die, and the sheet does not say of which
     // class. A level never takes hit points away.
@@ -508,7 +516,9 @@ fn spells(
     if casters.is_empty() {
         return Vec::new();
     }
+    // What the race brings is on no list of a class.
     let blocks = entity.body.spellcasting.iter();
+    let blocks = blocks.filter(|block| !choices::is_of_race(block, &entity.body));
     let listed: Vec<Listed<'_>> = blocks
         .flat_map(|block| &block.spells)
         .map(|spell| {

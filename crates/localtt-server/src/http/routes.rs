@@ -62,6 +62,7 @@ use crate::{
     identity::{InviteSite, Viewer, create_invite, reissue_invite, revoke_invite},
     protocol::{
         CampaignViewDto,
+        CharacterDraftDto,
         CommandDto,
         CommandOutcomeDto,
         ContentEntryDto,
@@ -76,6 +77,7 @@ use crate::{
         InviteDto,
         LevelUpDto,
         LevelUpPlanDto,
+        NewCharacterDto,
         RosterAdminEntryDto,
         SheetCheckDto,
         SheetViewDto,
@@ -83,6 +85,7 @@ use crate::{
         SpellSummaryDto,
         endpoint::{
             Campaign,
+            CharacterDraft,
             Commands,
             Diagnostics,
             ENTITY_FILE_ROUTE,
@@ -178,6 +181,10 @@ fn api_router(state: ApiState) -> Router {
         .route(EntitySheet::ROUTE, get(entity_sheet).options(preflight))
         .route(EntityCheck::ROUTE, get(entity_check).options(preflight))
         .route(EntityLevelUp::ROUTE, post(level_up_plan).options(preflight))
+        .route(
+            CharacterDraft::ROUTE,
+            post(draft_character).options(preflight),
+        )
         .route(
             IMPORT_SHEET_ROUTE,
             post(import_sheet)
@@ -492,6 +499,20 @@ async fn level_up_plan(
         .await
         .map_err(ErrorResponse::from)?;
     Ok(Json(LevelUpPlanDto::from(plan)))
+}
+
+async fn draft_character(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    payload: Result<Json<NewCharacterDto>, JsonRejection>,
+) -> Result<Json<CharacterDraftDto>, ErrorResponse> {
+    let Json(choices) = payload.map_err(json_rejection)?;
+    let draft = state
+        .app
+        .draft_character(viewer.id, viewer.role == Role::Dm, choices.into())
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(draft.into()))
 }
 
 async fn command(

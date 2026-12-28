@@ -51,6 +51,7 @@ use localtt_engine::{
         SearchQuery,
         SpellSummary,
     },
+    creation::{CharacterDraft, NewCharacter, create},
     executor::{Executed, Executor},
     import::{ImportedSheet, read_sheet},
     level_up::{LevelUp, LevelUpPlan},
@@ -436,6 +437,29 @@ impl AppHandle {
             reply,
         })
         .await
+    }
+
+    /// The sheet of a new character for `owner`, and what is still to choose.
+    /// Nothing is stored, and the actor queue is not entered.
+    ///
+    /// `dm` offers entries that are hidden from players.
+    ///
+    /// # Errors
+    ///
+    /// Propagates the engine refusal of a choice that no first level can offer;
+    /// [`AppError::ContentTask`] when the blocking work cannot join.
+    #[inline]
+    pub async fn draft_character(
+        &self,
+        owner: PlayerId,
+        dm: bool,
+        choices: NewCharacter,
+    ) -> Result<CharacterDraft, AppError> {
+        let content = Arc::clone(&self.inner.content);
+        tokio::task::spawn_blocking(move || create(&choices, owner, dm, content.as_ref()))
+            .await
+            .map_err(|_| AppError::ContentTask)?
+            .map_err(AppError::Engine)
     }
 
     /// Every spell of the reference, without entering the actor queue.

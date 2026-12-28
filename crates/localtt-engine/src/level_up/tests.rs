@@ -18,7 +18,13 @@ use localtt_core::{
 };
 
 use super::*;
-use crate::content::test_classes::{Choosing, TestClasses};
+use crate::content::{
+    ContentData,
+    ContentFault,
+    Provenance,
+    SearchQuery,
+    test_classes::{Choosing, TestClasses},
+};
 
 /// Every score is 14, so every modifier is 2.
 fn character(lines: &[(&str, i32)]) -> StatblockEntity {
@@ -123,6 +129,7 @@ fn a_level_adds_the_average_and_the_features() {
             die: Some(10),
             first: false,
             constitution: 2,
+            traits: 0,
             earlier_levels: 0,
             average: Some(6),
             rolled: Some(6),
@@ -343,7 +350,7 @@ fn impossible_choices_are_refused() {
                 feat: Some(link("test:class/fighter", "Fighter")),
                 ..base.clone()
             },
-            "is not a feat",
+            "is not of the kind feat",
         ),
         (
             LevelUp {
@@ -926,4 +933,106 @@ fn a_spell_that_is_noted_down_is_prepared_and_not_doubled() {
     assert_eq!(spells, [("Bless", true), ("Heroism", true), ("Aid", true)]);
     let offer = plan.spells.expect("a paladin casts");
     assert_eq!(offer.spells, SpellPool { have: 3, total: 3 });
+}
+
+#[test]
+fn the_cantrips_of_a_race_are_not_those_of_the_class() {
+    let mut wizard = character(&[("Wizard", 1)]);
+    wizard.body.identity.race = Some(text("Fairy"));
+    cast(&mut wizard, "Fairy", &[("Light", 0, true)]);
+    let choices = LevelUp {
+        spells: vec![spell("Mending", 0)],
+        ..next(&wizard)
+    };
+
+    let (after, plan) = level_with(&Choosing, &wizard, &choices);
+
+    let offer = plan.spells.expect("a wizard casts");
+    assert_eq!(offer.cantrips, SpellPool { have: 1, total: 3 });
+    let blocks: Vec<(String, usize)> = after
+        .body
+        .spellcasting
+        .iter()
+        .map(|block| (rules::class_name(&block.source), block.spells.len()))
+        .collect();
+    assert_eq!(blocks, [("Fairy".to_owned(), 1), ("Wizard".to_owned(), 1)]);
+}
+
+#[test]
+fn a_box_gets_only_the_names_it_does_not_have() {
+    let names =
+        |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).to_owned()).collect() };
+    let mut tools = "Flute".to_owned();
+    assert_eq!(gain(&mut tools, &names(&["lute", "flute"])), ["lute"]);
+    assert_eq!(tools, "Flute, lute");
+
+    // The singular and the plural are the same thing.
+    let mut weapons = "longsword, light crossbow".to_owned();
+    let class = names(&["longswords", "light crossbows", "hand crossbows"]);
+    assert_eq!(gain(&mut weapons, &class), ["hand crossbows"]);
+
+    let mut all = "All armor, simple weapons".to_owned();
+    let new = gain(
+        &mut all,
+        &names(&["heavy armor", "shields", "martial weapons"]),
+    );
+    assert_eq!(new, ["shields", "martial weapons"]);
+    assert!(!mentions("", ""));
+}
+
+#[test]
+fn a_subclass_brings_its_training_and_hit_points_for_all_its_levels() {
+    /// The fighter with a champion that hill dwarves would envy.
+    struct Tough;
+
+    impl ReferenceSource for Tough {
+        fn get(&self, id: &RefId) -> Result<Option<ContentEntry>, ContentFault> {
+            let mut entry = TestClasses.get(id)?;
+            if let Some(entry) = &mut entry
+                && let ContentData::Subclass(data) = &mut entry.data
+            {
+                data.hit_points = 1;
+                data.training = Training {
+                    skills: vec![Skill::Stealth],
+                    armor: vec!["heavy armor".to_owned()],
+                    languages: vec!["Draconic".to_owned()],
+                    ..Training::default()
+                };
+            }
+            Ok(entry)
+        }
+
+        fn search(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
+            TestClasses.search(query)
+        }
+
+        fn autocomplete(
+            &self,
+            query: &SearchQuery<'_>,
+        ) -> Result<Vec<ContentSummary>, ContentFault> {
+            TestClasses.autocomplete(query)
+        }
+
+        fn sources(&self) -> Vec<Provenance> {
+            Vec::new()
+        }
+    }
+
+    let fighter = character(&[("Fighter", 2)]);
+    let choices = LevelUp {
+        subclass: Some(text("Champion")),
+        ..next(&fighter)
+    };
+    let (after, plan) = level_with(&Tough, &fighter, &choices);
+
+    assert_eq!(plan.proficiencies, ["heavy armor", "Draconic"]);
+    let boxes = &after.body.proficiencies;
+    assert_eq!(boxes.languages, "Draconic");
+    assert!(boxes.skills.contains_key(&Skill::Stealth));
+    // Six and Constitution, and one for each of three levels.
+    assert_eq!((plan.hit_points.traits, plan.hit_points.gained), (3, 11));
+
+    let (_, plan) = level_with(&Tough, &after, &next(&after));
+    assert_eq!((plan.hit_points.traits, plan.hit_points.gained), (1, 9));
+    assert_eq!(plan.proficiencies, [] as [String; 0]);
 }

@@ -105,7 +105,7 @@ pub struct LevelUpPlanDto {
     pub features: Vec<String>,
     /// Features that get better.
     pub improvements: Vec<String>,
-    /// Armor, weapons and tools that a second class adds.
+    /// Armor, weapons, tools and languages that a new class or subclass gives.
     pub proficiencies: Vec<String>,
     /// What multiclassing asks for; empty without a new class.
     pub requirements: Vec<RequirementDto>,
@@ -126,6 +126,9 @@ pub struct HitPointGainDto {
     pub first: bool,
     /// The Constitution modifier that is added to the die.
     pub constitution: i32,
+    /// What the race and the subclass add, such as for a hill dwarf.
+    #[serde(default)]
+    pub traits: i32,
     /// What a higher Constitution adds for the levels before.
     pub earlier_levels: i32,
     /// What the die counts without a roll.

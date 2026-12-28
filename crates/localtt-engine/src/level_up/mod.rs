@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use localtt_core::types::{
+    Abilities,
     Ability,
     CampaignTime,
     ClassLevel,
@@ -18,6 +19,7 @@ use localtt_core::types::{
     FeatureEntryId,
     KnownStat,
     OverrideValue,
+    Proficiencies,
     Profile,
     RefId,
     RefOrText,
@@ -43,7 +45,9 @@ use crate::{
         ContentSummary,
         ReferenceSource,
         SkillChoice,
+        Training,
         materialize_content,
+        singular,
     },
     dice::RollPlan,
     error::EngineError,
@@ -141,8 +145,7 @@ pub struct LevelUpPlan {
     pub features: Vec<String>,
     /// Features that get better.
     pub improvements: Vec<String>,
-    /// Armor, weapons and tools a new class gives a character that had another
-    /// one before.
+    /// Armor, weapons, tools and languages that a new class or subclass gives.
     pub proficiencies: Vec<String>,
     /// What multiclassing asks for; empty without a second class.
     pub requirements: Vec<Requirement>,
@@ -163,6 +166,8 @@ pub struct HitPointGain {
     pub first: bool,
     /// The Constitution modifier that is added to the die.
     pub constitution: i32,
+    /// What the race and the subclass add, such as for a hill dwarf.
+    pub traits: i32,
     /// What a higher Constitution adds for the levels before.
     pub earlier_levels: i32,
     /// What the die counts without a roll: the average, or all of it at the
@@ -350,19 +355,26 @@ pub(crate) fn apply(
     let line = after.body.levels[index].clone();
     let data = classes.class(&line.class);
     let second = before.body.levels.len() < after.body.levels.len() && index > 0;
-    let proficiencies = match data.and_then(|data| data.multiclass.as_ref()) {
-        Some(multiclass) if second => {
-            let proficiencies = &mut after.body.proficiencies;
-            [
-                gain(&mut proficiencies.armor, &multiclass.armor),
-                gain(&mut proficiencies.weapons, &multiclass.weapons),
-                gain(&mut proficiencies.tools, &multiclass.tools),
-            ]
-            .concat()
-        }
+    let first = before.body.levels.is_empty();
+    let boxes = &mut after.body.proficiencies;
+    let mut proficiencies = match data.and_then(|data| data.multiclass.as_ref()) {
+        Some(multiclass) if second => [
+            gain(&mut boxes.armor, &multiclass.armor),
+            gain(&mut boxes.weapons, &multiclass.weapons),
+            gain(&mut boxes.tools, &multiclass.tools),
+        ]
+        .concat(),
         _ => Vec::new(),
     };
-    if before.body.levels.is_empty()
+    if let Some(data) = data.filter(|_| first) {
+        proficiencies.extend(train(boxes, &data.training));
+    }
+    if let Some(subclass) = classes.subclass(&line)
+        && choices.subclass.is_some()
+    {
+        proficiencies.extend(train(boxes, &subclass.training));
+    }
+    if first
         && after.body.proficiencies.saves.is_empty()
         && let Some(data) = data
     {
@@ -397,7 +409,9 @@ pub(crate) fn apply(
             content: &content_after,
         },
     );
-    let hit_points = hit_points(&old, &derived, &line, data, choices.hit_die_roll)?;
+    let traits = rules::hit_points_from_traits(&after.body, &content_after)
+        - rules::hit_points_from_traits(&before.body, &content_before);
+    let hit_points = hit_points(&old, &derived, &line, data, traits, choices.hit_die_roll)?;
     let hp = &mut after.body.hp;
     hp.max = hit_points.maximum;
     // Somebody at 0 is still down after the level.
@@ -479,9 +493,18 @@ pub(crate) fn plan(
     Ok(plan)
 }
 
+/// Takes entries that only the DM may look up out of what a level offers.
+pub(crate) fn hide_from_players(plan: &mut LevelUpPlan, reference: &dyn ReferenceSource) {
+    let open = |known: &ContentSummary| !reference.is_dm_only(&known.id);
+    plan.offers.feats.retain(open);
+    if let Some(offer) = &mut plan.offers.subclass {
+        offer.known.retain(open);
+    }
+}
+
 /// The environment of a preview: nothing it makes is stored.
-struct PreviewEnv<'a> {
-    reference: &'a dyn ReferenceSource,
+pub(crate) struct PreviewEnv<'a> {
+    pub(crate) reference: &'a dyn ReferenceSource,
 }
 
 impl CommandEnv for PreviewEnv<'_> {
@@ -520,7 +543,7 @@ impl<'a> Snapshot<'a> {
     }
 }
 
-fn malformed(reason: impl Into<String>) -> EngineError {
+pub(crate) fn malformed(reason: impl Into<String>) -> EngineError {
     EngineError::Malformed {
         reason: reason.into(),
     }
@@ -547,16 +570,7 @@ fn validate(choices: &LevelUp) -> Result<(), EngineError> {
         ("subclass", choices.subclass.as_ref()),
         ("feat", choices.feat.as_ref()),
     ] {
-        let Some(choice) = choice else { continue };
-        match choice {
-            RefOrText::Ref(link) if link.id.kind() != what => {
-                return Err(malformed(format!("reference {} is not a {what}", link.id)));
-            }
-            RefOrText::Text(name) if name.trim().is_empty() => {
-                return Err(malformed(format!("the {what} needs a name")));
-            }
-            RefOrText::Ref(_) | RefOrText::Text(_) => {}
-        }
+        check_choice(what, choice)?;
     }
     if let LevelIn::Class {
         hit_die: Some(sides),
@@ -569,6 +583,20 @@ fn validate(choices: &LevelUp) -> Result<(), EngineError> {
         )));
     }
     Ok(())
+}
+
+/// Refuses a link to another kind of entry than `what`, and an empty name.
+pub(crate) fn check_choice(what: &str, choice: Option<&RefOrText>) -> Result<(), EngineError> {
+    match choice {
+        Some(RefOrText::Ref(link)) if link.id.kind() != what => Err(malformed(format!(
+            "reference {} is not of the kind {what}",
+            link.id
+        ))),
+        Some(RefOrText::Text(name)) if name.trim().is_empty() => {
+            Err(malformed(format!("the {what} needs a name")))
+        }
+        Some(RefOrText::Ref(_) | RefOrText::Text(_)) | None => Ok(()),
+    }
 }
 
 fn class_choice(class: &LevelIn) -> Option<&RefOrText> {
@@ -622,20 +650,24 @@ fn raise(
     Ok(body.levels.len() - 1)
 }
 
+/// One of the six scores.
+pub(crate) const fn score_mut(abilities: &mut Abilities, ability: Ability) -> &mut i32 {
+    match ability {
+        Ability::Strength => &mut abilities.strength,
+        Ability::Dexterity => &mut abilities.dexterity,
+        Ability::Constitution => &mut abilities.constitution,
+        Ability::Intelligence => &mut abilities.intelligence,
+        Ability::Wisdom => &mut abilities.wisdom,
+        Ability::Charisma => &mut abilities.charisma,
+    }
+}
+
 fn raise_scores(
     body: &mut StatblockBody,
     points: &BTreeMap<Ability, u8>,
 ) -> Result<(), EngineError> {
     for (ability, points) in points.iter().filter(|(_, points)| **points > 0) {
-        let abilities = &mut body.abilities;
-        let score = match ability {
-            Ability::Strength => &mut abilities.strength,
-            Ability::Dexterity => &mut abilities.dexterity,
-            Ability::Constitution => &mut abilities.constitution,
-            Ability::Intelligence => &mut abilities.intelligence,
-            Ability::Wisdom => &mut abilities.wisdom,
-            Ability::Charisma => &mut abilities.charisma,
-        };
+        let score = score_mut(&mut body.abilities, *ability);
         let raised = score.saturating_add(i32::from(*points));
         if raised > MAX_SCORE {
             return Err(malformed(format!(
@@ -647,17 +679,28 @@ fn raise_scores(
     Ok(())
 }
 
+/// Writes proficiencies and languages into their boxes, and says which are new.
+pub(crate) fn train(boxes: &mut Proficiencies, training: &Training) -> Vec<String> {
+    for skill in &training.skills {
+        boxes
+            .skills
+            .entry(*skill)
+            .or_insert(SkillProficiency::Proficient);
+    }
+    [
+        gain(&mut boxes.armor, &training.armor),
+        gain(&mut boxes.weapons, &training.weapons),
+        gain(&mut boxes.tools, &training.tools),
+        gain(&mut boxes.languages, &training.languages),
+    ]
+    .concat()
+}
+
 /// Adds the names a proficiency box does not have yet, and says which.
-fn gain(text: &mut String, names: &[String]) -> Vec<String> {
-    let lower = text.to_lowercase();
-    // "All armor" covers every kind of armor, as "all weapons" does weapons.
-    let covered = |name: &str| {
-        let last = name.rsplit(' ').next().unwrap_or(name);
-        lower.contains(name) || lower.contains(&format!("all {last}"))
-    };
+pub(crate) fn gain(text: &mut String, names: &[String]) -> Vec<String> {
     let new: Vec<String> = names
         .iter()
-        .filter(|name| !covered(&name.to_lowercase()))
+        .filter(|name| !mentions(text, name))
         .cloned()
         .collect();
     for name in &new {
@@ -669,7 +712,33 @@ fn gain(text: &mut String, names: &[String]) -> Vec<String> {
     new
 }
 
-fn feat_entry(feat: &RefOrText, id: Uuid) -> FeatureEntry {
+/// Whether a proficiency box has a name, in the singular or the plural.
+///
+/// "All armor" covers every kind of armor, as "all weapons" does weapons.
+pub(crate) fn mentions(text: &str, name: &str) -> bool {
+    let written = words(text);
+    // Whole words, because a flute is no lute.
+    let has = |asked: &[&str]| {
+        !asked.is_empty()
+            && written
+                .windows(asked.len())
+                .any(|part| part.iter().eq(asked.iter()))
+    };
+    let name = words(name);
+    let name: Vec<&str> = name.iter().map(String::as_str).collect();
+    has(&name) || name.last().is_some_and(|last| has(&["all", last]))
+}
+
+/// The words of a text in small letters and in the singular.
+fn words(text: &str) -> Vec<String> {
+    text.to_lowercase()
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| singular(word).to_owned())
+        .collect()
+}
+
+pub(crate) fn feat_entry(feat: &RefOrText, id: Uuid) -> FeatureEntry {
     let (name, reference) = match feat {
         RefOrText::Ref(link) => (link.name.clone(), Some(link.id.clone())),
         RefOrText::Text(name) => (name.trim().to_owned(), None),
@@ -739,6 +808,7 @@ fn hit_points(
     derived: &DerivedSheet,
     line: &ClassLevel,
     data: Option<&ClassData>,
+    traits: i32,
     roll: Option<u8>,
 ) -> Result<HitPointGain, EngineError> {
     let modifier =
@@ -765,6 +835,7 @@ fn hit_points(
     let rolled = roll.map(i32::from).or(average);
     let gained = rolled
         .map_or(0, |rolled| rolled.saturating_add(constitution).max(1))
+        .saturating_add(traits)
         .saturating_add(earlier_levels)
         .max(0);
     let maximum = old
@@ -778,6 +849,7 @@ fn hit_points(
         die,
         first,
         constitution,
+        traits,
         earlier_levels,
         average,
         rolled,

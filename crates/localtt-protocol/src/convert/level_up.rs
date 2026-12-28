@@ -38,11 +38,8 @@ use crate::{
     SpellPoolDto,
     SubclassOfferDto,
     TrackerChangeDto,
+    convert::all,
 };
-
-fn all<T, D: From<T>>(items: Vec<T>) -> Vec<D> {
-    items.into_iter().map(D::from).collect()
-}
 
 impl From<LevelUpDto> for LevelUp {
     #[inline]
@@ -103,6 +100,7 @@ impl From<HitPointGain> for HitPointGainDto {
             die: gain.die,
             first: gain.first,
             constitution: gain.constitution,
+            traits: gain.traits,
             earlier_levels: gain.earlier_levels,
             average: gain.average,
             rolled: gain.rolled,
@@ -360,6 +358,7 @@ mod tests {
                 die: Some(10),
                 first: false,
                 constitution: 2,
+                traits: 1,
                 earlier_levels: 5,
                 average: Some(6),
                 rolled: Some(9),

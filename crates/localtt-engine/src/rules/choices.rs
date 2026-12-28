@@ -13,13 +13,14 @@ use localtt_core::types::{
     FeatureEntry,
     KnownStat,
     RefId,
+    SpellcastingBlock,
     StatblockBody,
 };
 
 use super::{
     DerivedSheet,
     stat_value,
-    tables::{class_data, highest_spell_level, subclass_data},
+    tables::{class_data, class_name, highest_spell_level, subclass_data},
 };
 use crate::content::{
     ChoiceOption,
@@ -27,6 +28,7 @@ use crate::content::{
     ClassChoiceKind,
     ClassFeatureKind,
     ClassSpellcasting,
+    ContentData,
     ContentEntry,
     count_at,
 };
@@ -174,6 +176,38 @@ pub(crate) fn given(
         .filter(|(_, choice)| choice.kind == kind)
         .map(|(_, choice)| choice.count_at(line.level))
         .sum()
+}
+
+/// The hit points that the race adds at every level, and a subclass at every
+/// level of its class.
+pub(crate) fn hit_points_from_traits(
+    body: &StatblockBody,
+    content: &BTreeMap<RefId, ContentEntry>,
+) -> i32 {
+    let level = body
+        .levels
+        .iter()
+        .fold(0_i32, |sum, line| sum.saturating_add(line.level));
+    // The only races here are the one on the sheet and the one it belongs to.
+    let races = content.values().filter_map(|entry| match &entry.data {
+        ContentData::Race(race) => Some(i32::from(race.hit_points).saturating_mul(level)),
+        _ => None,
+    });
+    let subclasses = body.levels.iter().filter_map(|line| {
+        let (_, data) = subclass_data(line, content)?;
+        Some(i32::from(data.hit_points).saturating_mul(line.level))
+    });
+    races.chain(subclasses).fold(0, i32::saturating_add)
+}
+
+/// Whether a spell block holds the cantrips of the race and not the spells of a
+/// class.
+pub(crate) fn is_of_race(block: &SpellcastingBlock, body: &StatblockBody) -> bool {
+    let race = body.identity.race.as_ref().map(class_name);
+    race.is_some_and(|race| {
+        let source = class_name(&block.source);
+        !race.trim().is_empty() && race.trim().eq_ignore_ascii_case(source.trim())
+    })
 }
 
 /// What the class calls the choice of a subclass, when the line has the level
