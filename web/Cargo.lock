@@ -1243,7 +1243,9 @@ dependencies = [
 name = "localtt-web"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "console_error_panic_hook",
+ "flate2",
  "futures-util",
  "getrandom",
  "gloo-net",

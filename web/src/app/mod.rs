@@ -1,6 +1,6 @@
 //! The Leptos browser shell.
 
-#[cfg(feature = "builder")]
+#[cfg_attr(not(feature = "builder"), path = "not_alone.rs")]
 mod alone;
 mod api;
 mod battle;
@@ -53,7 +53,7 @@ use self::{
     shell::Shell,
     state::{AppState, Session},
 };
-use crate::url;
+use crate::{BUILDER, url};
 
 /// Mounts the browser app.
 pub fn start() {
@@ -69,9 +69,8 @@ fn App() -> impl IntoView {
     });
     let token_input = RwSignal::new(String::new());
 
-    #[cfg(feature = "builder")]
-    alone::open(state);
-    if crate::BUILDER {
+    if BUILDER {
+        alone::open(state);
         return view! { <Frame state token_input /> };
     }
 

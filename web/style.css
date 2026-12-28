@@ -1261,6 +1261,18 @@ small {
   margin-bottom: 0.25rem;
 }
 
+.about {
+  margin: 0.8rem 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.about pre {
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
 .file-link {
   padding: 0;
   border: none;

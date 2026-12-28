@@ -102,6 +102,11 @@ pub(crate) fn with<T>(task: impl FnOnce(&mut Builder) -> T) -> T {
     with_page(|page| task(&mut page.builder))
 }
 
+/// Whether the browser keeps the characters when the page is closed.
+pub(crate) fn keeps() -> bool {
+    with_page(|page| page.keeps)
+}
+
 /// Reads the characters again, after another tab changed them.
 pub(crate) fn reopen() {
     with_page(|page| {

@@ -143,6 +143,14 @@ pub(crate) async fn create_character(
     character: &Character<'_>,
 ) -> anyhow::Result<()> {
     open_character_by_hand(browser).await?;
+    fill_in_character(browser, character).await
+}
+
+/// Fills in the open form for a character by hand and waits for the sheet.
+pub(crate) async fn fill_in_character(
+    browser: &Browser,
+    character: &Character<'_>,
+) -> anyhow::Result<()> {
     browser
         .fill("[data-testid='character-name']", character.name)
         .await?;

@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
+    alone,
     api::{load_diagnostics, save_campaign},
     battle::{BattlePanel, is_typing},
     debug::DebugPanel,
@@ -23,7 +24,7 @@ use super::{
     table::FeedPanel,
     theme::Theme,
 };
-use crate::{format, url::Screen};
+use crate::{BUILDER, format, url::Screen};
 
 #[component]
 pub(super) fn Shell(
@@ -115,7 +116,7 @@ pub(super) fn Shell(
         >
             <div>
                 <h1 data-testid="campaign-name">{campaign_name}</h1>
-                <Clock state dm />
+                {(!BUILDER).then(|| view! { <Clock state dm /> })}
             </div>
             <nav class="screens" aria-label="Screens">
                 <ScreenTabs state />
@@ -127,6 +128,19 @@ pub(super) fn Shell(
                 >
                     "Roll"
                 </button>
+                {BUILDER
+                    .then(|| {
+                        view! {
+                            <button
+                                type="button"
+                                class="tab"
+                                data-testid="new-character-button"
+                                on:click=move |_| open_character_form(state)
+                            >
+                                "New"
+                            </button>
+                        }
+                    })}
             </nav>
             <div class="actions">
                 {move || {
@@ -156,15 +170,23 @@ pub(super) fn Shell(
                         "Menu"
                     </summary>
                     <div class="menu-items" on:click=move |_| menu_open.set(false)>
-                        <button
-                            type="button"
-                            data-testid="menu-new-button"
-                            on:click=move |_| {
-                                state.update(|state| state.popover = Some(Popover::New(NewForm::Pick)));
-                            }
-                        >
-                            "New..."
-                        </button>
+                        {(!BUILDER)
+                            .then(|| {
+                                view! {
+                                    <button
+                                        type="button"
+                                        data-testid="menu-new-button"
+                                        on:click=move |_| {
+                                            state
+                                                .update(|state| {
+                                                    state.popover = Some(Popover::New(NewForm::Pick));
+                                                });
+                                        }
+                                    >
+                                        "New..."
+                                    </button>
+                                }
+                            })}
                         {move || {
                             dm.get()
                                 .then(|| {
@@ -196,18 +218,36 @@ pub(super) fn Shell(
                                     }
                                 })
                         }}
-                        <button type="button" data-testid="refresh-button" on:click=move |_| refresh.run(())>
-                            "Refresh"
-                        </button>
+                        {(!BUILDER)
+                            .then(|| {
+                                view! {
+                                    <button
+                                        type="button"
+                                        data-testid="refresh-button"
+                                        on:click=move |_| refresh.run(())
+                                    >
+                                        "Refresh"
+                                    </button>
+                                }
+                            })}
                         <button type="button" data-testid="detail-button" on:click=toggle_detail>
                             {move || detail.get().other().label()}
                         </button>
                         <button type="button" data-testid="theme-button" on:click=toggle_theme>
                             {move || theme.get().label()}
                         </button>
-                        <button type="button" data-testid="sign-out-button" on:click=move |_| logout.run(())>
-                            "Sign out"
-                        </button>
+                        {(!BUILDER)
+                            .then(|| {
+                                view! {
+                                    <button
+                                        type="button"
+                                        data-testid="sign-out-button"
+                                        on:click=move |_| logout.run(())
+                                    >
+                                        "Sign out"
+                                    </button>
+                                }
+                            })}
                     </div>
                 </details>
             </div>
@@ -252,6 +292,7 @@ pub(super) fn Shell(
                 }
             }}
         </div>
+        {alone::about(state)}
         <Popovers state />
         <RollSlip state />
     }
@@ -328,28 +369,34 @@ fn Overview(state: RwSignal<AppState>) -> impl IntoView {
     }
 }
 
+fn open_character_form(state: RwSignal<AppState>) {
+    state.update(|state| state.popover = Some(Popover::New(NewForm::Character)));
+}
+
 /// A player's home: their sheet.
 #[component]
 fn PlayerSheet(state: RwSignal<AppState>) -> impl IntoView {
     let sheet = Memo::new(move |_| state.with(AppState::sheet_id));
     let open = Memo::new(move |_| sheet.get().is_some());
     view! {
+        {alone::notices(state)}
         <SheetTabs state />
         <section class="panel detail" data-testid="detail-panel">
             <EntityDetail state id=sheet />
             <Show when=move || !open.get()>
                 <div class="empty" data-testid="detail-empty">
-                    <p>"You have no character yet. The DM can give you one, or you make your own."</p>
+                    <p>
+                        {if BUILDER {
+                            "There is no character here yet. Make one, or open one from a PDF."
+                        } else {
+                            "You have no character yet. The DM can give you one, or you make your own."
+                        }}
+                    </p>
                     <button
                         type="button"
                         class="primary"
                         data-testid="first-character"
-                        on:click=move |_| {
-                            state
-                                .update(|state| {
-                                    state.popover = Some(Popover::New(NewForm::Character));
-                                });
-                        }
+                        on:click=move |_| open_character_form(state)
                     >
                         "New character"
                     </button>

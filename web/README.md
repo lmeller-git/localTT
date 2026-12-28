@@ -7,6 +7,9 @@ With the feature `builder` it is the character builder, which needs no server: t
 also contains `localtt-engine` and `localtt-adapter`, and `src/builder/` answers the
 requests inside the page (`ARCH-50`).
 
+`just builder-build` builds it as one HTML file in `web/dist-page`, packed by
+`examples/single_file.rs` (`ARCH-51`).
+
 ## Prerequisites
 
 ```sh

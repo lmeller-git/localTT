@@ -12,6 +12,7 @@ use super::{
     text::open_file,
 };
 use crate::{
+    BUILDER,
     check::{finding_text, unchecked_text},
     files::{self, FileKind},
     import::{ImportNotes, add_command, keep_command, keepable, unread_text},
@@ -58,9 +59,13 @@ fn import(state: RwSignal<AppState>, file: File) {
                 state.fail(format!(
                     "{} is not the official 2014 sheet and holds no character data, so nothing \
                      was read. If localtt made it, another program removed the data: use the \
-                     original file. Otherwise create the character by hand and add the file to \
-                     it.",
-                    file.name()
+                     original file. Otherwise create the character by hand{}.",
+                    file.name(),
+                    if BUILDER {
+                        ""
+                    } else {
+                        " and add the file to it"
+                    }
                 ));
             });
             return Ok(());
@@ -73,6 +78,10 @@ fn import(state: RwSignal<AppState>, file: File) {
             state.popover = None;
             state.open(id);
         });
+        if BUILDER {
+            // Nothing here keeps files.
+            return Ok(());
+        }
         sender.upload(id, &file).await
     });
 }

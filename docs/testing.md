@@ -1,6 +1,6 @@
 # Browser testing
 
-The browser client has five test layers:
+The browser client has these test layers:
 
 | Layer | Command | What it covers |
 |---|---|---|
@@ -8,6 +8,7 @@ The browser client has five test layers:
 | WASM smoke | `just web-test` | Mounts the login shell in headless Firefox; covers the auth-stale classifier and credential-state reset. |
 | WASM builder | `just web-test` | The client with the feature `builder`: makes a character without a server, and runs the rules and the PDF code (`web/tests/rules.rs`) in headless Firefox. |
 | Browser E2E | `just e2e` | Real HTTP and WebSocket server, built Trunk assets, and a headless Firefox session through geckodriver. |
+| Builder E2E | `just e2e` | The character builder as one HTML file, opened from disk: keeps, saves, copies and opens characters without a server, and fits a phone. |
 | UI snapshots | `just ui-shot` | A representative browser journey captured at desktop and narrow viewports with a semantic report. |
 
 `just test` runs the native and WASM layers. Browser tests are ignored by
@@ -25,7 +26,8 @@ endpoint tests.
 - Trunk and the `wasm32-unknown-unknown` target, as described in
   [`web/README.md`](../web/README.md).
 
-`just e2e` and `just ui-shot` rebuild `web/dist` before running.
+`just e2e` and `just ui-shot` rebuild `web/dist` before running; `just e2e` also rebuilds the
+character builder in `web/dist-page`.
 
 ## Harness
 

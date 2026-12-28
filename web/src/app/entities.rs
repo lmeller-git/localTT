@@ -5,6 +5,7 @@ use localtt_core::types::{EntityId, EntityKind, HandoutContent, InventoryItem, P
 use localtt_protocol::{CommandDto, EntityViewBodyDto};
 
 use super::{
+    alone,
     api::{execute_command, select_entity},
     edit::{DeleteButton, EditForm, PageDrafts},
     export::{LeftOutList, SavePdf},
@@ -17,7 +18,7 @@ use super::{
     state::{AppState, is_paper},
     text::{entity_text, typed_text},
 };
-use crate::format;
+use crate::{BUILDER, format};
 
 /// A player's sheets side by side, when there is more than one to pick from.
 #[component]
@@ -121,6 +122,9 @@ fn EntityPage(
     let subtitle = move || {
         entity.with(|entity| {
             let entity = entity.as_ref()?;
+            if BUILDER {
+                return Some(format::kind_label(entity.kind).to_owned());
+            }
             let owner = state.with(|state| {
                 state.campaign.as_ref().map_or_else(
                     || entity.owner.to_string(),
@@ -244,6 +248,7 @@ fn EntityPage(
                     <p class="muted">{subtitle}</p>
                 </div>
                 <div class="badges">
+                    {alone::unsaved(state, entity_id)}
                     {(!writable).then(|| view! { <span class="badge">"read-only"</span> })}
                     {move || {
                         let hidden = hidden.get();
@@ -278,12 +283,15 @@ fn EntityPage(
                 </Show>
                 <Show when=move || savable.get() && !editing.get()>
                     <SavePdf state entity_id left_out />
+                    {alone::duplicate(state, entity_id)}
                 </Show>
                 {move || {
                     manages.get().then(|| view! { <DeleteButton state entity_id /> })
                 }}
             </div>
-            {move || manages.get().then(|| view! { <SharePanel state entity_id /> })}
+            {move || {
+                (manages.get() && !BUILDER).then(|| view! { <SharePanel state entity_id /> })
+            }}
             <LeftOutList left_out />
             <ImportList state entity_id />
             <Show when=move || levelling.get() && !editing.get()>
@@ -291,7 +299,7 @@ fn EntityPage(
             </Show>
             {move || editing.get().then(|| view! { <EditForm state entity_id editing /> })}
             <div hidden=move || editing.get()>{content}</div>
-            {(body != DetailBody::Hidden)
+            {(body != DetailBody::Hidden && !BUILDER)
                 .then(|| view! { <FileSection state entity_id writable entity editing /> })}
         </article>
     }

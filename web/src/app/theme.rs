@@ -2,6 +2,8 @@
 
 use web_sys::window;
 
+use crate::BUILDER;
+
 const THEME_KEY: &str = "localtt.theme";
 
 /// How the page is lit.
@@ -21,6 +23,8 @@ impl Theme {
     pub(super) const fn next(self) -> Self {
         match self {
             Self::Daylight => Self::Candlelight,
+            // The builder has no clock.
+            Self::Candlelight if BUILDER => Self::Daylight,
             Self::Candlelight => Self::GameTime,
             Self::GameTime => Self::Daylight,
         }

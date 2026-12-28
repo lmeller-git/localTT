@@ -283,7 +283,8 @@ pub(super) fn ScreenTabs(state: RwSignal<AppState>) -> impl IntoView {
     view! {
         {tab(Screen::Home, "screen-home")}
         {tab(Screen::Reference, "screen-reference")}
-        {tab(Screen::Papers, "screen-papers")}
-        {tab(Screen::Log, "screen-log")}
+        // Alone there is nobody to write to, and nothing keeps a log.
+        {(!BUILDER)
+            .then(|| (tab(Screen::Papers, "screen-papers"), tab(Screen::Log, "screen-log")))}
     }
 }
