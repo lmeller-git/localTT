@@ -12,7 +12,12 @@ pub(super) struct ArmorBase {
     pub(super) contributions: Vec<Contribution>,
     /// The armor warnings.
     pub(super) warnings: Vec<Warning>,
+    /// What the worn body armor takes from the walking speed.
+    pub(super) slowed: Option<Contribution>,
 }
+
+/// The feet that armor costs somebody who is not strong enough for it.
+const TOO_HEAVY: i32 = 10;
 
 /// Derives the AC base from the entity's equipped body armor and shields
 /// (see `docs/engine.md` section 3).
@@ -31,6 +36,7 @@ pub(super) fn ac_base(
 ) -> ArmorBase {
     let mut contributions = Vec::new();
     let mut warnings = Vec::new();
+    let mut slowed = None;
 
     let armors = candidates(items, |item| match &item.properties {
         Some(ItemProperties::Armor(armor)) => Some(*armor),
@@ -64,6 +70,12 @@ pub(super) fn ac_base(
                     ),
                     entity: Some(entity),
                     element: Some(ElementRef::Item(source.entry.id)),
+                });
+                slowed = Some(Contribution {
+                    source: ContributionSource::Item(source.entry.id),
+                    label: format!("{} (too heavy)", source.entry.known_name()),
+                    op: ContributionOp::Add,
+                    value: Some(-TOO_HEAVY),
                 });
             }
             contributions.push(Contribution {
@@ -104,6 +116,7 @@ pub(super) fn ac_base(
     ArmorBase {
         contributions,
         warnings,
+        slowed,
     }
 }
 
@@ -157,6 +170,7 @@ mod tests {
             OverrideValue,
             PlayerId,
             RefId,
+            RefOrText,
             ShieldProperties,
             StatblockEntity,
         },
@@ -649,5 +663,62 @@ mod tests {
         assert_eq!(codes(&without), [WarningCode::NotAttuned]);
         assert_eq!(without.warnings[0].element, Some(ElementRef::Item(id)));
         assert!(attuned.warnings.is_empty() && carried.warnings.is_empty());
+    }
+
+    fn number(sheet: &DerivedSheet, key: &str) -> Option<i32> {
+        sheet.values[&stat(key).expect("a literal stat")].computed
+    }
+
+    #[test]
+    fn armor_that_is_too_heavy_slows_everybody_but_dwarves() {
+        let mut entity = hero();
+        entity.body.speed.walk_ft = 30;
+        let plate = ArmorProperties {
+            strength_requirement: Some(15),
+            ..armor(18, Some(0))
+        };
+        entity.body.inventory = vec![worn("Plate", ItemProperties::Armor(plate))];
+        let speed =
+            |entity: &StatblockEntity| number(&derive_ac(entity, &BTreeMap::new()), "speed");
+
+        assert_eq!(speed(&entity), Some(20));
+        entity.body.identity.race = Some(RefOrText::Text("Hill Dwarf".to_owned()));
+        assert_eq!(speed(&entity), Some(30));
+        entity.body.identity.race = None;
+        entity.body.abilities.strength = 15;
+        assert_eq!(speed(&entity), Some(30));
+    }
+
+    #[test]
+    fn a_passive_score_follows_the_advantage_on_its_skill() {
+        let mut entity = hero();
+        let mail = ArmorProperties {
+            stealth_disadvantage: true,
+            ..armor(16, Some(0))
+        };
+        entity.body.inventory = vec![worn("Chain Mail", ItemProperties::Armor(mail))];
+
+        let noisy = derive_ac(&entity, &BTreeMap::new());
+        let InventoryItem::Inline(item) = &mut entity.body.inventory[0].item else {
+            panic!("the armor is inline");
+        };
+        for skill in ["skill.stealth", "skill.perception"] {
+            item.modifiers.push(Modifier {
+                target: stat(skill).expect("a literal stat"),
+                op: ModifierOp::Advantage,
+                when: None,
+                note: None,
+            });
+        }
+        let helped = derive_ac(&entity, &BTreeMap::new());
+
+        let passive = |sheet| {
+            (
+                number(sheet, "passive.stealth"),
+                number(sheet, "passive.perception"),
+            )
+        };
+        assert_eq!(passive(&noisy), (Some(7), Some(10)), "12 without the armor");
+        assert_eq!(passive(&helped), (Some(12), Some(15)), "both cancel out");
     }
 }

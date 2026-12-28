@@ -210,6 +210,12 @@ pub(crate) fn is_of_race(block: &SpellcastingBlock, body: &StatblockBody) -> boo
     })
 }
 
+/// Whether heavy armor does not slow the creature down.
+pub(super) fn is_dwarf(body: &StatblockBody) -> bool {
+    let race = body.identity.race.as_ref().map(class_name);
+    race.is_some_and(|race| race.to_lowercase().contains("dwarf"))
+}
+
 /// What the class calls the choice of a subclass, when the line has the level
 /// for it and none is chosen.
 pub(crate) fn open_subclass<'a>(

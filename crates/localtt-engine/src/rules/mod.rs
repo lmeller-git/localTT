@@ -187,6 +187,7 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
 
     // Skills.
     let mut skill_totals = BTreeMap::new();
+    let mut skill_hints = BTreeMap::new();
     for skill in SKILLS {
         let ability = tables::skill_ability(skill);
         let modifier = formula::ability_modifier(scores[&ability]);
@@ -203,16 +204,27 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
         }
         let key = StatKey::Known(KnownStat::Skill(skill));
         let staged = stage_key(&key, base, &collected.pendings, &resolved);
+        skill_hints.insert(skill, staged.hint);
         skill_totals.insert(skill, staged.computed.expect("a skill has a base `Set`"));
         values.insert(key, staged.into_value());
     }
 
-    // Passive scores: 10 plus the computed skill.
+    // Passive scores: 10 plus the computed skill, and 5 more or less with
+    // advantage or disadvantage on it.
     for skill in SKILLS {
-        let base = vec![
+        let mut base = vec![
             base_contribution(ContributionOp::Set, 10),
             base_contribution(ContributionOp::Add, skill_totals[&skill]),
         ];
+        let from_hint = match skill_hints[&skill] {
+            Some(RollHint::Advantage) => Some(("Advantage", 5)),
+            Some(RollHint::Disadvantage) => Some(("Disadvantage", -5)),
+            Some(RollHint::Normal) | None => None,
+        };
+        base.extend(from_hint.map(|(label, value)| Contribution {
+            label: label.to_owned(),
+            ..base_contribution(ContributionOp::Add, value)
+        }));
         let key = StatKey::Known(KnownStat::PassiveScore(skill));
         let staged = stage_key(&key, base, &collected.pendings, &resolved);
         values.insert(key, staged.into_value());
@@ -235,10 +247,11 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
 
     // Speed.
     let key = StatKey::Known(KnownStat::Speed);
-    let base = vec![base_contribution(
+    let mut base = vec![base_contribution(
         ContributionOp::Set,
         entity.body.speed.walk_ft,
     )];
+    base.extend(armor.slowed.filter(|_| !choices::is_dwarf(&entity.body)));
     let staged = stage_key(&key, base, &collected.pendings, &resolved);
     values.insert(key, staged.into_value());
 
