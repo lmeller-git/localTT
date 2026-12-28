@@ -13,13 +13,16 @@ use localtt_core::{
         Abilities,
         ArmorProperties,
         CampaignTime,
+        ContentRef,
         DamageType,
         DiceExpr,
         EntityId,
         EntityKind,
         InlineItem,
+        InventoryItem,
         ItemKind,
         ItemProperties,
+        ItemState,
         Namespace,
         PlayerId,
         RefId,
@@ -45,6 +48,7 @@ use localtt_engine::{
         item_named,
     },
     dice,
+    error::WarningCode,
     rules::{PactSlots, RulesContext, derive},
 };
 
@@ -151,6 +155,68 @@ fn the_shipped_armor_and_shield_carry_ac_properties() {
         item(&source, "srd2014:item/shield").properties,
         Some(ItemProperties::Shield(ShieldProperties { ac_bonus: 2 }))
     );
+}
+
+/// The proficiency that covers an armor is the group the equipment table puts it in.
+#[test]
+fn every_shipped_armor_is_covered_by_its_own_proficiency() {
+    let source = shipped();
+    let kinds = ["light armor", "medium armor", "heavy armor", "shield"];
+    let armors = [
+        "breastplate",
+        "chain-mail",
+        "chain-shirt",
+        "half-plate",
+        "hide",
+        "leather",
+        "padded",
+        "plate-mail",
+        "ring-mail",
+        "scale-mail",
+        "shield",
+        "splint",
+        "studded-leather",
+    ];
+    for name in armors {
+        let id = RefId::parse(&format!("srd2014:item/{name}")).expect("a literal reference");
+        let entry = source.get(&id).expect("the source answers");
+        let entry = entry.expect("the armor is shipped");
+        let group = entry.item.group.as_str();
+        assert!(kinds.contains(&group), "{name} is {group}");
+        for written in kinds {
+            let mut builder = StatblockBuilder::character();
+            builder.abilities(Abilities::all(16)).hp(10, 10);
+            let worn = InventoryItem::Ref(ContentRef {
+                id: entry.id.clone(),
+                name: entry.name.clone(),
+            });
+            builder.item(worn, 1, ItemState::Equipped, false);
+            let mut wearer = builder
+                .build_entity(EntityKind::Pc, EntityId::new(), "Ada", PlayerId::new())
+                .expect("a valid character");
+            wearer.body.proficiencies.armor = written.to_owned();
+            let content = BTreeMap::from([(entry.id.clone(), entry.clone())]);
+            let now = CampaignTime::from_seconds(0);
+
+            let sheet = derive(
+                &wearer,
+                &RulesContext {
+                    now,
+                    content: &content,
+                },
+            );
+
+            let missing = sheet.warnings.iter();
+            let missing = missing
+                .filter(|warning| warning.code == WarningCode::ArmorProficiency)
+                .count();
+            assert_eq!(
+                missing,
+                usize::from(written != group),
+                "{name} with {written}"
+            );
+        }
+    }
 }
 
 /// The regular slots one class table row prints: `1st` to `9th` columns, with

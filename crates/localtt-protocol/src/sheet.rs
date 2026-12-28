@@ -203,6 +203,10 @@ pub struct DerivedAttackDto {
     /// Whether the attack counts the proficiency bonus.
     #[serde(default)]
     pub proficiency: WeaponProficiencyDto,
+    /// Whether the attack, or its versatile damage, takes the hand that an
+    /// equipped shield is in.
+    #[serde(default)]
+    pub shield_in_the_way: bool,
     /// Net advantage or disadvantage from attack contributions.
     pub hint: RollHintDto,
     /// The attack-bonus contributions in application order.

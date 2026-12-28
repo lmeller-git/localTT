@@ -208,6 +208,7 @@ impl From<DerivedAttack> for DerivedAttackDto {
             damage_type: attack.damage_type,
             range_ft: attack.range_ft,
             proficiency: attack.proficiency.into(),
+            shield_in_the_way: attack.shield_in_the_way,
             hint: attack.hint.into(),
             breakdown: attack.breakdown.into_iter().map(Into::into).collect(),
         }

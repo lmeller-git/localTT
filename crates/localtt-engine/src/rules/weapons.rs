@@ -25,6 +25,7 @@ use super::{
     RollHint,
     collect,
     formula,
+    hands,
     stage_key,
     weapon_proficiency::{self, WeaponProficiency},
 };
@@ -65,6 +66,9 @@ pub struct DerivedAttack {
     pub range_ft: Option<(i32, i32)>,
     /// Whether the attack counts the proficiency bonus.
     pub proficiency: WeaponProficiency,
+    /// Whether the attack, or its versatile damage, takes the hand that an
+    /// equipped shield is in.
+    pub shield_in_the_way: bool,
     /// Net advantage or disadvantage from attack contributions.
     pub hint: RollHint,
     /// The attack-bonus contributions in application order.
@@ -88,6 +92,7 @@ pub(super) fn derive(
     trained: &Trained<'_>,
     resolved: &[Option<Contribution>],
 ) -> Vec<DerivedAttack> {
+    let shield = hands::shield(items).is_some();
     let mut attacks = Vec::new();
     for source in items {
         if !source.is_worn() {
@@ -144,6 +149,9 @@ pub(super) fn derive(
             damage_type: weapon.damage_type,
             range_ft: weapon.range_ft,
             proficiency,
+            shield_in_the_way: shield
+                && (weapon.tags.contains(&WeaponTag::TwoHanded)
+                    || weapon.versatile_damage.is_some()),
             hint: staged.hint.unwrap_or(RollHint::Normal),
             breakdown: staged.breakdown,
         });
@@ -248,6 +256,7 @@ mod tests {
             PlayerId,
             RefId,
             RefOrText,
+            ShieldProperties,
             StatblockEntity,
             WeaponCategory,
             WeaponProperties,
@@ -1009,5 +1018,46 @@ mod tests {
 
         assert_eq!((before.attack_bonus, before.damage_bonus), (2, 0));
         assert_eq!((after.attack_bonus, after.damage_bonus), (5, 3));
+    }
+
+    #[test]
+    fn a_shield_takes_the_second_hand_of_a_weapon() {
+        let dice = |sides| {
+            Some(DiceExpr::Roll {
+                count: 1,
+                sides,
+                keep: None,
+            })
+        };
+        let arms = [
+            (
+                "Greatsword",
+                weapon(dice(12), None, None, None, vec![WeaponTag::TwoHanded]),
+            ),
+            (
+                "Longsword",
+                weapon(dice(8), None, None, dice(10), vec![WeaponTag::Versatile]),
+            ),
+            ("Mace", weapon(dice(6), None, None, None, Vec::new())),
+        ];
+        let mut builder = character(abilities(10, 10), 1);
+        for (name, properties) in arms {
+            let item = inline(name, ItemKind::Weapon, Some(properties));
+            builder.item(item, 1, ItemState::Equipped, false);
+        }
+        let shield = ItemProperties::Shield(ShieldProperties { ac_bonus: 2 });
+        let shield = inline("Shield", ItemKind::Shield, Some(shield));
+        builder.item(shield, 1, ItemState::Equipped, false);
+        let mut entity = hero(builder);
+        let blocked = |entity: &StatblockEntity| {
+            let attacks = derive_sheet(entity).attacks.into_iter();
+            attacks
+                .map(|attack| attack.shield_in_the_way)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(blocked(&entity), [true, true, false]);
+        entity.body.inventory[3].state = ItemState::Carried;
+        assert_eq!(blocked(&entity), [false, false, false]);
     }
 }

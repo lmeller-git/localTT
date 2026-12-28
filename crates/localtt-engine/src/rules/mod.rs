@@ -12,6 +12,7 @@ mod choices;
 mod class_features;
 mod collect;
 mod formula;
+mod hands;
 mod tables;
 mod weapon_proficiency;
 mod weapons;
@@ -461,16 +462,24 @@ pub fn roll_parts_with_bonus(
     })
 }
 
-/// The names of the worn armor and shields that the sheet's proficiencies leave
-/// out.
-pub(crate) fn untrained_armor(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> Vec<String> {
-    let collected = collect::collect(entity, ctx);
-    collected
-        .items
+/// What a creature wears and holds that can keep it from casting.
+pub(crate) struct Burden {
+    /// The worn armor and shields that the sheet's proficiencies leave out.
+    pub(crate) untrained: Vec<String>,
+    /// What likely fills both hands; empty when one is free.
+    pub(crate) hands: Vec<String>,
+}
+
+/// Looks through what a creature has equipped.
+pub(crate) fn burden(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> Burden {
+    let items = collect::collect(entity, ctx).items;
+    let untrained = items
         .iter()
         .filter(|source| source.is_untrained_armor(&entity.body.proficiencies))
         .map(|source| source.entry.known_name().to_owned())
-        .collect()
+        .collect();
+    let hands = hands::full(&items).into_iter().map(str::to_owned).collect();
+    Burden { untrained, hands }
 }
 
 /// The static sheet of one entity at one instant.

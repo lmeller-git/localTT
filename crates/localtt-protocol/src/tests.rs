@@ -2601,6 +2601,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
         damage_type: Some(DamageType::Slashing),
         range_ft: Some((20, 60)),
         proficiency: WeaponProficiency::Proficient,
+        shield_in_the_way: false,
         hint: RollHint::Advantage,
         breakdown: vec![
             Contribution {
@@ -2634,6 +2635,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
             "damage_type": "slashing",
             "range_ft": [20, 60],
             "proficiency": "proficient",
+            "shield_in_the_way": false,
             "hint": "advantage",
             "breakdown": [
                 {
@@ -2672,6 +2674,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
         damage_type: None,
         range_ft: None,
         proficiency: WeaponProficiency::Missing,
+        shield_in_the_way: false,
         hint: RollHint::Normal,
         breakdown: Vec::new(),
     };
@@ -2714,6 +2717,7 @@ fn sheet_golden_json_includes_derived_attacks_and_defaults_when_absent() {
             damage_type: Some(DamageType::Piercing),
             range_ft: Some((20, 60)),
             proficiency: WeaponProficiency::Assumed,
+            shield_in_the_way: false,
             hint: RollHint::Normal,
             breakdown: Vec::new(),
         }],

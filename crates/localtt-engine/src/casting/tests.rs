@@ -10,18 +10,24 @@ use localtt_core::{
         ContentRef,
         EntityId,
         EntityKind,
+        FeatureCategory,
+        FeatureEntry,
+        FeatureEntryId,
         InlineItem,
+        InventoryItem,
         ItemKind,
         ItemLook,
         ItemProperties,
         Namespace,
         PlayerId,
         RefOrText,
+        ShieldProperties,
         SpellcastingBlock,
         SpellcastingBlockId,
         Status,
         StatusDuration,
         StatusId,
+        WeaponProperties,
     },
 };
 
@@ -296,15 +302,15 @@ fn a_spell_that_is_not_on_the_sheet_is_not_found() {
 fn a_pouch_or_focus_stands_in_for_a_cheap_material() {
     for (name, text) in [
         ("Component Pouch", ""),
-        ("Druidic focus of oak", ""),
         ("Crystal", "Can be used as an Arcane Focus."),
-        ("Lute", "a musical instrument as a spellcasting focus"),
     ] {
         let focus = item(name, text);
         let id = focus.id;
         assert_eq!(focus_in(vec![item("Rope", ""), focus]), Some(id), "{name}");
     }
     assert_eq!(focus_in(vec![item("Rope", "")]), None);
+    let lute = item("Lute", "a musical instrument as a spellcasting focus");
+    assert_eq!(focus_in(vec![lute]), None, "a wizard has no use for it");
     let pouch = item("Pouch", "For spell components, see the component pouch.");
     assert_eq!(focus_in(vec![pouch]), None);
 }
@@ -428,20 +434,45 @@ fn the_plan_names_the_concentration_that_ends() {
     assert!(unknown.ends.is_empty());
 }
 
+fn worn(name: &str, properties: ItemProperties) -> InventoryEntry {
+    let mut entry = item(name, "");
+    entry.state = ItemState::Equipped;
+    if let InventoryItem::Inline(inline) = &mut entry.item {
+        inline.properties = Some(properties);
+    }
+    entry
+}
+
+/// A shield and a mace, both equipped.
+fn shield_and_mace() -> Vec<InventoryEntry> {
+    let mace = WeaponProperties {
+        category: None,
+        damage: None,
+        damage_type: None,
+        range_ft: None,
+        versatile_damage: None,
+        tags: Vec::new(),
+        bonus: 0,
+    };
+    vec![
+        worn(
+            "Shield",
+            ItemProperties::Shield(ShieldProperties { ac_bonus: 2 }),
+        ),
+        worn("Mace", ItemProperties::Weapon(mace)),
+    ]
+}
+
 #[test]
 fn armor_without_proficiency_is_in_the_way() {
     let mut caster = caster(&[]);
-    let mut mail = item("Chain mail", "");
-    mail.state = ItemState::Equipped;
-    if let InventoryItem::Inline(inline) = &mut mail.item {
-        inline.properties = Some(ItemProperties::Armor(ArmorProperties {
-            base_ac: 16,
-            max_dex_bonus: Some(0),
-            stealth_disadvantage: true,
-            strength_requirement: None,
-        }));
-    }
-    caster.body.inventory = vec![mail];
+    let mail = ArmorProperties {
+        base_ac: 16,
+        max_dex_bonus: Some(0),
+        stealth_disadvantage: true,
+        strength_requirement: None,
+    };
+    caster.body.inventory = vec![worn("Chain mail", ItemProperties::Armor(mail))];
     let spell = one_spell(1, None);
 
     let unwritten = plan_of(&caster, &spell).hindered_by;
@@ -452,4 +483,59 @@ fn armor_without_proficiency_is_in_the_way() {
 
     assert_eq!(untrained, ["no proficiency with Chain mail"]);
     assert!(unwritten.is_empty() && trained.is_empty());
+}
+
+#[test]
+fn full_hands_are_in_the_way_of_gestures_and_materials() {
+    let full = ["both hands full with Shield, Mace"];
+    let spoken = SpellComponents {
+        verbal: true,
+        somatic: false,
+        material: None,
+    };
+    let hindered = |components: SpellComponents, war_caster: bool| {
+        let mut caster = caster(&[]);
+        caster.body.inventory = shield_and_mace();
+        caster.body.inventory.push(item("Component pouch", ""));
+        if war_caster {
+            caster.body.features.push(FeatureEntry {
+                id: FeatureEntryId::new(),
+                name: "War Caster".to_owned(),
+                category: FeatureCategory::Feat,
+                reference: None,
+                text: None,
+                modifiers: Vec::new(),
+                resource_id: None,
+                ext: BTreeMap::new(),
+            });
+        }
+        plan_of(&caster, &one_spell(1, Some(components))).hindered_by
+    };
+    let fleece = || Some(material("A bit of fleece.", None, false));
+
+    assert!(hindered(spoken, false).is_empty());
+    assert_eq!(hindered(components(None), false), full);
+    assert!(hindered(components(None), true).is_empty());
+    assert_eq!(hindered(components(fleece()), false), full);
+    assert_eq!(
+        hindered(components(fleece()), true),
+        full,
+        "the pouch still takes a hand"
+    );
+}
+
+#[test]
+fn the_hand_with_the_focus_makes_the_gestures_of_a_spell_with_a_material() {
+    let mut caster = caster(&[]);
+    caster.body.spellcasting[0].source = RefOrText::Text("Cleric".to_owned());
+    caster.body.inventory = shield_and_mace();
+    caster.body.inventory.push(item("Emblem", ""));
+    let cheap = components(Some(material("A bit of fleece.", None, false)));
+    let dear = components(Some(material("A diamond.", Some(300), false)));
+
+    let with = |components| plan_of(&caster, &one_spell(1, Some(components))).hindered_by;
+
+    assert!(with(cheap).is_empty());
+    assert_eq!(with(components(None)).len(), 1, "no material, no focus");
+    assert_eq!(with(dear).len(), 1, "no focus replaces a diamond");
 }

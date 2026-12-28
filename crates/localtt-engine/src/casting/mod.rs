@@ -4,14 +4,16 @@
 //! The plan and the `CastSpell` command share the check, so the form cannot say
 //! something else than the command does.
 
+mod focus;
+
 use std::collections::BTreeMap;
 
+use focus::Carried;
 use localtt_core::types::{
     CampaignTime,
     Formula,
     InventoryEntry,
     InventoryEntryId,
-    InventoryItem,
     ItemState,
     Recharge,
     RefId,
@@ -50,18 +52,6 @@ const NO_ACTIONS: [&str; 5] = [
 
 /// Words that keep only spells with a spoken part from being cast.
 const NO_VOICE: [&str; 2] = ["silence", "silenced"];
-
-/// Names of items that stand in for cheap materials.
-const FOCUS_NAMES: [&str; 3] = ["component pouch", "focus", "holy symbol"];
-
-/// What the text of such an item says. The text of an ordinary pouch mentions
-/// the component pouch, so that is not here.
-const FOCUS_TEXTS: [&str; 4] = [
-    "arcane focus",
-    "druidic focus",
-    "spellcasting focus",
-    "holy symbol",
-];
 
 /// The slot that pays for a spell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,9 +171,9 @@ pub(crate) fn granted_slots(
 /// answer is shown to them.
 pub(crate) fn at_hand(
     caster: &StatblockEntity,
+    spell: SpellEntryId,
     components: Option<&SpellComponents>,
-    content: &BTreeMap<RefId, ContentEntry>,
-    now: CampaignTime,
+    ctx: &RulesContext<'_>,
 ) -> AtHand {
     let material = components.and_then(|components| components.material.as_ref());
     let spoken = components.is_some_and(|components| components.verbal);
@@ -194,34 +184,30 @@ pub(crate) fn at_hand(
         .filter(|entry| entry.qty > 0 && entry.state != ItemState::Stowed)
         .map(authz::known_to_players)
         .collect();
+    let class = class_of(caster, spell);
+    let focus = material.filter(|it| !it.needs_item()).and_then(|_| {
+        items
+            .iter()
+            .find_map(|item| Some((item.id, focus::carried(item, &class, ctx.content)?)))
+    });
+    let burden = rules::burden(caster, ctx);
+    let untrained = in_the_way("no proficiency with", &burden.untrained);
+    let hands = components
+        .filter(|components| {
+            let held = focus.is_some_and(|(_, carried)| carried == Carried::InHand);
+            needs_free_hand(caster, components, held)
+        })
+        .and_then(|_| in_the_way("both hands full with", &burden.hands));
     AtHand {
-        focus: material.filter(|it| !it.needs_item()).and_then(|_| {
-            let focus = items.iter().find(|item| is_focus(item, content));
-            focus.map(|item| item.id)
-        }),
+        focus: focus.map(|(id, _)| id),
         material: material
             .filter(|it| it.needs_item())
             .and_then(|it| likely_material(it, &items)),
-        hindered_by: conditions_in_the_way(caster, spoken, now)
-            .chain(armor_in_the_way(caster, &RulesContext { now, content }))
+        hindered_by: conditions_in_the_way(caster, spoken, ctx.now)
+            .chain(untrained)
+            .chain(hands)
             .collect(),
     }
-}
-
-fn is_focus(item: &InventoryEntry, content: &BTreeMap<RefId, ContentEntry>) -> bool {
-    let names_one = |text: &str, words: &[&str]| {
-        let text = text.to_lowercase();
-        words.iter().any(|word| text.contains(word))
-    };
-    let description = match &item.item {
-        InventoryItem::Inline(inline) => Some(inline.description.as_str()),
-        InventoryItem::Ref(link) => content.get(&link.id).and_then(|entry| match &entry.data {
-            ContentData::Item(item) => Some(item.description.as_str()),
-            _ => None,
-        }),
-    };
-    names_one(item.known_name(), &FOCUS_NAMES)
-        || description.is_some_and(|text| names_one(text, &FOCUS_TEXTS))
 }
 
 /// The line whose name has the most words in common with the material, if that
@@ -250,10 +236,35 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Nobody casts in armor that they are not proficient with.
-fn armor_in_the_way(caster: &StatblockEntity, ctx: &RulesContext<'_>) -> Option<String> {
-    let untrained = rules::untrained_armor(caster, ctx);
-    (!untrained.is_empty()).then(|| format!("no proficiency with {}", untrained.join(", ")))
+fn in_the_way(reason: &str, items: &[String]) -> Option<String> {
+    (!items.is_empty()).then(|| format!("{reason} {}", items.join(", ")))
+}
+
+/// Whether the components take a hand that holds nothing else.
+///
+/// The hand with the focus also makes the gestures, but only of a spell with a
+/// material. War Caster makes them with full hands.
+fn needs_free_hand(
+    caster: &StatblockEntity,
+    components: &SpellComponents,
+    focus_in_hand: bool,
+) -> bool {
+    if focus_in_hand {
+        return false;
+    }
+    let war_caster = || {
+        let mut features = caster.body.features.iter();
+        features.any(|feature| feature.name.trim().eq_ignore_ascii_case("war caster"))
+    };
+    components.material.is_some() || components.somatic && !war_caster()
+}
+
+/// The name of the class, or other source, that a spell on the sheet is from.
+fn class_of(caster: &StatblockEntity, spell: SpellEntryId) -> String {
+    let mut blocks = caster.body.spellcasting.iter();
+    blocks
+        .find(|block| block.spells.iter().any(|known| known.id == spell))
+        .map_or_else(String::new, |block| rules::class_name(&block.source))
 }
 
 fn conditions_in_the_way(
@@ -308,7 +319,11 @@ pub(crate) fn plan(
     let content = materialize_content(caster, reference)?;
     let level = data.as_ref().map(|data| data.level).or(known.level);
     let components = data.as_ref().and_then(|data| data.components.clone());
-    let found = at_hand(caster, components.as_ref(), &content, now);
+    let ctx = RulesContext {
+        now,
+        content: &content,
+    };
+    let found = at_hand(caster, spell, components.as_ref(), &ctx);
     let slots = if level == Some(0) {
         Vec::new()
     } else {
