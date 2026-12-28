@@ -228,6 +228,18 @@ mod tests {
     }
 
     #[test]
+    fn only_a_carried_item_needs_no_word() {
+        for (state, word) in [
+            (ItemState::Carried, None),
+            (ItemState::Equipped, Some("equipped")),
+            (ItemState::BothHands, Some("in both hands")),
+            (ItemState::Stowed, Some("stowed")),
+        ] {
+            assert_eq!(item_state(state), word);
+        }
+    }
+
+    #[test]
     fn dice_keep_their_meaning() {
         for text in ["1d8+3", "4d6kh3", "2*(1d6+1)", "10-(1d4-1)", "1d6-1+2"] {
             let expr = parse(text).expect("the text is a roll");
