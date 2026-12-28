@@ -12,6 +12,11 @@ removed; what they led to is in `docs/`.
 
 ## Architecture and boundaries
 
+- **ARCH-54: the TUI is gone.** -- Nobody used it, and it still cost a match arm and a test
+  for every new command and item state. The browser is the only client; `localtt` without a
+  subcommand serves. A tool for managing campaigns, should one be needed, is a CLI
+  subcommand over `compose` and not a second client. Replaces ARCH-10 and ARCH-41, and the
+  part of ARCH-40 about the TUI. -- Accepted (2026-12-28).
 - **ARCH-53: the backup of an update also holds what was merged.** -- Compared with the first
   import, a character from the builder that levels up twice raised a question about each new
   level. The merged version is the right one to compare with, but only for a file made from

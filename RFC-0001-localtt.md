@@ -94,7 +94,7 @@ rules:
 - `engine` depends only on `core`, is pure logic plus orchestration, and owns the
   ports (`ports/`).
 - `adapter` depends on `engine` and `core`, never the other way around.
-- `server` is the composition root and driving adapter: REST, WebSocket, TUI,
+- `server` is the composition root and driving adapter: REST, WebSocket,
   identity and static assets.
 - `web` is a nested Leptos client that depends on `protocol` and `core` (and not,
   transitively, on `engine`).

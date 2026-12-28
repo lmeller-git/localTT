@@ -1,5 +1,5 @@
 //! End-to-end creation test: a real SQLite store and executor create a
-//! character through the same command path the TUI and server use.
+//! character through the same command path the server uses.
 
 use localtt_adapter::store::sqlite::SqliteStore;
 use localtt_core::{
