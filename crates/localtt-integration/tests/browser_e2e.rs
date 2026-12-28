@@ -638,6 +638,33 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("healing raises current hit points")?;
 
+    // A torch burns on the clock, and a night takes a ration.
+    for (item, qty) in [("Torch", "1"), ("Rations", "2")] {
+        browser
+            .fill("[data-testid='inventory-item-name']", item)
+            .await?;
+        browser
+            .fill("[data-testid='inventory-item-qty']", qty)
+            .await?;
+        browser
+            .click("[data-testid='inventory-add-button']")
+            .await?;
+        browser
+            .wait_text("[data-testid='inventory-section']", item)
+            .await?;
+        browser.wait_idle().await?;
+    }
+    browser.click("[data-testid='inventory-use']").await?;
+    browser
+        .wait_count("[data-testid='inventory-row']", 1)
+        .await
+        .context("the only torch is used up")?;
+    browser
+        .wait_text("[data-testid='statuses']", "Lit torch")
+        .await
+        .context("the torch burns as a status")?;
+    browser.wait_idle().await?;
+
     // A rest is time passing: whoever sleeps through it recovers, and someone
     // without hit points does not.
     flows::add_paper_player(browser, "Fallen", "10", "9", "10").await?;
@@ -675,6 +702,10 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text("[data-testid='hp-value']", "21/21")
         .await
         .context("a long rest restores hit points to the maximum")?;
+    browser
+        .wait_text("[data-testid='inventory-row']", "x1 / carried")
+        .await
+        .context("the night took one ration")?;
 
     // The page can follow the light in the game: eight in the morning is day,
     // twelve hours later it is not.

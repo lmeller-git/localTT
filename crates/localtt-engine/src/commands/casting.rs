@@ -3,10 +3,8 @@
 use std::iter;
 
 use localtt_core::types::{
-    Audience,
     EntityId,
     FeedEntry,
-    FeedEntryId,
     FeedPayload,
     InventoryEntryId,
     ResourceId,
@@ -24,7 +22,9 @@ use super::{
     StatusSpec,
     Transition,
     cap_feed,
+    consumption::take_one,
     load_statblock,
+    notes_of,
     spend_resource,
     stamped_with_feed,
 };
@@ -337,12 +337,7 @@ fn take_material(
     if !material.is_some_and(|material| material.consumed) {
         return Ok(Material::Kept);
     }
-    let name = inventory[index].known_name().to_owned();
-    inventory[index].qty -= 1;
-    if inventory[index].qty == 0 {
-        inventory.remove(index);
-    }
-    Ok(Material::UsedUp(name))
+    Ok(Material::UsedUp(take_one(statblock, index).name))
 }
 
 /// The `BeginConcentration` command (5.8): the spec must be a concentration
@@ -439,25 +434,4 @@ pub(super) fn concentration_ends(
         .into_iter()
         .map(|name| FeedPayload::ConcentrationEnded { name });
     notes_of(state, statblock, now, payloads)
-}
-
-/// Feed entries about one sheet, for its owner and the DM.
-fn notes_of(
-    state: &dyn WorkingSet,
-    statblock: &StatblockEntity,
-    now: UnixTime,
-    payloads: impl Iterator<Item = FeedPayload>,
-) -> Vec<FeedEntry> {
-    (state.next_feed_id()..)
-        .zip(payloads)
-        .map(|(id, payload)| FeedEntry {
-            id: FeedEntryId::new(id),
-            ts: now,
-            clock_s: state.campaign().clock.now_s,
-            actor: Some(statblock.owner),
-            entity: Some(statblock.id),
-            audience: Audience::RollerAndDm,
-            payload,
-        })
-        .collect()
 }

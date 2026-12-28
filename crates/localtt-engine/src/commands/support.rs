@@ -3,10 +3,12 @@
 
 use localtt_core::types::{
     AnyEntity,
+    Audience,
     Campaign,
     EntityId,
     FeedEntry,
     FeedEntryId,
+    FeedPayload,
     StatblockEntity,
     UnixTime,
 };
@@ -175,6 +177,27 @@ pub(super) fn stamped_with_feed(
         warnings,
         events,
     }
+}
+
+/// Feed entries about one sheet, for its owner and the DM.
+pub(super) fn notes_of(
+    state: &dyn WorkingSet,
+    statblock: &StatblockEntity,
+    now: UnixTime,
+    payloads: impl Iterator<Item = FeedPayload>,
+) -> Vec<FeedEntry> {
+    (state.next_feed_id()..)
+        .zip(payloads)
+        .map(|(id, payload)| FeedEntry {
+            id: FeedEntryId::new(id),
+            ts: now,
+            clock_s: state.campaign().clock.now_s,
+            actor: Some(statblock.owner),
+            entity: Some(statblock.id),
+            audience: Audience::RollerAndDm,
+            payload,
+        })
+        .collect()
 }
 
 /// Caps one transition's minted feed entries to the ring (5.6): the newest

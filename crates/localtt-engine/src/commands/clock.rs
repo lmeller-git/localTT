@@ -81,6 +81,15 @@ pub(super) struct ClockMove {
     pub(super) warnings: Vec<Warning>,
     /// Newly expired statuses in assignment order.
     pub(super) expired: Vec<ExpiredStatus>,
+    /// What else the feed says about a creature, after the expiries.
+    pub(super) notes: Vec<Note>,
+}
+
+/// A line of the feed for the owner of a creature and the DM.
+pub(super) struct Note {
+    pub(super) owner: PlayerId,
+    pub(super) entity: EntityId,
+    pub(super) text: String,
 }
 
 /// One newly expired status, before feed ids are minted.
@@ -149,6 +158,7 @@ pub(super) fn clock_move(
         touched,
         warnings,
         expired,
+        notes: Vec::new(),
     }))
 }
 
@@ -172,6 +182,7 @@ pub(super) fn finish(
         touched,
         warnings,
         expired,
+        notes,
     } = moved;
     let now = env.now();
     let mut upserts = Vec::with_capacity(touched.len());
@@ -181,25 +192,36 @@ pub(super) fn finish(
         upserts.push(document);
     }
     let mut next = state.next_feed_id();
-    let minted = expired
-        .into_iter()
-        .map(|expired| {
-            let entry = FeedEntry {
-                id: FeedEntryId::new(next),
-                ts: now,
-                clock_s: expired.expires_at,
-                actor: Some(expired.owner),
-                entity: Some(expired.entity),
-                audience: Audience::RollerAndDm,
-                payload: FeedPayload::StatusExpired {
-                    status: expired.status,
-                    name: expired.name,
-                },
-            };
-            next = next.saturating_add(1);
-            entry
-        })
-        .collect();
+    let mut mint = |clock_s, owner, entity, payload| {
+        let entry = FeedEntry {
+            id: FeedEntryId::new(next),
+            ts: now,
+            clock_s,
+            actor: Some(owner),
+            entity: Some(entity),
+            audience: Audience::RollerAndDm,
+            payload,
+        };
+        next = next.saturating_add(1);
+        entry
+    };
+    let mut minted = Vec::with_capacity(expired.len() + notes.len());
+    for expired in expired {
+        let payload = FeedPayload::StatusExpired {
+            status: expired.status,
+            name: expired.name,
+        };
+        minted.push(mint(
+            expired.expires_at,
+            expired.owner,
+            expired.entity,
+            payload,
+        ));
+    }
+    for note in notes {
+        let payload = FeedPayload::Hint { text: note.text };
+        minted.push(mint(campaign.clock.now_s, note.owner, note.entity, payload));
+    }
     let (feed_appends, feed_keep_from) = cap_feed(campaign.settings.feed_capacity, minted);
     let mut events = Vec::with_capacity(upserts.len() + 2);
     events.push(Event::CampaignChanged);

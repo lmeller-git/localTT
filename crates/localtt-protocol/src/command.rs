@@ -365,6 +365,16 @@ pub enum CommandDto {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,
     },
+    /// Takes one of an inventory entry, because it is used up.
+    UseItem {
+        /// The target statblock.
+        entity: EntityId,
+        /// The entry to take one of.
+        entry: InventoryEntryId,
+        /// Optional compare-and-swap on the entity's revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_rev: Option<u64>,
+    },
     /// Removes one inventory entry.
     RemoveInventoryItem {
         /// The target statblock.
@@ -610,6 +620,9 @@ pub enum CommandDto {
         entities: Vec<EntityId>,
         /// How long the rest takes; must be positive.
         advance_seconds: i64,
+        /// Whether each character eats a ration; only on a long rest.
+        #[serde(default)]
+        rations: bool,
     },
     /// Rolls dice; the actor comes from the authenticated request.
     Roll {

@@ -374,6 +374,7 @@ fn classify(command: &Command) -> Requirement {
         | Command::EditStatusDuration { entity, .. }
         | Command::AddInventoryItem { entity, .. }
         | Command::EditInventoryItem { entity, .. }
+        | Command::UseItem { entity, .. }
         | Command::RemoveInventoryItem { entity, .. }
         | Command::ApplyDamage { entity, .. }
         | Command::Heal { entity, .. }
@@ -1137,6 +1138,7 @@ mod tests {
                     rest: RestKind::Long,
                     entities: vec![id],
                     advance_seconds: 60,
+                    rations: false,
                 },
                 Requirement::Dm,
             ),
@@ -1276,6 +1278,14 @@ mod tests {
                     state: None,
                     attuned: None,
                     notes: None,
+                    expected_rev: None,
+                },
+                Requirement::Write(id),
+            ),
+            (
+                Command::UseItem {
+                    entity: id,
+                    entry: InventoryEntryId::new(),
                     expected_rev: None,
                 },
                 Requirement::Write(id),
@@ -1569,7 +1579,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            53,
+            54,
             "one case per variant, plus the second spellings of Roll and AddInventoryItem"
         );
 

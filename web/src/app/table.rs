@@ -188,6 +188,7 @@ fn RestForm(state: RwSignal<AppState>) -> impl IntoView {
                 .collect::<Vec<_>>()
         })
     });
+    let rations = RwSignal::new(true);
     let summary = move || {
         let (resting, all) = (resting.with(Vec::len), resters.with(Vec::len));
         if resting == all {
@@ -196,21 +197,30 @@ fn RestForm(state: RwSignal<AppState>) -> impl IntoView {
             format!("{resting} of {all} rest")
         }
     };
-    let rest =
-        Callback::new(move |(kind, hours): (RestKind, String)| {
-            match commands::rest_command(kind, &hours, resting.get_untracked()) {
-                Ok(command) => execute_command_then(state, command, move || {
-                    picked.set(BTreeMap::new());
-                    state.update(|state| state.popover = None);
-                }),
-                Err(message) => state.update(|state| state.fail(message)),
-            }
-        });
+    let rest = Callback::new(move |(kind, hours): (RestKind, String)| {
+        let rations = rations.get_untracked();
+        match commands::rest_command(kind, &hours, resting.get_untracked(), rations) {
+            Ok(command) => execute_command_then(state, command, move || {
+                picked.set(BTreeMap::new());
+                state.update(|state| state.popover = None);
+            }),
+            Err(message) => state.update(|state| state.fail(message)),
+        }
+    });
     view! {
         <section class="rest-form" data-testid="rest-form">
             <h3>"Rest"</h3>
             <RestButton state kind=RestKind::Short hours="1" testid="short-rest" on_rest=rest />
             <RestButton state kind=RestKind::Long hours="8" testid="long-rest" on_rest=rest />
+            <label class="check">
+                <input
+                    type="checkbox"
+                    data-testid="rest-rations"
+                    prop:checked=move || rations.get()
+                    on:change=move |event| rations.set(event_target_checked(&event))
+                />
+                <span>"A long rest uses up a ration each"</span>
+            </label>
             <details data-testid="rest-who">
                 <summary>{summary}</summary>
                 <div class="check-list">

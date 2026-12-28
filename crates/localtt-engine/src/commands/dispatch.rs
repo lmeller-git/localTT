@@ -9,6 +9,7 @@ use crate::{
         Transition,
         casting,
         clock,
+        consumption,
         creation,
         dice_cmd,
         editing,
@@ -183,6 +184,11 @@ pub(crate) fn apply_as(
             *expected_rev,
             env,
         ),
+        Command::UseItem {
+            entity,
+            entry,
+            expected_rev,
+        } => consumption::use_item_command(state, *entity, *entry, *expected_rev, env),
         Command::RemoveInventoryItem {
             entity,
             entry,
@@ -377,7 +383,16 @@ pub(crate) fn apply_as(
             rest,
             entities,
             advance_seconds,
-        } => rests::table_rest_command(state, *rest, entities, *advance_seconds, env),
+            rations,
+        } => {
+            let table = rests::TableRest {
+                rest: *rest,
+                entities,
+                advance_seconds: *advance_seconds,
+                rations: *rations,
+            };
+            rests::table_rest_command(state, &table, env)
+        }
         Command::Roll {
             entity,
             spec,

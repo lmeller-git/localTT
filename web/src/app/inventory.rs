@@ -268,6 +268,24 @@ pub(super) fn InventoryRow(
         .into_any();
     }
 
+    let use_button = move |label: &'static str| {
+        view! {
+            <button
+                type="button"
+                data-testid="inventory-use"
+                disabled=move || state.with(|state| state.busy)
+                on:click=move |_| {
+                    execute_command(state, commands::use_item_command(entity_id, entry_id));
+                }
+            >
+                {label}
+            </button>
+        }
+    };
+    // Whatever looks like it is used up can be used without opening the form.
+    let consumable = commands::is_consumable(entry.known_name());
+    let use_now = (qty > 0 && consumable).then(|| use_button("Use"));
+    let use_one = (qty > 0 && !consumable).then(|| use_button("Use one up"));
     let qty_input = RwSignal::new(qty.to_string());
     let item_state = RwSignal::new(entry.state);
     let attuned = RwSignal::new(entry.attuned);
@@ -304,6 +322,7 @@ pub(super) fn InventoryRow(
         >
             <div class="line">
                 {name_view}
+                {use_now}
                 <small>{format!("x{qty} / {state_label}")}</small>
             </div>
             {problems}
@@ -382,6 +401,7 @@ pub(super) fn InventoryRow(
                     >
                         "Remove"
                     </button>
+                    {use_one}
                 </div>
                 {(qty > 0)
                     .then(|| view! { <GiveItem state source=entity_id entry=entry_id recipients /> })}

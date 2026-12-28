@@ -15,6 +15,7 @@
 mod casting;
 mod clock;
 mod command;
+mod consumption;
 mod creation;
 mod dice_cmd;
 mod dispatch;
@@ -47,6 +48,7 @@ use self::support::{
     cap_feed,
     load_statblock,
     load_target,
+    notes_of,
     one_upsert,
     stamp,
     stamped_with_feed,

@@ -877,6 +877,16 @@ small {
   white-space: nowrap;
 }
 
+/* Buttons go before the amount, so the amounts of all rows line up. */
+.inventory-row .line > :first-child {
+  margin-right: auto;
+}
+
+.inventory-row .line > button:not(.item-link) {
+  padding: 0 0.5rem;
+  font-size: 0.85rem;
+}
+
 .attack-panel {
   margin-top: 1.2rem;
   margin-bottom: 1rem;

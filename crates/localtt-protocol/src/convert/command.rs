@@ -252,6 +252,15 @@ impl TryFrom<CommandDto> for Command {
                 notes,
                 expected_rev,
             }),
+            CommandDto::UseItem {
+                entity,
+                entry,
+                expected_rev,
+            } => Ok(Self::UseItem {
+                entity,
+                entry,
+                expected_rev,
+            }),
             CommandDto::RemoveInventoryItem {
                 entity,
                 entry,
@@ -461,10 +470,12 @@ impl TryFrom<CommandDto> for Command {
                 rest,
                 entities,
                 advance_seconds,
+                rations,
             } => Ok(Self::Rest {
                 rest,
                 entities,
                 advance_seconds,
+                rations,
             }),
             CommandDto::Roll {
                 entity,
