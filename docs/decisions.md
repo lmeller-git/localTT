@@ -134,6 +134,10 @@ PROC-8 has the current verdict.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-16: a document can name the one it was copied from (schema `1.11`).** -- A player
+  tries things on a copy, and a campaign has to recognize whose copy it is. `origin` is a
+  field of the header and not `ext`, because the engine reads it. It is the direct source;
+  that one may be in another campaign or gone. -- Accepted (2026-12-28).
 
 ## Versioning and persistence
 
@@ -1136,6 +1140,12 @@ model is in [`docs/architecture.md`](architecture.md) section 7.
   last used them, so an older backup still opens with its files. The price: the
   directory has to be copied along with the campaign, and the JSON export leaves the
   bytes out. -- Accepted (2026-12-27).
+- **STORE-19: a character file is JSON attached to a PDF, with the version a campaign
+  knows.** -- One file serves for reading, printing and saving. The attachment is found by
+  its name anywhere in the PDF, because merging programs lose the list of attachments. The
+  shared version is what a later merge compares with, and carries the id of its campaign:
+  a version shared with another one would make a changed value look unchanged. It is left
+  out while it equals the character in the file. -- Accepted (2026-12-28).
 
 ## Content and reference data
 
@@ -1451,6 +1461,15 @@ Design and rationale: the approved content design; the as-built pipeline is in
   which overwrite without counting as damage or healing: a correction must not trigger a
   concentration save. Race and background link to the reference as classes do.
   -- Accepted (2026-12-27).
+- **ENG-88: a character from a file is cleaned both ways and added as it is.** -- An export
+  is what the player knows, whoever asks for it, so a file cannot give away an
+  unidentified item. Times of the campaign clock mean nothing elsewhere, so effects that
+  end at one stay behind; the export names them, with the files and companions. The same
+  cleaning runs again on the way in, because a file can say anything. `ImportCharacter`
+  is a command of its own: `CreateEntity` fills in class features where a sheet lists none,
+  and would bring back what a player had removed. If the id is taken, the character becomes
+  a copy that names its origin. Until updates can be merged, an import never changes a
+  character that is there (RFC-0006). Refines ENG-81. -- Accepted (2026-12-28).
 - **ENG-81: an imported sheet is a draft, read by the server.** --
   Players shorten and rearrange a sheet each in their own way, so the reader fills what it
   can and lists the rest instead of guessing. The server reads it because the content and

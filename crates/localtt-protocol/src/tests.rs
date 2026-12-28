@@ -51,6 +51,7 @@ use localtt_core::{
         SpellEntryId,
         SpellcastingBlockId,
         StatKey,
+        StatblockEntity,
         StatusDuration,
         StatusId,
         StatusKind,
@@ -183,12 +184,15 @@ fn status_spec() -> StatusSpecDto {
 }
 
 fn sample_entity() -> AnyEntity {
+    sample_character().into()
+}
+
+fn sample_character() -> StatblockEntity {
     let mut builder = StatblockBuilder::character();
     builder.abilities(Abilities::all(10)).hp(12, 12);
     builder
         .build_entity(EntityKind::Pc, entity_id(), "Aria", player_id())
         .expect("the test statblock has its required sections")
-        .into()
 }
 
 fn provenance() -> Provenance {
@@ -259,6 +263,14 @@ fn command_golden_json_covers_every_variant() {
             entity: Box::new(entity_document),
         },
         json!({"type": "create_entity", "entity": entity_json}),
+    );
+    let character = sample_character();
+    let character_json = serde_json::to_value(&character).expect("the character serializes");
+    assert_command_json(
+        CommandDto::ImportCharacter {
+            character: Box::new(character),
+        },
+        json!({"type": "import_character", "character": character_json}),
     );
 
     assert_command_json(
@@ -943,6 +955,15 @@ fn every_known_command_maps_to_its_engine_variant() {
         },
         Command::CreateEntity {
             entity: Box::new(entity_document)
+        }
+    );
+    let character = sample_character();
+    maps!(
+        CommandDto::ImportCharacter {
+            character: Box::new(character.clone())
+        },
+        Command::ImportCharacter {
+            character: Box::new(character)
         }
     );
     maps!(

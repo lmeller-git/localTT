@@ -136,9 +136,10 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   `BodyKind`: Statblock, Note, Handout. Six kinds share the statblock body.
 - `Entity<B: Body>` is type-stated: the header (`kind`, `id`, `ruleset`, `name`,
   `owner`, `parent`, `acl`, `rev`, `schema_version`, `ext`, `created_at`,
-  `updated_at`, and since schema `1.9` `files: Vec<AttachedFile>`, absent when
-  empty) plus a statically known `body: B`. Aliases `StatblockEntity`,
-  `NoteEntity`, `HandoutEntity`.
+  `updated_at`, since schema `1.9` `files: Vec<AttachedFile>`, and since `1.11`
+  `origin`, the entity this one was copied from; both absent when empty) plus a
+  statically known `body: B`. Aliases `StatblockEntity`, `NoteEntity`,
+  `HandoutEntity`.
 - `Body` is sealed (only the three body types implement it) and carries
   `const BODY_KIND`.
 - `EntityBuilder<B>` is the consuming header builder; `build()` checks that

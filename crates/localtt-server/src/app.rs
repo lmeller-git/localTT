@@ -16,7 +16,8 @@ use std::{
 };
 
 use localtt_adapter::{
-    pdf::form_fields,
+    character::{CharacterFile, ReadCharacter},
+    pdf::PdfFile,
     store::{FileFault, FileStore, StoreBackup},
 };
 use localtt_core::types::{
@@ -52,19 +53,22 @@ use localtt_engine::{
         SpellSummary,
     },
     creation::{CharacterDraft, NewCharacter, create},
+    error::EngineError,
     executor::{Executed, Executor},
-    import::{ImportedSheet, read_sheet},
+    import::{Carried, ImportedSheet, read_sheet, take_character},
     level_up::{LevelUp, LevelUpPlan},
     ports::store::{CampaignSnapshot, CampaignStore},
     rules::SheetCheck,
     services::{self, SheetView},
     state::{LoadedCampaign, WorkingSet},
+    transfer::{CharacterExport, LeftOut, export_character},
 };
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tracing::Instrument;
 
 pub use crate::projection::{ActorStats, CommandOutcome, FeedPage, StreamEvent};
 use crate::{
+    compose::wall_clock,
     error::AppError,
     identity::{AuthIndex, Registry, VerifiedSnapshot},
 };
@@ -375,7 +379,7 @@ impl AppHandle {
     ///
     /// # Errors
     ///
-    /// Propagates [`EngineError::Unauthorized`](localtt_engine::error::EngineError::Unauthorized) for a non-member;
+    /// Propagates [`EngineError::Unauthorized`] for a non-member;
     /// [`AppError::ActorGone`] when the actor is no longer running.
     #[inline]
     pub async fn campaign(&self, viewer: PlayerId) -> Result<CampaignView, AppError> {
@@ -387,7 +391,7 @@ impl AppHandle {
     ///
     /// # Errors
     ///
-    /// Propagates [`EngineError::Unauthorized`](localtt_engine::error::EngineError::Unauthorized) for a non-DM;
+    /// Propagates [`EngineError::Unauthorized`] for a non-DM;
     /// [`AppError::ActorGone`] when the actor is no longer running.
     #[inline]
     pub async fn roster_admin(&self, viewer: PlayerId) -> Result<Vec<RosterAdminEntry>, AppError> {
@@ -519,11 +523,50 @@ impl AppHandle {
         .map_err(AppError::Content)
     }
 
-    /// Reads a filled-in character sheet for `owner`; `None` when `pdf` is not
-    /// one. Nothing is stored.
+    /// What the PDF of a character would leave out.
     ///
     /// # Errors
     ///
+    /// As [`Self::sheet`], and for anything but a player character.
+    #[inline]
+    pub async fn left_out(&self, viewer: PlayerId, id: EntityId) -> Result<LeftOut, AppError> {
+        Ok(self.export(viewer, id).await?.left_out)
+    }
+
+    /// The PDF of a character, which carries it whole.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::left_out`]; [`AppError::ContentTask`] when the blocking work
+    /// cannot join.
+    #[inline]
+    pub async fn character_pdf(&self, viewer: PlayerId, id: EntityId) -> Result<Vec<u8>, AppError> {
+        let CharacterExport {
+            campaign,
+            character,
+            left_out: _,
+        } = self.export(viewer, id).await?;
+        let file = CharacterFile::from_campaign(character, campaign, wall_clock());
+        tokio::task::spawn_blocking(move || file.to_pdf())
+            .await
+            .map_err(|_| AppError::ContentTask)
+    }
+
+    async fn export(&self, viewer: PlayerId, id: EntityId) -> Result<CharacterExport, AppError> {
+        self.request(|reply| Request::Export { viewer, id, reply })
+            .await
+    }
+
+    /// Reads the character in `pdf` for `owner`: the one the file carries as
+    /// data, or else a filled-in sheet. `None` when it is neither. Nothing is
+    /// stored.
+    ///
+    /// A carried character keeps its id, unless the campaign has a document with
+    /// that id.
+    ///
+    /// # Errors
+    ///
+    /// [`AppError::Character`] when the carried character cannot be used.
     /// Propagates content faults; [`AppError::ContentTask`] when the blocking
     /// read cannot join.
     #[inline]
@@ -533,18 +576,29 @@ impl AppHandle {
         pdf: Vec<u8>,
     ) -> Result<Option<ImportedSheet>, AppError> {
         let content = Arc::clone(&self.inner.content);
+        let read = tokio::task::spawn_blocking(move || read_pdf(&pdf, owner, content.as_ref()))
+            .await
+            .map_err(|_| AppError::ContentTask)??;
+        let ReadCharacter { file, newer } = match read {
+            PdfContent::Sheet(sheet) => return Ok(sheet.map(|sheet| *sheet)),
+            PdfContent::Character(read) => *read,
+        };
+        let character = file.into_character();
+        let copy = match self.get_entity(owner, character.id).await {
+            Err(AppError::Engine(EngineError::NotFound { .. })) => None,
+            Ok(_) | Err(AppError::Engine(EngineError::Unauthorized { .. })) => {
+                Some(EntityId::new())
+            }
+            Err(error) => return Err(error),
+        };
+        let content = Arc::clone(&self.inner.content);
+        let carried = Carried { newer };
         tokio::task::spawn_blocking(move || {
-            let fields = match form_fields(&pdf) {
-                Ok(fields) => fields,
-                Err(fault) => {
-                    tracing::debug!(%fault, "an uploaded sheet cannot be read");
-                    return Ok(None);
-                }
-            };
-            read_sheet(fields, owner, content.as_ref())
+            take_character(character, carried, owner, copy, content.as_ref())
         })
         .await
         .map_err(|_| AppError::ContentTask)?
+        .map(Some)
         .map_err(AppError::Engine)
     }
 
@@ -659,7 +713,7 @@ impl AppHandle {
     ///
     /// # Errors
     ///
-    /// Propagates [`EngineError::Unauthorized`](localtt_engine::error::EngineError::Unauthorized) for a non-member;
+    /// Propagates [`EngineError::Unauthorized`] for a non-member;
     /// [`AppError::ActorGone`] when the actor is no longer running.
     #[inline]
     pub async fn subscribe(&self, viewer: PlayerId) -> Result<EventStream, AppError> {
@@ -679,7 +733,7 @@ impl AppHandle {
     ///
     /// # Errors
     ///
-    /// Propagates [`EngineError::Unauthorized`](localtt_engine::error::EngineError::Unauthorized) for a non-member;
+    /// Propagates [`EngineError::Unauthorized`] for a non-member;
     /// [`AppError::ActorGone`] when the actor is no longer running.
     #[inline]
     pub async fn subscribe_with_token(
@@ -785,6 +839,34 @@ impl AppHandle {
     }
 }
 
+/// What was found in an uploaded PDF.
+enum PdfContent {
+    /// The character it carries as data.
+    Character(Box<ReadCharacter>),
+    /// What the boxes of a filled-in sheet say; `None` for another file.
+    Sheet(Option<Box<ImportedSheet>>),
+}
+
+/// Reads `pdf`. Data that it carries counts before what its boxes say.
+fn read_pdf(
+    pdf: &[u8],
+    owner: PlayerId,
+    content: &dyn ReferenceSource,
+) -> Result<PdfContent, AppError> {
+    let pdf = match PdfFile::read(pdf) {
+        Ok(pdf) => pdf,
+        Err(fault) => {
+            tracing::debug!(%fault, "an uploaded sheet cannot be read");
+            return Ok(PdfContent::Sheet(None));
+        }
+    };
+    if let Some(read) = CharacterFile::from_pdf(&pdf)? {
+        return Ok(PdfContent::Character(Box::new(read)));
+    }
+    let sheet = read_sheet(pdf.form_fields(), owner, content)?;
+    Ok(PdfContent::Sheet(sheet.map(Box::new)))
+}
+
 enum Request {
     Execute {
         actor: PlayerId,
@@ -823,6 +905,11 @@ enum Request {
         viewer: PlayerId,
         id: EntityId,
         reply: oneshot::Sender<Result<SheetCheck, AppError>>,
+    },
+    Export {
+        viewer: PlayerId,
+        id: EntityId,
+        reply: oneshot::Sender<Result<CharacterExport, AppError>>,
     },
     LevelUpPlan {
         viewer: PlayerId,
@@ -881,6 +968,7 @@ impl Request {
             | Self::RosterAdmin { .. }
             | Self::Sheet { .. }
             | Self::Check { .. }
+            | Self::Export { .. }
             | Self::LevelUpPlan { .. } => RequestKind::Read,
             Self::Subscribe { .. } => RequestKind::Subscribe,
             Self::Save { .. } => RequestKind::Save,
@@ -1017,6 +1105,13 @@ where
                     viewer,
                 )
                 .map_err(AppError::Engine);
+                let failed = result.is_err();
+                let _ = reply.send(result);
+                (false, failed)
+            }
+            Request::Export { viewer, id, reply } => {
+                let result =
+                    export_character(self.working_set(), id, viewer).map_err(AppError::Engine);
                 let failed = result.is_err();
                 let _ = reply.send(result);
                 (false, failed)

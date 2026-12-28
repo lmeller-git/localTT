@@ -49,7 +49,7 @@ errors).
                  +---------------+---------------+
                  | localtt-adapter (driven)      |
                  | sqlite store, reference data, |
-                 | content packs, later: pdf     |
+                 | content packs, PDF            |
                  +-------------------------------+
 ```
 
@@ -92,7 +92,8 @@ production, and the home of the end-to-end scenario suite.
   `clock`, `rules/`, `dice/`, `authz/`, `services`, `content`, `error`,
   `ports/`, and the feature-gated `testing`. The behaviour contract is in
   [`engine.md`](engine.md).
-- **adapter**: `pdf` (form fields of an uploaded sheet), `store/` (SQLite, the `StoreBackup` capability, the
+- **adapter**: `pdf` (form fields and attached files), `character` (one character as a
+  PDF), `store/` (SQLite, the `StoreBackup` capability, the
   `ExportBundle` envelope and its decoder; `MemoryStore` under the `testing`
   feature), `load` (the one document pipeline: schema gate, migrations, parse),
   `reference/` (snapshot reader, index, aliases; `FixtureSource` under `testing`
@@ -125,8 +126,8 @@ production, and the home of the end-to-end scenario suite.
   `commands/`) and the rules, dice and authorization modules are built; their
   contract is in [`engine.md`](engine.md).
 - **adapter** (`crates/localtt-adapter`) -- driven adapters implementing the
-  engine's ports: the SQLite store, reference data (SRD snapshot, packs), and later
-  PDF import/export. Currently the campaign store (`store`: SQLite, the
+  engine's ports: the SQLite store and reference data (SRD snapshot, packs), and reading
+  and writing PDFs. It holds the campaign store (`store`: SQLite, the
   `StoreBackup` capability, the `ExportBundle` envelope and its import/decode),
   the document pipeline `load`, and the content reference (`reference/`: snapshot
   format, index). Test doubles (`MemoryStore`, `FixtureSource`) are behind the
@@ -316,7 +317,9 @@ auth failures and unknown API paths.
 | `POST /api/v1/characters/draft` | `NewCharacterDto`; answers `CharacterDraftDto`: the sheet of a new character with these choices, its numbers and what is still to choose; stores nothing |
 | `POST /api/v1/entities/{id}/files?name=` | attaches the body as a file, up to 20 MB; the document must be writable, which is checked before the body is read; returns `CommandOutcomeDto` |
 | `GET /api/v1/entities/{id}/files/{file}` | the bytes of an attached file, for viewers who may read the document's notes; pictures inline, the rest as a download |
-| `POST /api/v1/import/sheet` | reads the filled-in 2014 character sheet (PDF, up to 20 MB) in the body; answers `ImportedSheetDto`, or `null` for another file; stores nothing |
+| `GET /api/v1/entities/{id}/export` | `LeftOutDto`: what the PDF of a character would leave out; the access of the derived sheet |
+| `GET /api/v1/entities/{id}/export/pdf` | the PDF of a character, which carries it whole; the same access |
+| `POST /api/v1/import/sheet` | reads the PDF in the body, up to 20 MB: a character it carries, or else the filled-in 2014 character sheet; answers `ImportedSheetDto`, or `null` for another file; stores nothing |
 | `POST /api/v1/commands` | tagged `CommandDto`; returns `CommandOutcomeDto` |
 | `GET /api/v1/feed?after=&limit=` | `FeedPageDto` with `trimmed_before`; default limit 100, capped at 500 |
 | `GET /api/v1/reference/search?q=&kind=&limit=` | content summaries; comma-separated kinds, default limit 20, capped at 100 |
@@ -371,6 +374,13 @@ each start. `--lan` is the only way to bind a non-loopback address.
   not contain them.
 - Reference data (SRD and packs) lives outside the campaign file. Export/import to
   plain JSON is the escape hatch.
+- **One character travels as a PDF** (`adapter::character`, `STORE-19`). The PDF has an
+  attached file `localtt-character.json` with a `CharacterFile`: format and version, the
+  time of the export, the character, and the last version that a campaign shared with the
+  holder of the file, with the id of that campaign. Reading takes only this data, at most
+  4 MiB, and runs each document through the schema gate. It finds the data also in merged
+  files; two different characters in one file are refused. A newer minor version is read
+  and reported, a newer major is refused.
 
 ## 8. Content pipeline
 

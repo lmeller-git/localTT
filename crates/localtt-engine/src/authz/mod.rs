@@ -6,7 +6,7 @@
 mod access;
 mod view;
 
-use localtt_core::types::{AnyEntity, Campaign, FeedEntry, PlayerId};
+use localtt_core::types::{AnyEntity, Campaign, FeedEntry, InventoryEntry, PlayerId};
 
 pub use self::view::{
     CampaignSettingsView,
@@ -38,6 +38,14 @@ pub(crate) fn member(campaign: &Campaign, viewer: PlayerId) -> bool {
 #[inline]
 pub(crate) fn dm(campaign: &Campaign, viewer: PlayerId) -> bool {
     access::dm(campaign, viewer)
+}
+
+/// Crate-internal: the entry as players see it, with the look of an
+/// unidentified item in place of the item.
+#[must_use]
+#[inline]
+pub(crate) fn known_to_players(entry: &InventoryEntry) -> InventoryEntry {
+    view::known(entry, false)
 }
 
 /// True when `viewer` may read at least one section of `entity`: roster

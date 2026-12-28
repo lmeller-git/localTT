@@ -345,7 +345,7 @@ fn classify(command: &Command) -> Requirement {
         | Command::SetPlayerToken { .. }
         | Command::RotateDmKey { .. }
         | Command::RemovePlayer { .. } => Requirement::Dm,
-        Command::CreateEntity { .. } => Requirement::Member,
+        Command::CreateEntity { .. } | Command::ImportCharacter { .. } => Requirement::Member,
         Command::GiveHandout { .. }
         | Command::IdentifyItem { .. }
         | Command::AddInventoryItem {

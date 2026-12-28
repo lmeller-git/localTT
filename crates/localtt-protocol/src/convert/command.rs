@@ -139,6 +139,7 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::AdvanceInitiative => Ok(Self::AdvanceInitiative),
             CommandDto::SetInitiativeTurn { entity } => Ok(Self::SetInitiativeTurn { entity }),
             CommandDto::CreateEntity { entity } => Ok(Self::CreateEntity { entity }),
+            CommandDto::ImportCharacter { character } => Ok(Self::ImportCharacter { character }),
             CommandDto::RenameEntity {
                 entity,
                 name,

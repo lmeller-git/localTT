@@ -40,7 +40,7 @@ use axum::{
 };
 use futures_util::StreamExt;
 use localtt_adapter::{
-    pdf::sample::character_sheet,
+    pdf::sample::{character_sheet, merged},
     reference::{FixtureSource, IndexedSources},
     rng::ChaChaRng,
     store::{FileStore, MemoryStore, StoreBackup},
@@ -104,7 +104,7 @@ use crate::{
     compose::ServerEnv,
     identity::{VerifiedSnapshot, hash_token},
     net::LanAccess,
-    protocol::endpoint::{IMPORT_SHEET_ROUTE, MAX_FILE_BYTES},
+    protocol::endpoint::{EntityExport, IMPORT_SHEET_ROUTE, MAX_FILE_BYTES, entity_pdf_path},
 };
 
 const TOKEN: &str = "test-token-0123456789abcdef";
@@ -768,6 +768,115 @@ async fn a_filled_in_sheet_is_read_but_not_stored() {
         StatusCode::OK,
         "the draft is a valid entity: {body}"
     );
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+/// The PDF of a character, as `token` gets it.
+async fn exported(fixture: &Fixture, entity: EntityId, token: &str) -> (StatusCode, Vec<u8>) {
+    let request = player_request(Method::GET, &entity_pdf_path(entity), token);
+    let response = fixture
+        .router
+        .clone()
+        .oneshot(request)
+        .await
+        .expect("the router is infallible");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), MAX_FILE_BYTES)
+        .await
+        .expect("the body is readable");
+    (status, bytes.to_vec())
+}
+
+fn player_command(command: &Value) -> Request<Body> {
+    let mut request = player_request(Method::POST, "/api/v1/commands", PLAYER_TOKEN);
+    request
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    *request.body_mut() = Body::from(command.to_string());
+    request
+}
+
+#[tokio::test]
+async fn an_exported_character_comes_back_as_a_copy_or_as_itself() {
+    // Arrange
+    let fixture = fixture();
+    let aria = fixture.entity;
+    let (status, pdf) = exported(&fixture, aria, TOKEN).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(pdf.starts_with(b"%PDF-"));
+
+    // Act: the original is still there, although this player cannot read it.
+    let (status, copy) = send(&fixture.router, import(PLAYER_TOKEN, pdf.clone())).await;
+
+    // Assert
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(copy["carried"], json!({"newer": false}));
+    assert_eq!(copy["unread"], json!([]));
+    assert_eq!(copy["sheet"]["name"], "Aria");
+    assert_eq!(copy["sheet"]["owner"], json!(fixture.owner));
+    assert_eq!(copy["sheet"]["origin"], json!(aria));
+    assert_ne!(copy["sheet"]["id"], json!(aria));
+    let add = json!({"type": "import_character", "character": copy["sheet"]});
+    let (status, body) = send(&fixture.router, player_command(&add)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let delete = json!({"type": "delete_entity", "entity": aria});
+    let (status, body) = send(&fixture.router, auth_json("/api/v1/commands", delete)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, back) = send(&fixture.router, import(PLAYER_TOKEN, pdf)).await;
+    assert_eq!(back["sheet"]["id"], json!(aria));
+    assert_eq!(back["sheet"]["origin"], Value::Null);
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn only_who_reads_the_whole_sheet_exports_it() {
+    let fixture = fixture();
+    let aria = fixture.entity;
+    let left_out = EntityExport::path(aria);
+
+    let (status, body) = send(
+        &fixture.router,
+        player_request(Method::GET, &left_out, TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({"files": [], "companions": [], "effects": []}));
+
+    let (status, _) = send(
+        &fixture.router,
+        player_request(Method::GET, &left_out, PLAYER_TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    for (entity, token, expected) in [
+        (aria, PLAYER_TOKEN, StatusCode::FORBIDDEN),
+        (aria, "wrong", StatusCode::UNAUTHORIZED),
+        (EntityId::new(), TOKEN, StatusCode::NOT_FOUND),
+    ] {
+        let (status, _) = exported(&fixture, entity, token).await;
+        assert_eq!(status, expected);
+    }
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn two_characters_in_one_file_are_refused_with_a_reason() {
+    // Arrange
+    let fixture = fixture();
+    let (_, first) = exported(&fixture, fixture.entity, TOKEN).await;
+    let rename = json!({"type": "rename_entity", "entity": fixture.entity, "name": "Borin"});
+    let (status, _) = send(&fixture.router, auth_json("/api/v1/commands", rename)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, second) = exported(&fixture, fixture.entity, TOKEN).await;
+
+    // Act
+    let both = import(PLAYER_TOKEN, merged(&[&first, &second]));
+    let (status, body) = send(&fixture.router, both).await;
+
+    // Assert
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["code"], "character_unreadable");
     fixture.app.shutdown().await.expect("the actor stops");
 }
 
@@ -2250,6 +2359,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         Entities,
         EntityCheck,
         EntityDetail,
+        EntityExport,
         EntityLevelUp,
         EntitySheet,
         Feed,
@@ -2304,6 +2414,11 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         ),
         (EntitySheet::METHOD, EntitySheet::path(fixture.entity), true),
         (EntityCheck::METHOD, EntityCheck::path(fixture.entity), true),
+        (
+            EntityExport::METHOD,
+            EntityExport::path(fixture.entity),
+            true,
+        ),
         (
             EntityLevelUp::METHOD,
             EntityLevelUp::path(fixture.entity),

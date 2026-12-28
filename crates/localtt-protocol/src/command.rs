@@ -46,6 +46,7 @@ use localtt_core::types::{
     SpellEntryId,
     SpellcastingBlockId,
     StatKey,
+    StatblockEntity,
     StatusDuration,
     StatusId,
     StatusKind,
@@ -222,6 +223,11 @@ pub enum CommandDto {
     CreateEntity {
         /// The draft document.
         entity: Box<AnyEntity>,
+    },
+    /// Adds a player character that comes from a file, as it is.
+    ImportCharacter {
+        /// The character.
+        character: Box<StatblockEntity>,
     },
     /// Renames a document of any kind, and its row in the initiative order.
     RenameEntity {

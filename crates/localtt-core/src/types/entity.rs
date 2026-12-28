@@ -124,6 +124,9 @@ pub struct Entity<B: Body> {
     pub owner: PlayerId,
     /// Parent entity, e.g. a summon's caster.
     pub parent: Option<EntityId>,
+    /// The document this one was copied from. That one need not be in the same
+    /// campaign, or exist any more.
+    pub origin: Option<EntityId>,
     /// Access grants.
     pub acl: Vec<AclEntry>,
     /// Revision counter for optimistic concurrency.
@@ -185,6 +188,7 @@ impl<B: Body> Entity<B> {
             body,
             ruleset: None,
             parent: None,
+            origin: None,
             acl: Vec::new(),
             rev: 0,
             schema_version: SchemaVersion::CURRENT,
@@ -230,6 +234,7 @@ pub struct EntityBuilder<B: Body> {
     body: B,
     ruleset: Option<RulesetId>,
     parent: Option<EntityId>,
+    origin: Option<EntityId>,
     acl: Vec<AclEntry>,
     rev: u64,
     schema_version: SchemaVersion,
@@ -251,6 +256,13 @@ impl<B: Body> EntityBuilder<B> {
     #[inline]
     pub fn parent(mut self, p: EntityId) -> Self {
         self.parent = Some(p);
+        self
+    }
+
+    /// Sets the document this one was copied from.
+    #[inline]
+    pub fn origin(mut self, origin: EntityId) -> Self {
+        self.origin = Some(origin);
         self
     }
 
@@ -327,6 +339,7 @@ impl<B: Body> EntityBuilder<B> {
             name: self.name,
             owner: self.owner,
             parent: self.parent,
+            origin: self.origin,
             acl: self.acl,
             rev: self.rev,
             schema_version: self.schema_version,
@@ -361,6 +374,8 @@ struct EntityWire<B> {
     #[serde(default)]
     parent: Option<EntityId>,
     #[serde(default)]
+    origin: Option<EntityId>,
+    #[serde(default)]
     acl: Vec<AclEntry>,
     #[serde(default)]
     rev: u64,
@@ -376,9 +391,12 @@ struct EntityWire<B> {
 impl<B: Body> Serialize for Entity<B> {
     #[inline]
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        // `parent` and `files` are omitted when absent, so the hint must count 12
-        // fields plus those that are written.
-        let fields = 12 + usize::from(self.parent.is_some()) + usize::from(!self.files.is_empty());
+        // `parent`, `origin` and `files` are omitted when absent, so the hint must
+        // count 12 fields plus those that are written.
+        let fields = 12
+            + usize::from(self.parent.is_some())
+            + usize::from(self.origin.is_some())
+            + usize::from(!self.files.is_empty());
         let mut state = serializer.serialize_struct("Entity", fields)?;
         state.serialize_field("kind", &self.kind)?;
         state.serialize_field("id", &self.id)?;
@@ -387,6 +405,9 @@ impl<B: Body> Serialize for Entity<B> {
         state.serialize_field("owner", &self.owner)?;
         if self.parent.is_some() {
             state.serialize_field("parent", &self.parent)?;
+        }
+        if self.origin.is_some() {
+            state.serialize_field("origin", &self.origin)?;
         }
         state.serialize_field("acl", &self.acl)?;
         state.serialize_field("rev", &self.rev)?;
@@ -418,6 +439,7 @@ impl<B: Body> EntityWire<B> {
             name: self.name,
             owner: self.owner,
             parent: self.parent,
+            origin: self.origin,
             acl: self.acl,
             rev: self.rev,
             schema_version: SchemaVersion::CURRENT,

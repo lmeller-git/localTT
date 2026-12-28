@@ -70,8 +70,8 @@ impl std::fmt::Display for WebError {
                 code,
                 request_id,
             } => {
-                if *code == Some(ErrorCode::FilesFull) {
-                    return write!(formatter, "this campaign has no room for more files");
+                if let Some(reason) = code.and_then(plain_reason) {
+                    return formatter.write_str(reason);
                 }
                 let code = code.map_or_else(|| "unknown".to_owned(), error_code_text);
                 match *status {
@@ -333,6 +333,20 @@ fn write_request_id(
 
 fn auth_header(token: &str) -> String {
     format!("Bearer {token}")
+}
+
+/// What went wrong, for a code that says more than the HTTP status.
+fn plain_reason(code: ErrorCode) -> Option<&'static str> {
+    match code {
+        ErrorCode::FilesFull => Some("this campaign has no room for more files"),
+        ErrorCode::CharacterTooNew => {
+            Some("a newer version of localtt made this PDF, and this server cannot read it")
+        }
+        ErrorCode::CharacterUnreadable => {
+            Some("the character data in this PDF is damaged, or it holds several characters")
+        }
+        _ => None,
+    }
 }
 
 fn error_code_text(code: ErrorCode) -> String {

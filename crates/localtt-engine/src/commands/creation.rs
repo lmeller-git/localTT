@@ -1,10 +1,17 @@
-//! The `CreateEntity` command (F3, milestone M2).
+//! The `CreateEntity` command (F3, milestone M2) and `ImportCharacter`.
 //!
 //! Creation is deliberately strict: the header is client-supplied, but revision
 //! and timestamps are engine-stamped, the owner must be a roster member, and a
 //! player cannot create a document for someone else or grant extra access.
 
-use localtt_core::types::{AnyEntity, FeatureEntryId, PlayerId, SchemaVersion, UnixTime};
+use localtt_core::types::{
+    AnyEntity,
+    FeatureEntryId,
+    PlayerId,
+    SchemaVersion,
+    StatblockEntity,
+    UnixTime,
+};
 
 use super::{
     CommandEnv,
@@ -14,7 +21,14 @@ use super::{
     one_upsert,
     sharing::validate_grantees,
 };
-use crate::{authz, content::materialize_content, error::EngineError, rules, state::WorkingSet};
+use crate::{
+    authz,
+    content::materialize_content,
+    error::EngineError,
+    rules,
+    state::WorkingSet,
+    transfer,
+};
 
 /// Creates one entity from a draft document. A new sheet gets what its class
 /// lines decide and the draft leaves open.
@@ -31,6 +45,45 @@ pub(super) fn create_entity_command(
     actor: Option<PlayerId>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
+    check_draft_header(state, &entity, actor)?;
+    if let AnyEntity::Statblock(sheet) = &mut entity {
+        let content = materialize_content(sheet, env.reference())?;
+        rules::fill_from_classes(&mut sheet.body, &content, &mut || {
+            FeatureEntryId::from_uuid(env.new_uuid())
+        });
+    }
+    stamp_create(&mut entity, env.now());
+    Ok(one_upsert(entity, Vec::new()))
+}
+
+/// Adds a character from a file as it is, without what belongs to another
+/// campaign.
+///
+/// # Errors
+///
+/// As [`create_entity_command`], and [`EngineError::Malformed`] for anything but
+/// a player character.
+pub(super) fn import_character_command(
+    state: &dyn WorkingSet,
+    character: StatblockEntity,
+    actor: Option<PlayerId>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    transfer::require_character(&character)?;
+    let now = state.campaign().clock.now_s;
+    let mut entity = AnyEntity::from(transfer::portable(character, now));
+    check_draft_header(state, &entity, actor)?;
+    stamp_create(&mut entity, env.now());
+    Ok(one_upsert(entity, Vec::new()))
+}
+
+/// Checks everything about a new document but its body: who may create it, for
+/// whom, under which id and below which parent.
+fn check_draft_header(
+    state: &dyn WorkingSet,
+    entity: &AnyEntity,
+    actor: Option<PlayerId>,
+) -> Result<(), EngineError> {
     let Some(actor) = actor else {
         return Err(EngineError::Malformed {
             reason: "creating an entity requires an actor".to_owned(),
@@ -63,7 +116,7 @@ pub(super) fn create_entity_command(
         });
     }
     validate_name(entity.name())?;
-    if let AnyEntity::Handout(handout) = &entity {
+    if let AnyEntity::Handout(handout) = entity {
         inventory::validate_loot(&handout.body.content)?;
     }
 
@@ -106,15 +159,7 @@ pub(super) fn create_entity_command(
             });
         }
     }
-
-    if let AnyEntity::Statblock(sheet) = &mut entity {
-        let content = materialize_content(sheet, env.reference())?;
-        rules::fill_from_classes(&mut sheet.body, &content, &mut || {
-            FeatureEntryId::from_uuid(env.new_uuid())
-        });
-    }
-    stamp_create(&mut entity, env.now());
-    Ok(one_upsert(entity, Vec::new()))
+    Ok(())
 }
 
 fn stamp_create(entity: &mut AnyEntity, now: UnixTime) {
@@ -160,12 +205,13 @@ mod tests {
             PlayerId,
             RefOrText,
             SchemaVersion,
+            StatblockEntity,
             UnixTime,
             Uuid,
         },
     };
 
-    use super::create_entity_command;
+    use super::{create_entity_command, import_character_command};
     use crate::{
         commands::{CommandEnv, Event},
         content::{ReferenceSource, test_classes::TestClasses},
@@ -275,6 +321,85 @@ mod tests {
         let names = sheet.body.features.iter().map(|entry| entry.name.as_str());
         assert_eq!(names.collect::<Vec<_>>(), ["Second Wind", "Action Surge"]);
         assert!(!sheet.body.proficiencies.saves.is_empty());
+    }
+
+    /// Lyra, a fighter whose sheet lists no features and who carries what only
+    /// means something in the campaign she comes from.
+    fn traveller(owner: PlayerId) -> StatblockEntity {
+        let AnyEntity::Statblock(mut sheet) = draft(owner) else {
+            panic!("the draft is a sheet");
+        };
+        sheet.rev = 7;
+        sheet.files = vec![AttachedFile {
+            id: FileId::new(),
+            name: "someone-elses.png".to_owned(),
+            size: 1,
+        }];
+        sheet.acl = vec![AclEntry {
+            player: PlayerId::new(),
+            level: AclLevel::Write,
+            field_mask: None,
+        }];
+        sheet.body.levels = vec![ClassLevel {
+            id: ClassLevelId::new(),
+            class: RefOrText::Text("Fighter".to_owned()),
+            level: 2,
+            subclass: None,
+            hit_die: None,
+            caster: None,
+        }];
+        sheet
+    }
+
+    #[test]
+    fn a_character_from_a_file_is_taken_as_it_is() {
+        // Arrange
+        let (campaign, _dm, player) = campaign();
+        let state = state_with(campaign, Vec::new());
+        let traveller = traveller(player);
+
+        // Act
+        let transition =
+            import_character_command(&state, traveller.clone(), Some(player), &mut FixedEnv)
+                .expect("a player may bring their own character");
+
+        // Assert
+        let added = transition.upserts[0].as_statblock().expect("a sheet");
+        assert_eq!((added.id, added.rev), (traveller.id, 1));
+        assert_eq!(added.body, traveller.body, "no features are filled in");
+        assert!(added.files.is_empty() && added.acl.is_empty());
+        assert_eq!(added.created_at, UnixTime::from_seconds(NOW));
+    }
+
+    #[test]
+    fn an_import_needs_a_character_of_ones_own_under_a_free_id() {
+        let (campaign, dm, player) = campaign();
+        let taken = traveller(player);
+        let state = state_with(campaign, vec![AnyEntity::from(taken.clone())]);
+        let import = |character: StatblockEntity, actor| {
+            import_character_command(&state, character, actor, &mut FixedEnv)
+        };
+
+        assert!(matches!(
+            import(taken, Some(player)),
+            Err(EngineError::AlreadyExists { .. })
+        ));
+        assert!(matches!(
+            import(traveller(dm), Some(player)),
+            Err(EngineError::Unauthorized { .. })
+        ));
+        assert!(matches!(
+            import(traveller(player), None),
+            Err(EngineError::Malformed { .. })
+        ));
+        let mut creature = traveller(player);
+        creature
+            .set_kind(EntityKind::Npc)
+            .expect("the body family is the same");
+        assert!(matches!(
+            import(creature, Some(player)),
+            Err(EngineError::Malformed { .. })
+        ));
     }
 
     #[test]

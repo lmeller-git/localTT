@@ -1,6 +1,6 @@
 //! The server's failure type (`docs/architecture.md` section 6).
 
-use localtt_adapter::store::FileFault;
+use localtt_adapter::{character::CharacterFault, store::FileFault};
 use localtt_engine::{content::ContentFault, error::EngineError, ports::store::StoreFault};
 use thiserror::Error;
 
@@ -28,6 +28,9 @@ pub enum AppError {
     /// An attached file could not be stored or read.
     #[error(transparent)]
     File(#[from] FileFault),
+    /// A PDF carries a character that cannot be used.
+    #[error(transparent)]
+    Character(#[from] CharacterFault),
     /// This session has no place to keep files.
     #[error("this session keeps no files")]
     NoFiles,
@@ -62,6 +65,12 @@ impl From<&AppError> for ErrorResponse {
             AppError::File(_) | AppError::NoFiles => {
                 Self::new(HttpStatus::ServiceUnavailable, ErrorCode::StoreUnavailable)
             }
+            AppError::Character(CharacterFault::TooNew) => {
+                Self::new(HttpStatus::BadRequest, ErrorCode::CharacterTooNew)
+            }
+            AppError::Character(_) => {
+                Self::new(HttpStatus::BadRequest, ErrorCode::CharacterUnreadable)
+            }
             AppError::ActorGone => Self::new(HttpStatus::ServiceUnavailable, ErrorCode::ActorGone),
             AppError::Unauthorized => Self::unauthorized(),
         }
@@ -70,7 +79,7 @@ impl From<&AppError> for ErrorResponse {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppError, FileFault};
+    use super::{AppError, CharacterFault, FileFault};
     use crate::protocol::{ErrorCode, ErrorResponse, HttpStatus};
 
     #[test]
@@ -86,6 +95,15 @@ mod tests {
         let full = ErrorResponse::from(&AppError::File(FileFault::Full { limit: 1 }));
         assert_eq!(full.status, HttpStatus::PayloadTooLarge);
         assert_eq!(full.body.code, ErrorCode::FilesFull);
+
+        for (fault, code) in [
+            (CharacterFault::TooNew, ErrorCode::CharacterTooNew),
+            (CharacterFault::Several, ErrorCode::CharacterUnreadable),
+        ] {
+            let refused = ErrorResponse::from(&AppError::Character(fault));
+            assert_eq!(refused.status, HttpStatus::BadRequest);
+            assert_eq!(refused.body.code, code);
+        }
 
         let stale = ErrorResponse::from(&AppError::Unauthorized);
         assert_eq!(stale.status, HttpStatus::Unauthorized);
