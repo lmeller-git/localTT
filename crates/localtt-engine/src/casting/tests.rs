@@ -3,6 +3,7 @@ use localtt_core::{
     types::{
         Abilities,
         Ability,
+        ArmorProperties,
         CasterProgression,
         ClassLevel,
         ClassLevelId,
@@ -12,6 +13,7 @@ use localtt_core::{
         InlineItem,
         ItemKind,
         ItemLook,
+        ItemProperties,
         Namespace,
         PlayerId,
         RefOrText,
@@ -424,4 +426,30 @@ fn the_plan_names_the_concentration_that_ends() {
     assert!(concentrating.concentration);
     assert_eq!(concentrating.ends, ["Bless"]);
     assert!(unknown.ends.is_empty());
+}
+
+#[test]
+fn armor_without_proficiency_is_in_the_way() {
+    let mut caster = caster(&[]);
+    let mut mail = item("Chain mail", "");
+    mail.state = ItemState::Equipped;
+    if let InventoryItem::Inline(inline) = &mut mail.item {
+        inline.properties = Some(ItemProperties::Armor(ArmorProperties {
+            base_ac: 16,
+            max_dex_bonus: Some(0),
+            stealth_disadvantage: true,
+            strength_requirement: None,
+        }));
+    }
+    caster.body.inventory = vec![mail];
+    let spell = one_spell(1, None);
+
+    let unwritten = plan_of(&caster, &spell).hindered_by;
+    caster.body.proficiencies.armor = "light armor".to_owned();
+    let untrained = plan_of(&caster, &spell).hindered_by;
+    caster.body.proficiencies.armor = "all armor".to_owned();
+    let trained = plan_of(&caster, &spell).hindered_by;
+
+    assert_eq!(untrained, ["no proficiency with Chain mail"]);
+    assert!(unwritten.is_empty() && trained.is_empty());
 }

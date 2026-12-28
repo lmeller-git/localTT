@@ -218,6 +218,15 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-92: what is worn is checked against the proficiencies, and a guess leans to
+  "yes".** -- Proficiencies are text, and nobody keeps the inventory exact, so only a clear
+  "no" counts, as for weapons (ENG-84). It then does what the book says, disadvantage and a
+  warning, because a rule that is only mentioned is forgotten; writing the proficiency on
+  the sheet takes it back. An empty armor box beside filled weapons means none: that is how
+  a wizard's sheet looks. The kind of armor is read from its Dexterity cap instead of a new
+  field, which would be missing on every sheet there is. The simple view shows the
+  disadvantage and names the item, since both affect play; warnings stay expanded.
+  -- Accepted (2026-12-28).
 - **ENG-91: what a rest refills is given back by hand on the edit page only.** -- Slots,
   hit dice, other trackers and inspiration. An empty box that refilled on a click was too
   easy to press during play, and the rests of the clock already refill them. The sheet

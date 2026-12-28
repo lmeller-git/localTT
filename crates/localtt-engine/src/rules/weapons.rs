@@ -12,7 +12,6 @@ use localtt_core::types::{
     DiceExpr,
     InventoryEntryId,
     ItemProperties,
-    ItemState,
     KnownStat,
     StatKey,
     WeaponProperties,
@@ -91,7 +90,7 @@ pub(super) fn derive(
 ) -> Vec<DerivedAttack> {
     let mut attacks = Vec::new();
     for source in items {
-        if source.entry.state != ItemState::Equipped || !source.usable {
+        if !source.is_worn() {
             continue;
         }
         let Some(item) = source.item else {
@@ -107,6 +106,11 @@ pub(super) fn derive(
         let ability = ability_for(weapon, scores);
         let modifier = formula::ability_modifier(scores[&ability]);
         let proficiency = weapon_proficiency::read(trained.weapons, &item.name, weapon);
+        let magic = if item.requires_attunement && !source.entry.attuned {
+            0
+        } else {
+            weapon.bonus
+        };
         let mut base = vec![labeled_base(
             ContributionOp::Set,
             modifier,
@@ -119,12 +123,12 @@ pub(super) fn derive(
                 "Proficiency",
             ));
         }
-        if weapon.bonus != 0 {
+        if magic != 0 {
             base.push(Contribution {
                 source: ContributionSource::Item(source.entry.id),
                 label: source.entry.known_name().to_owned(),
                 op: ContributionOp::Add,
-                value: Some(weapon.bonus),
+                value: Some(magic),
             });
         }
         let staged = stage_key(&attack_key(kind), base, pendings, resolved);
@@ -135,7 +139,7 @@ pub(super) fn derive(
             ability,
             attack_bonus: staged.computed.expect("the attack base stages a `Set`"),
             damage: damage.clone(),
-            damage_bonus: modifier.saturating_add(weapon.bonus),
+            damage_bonus: modifier.saturating_add(magic),
             versatile_damage: weapon.versatile_damage.clone(),
             damage_type: weapon.damage_type,
             range_ft: weapon.range_ft,
@@ -971,5 +975,39 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["First", "Second", "Third"]
         );
+    }
+
+    #[test]
+    fn the_bonus_of_a_weapon_waits_for_its_attunement() {
+        let mut item = inline(
+            "Holy Avenger",
+            ItemKind::Weapon,
+            Some(ItemProperties::Weapon(WeaponProperties {
+                category: None,
+                damage: Some(DiceExpr::Roll {
+                    count: 1,
+                    sides: 8,
+                    keep: None,
+                }),
+                damage_type: None,
+                range_ft: None,
+                versatile_damage: None,
+                tags: Vec::new(),
+                bonus: 3,
+            })),
+        );
+        if let InventoryItem::Inline(item) = &mut item {
+            item.requires_attunement = true;
+        }
+        let mut builder = character(abilities(10, 10), 1);
+        builder.item(item, 1, ItemState::Equipped, false);
+        let mut entity = hero(builder);
+
+        let before = derive_sheet(&entity).attacks.remove(0);
+        entity.body.inventory[0].attuned = true;
+        let after = derive_sheet(&entity).attacks.remove(0);
+
+        assert_eq!((before.attack_bonus, before.damage_bonus), (2, 0));
+        assert_eq!((after.attack_bonus, after.damage_bonus), (5, 3));
     }
 }

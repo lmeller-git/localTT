@@ -114,7 +114,7 @@ pub struct CastPlan {
     pub focus: Option<InventoryEntryId>,
     /// The line that looks like a material which no focus replaces.
     pub material: Option<InventoryEntryId>,
-    /// Conditions that keep the creature from casting this.
+    /// What keeps the creature from casting this, such as a condition or armor.
     pub hindered_by: Vec<String>,
 }
 
@@ -175,7 +175,7 @@ pub(crate) fn granted_slots(
     rules::derive(caster, &RulesContext { now, content }).slots
 }
 
-/// Looks for a focus, the material and conditions that are in the way.
+/// Looks for a focus, the material and what is in the way.
 ///
 /// An unidentified item counts as what the players take it for, because the
 /// answer is shown to them.
@@ -202,7 +202,9 @@ pub(crate) fn at_hand(
         material: material
             .filter(|it| it.needs_item())
             .and_then(|it| likely_material(it, &items)),
-        hindered_by: hindrances(caster, spoken, now),
+        hindered_by: conditions_in_the_way(caster, spoken, now)
+            .chain(armor_in_the_way(caster, &RulesContext { now, content }))
+            .collect(),
     }
 }
 
@@ -248,18 +250,27 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-fn hindrances(caster: &StatblockEntity, spoken: bool, now: CampaignTime) -> Vec<String> {
+/// Nobody casts in armor that they are not proficient with.
+fn armor_in_the_way(caster: &StatblockEntity, ctx: &RulesContext<'_>) -> Option<String> {
+    let untrained = rules::untrained_armor(caster, ctx);
+    (!untrained.is_empty()).then(|| format!("no proficiency with {}", untrained.join(", ")))
+}
+
+fn conditions_in_the_way(
+    caster: &StatblockEntity,
+    spoken: bool,
+    now: CampaignTime,
+) -> impl Iterator<Item = String> + '_ {
     let is_one = |name: &str, words: &[&str]| words.iter().any(|it| name.eq_ignore_ascii_case(it));
     caster
         .body
         .statuses
         .iter()
-        .filter(|status| {
+        .filter(move |status| {
             !is_expired(&status.duration, now)
                 && (is_one(&status.name, &NO_ACTIONS) || spoken && is_one(&status.name, &NO_VOICE))
         })
         .map(|status| status.name.clone())
-        .collect()
 }
 
 impl CastSlot {

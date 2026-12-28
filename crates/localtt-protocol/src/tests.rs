@@ -1838,6 +1838,8 @@ fn every_warning_code_has_a_stable_name() {
         (WarningCode::OverArmored, "over_armored"),
         (WarningCode::OverAttunement, "over_attunement"),
         (WarningCode::StrengthRequirement, "strength_requirement"),
+        (WarningCode::ArmorProficiency, "armor_proficiency"),
+        (WarningCode::NotAttuned, "not_attuned"),
         (WarningCode::ZeroQuantity, "zero_quantity"),
         (WarningCode::UnmodeledCondition, "unmodeled_condition"),
         (WarningCode::UnmodeledClass, "unmodeled_class"),

@@ -83,6 +83,10 @@ pub(super) fn StatblockPanel(
                 .map_or_else(|| "-".to_owned(), |sheet| format::stat_bonus(sheet, key))
         })
     };
+    let hint = move |key: &str| {
+        let hint = sheet.with(|sheet| format::stat_hint(sheet.as_ref()?, key))?;
+        Some(view! { <small class="hint" title=hint.reason>{hint.text}</small> })
+    };
     let hp = Memo::new(move |_| stats.with(|stats| stats.as_ref().and_then(|stats| stats.hp)));
     let hp_text = Signal::derive(move || {
         hp.get().map_or_else(
@@ -217,10 +221,12 @@ pub(super) fn StatblockPanel(
                             })
                         };
                         let title = format!("Roll {}", format::stat_label(&stat));
+                        let key = stat.to_string();
                         let box_content = view! {
                             <span>{label}</span>
                             <strong class="written">{score}</strong>
                             <small class="pencil">{modifier}</small>
+                            {move || hint(&key)}
                         };
                         if writable {
                             view! {
@@ -344,6 +350,8 @@ pub(super) fn StatblockPanel(
                             <RollValue state title="Roll initiative" testid="initiative-value" on_roll=roll_initiative>
                                 {move || bonus("initiative")}
                             </RollValue>
+                            " "
+                            {move || hint("initiative")}
                         </strong></div>
                         <div class="stat"><span>"Speed"</span><strong>{speed}</strong></div>
                         <div class="stat"><span>"Proficiency"</span><strong data-testid="proficiency-value">{move || bonus("proficiency_bonus")}</strong></div>

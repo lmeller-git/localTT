@@ -237,6 +237,17 @@ pub(super) fn InventoryRow(
             </div>
         }
     });
+    let problems = move || {
+        let problems = state.with(|state| {
+            let sheet = state.sheets.get(&entity_id);
+            sheet.map_or_else(Vec::new, |sheet| format::item_problems(sheet, entry_id))
+        });
+        (!problems.is_empty()).then(|| {
+            view! {
+                <p class="hint" data-testid="inventory-problems">{problems.join(", ")}</p>
+            }
+        })
+    };
     let qty = entry.qty;
     let state_label = format::item_state_label(entry.state);
     let notes = entry.notes.clone();
@@ -249,6 +260,7 @@ pub(super) fn InventoryRow(
             >
                 {name_view}
                 <small>{format!("x{qty} / {state_label}")}</small>
+                {problems}
                 {text}
             </div>
         }
@@ -293,6 +305,7 @@ pub(super) fn InventoryRow(
                 {name_view}
                 <small>{format!("x{qty} / {state_label}")}</small>
             </div>
+            {problems}
             {text}
             {unidentified}
             <details class="row-edit" data-testid="inventory-edit">

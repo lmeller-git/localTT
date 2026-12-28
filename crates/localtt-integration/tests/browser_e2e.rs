@@ -4448,6 +4448,7 @@ async fn cast_from_the_sheet(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the spell uses the diamond up")?;
     browser.wait_idle().await?;
+    cast_in_armor(browser, &button(0)).await?;
     flows::show_screen(browser, "log").await?;
     browser
         .wait_text(
@@ -4461,6 +4462,58 @@ async fn cast_from_the_sheet(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the journey reports no errors")?;
     Ok(())
+}
+
+/// A shield counts as untrained once the sheet says what the caster can wear.
+async fn cast_in_armor(browser: &Browser, cantrip: &str) -> anyhow::Result<()> {
+    browser
+        .fill("[data-testid='item-search']", "shield")
+        .await?;
+    browser.click("[data-testid='item-search-button']").await?;
+    browser
+        .wait_text("[data-testid='item-hit']", "Shield")
+        .await?;
+    browser.click("[data-testid='item-hit']").await?;
+    browser
+        .select_value("[data-testid='inventory-item-state']", "equipped")
+        .await?;
+    browser
+        .click("[data-testid='inventory-add-button']")
+        .await?;
+    browser.wait_idle().await?;
+    browser
+        .wait_text("[data-testid='ac-value']", "14")
+        .await
+        .context("the shield adds to the armor class")?;
+    let hint = "[data-testid='stat-row'] .hint";
+    ensure!(
+        browser.count(hint).await? == 0,
+        "an empty proficiency box says nothing against the shield"
+    );
+
+    browser.click("[data-testid='edit-button']").await?;
+    browser
+        .fill("[data-testid='edit-armor']", "light armor")
+        .await?;
+    browser.click("[data-testid='edit-save']").await?;
+    browser
+        .wait_text(hint, "DIS.")
+        .await
+        .context("initiative has disadvantage")?;
+    browser
+        .wait_text("[data-testid='inventory-problems']", "NOT PROFICIENT")
+        .await
+        .context("the row of the shield says why")?;
+    browser.click(cantrip).await?;
+    browser
+        .wait_text(
+            "[data-testid='cast-problems']",
+            "no proficiency with Shield",
+        )
+        .await
+        .context("the form says that the shield is in the way")?;
+    browser.click("[data-testid='cast-cancel']").await?;
+    browser.wait_idle().await
 }
 
 async fn item_attack(journey: &mut Journey) -> anyhow::Result<()> {

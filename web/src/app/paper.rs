@@ -160,7 +160,7 @@ fn CheckRow(
                     "pencil"
                 };
                 view! {
-                    {value.hint.map(|hint| view! { <small>{hint}</small> })}
+                    {value.hint.map(|hint| view! { <small title=hint.reason>{hint.text}</small> })}
                     {value.computed.map(|computed| view! { <s class="pencil">{computed}</s> })}
                     <strong class=face>{value.effective}</strong>
                 }

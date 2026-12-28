@@ -935,6 +935,7 @@ small {
   color: var(--paper);
 }
 
+.hint,
 .attack-hint {
   color: var(--ink);
   text-transform: uppercase;
@@ -1699,6 +1700,10 @@ button.danger {
 .abilities {
   display: grid;
   gap: 0.5rem;
+}
+
+.inventory-row .hint {
+  margin: 0;
 }
 
 /* A score is ink on the page: only what can be changed here gets a box. */

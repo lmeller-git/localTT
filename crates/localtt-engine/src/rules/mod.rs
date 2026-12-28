@@ -6,6 +6,7 @@
 //! (see `docs/engine.md` section 3).
 
 mod armor;
+mod armor_proficiency;
 mod check;
 mod choices;
 mod class_features;
@@ -14,6 +15,7 @@ mod formula;
 mod tables;
 mod weapon_proficiency;
 mod weapons;
+mod written;
 
 use std::collections::BTreeMap;
 
@@ -356,26 +358,40 @@ pub fn roll_parts(
             reason: format!("`{stat}` has no derived value to roll"),
         });
     };
-    let flat = match &value.effective {
-        Some(OverrideValue::Int(flat)) => *flat,
-        Some(other) => {
-            return Err(EngineError::Malformed {
-                reason: format!("`{stat}` has a non-integer effective value: {other:?}"),
-            });
-        }
-        None => {
-            return Err(EngineError::Malformed {
-                reason: format!("`{stat}` has no effective value to roll"),
-            });
-        }
-    };
+    let flat = flat_part(stat, value)?;
+    Ok(RollParts {
+        flat,
+        dice: rolled_dice(entity, stat, &sheet, ctx)?,
+        hint: value.hint.unwrap_or(RollHint::Normal),
+    })
+}
 
+/// The integer that a stat adds to its roll.
+fn flat_part(stat: &StatKey, value: &DerivedValue) -> Result<i32, EngineError> {
+    match &value.effective {
+        Some(OverrideValue::Int(flat)) => Ok(*flat),
+        Some(other) => Err(EngineError::Malformed {
+            reason: format!("`{stat}` has a non-integer effective value: {other:?}"),
+        }),
+        None => Err(EngineError::Malformed {
+            reason: format!("`{stat}` has no effective value to roll"),
+        }),
+    }
+}
+
+/// The dice that modifiers add to a roll of one stat.
+fn rolled_dice(
+    entity: &StatblockEntity,
+    stat: &StatKey,
+    sheet: &DerivedSheet,
+    ctx: &RulesContext<'_>,
+) -> Result<Vec<DiceTerm>, EngineError> {
     // The same collection filter as `derive` (see `docs/engine.md` section 3): applicable
     // modifiers whose target is the stat itself or a group containing it. A
     // dice term is extractable only when its formula was evaluable where
     // `derive` evaluated it, so the environment is rebuilt from the sheet.
     let collected = collect::collect(entity, ctx);
-    let (scores, classes, proficiency_bonus) = settled_inputs(entity, &sheet);
+    let (scores, classes, proficiency_bonus) = settled_inputs(entity, sheet);
     let settled = formula::EvalEnv {
         abilities: &scores,
         proficiency_bonus,
@@ -412,12 +428,7 @@ pub fn roll_parts(
         }
         extract_dice(formula, &pending.label, &mut dice)?;
     }
-
-    Ok(RollParts {
-        flat,
-        dice,
-        hint: value.hint.unwrap_or(RollHint::Normal),
-    })
+    Ok(dice)
 }
 
 /// Builds the parts for a roll whose flat part the client supplies, such as
@@ -435,17 +446,31 @@ pub fn roll_parts_with_bonus(
     bonus: i32,
     ctx: &RulesContext<'_>,
 ) -> Result<RollParts, EngineError> {
-    if !derive(entity, ctx).values.contains_key(stat) {
+    let sheet = derive(entity, ctx);
+    let Some(value) = sheet.values.get(stat) else {
         return Ok(RollParts {
             flat: bonus,
             dice: Vec::new(),
             hint: RollHint::Normal,
         });
-    }
+    };
     Ok(RollParts {
         flat: bonus,
-        ..roll_parts(entity, stat, ctx)?
+        dice: rolled_dice(entity, stat, &sheet, ctx)?,
+        hint: value.hint.unwrap_or(RollHint::Normal),
     })
+}
+
+/// The names of the worn armor and shields that the sheet's proficiencies leave
+/// out.
+pub(crate) fn untrained_armor(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> Vec<String> {
+    let collected = collect::collect(entity, ctx);
+    collected
+        .items
+        .iter()
+        .filter(|source| source.is_untrained_armor(&entity.body.proficiencies))
+        .map(|source| source.entry.known_name().to_owned())
+        .collect()
 }
 
 /// The static sheet of one entity at one instant.
@@ -1723,6 +1748,23 @@ mod tests {
             .expect("a blessed attack rolls");
         assert_eq!((blessed.flat, blessed.dice.len()), (5, 1));
         assert_eq!(blessed.hint, RollHint::Advantage);
+    }
+
+    #[test]
+    fn a_supplied_bonus_keeps_a_hint_without_a_number() {
+        let melee = stat("attack.melee").expect("a literal stat");
+        let content = BTreeMap::new();
+        let mut entity = aria();
+        entity.body.statuses.push(status(
+            "Hidden",
+            vec![modifier("attack.melee", ModifierOp::Advantage)],
+        ));
+
+        let parts = roll_parts_with_bonus(&entity, &melee, 5, &context(&content))
+            .expect("an attack with advantage alone rolls");
+
+        assert_eq!((parts.flat, parts.dice.len()), (5, 0));
+        assert_eq!(parts.hint, RollHint::Advantage);
     }
 
     #[test]

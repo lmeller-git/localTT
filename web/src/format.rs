@@ -12,6 +12,7 @@ use localtt_core::types::{
     EntityKind,
     FeatureCategory,
     FeedPayload,
+    InventoryEntryId,
     InventoryItem,
     ItemState,
     Keep,
@@ -32,6 +33,7 @@ use localtt_protocol::{
     ContributionDto,
     ContributionOpDto,
     DerivedValueDto,
+    ElementRefDto,
     EntityViewDto,
     FeedEntryViewDto,
     PROTOCOL_VERSION,
@@ -39,6 +41,7 @@ use localtt_protocol::{
     RosterEntryViewDto,
     SheetViewDto,
     StatblockViewDto,
+    WarningCodeDto,
 };
 
 use crate::{combat::natural, editing::SKILLS};
@@ -126,6 +129,44 @@ pub fn stat_value(sheet: &SheetViewDto, key: &str) -> String {
 pub fn stat_bonus(sheet: &SheetViewDto, key: &str) -> String {
     let text = stat_value(sheet, key);
     text.parse::<i32>().map_or(text, signed)
+}
+
+/// Advantage or disadvantage on the rolls of a stat.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatHint {
+    /// The abbreviation.
+    pub text: &'static str,
+    /// Where it comes from.
+    pub reason: String,
+}
+
+impl StatHint {
+    /// The hint of a derived value, if its rolls have one.
+    #[must_use]
+    pub fn of(value: &DerivedValueDto) -> Option<Self> {
+        let (text, op) = match value.hint? {
+            RollHintDto::Advantage => ("adv.", ContributionOpDto::Advantage),
+            RollHintDto::Disadvantage => ("dis.", ContributionOpDto::Disadvantage),
+            RollHintDto::Normal => return None,
+        };
+        let reasons: Vec<_> = value
+            .breakdown
+            .iter()
+            .filter(|contribution| contribution.op == op)
+            .map(contribution_text)
+            .collect();
+        Some(Self {
+            text,
+            reason: reasons.join(", "),
+        })
+    }
+}
+
+/// The hint of one stat of a sheet.
+#[must_use]
+pub fn stat_hint(sheet: &SheetViewDto, key: &str) -> Option<StatHint> {
+    let key = StatKey::parse(key).ok()?;
+    StatHint::of(sheet.sheet.values.get(&key)?)
 }
 
 /// The display text of a reference or free text.
@@ -252,8 +293,8 @@ pub struct CheckValue {
     pub effective: String,
     /// The computed value behind an override, to be shown struck through.
     pub computed: Option<String>,
-    /// Advantage or disadvantage, abbreviated.
-    pub hint: Option<&'static str>,
+    /// Advantage or disadvantage.
+    pub hint: Option<StatHint>,
 }
 
 impl From<&DerivedValueDto> for CheckValue {
@@ -268,11 +309,7 @@ impl From<&DerivedValueDto> for CheckValue {
                 .override_value
                 .as_ref()
                 .map(|_| value.computed.map_or_else(|| "-".to_owned(), signed)),
-            hint: match value.hint {
-                Some(RollHintDto::Advantage) => Some("adv."),
-                Some(RollHintDto::Disadvantage) => Some("dis."),
-                Some(RollHintDto::Normal) | None => None,
-            },
+            hint: StatHint::of(value),
         }
     }
 }
@@ -478,6 +515,22 @@ pub fn contribution_text(contribution: &ContributionDto) -> String {
         Some(value) => format!("{op} {value} ({})", contribution.label),
         None => format!("{op} ({})", contribution.label),
     }
+}
+
+/// What the rules hold against an item in use, in a few words.
+#[must_use]
+pub fn item_problems(sheet: &SheetViewDto, entry: InventoryEntryId) -> Vec<&'static str> {
+    let about = Some(ElementRefDto::Item { id: entry });
+    let warnings = sheet.sheet.warnings.iter();
+    warnings
+        .filter(|warning| warning.element == about)
+        .filter_map(|warning| match warning.code {
+            WarningCodeDto::ArmorProficiency => Some("not proficient"),
+            WarningCodeDto::NotAttuned => Some("not attuned"),
+            WarningCodeDto::StrengthRequirement => Some("not strong enough"),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The name of an inventory entry's item.
@@ -896,6 +949,7 @@ mod tests {
 
         assert_eq!(stat_bonus(&sheet, "ability_mod.dex"), "+2");
         assert_eq!(stat_bonus(&sheet, "ability_mod.str"), "-");
+        assert_eq!(stat_hint(&sheet, "ability_mod.dex"), None);
     }
 
     #[test]
@@ -1211,7 +1265,16 @@ mod tests {
             computed: Some(2),
             override_value: None,
             effective: Some(OverrideValue::Int(2)),
-            breakdown: Vec::new(),
+            breakdown: serde_json::from_value(serde_json::json!([
+                { "source": { "type": "base" }, "label": "Base", "op": "set", "value": 2 },
+                {
+                    "source": { "type": "base" },
+                    "label": "Plate (noisy)",
+                    "op": "disadvantage",
+                    "value": null,
+                },
+            ]))
+            .expect("the contributions parse"),
             hint: Some(RollHintDto::Disadvantage),
         };
         assert_eq!(
@@ -1219,7 +1282,10 @@ mod tests {
             CheckValue {
                 effective: "+2".to_owned(),
                 computed: None,
-                hint: Some("dis."),
+                hint: Some(StatHint {
+                    text: "dis.",
+                    reason: "disadvantage (Plate (noisy))".to_owned(),
+                }),
             }
         );
 
@@ -1230,6 +1296,44 @@ mod tests {
             (shown.effective.as_str(), shown.computed.as_deref()),
             ("-1", Some("+2"))
         );
+    }
+
+    #[test]
+    fn an_item_says_what_the_rules_hold_against_it() {
+        let (mail, ring) = (InventoryEntryId::new(), InventoryEntryId::new());
+        let warning = |code: &str, id: InventoryEntryId| {
+            serde_json::json!({
+                "code": code,
+                "message": "",
+                "entity": null,
+                "element": { "type": "item", "id": id },
+            })
+        };
+        let sheet: SheetViewDto = serde_json::from_value(serde_json::json!({
+            "entity": EntityId::new(),
+            "rev": 1,
+            "sheet": {
+                "values": {},
+                "resources": {},
+                "slots": { "spell": {}, "pact": null },
+                "hit_dice": {},
+                "warnings": [
+                    warning("armor_proficiency", mail),
+                    warning("strength_requirement", mail),
+                    warning("not_attuned", ring),
+                    warning("zero_quantity", ring),
+                ],
+                "attacks": [],
+            },
+        }))
+        .expect("the sheet parses");
+
+        assert_eq!(
+            item_problems(&sheet, mail),
+            ["not proficient", "not strong enough"]
+        );
+        assert_eq!(item_problems(&sheet, ring), ["not attuned"]);
+        assert!(item_problems(&sheet, InventoryEntryId::new()).is_empty());
     }
 
     #[test]
