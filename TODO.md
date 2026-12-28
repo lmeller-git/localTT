@@ -8,10 +8,10 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. **Level-up screen.** One more level step by step: hit points, new features, subclass,
-   ability scores, slots and spells. The class data already says what each level brings
-   (`ENG-79`), and the check (`ENG-80`) can review the result. An override does not grow
-   with the level, so the screen should ask about each one.
+1. **Rework creating a character** on the same choices. A new character is a first level:
+   skills from the list of the class, cantrips and spells by pool, a fighting style, with
+   the background before it. `level_up` already plans a first level, so the form should
+   ask with the steps of the level-up screen (`app/level_choices.rs`).
 
 ## Later
 
@@ -22,6 +22,7 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 | Spell data beyond level, school, concentration and ritual (upcast text, damage) | that flow needs it |
 | Homebrew item editor for weapon and armor properties | manual attack lines and overrides prove insufficient |
 | Trackers that calculate their maximum from the sheet (`CHA`, proficiency bonus, level) in the tracker form; the engine refills them (`ENG-85`) | adjusting a tracker after a level or a new score is forgotten |
+| Swapping an invocation or a prepared spell while leveling up; now by hand on the sheet | somebody misses it in the form |
 | Handwritten sheets: show each box as a picture, type the numbers by hand; no text recognition | there is an exported example with ink |
 | Write a character into the printed sheet as a PDF | someone wants to print one |
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |

@@ -196,6 +196,16 @@ async fn browser_edits_and_deletes_documents() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_levels_a_character_up() {
+    let mut journey = Journey::start_with_pack("browser-level-up", "Browser Level Up")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = level_up(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_simple_view_is_enough_to_play() {
     let mut journey = Journey::start("browser-simple", "Browser Simple")
         .await
@@ -434,6 +444,14 @@ async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
     browser.click("[data-testid='edit-button']").await?;
     check("editing a sheet").await?;
     browser.click("[data-testid='edit-cancel']").await?;
+    browser.show_detail("expanded").await?;
+    browser.click("[data-testid='level-up-button']").await?;
+    browser
+        .wait_for("[data-testid='level-up-spell-list']")
+        .await?;
+    browser.wait_idle().await?;
+    check("a new level").await?;
+    browser.click("[data-testid='level-up-cancel']").await?;
     browser.show_detail("simple").await?;
     check("a sheet in the simple view").await?;
     browser.show_detail("expanded").await?;
@@ -2082,6 +2100,10 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         browser.count("[data-testid='check-sheet']").await? == 0,
         "the simple view offers to check the sheet"
     );
+    ensure!(
+        browser.count("[data-testid='level-up-button']").await? == 0,
+        "the simple view offers a level-up"
+    );
 
     // The row is narrow now; its damage box must still be on the page.
     let inside = browser
@@ -2948,6 +2970,249 @@ async fn join_then_revoke(dm: &Browser, player: &Browser, invite_url: &str) -> a
 }
 
 /// Picks a class from the reference, then writes a homebrew one over it.
+/// A third-level fighter takes a fourth level with every choice, then a first
+/// level as a wizard with too little Intelligence.
+async fn level_up(journey: &mut Journey) -> anyhow::Result<()> {
+    let browser = journey.browser();
+    browser.enter_campaign(journey.server().token()).await?;
+    flows::create_character(browser, &Character::new("Vex").level(3).max_hp(28)).await?;
+    browser.show_detail("expanded").await?;
+    level_up_the_fighter(browser).await?;
+    level_up_as_a_wizard(browser).await?;
+    level_up_as_a_paladin(browser).await
+}
+
+/// Ticks the box of a choice.
+async fn tick(browser: &Browser, testid: &str, name: &str) -> anyhow::Result<()> {
+    browser
+        .click(&format!(
+            "[data-testid='{testid}'][data-name='{name}'] input"
+        ))
+        .await
+        .with_context(|| format!("{name} can be chosen"))
+}
+
+/// Adds the level once the plan is up to date.
+async fn add_level(browser: &Browser) -> anyhow::Result<()> {
+    browser.wait_idle().await?;
+    browser
+        .wait_count("[data-testid='level-up-add']:enabled", 1)
+        .await?;
+    browser.click("[data-testid='level-up-add']").await?;
+    browser
+        .wait_count("[data-testid='level-up']", 0)
+        .await
+        .context("the form closes")?;
+    browser.wait_idle().await
+}
+
+async fn level_up_the_fighter(browser: &Browser) -> anyhow::Result<()> {
+    let missing = "[data-testid='level-up-missing']";
+    let hit_points = "[data-testid='level-up-hp-total']";
+    browser.click("[data-testid='level-up-button']").await?;
+    browser
+        .wait_text("[data-testid='level-up-title']", "Fighter 4")
+        .await
+        .context("the main class is preselected")?;
+    browser
+        .wait_text(hit_points, "+7 hit points, 35 in total")
+        .await
+        .context("the average and Constitution are filled in")?;
+    for open in [
+        "Martial Archetype",
+        "Fighting Style: choose 1",
+        "2 points for ability scores, or a feat",
+    ] {
+        browser
+            .wait_text(missing, open)
+            .await
+            .context("open choices are listed")?;
+    }
+
+    tick(browser, "level-up-known-subclass", "Champion").await?;
+    browser
+        .wait_text("[data-testid='level-up-changes']", "Improved Critical")
+        .await
+        .context("the subclass brings its features")?;
+    // One style replaces the other, and its text can be read first.
+    tick(browser, "level-up-option", "Archery").await?;
+    let defense = "[data-testid='level-up-option'][data-name='Defense']";
+    browser.click(&format!("{defense} summary")).await?;
+    browser
+        .wait_text(defense, "bonus to AC")
+        .await
+        .context("an option opens its text")?;
+    tick(browser, "level-up-option", "Defense").await?;
+    browser
+        .wait_count("[data-testid='level-up-option'] input:checked", 1)
+        .await
+        .context("there is one style to choose")?;
+
+    browser.click("[data-testid='level-up-take-feat']").await?;
+    browser
+        .wait_text("[data-testid='level-up-known-feat']", "Grappler")
+        .await
+        .context("the known feat is listed")?;
+    browser.click("[data-testid='level-up-raise']").await?;
+    let raise = "[data-testid='level-up-score'][data-ability='CON'] button:last-child";
+    browser.click(raise).await?;
+    browser.click(raise).await?;
+    browser
+        .wait_text(hit_points, "+11 hit points, 39 in total")
+        .await
+        .context("a higher Constitution counts for every level")?;
+    browser
+        .wait_for("[data-testid='level-up-complete']")
+        .await
+        .context("nothing is missing any more")?;
+    browser.click("[data-testid='level-up-roll']").await?;
+    browser
+        .wait_text("[data-testid='level-up-hp-parts']", "d10")
+        .await?;
+    browser
+        .click("[data-testid='level-up-average']")
+        .await
+        .context("a roll can be taken back")?;
+    browser
+        .wait_text(hit_points, "39 in total")
+        .await
+        .context("the average is back")?;
+    add_level(browser).await?;
+    browser
+        .wait_text("[data-testid='identity']", "Fighter (Champion) 4")
+        .await?;
+    browser
+        .wait_text("[data-testid='hp-value']", "39/39")
+        .await?;
+    let features = "[data-testid='features']";
+    browser.wait_text(features, "Improved Critical").await?;
+    browser
+        .wait_text(features, "Fighting Style: Defense")
+        .await?;
+    Ok(())
+}
+
+async fn start_class(browser: &Browser, class: &str) -> anyhow::Result<()> {
+    browser.click("[data-testid='level-up-button']").await?;
+    browser.click("[data-testid='level-up-new-class']").await?;
+    browser
+        .fill("[data-testid='level-up-class']", class)
+        .await?;
+    browser
+        .click_text("[data-testid='link-hit']", class)
+        .await?;
+    browser
+        .wait_text("[data-testid='level-up-title']", class)
+        .await?;
+    Ok(())
+}
+
+async fn level_up_as_a_wizard(browser: &Browser) -> anyhow::Result<()> {
+    let spell = "[data-testid='level-up-spell']";
+    start_class(browser, "Wizard").await?;
+    browser
+        .wait_text(
+            "[data-testid='requirement'][data-met='false']",
+            "Intelligence 13, you have 12",
+        )
+        .await
+        .context("a score that is too low is named")?;
+    let cantrips = "[data-testid='level-up-cantrips']";
+    let book = "[data-testid='level-up-spells']";
+    browser.wait_text(cantrips, "0 of 3").await?;
+    browser
+        .wait_text(book, "0 of 6")
+        .await
+        .context("cantrips and spells are counted apart")?;
+    browser
+        .wait_text(
+            &format!("{book} [data-testid='level-up-spell-level']"),
+            "1st",
+        )
+        .await
+        .context("spells are listed by level")?;
+    let healing = format!("{spell}[data-name='Cure Wounds']");
+    ensure!(
+        browser.count(&healing).await? == 0,
+        "a spell of another class is offered"
+    );
+    browser
+        .click(&format!("{book} [data-testid='level-up-every-class']"))
+        .await?;
+    browser
+        .wait_text(&healing, "Cleric")
+        .await
+        .context("spells of every class can be shown, with their classes")?;
+    tick(browser, "level-up-spell", "Fire Bolt").await?;
+    browser.wait_text(cantrips, "1 of 3").await?;
+    browser
+        .fill("[data-testid='level-up-spell-name']", "Frost Fingers")
+        .await?;
+    browser
+        .click("[data-testid='level-up-spell-name-add']")
+        .await?;
+    browser
+        .wait_text(
+            &format!("{book} [data-testid='level-up-picked']"),
+            "Frost Fingers",
+        )
+        .await
+        .context("a spell from another book is typed")?;
+    browser.wait_text(book, "1 of 6").await?;
+    add_level(browser).await?;
+    browser
+        .wait_text(
+            "[data-testid='identity']",
+            "Fighter (Champion) 4 / Wizard 1",
+        )
+        .await
+        .context("a low score does not stop the level")?;
+    let panel = "[data-testid='spell-panel']";
+    browser.wait_text(panel, "Fire Bolt").await?;
+    browser.wait_text(panel, "Frost Fingers").await?;
+    Ok(())
+}
+
+/// A paladin has no spells at first, and no cantrips at all.
+async fn level_up_as_a_paladin(browser: &Browser) -> anyhow::Result<()> {
+    let spells = "[data-testid='level-up-spells']";
+    start_class(browser, "Paladin").await?;
+    browser.wait_idle().await?;
+    ensure!(
+        browser.count(spells).await? == 0,
+        "a first paladin level offers spells"
+    );
+    add_level(browser).await?;
+
+    browser.click("[data-testid='level-up-button']").await?;
+    browser
+        .click_text("[data-testid='level-up-line']", "Paladin 1 to 2")
+        .await?;
+    browser
+        .wait_text(spells, "Prepared spells")
+        .await
+        .context("the second level brings spells to prepare")?;
+    ensure!(
+        browser.count("[data-testid='level-up-cantrips']").await? == 0,
+        "a paladin is asked for cantrips"
+    );
+    let style = "[data-testid='level-up-options']";
+    browser
+        .wait_text(style, "1 of 2")
+        .await
+        .context("the second class adds a style to that of the first")?;
+    browser.wait_text(style, "You have Defense.").await?;
+    ensure!(
+        browser
+            .count("[data-testid='level-up-option'][data-name='Archery']")
+            .await?
+            == 0,
+        "a paladin is offered a style of the fighter"
+    );
+    tick(browser, "level-up-spell", "Bless").await?;
+    browser.click("[data-testid='level-up-cancel']").await
+}
+
 async fn classes(journey: &mut Journey) -> anyhow::Result<()> {
     let browser = journey.browser();
     browser.enter_campaign(journey.server().token()).await?;
@@ -3145,10 +3410,10 @@ async fn spell_list(journey: &mut Journey) -> anyhow::Result<()> {
             == "Fire Bolt",
         "the name is prefilled from the entry"
     );
-    ensure!(
-        browser.input_value("[data-testid='spell-level']").await? == "0",
-        "the level is prefilled from the entry"
-    );
+    browser
+        .wait_js("return document.querySelector(\"[data-testid='spell-level']\").value === '0';")
+        .await
+        .context("the level is prefilled from the entry")?;
 
     browser
         .fill("[data-testid='spell-source']", "Wizard")

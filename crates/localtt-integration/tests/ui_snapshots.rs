@@ -176,6 +176,7 @@ async fn run_scenario(
     scenario
         .capture_scrolled(browser, "check", MOBILE, "[data-testid='sheet-check']")
         .await?;
+    level_up(scenario).await?;
 
     browser
         .set_window_size(DESKTOP.width(), DESKTOP.height())
@@ -219,6 +220,66 @@ async fn run_scenario(
         .context("the page goes on to the next theme")?;
     // Last, because the battle counts the party.
     import_sheet(browser, scenario).await
+}
+
+/// Shows new levels with open choices, on a server of its own with the whole
+/// reference.
+async fn level_up(scenario: &mut Scenario) -> anyhow::Result<()> {
+    let mut server = TestServer::start_with_pack("Levels").await?;
+    let mut browser = Browser::launch(server.base_url()).await?;
+    let result = level_up_forms(&server, &browser, scenario).await;
+    if result.is_err() {
+        browser.capture_failure("ui-snapshot-level-up").await;
+    }
+    browser.shutdown().await?;
+    server.shutdown().await?;
+    result
+}
+
+async fn level_up_forms(
+    server: &TestServer,
+    browser: &Browser,
+    scenario: &mut Scenario,
+) -> anyhow::Result<()> {
+    browser
+        .set_window_size(DESKTOP.width(), DESKTOP.height())
+        .await?;
+    browser.enter_campaign(server.token()).await?;
+    let wizard = Character::new("Aria Vale")
+        .class("Wizard")
+        .level(5)
+        .max_hp(27);
+    flows::create_character(browser, &wizard).await?;
+    browser.show_detail("expanded").await?;
+    browser.click("[data-testid='level-up-button']").await?;
+    browser
+        .wait_for("[data-testid='level-up-spell-list']")
+        .await
+        .context("the spells of a wizard are listed")?;
+    browser.wait_idle().await?;
+    let form = "[data-testid='level-up']";
+    let spells = "[data-testid='level-up-spells']";
+    for size in [DESKTOP, MOBILE] {
+        for (name, at) in [("level-up", form), ("level-up-spells", spells)] {
+            scenario.capture_scrolled(browser, name, size, at).await?;
+        }
+    }
+    browser.click("[data-testid='level-up-new-class']").await?;
+    browser
+        .fill("[data-testid='level-up-class']", "Fighter")
+        .await?;
+    browser
+        .wait_for("[data-testid='requirement']")
+        .await
+        .context("a second class asks for scores")?;
+    let options = "[data-testid='level-up-options']";
+    for (name, at) in [("level-up-class", form), ("level-up-options", options)] {
+        browser.wait_for(at).await?;
+        scenario
+            .capture_scrolled(browser, name, DESKTOP, at)
+            .await?;
+    }
+    browser.click("[data-testid='level-up-cancel']").await
 }
 
 /// Fills a character from a PDF and shows what is left to do by hand.
