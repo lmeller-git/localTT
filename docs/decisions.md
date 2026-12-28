@@ -1551,6 +1551,15 @@ Design and rationale: the approved content design; the as-built pipeline is in
   Players may create entities without DM approval; an entity uses the campaign's
   ruleset, with no mixing; maximum hit points are typed in, not computed; a rest
   moves the clock only when asked. -- Accepted (2026-12-26).
+- **PROC-13: a tracker can count from the sheet, and slots stay with the class table.** --
+  The maximum of a tracker is a number, or an ability modifier, the proficiency bonus, the
+  character level or the level in a class, times a number plus a number. That covers Bardic
+  Inspiration, Lay on Hands and Divine Sense without a formula language to learn. An ability
+  gives at least one use, as the book says for nearly every such feature; the form writes
+  that into the formula. It stores the `Formula` that the engine already refills (ENG-85), so
+  a new score or level needs no visit to the tracker. A formula that the form cannot show in
+  full stays as it is, and only its recharge can be edited. The form is under "Resources" and
+  not with the spells, where only casters would find it. -- Accepted (2026-12-28).
 - **PROC-12: casting a spell is in the simple view too.** -- On paper it is one act:
   the player crosses out a slot, looks for the diamond and writes down what they
   concentrate on. The app does that bookkeeping in two presses, and players who never

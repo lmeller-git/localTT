@@ -36,7 +36,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 
 - A section heading has a gold rule under it. A page or stat block header ends in a tapered rule.
 - A stat block or note box sits on a page. Do not nest either in another one.
-- **Trackers** (slots, death saves, hit dice) are square boxes that fill with ink. A proficiency is a dot of ink, not a box, because play never changes it; expertise adds an outline. A filled box is available, and clicking it spends one. A rest gives it back; by hand only the edit form does (`ENG-91`), so an empty box has no pale field. Slots and hit dice come from the class, or from what the class line sets by hand, and are full until the first box is spent, so they need no setup.
+- **Trackers** (slots, death saves, hit dice) are square boxes that fill with ink. A proficiency is a dot of ink, not a box, because play never changes it; expertise adds an outline. A filled box is available, and clicking it spends one. A rest gives it back; by hand only the edit form does (`ENG-91`), so an empty box has no pale field. Slots and hit dice come from the class, or from what the class line sets by hand, and are full until the first box is spent, so they need no setup. Other uses, such as Bardic Inspiration, are set up under "Resources" in the expanded view, where the maximum can follow a value of the sheet (`PROC-13`).
 - `web/art/` holds the grain and the torn edge, one file per theme. They were drawn for this project; never copy art from a published book. The torn edge cannot read CSS tokens, so update its fill when `--note` changes.
 
 ## The two views

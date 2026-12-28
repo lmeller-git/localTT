@@ -4041,6 +4041,64 @@ async fn classes(journey: &mut Journey) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A tracker with a maximum from the sheet: made, spent, and changed to a
+/// number of its own.
+async fn uses_follow_the_sheet(browser: &Browser) -> anyhow::Result<()> {
+    let row = "[data-testid='resources'] [data-testid='slot-entry']";
+    browser.click("[data-testid='uses-add'] summary").await?;
+    browser
+        .fill("[data-testid='uses-name']", "Inspiring Words")
+        .await?;
+    let base = "[data-testid='uses-add'] [data-testid='max-base']";
+    browser.select_value(base, "proficiency").await?;
+    browser
+        .fill("[data-testid='uses-add'] [data-testid='max-times']", "2")
+        .await?;
+    browser.click("[data-testid='uses-add-button']").await?;
+    browser.wait_idle().await?;
+    browser.wait_text(row, "Inspiring Words").await?;
+    browser
+        .wait_text(row, "6/6")
+        .await
+        .context("twice the proficiency bonus of level 5, and full")?;
+    browser
+        .click(&format!("{row} [data-testid='box-spend']"))
+        .await?;
+    browser.wait_idle().await?;
+    browser
+        .wait_text(row, "5/6")
+        .await
+        .context("a filled box spends a use")?;
+
+    browser
+        .click(&format!("{row} [data-testid='slot-edit'] summary"))
+        .await?;
+    let times = format!("{row} [data-testid='max-times']");
+    ensure!(
+        browser.input_value(&times).await? == "2",
+        "the edit form shows how the maximum is calculated"
+    );
+    browser
+        .select_value(&format!("{row} [data-testid='max-base']"), "class:Wizard")
+        .await?;
+    browser.fill(&times, "1").await?;
+    browser
+        .click_dom(&format!("{row} [data-testid='slot-edit-apply']"))
+        .await?;
+    browser.wait_idle().await?;
+    browser
+        .wait_text(row, "5/5")
+        .await
+        .context("the maximum is the class level now")?;
+
+    browser.show_detail("simple").await?;
+    ensure!(
+        browser.count("[data-testid='uses-add']").await? == 0,
+        "setting up a tracker is for the expanded view"
+    );
+    browser.show_detail("expanded").await
+}
+
 async fn spell_list(journey: &mut Journey) -> anyhow::Result<()> {
     let browser = journey.browser();
     browser.enter_campaign(journey.server().token()).await?;
@@ -4333,6 +4391,8 @@ async fn spell_list(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_count(slots, 3)
         .await
         .context("removing the pact tracker leaves the spell slots")?;
+
+    uses_follow_the_sheet(browser).await?;
 
     browser
         .wait_attr("[data-testid='shell']", "data-error", "false")

@@ -43,6 +43,7 @@ mod state;
 mod table;
 mod text;
 mod theme;
+mod uses;
 mod vitals;
 mod write;
 

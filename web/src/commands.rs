@@ -845,22 +845,17 @@ impl SlotDraft {
 
 /// Builds an edit-resource command for a slot tracker.
 ///
-/// `None` leaves that field unchanged. The form omits a maximum it cannot
-/// represent as a constant, so an expression maximum survives an edit that
-/// only touches the current value or the recharge trigger.
-///
-/// # Errors
-///
-/// A display message when the maximum or current value is invalid.
+/// `None` leaves the maximum unchanged. The form omits one it cannot show, so
+/// that it survives an edit of the recharge trigger.
+#[must_use]
 #[inline]
 pub fn edit_slot_command(
     entity: EntityId,
     resource: ResourceId,
-    max: Option<&str>,
+    max: Option<Formula>,
     recharge: Recharge,
-) -> Result<CommandDto, String> {
-    let max = max.map(parse_resource_max).transpose()?.map(Formula::Const);
-    Ok(CommandDto::EditResource {
+) -> CommandDto {
+    CommandDto::EditResource {
         entity,
         resource,
         name: None,
@@ -868,10 +863,15 @@ pub fn edit_slot_command(
         current: None,
         recharge: Some(recharge),
         expected_rev: None,
-    })
+    }
 }
 
-fn parse_resource_max(raw: &str) -> Result<i32, String> {
+/// Reads a written maximum of a tracker.
+///
+/// # Errors
+///
+/// A display message when it is no whole number or out of range.
+pub(crate) fn parse_resource_max(raw: &str) -> Result<i32, String> {
     let value = raw
         .trim()
         .parse::<i32>()
@@ -1174,7 +1174,7 @@ fn inline_item(name: &str) -> InlineItem {
     }
 }
 
-fn parse_number(raw: &str, label: &str, min: i32, max: i32) -> Result<i32, String> {
+pub(crate) fn parse_number(raw: &str, label: &str, min: i32, max: i32) -> Result<i32, String> {
     let value = raw
         .trim()
         .parse::<i32>()
@@ -1867,8 +1867,8 @@ mod tests {
         );
         let resource = ResourceId::new();
         assert_eq!(
-            edit_slot_command(entity, resource, Some("3"), Recharge::Short),
-            Ok(CommandDto::EditResource {
+            edit_slot_command(entity, resource, Some(Formula::Const(3)), Recharge::Short),
+            CommandDto::EditResource {
                 entity,
                 resource,
                 name: None,
@@ -1876,11 +1876,11 @@ mod tests {
                 current: None,
                 recharge: Some(Recharge::Short),
                 expected_rev: None,
-            })
+            }
         );
         assert_eq!(
             edit_slot_command(entity, resource, None, Recharge::Short),
-            Ok(CommandDto::EditResource {
+            CommandDto::EditResource {
                 entity,
                 resource,
                 name: None,
@@ -1888,10 +1888,10 @@ mod tests {
                 current: None,
                 recharge: Some(Recharge::Short),
                 expected_rev: None,
-            })
+            }
         );
         assert_eq!(
-            edit_slot_command(entity, resource, Some("many"), Recharge::Short),
+            parse_resource_max("many"),
             Err("maximum must be a whole number".to_owned())
         );
         assert_eq!(

@@ -32,16 +32,18 @@ use super::{
     rolling::{self, RollValue, roll_check},
     session::{active, handle_error},
     state::AppState,
+    uses::MaxFields,
 };
 use crate::{
     commands::{self, SlotDraft, SlotKind, SpellDraft},
     format,
     http::{self},
     trackers::{self, TrackerLine},
+    uses::MaxDraft,
 };
 
 /// Folds a form away once its command was applied.
-fn close_details(details: NodeRef<html::Details>) {
+pub(super) fn close_details(details: NodeRef<html::Details>) {
     if let Some(details) = details.get_untracked() {
         details.set_open(false);
     }
@@ -225,7 +227,7 @@ fn SpellGroups(
     }
 }
 
-/// Rows of boxes for slots or hit dice.
+/// Rows of boxes for slots, hit dice or other uses.
 #[component]
 pub(super) fn TrackerRows(
     state: RwSignal<AppState>,
@@ -390,32 +392,30 @@ fn TrackerEdit(
 ) -> impl IntoView {
     let resource_id = resource.id;
     let recharge = resource.recharge;
-    let max_is_expression = matches!(resource.max, Formula::Expr(_));
-    let stored_max = match &resource.max {
-        Formula::Const(max) => Some(*max),
-        Formula::Expr(_) => None,
-    };
-    let initial_max = maximum
-        .or(stored_max)
-        .unwrap_or(resource.current.max(0))
-        .to_string();
-    let max_input = RwSignal::new(initial_max);
+    let stored = MaxDraft::read(&resource.max);
+    let readable = stored.is_some();
+    // Slots and hit dice are counted by the class table, so a number is enough.
+    let counted = matches!(
+        resource.kind,
+        ResourceKind::SpellSlot { .. } | ResourceKind::PactSlot | ResourceKind::HitDie { .. }
+    );
+    let is_number = matches!(resource.max, Formula::Const(_));
+    let calculated = maximum.map_or_else(String::new, |maximum| maximum.to_string());
+    let max_draft = RwSignal::new(stored.unwrap_or_default());
     let recharge_input = RwSignal::new(recharge);
     let save = move |_| {
-        let max = (!max_is_expression).then(|| max_input.get());
-        let command = match commands::edit_slot_command(
-            entity_id,
-            resource_id,
-            max.as_deref(),
-            recharge_input.get(),
-        ) {
-            Ok(command) => command,
+        let max = match readable.then(|| max_draft.get().formula()).transpose() {
+            Ok(max) => max,
             Err(message) => {
                 state.update(|state| state.fail(message));
                 return;
             }
         };
-        execute_command(state, command);
+        let recharge = recharge_input.get();
+        execute_command(
+            state,
+            commands::edit_slot_command(entity_id, resource_id, max, recharge),
+        );
     };
     let remove = move |_| {
         execute_command(
@@ -423,37 +423,39 @@ fn TrackerEdit(
             commands::remove_resource_command(entity_id, resource_id),
         );
     };
+    let max_field = if readable && !(counted && is_number) {
+        view! { <MaxFields state entity_id draft=max_draft /> }.into_any()
+    } else {
+        view! {
+            <label class="narrow">
+                <span>{if readable { "Max" } else { "Max (derived)" }}</span>
+                <input
+                    type="number"
+                    name="max"
+                    data-testid="slot-edit-max"
+                    min="0"
+                    disabled=!readable
+                    prop:value=move || {
+                        if readable {
+                            max_draft.with(|draft| draft.number.clone())
+                        } else {
+                            calculated.clone()
+                        }
+                    }
+                    on:input=move |event| {
+                        max_draft.update(|draft| draft.number = event_target_value(&event))
+                    }
+                />
+            </label>
+        }
+        .into_any()
+    };
     view! {
         <details class="row-edit" data-testid="slot-edit">
             <summary>"Edit"</summary>
             <div class="command-form slot-edit">
-                <label class="narrow">
-                    <span>{if max_is_expression { "Max (derived)" } else { "Max" }}</span>
-                    <input
-                        type="number"
-                        name="max"
-                        data-testid="slot-edit-max"
-                        min="0"
-                        disabled=max_is_expression
-                        prop:value=move || max_input.get()
-                        on:input=move |event| max_input.set(event_target_value(&event))
-                    />
-                </label>
-                <label>
-                    <span>"Recharge"</span>
-                    <select
-                        name="recharge"
-                        data-testid="slot-edit-recharge"
-                        prop:value=move || recharge_value(recharge_input.get())
-                        on:change=move |event| {
-                            if let Some(parsed) = commands::parse_recharge(&event_target_value(&event)) {
-                                recharge_input.set(parsed);
-                            }
-                        }
-                    >
-                        {recharge_options()}
-                    </select>
-                </label>
+                {max_field}
+                <RechargeField recharge=recharge_input testid="slot-edit-recharge" full_row=!counted />
                 <button
                     type="button"
                     data-testid="slot-edit-apply"
@@ -1047,7 +1049,35 @@ pub(super) fn ability_options() -> impl IntoView {
     .collect_view()
 }
 
-pub(super) fn recharge_options() -> impl IntoView {
+/// What gives the uses of a tracker back.
+#[component]
+pub(super) fn RechargeField(
+    recharge: RwSignal<Recharge>,
+    testid: &'static str,
+    /// Whether it takes a row of the form for itself.
+    #[prop(optional)]
+    full_row: bool,
+) -> impl IntoView {
+    view! {
+        <label class:full-row=full_row>
+            <span>"Recharge"</span>
+            <select
+                name="recharge"
+                data-testid=testid
+                prop:value=move || recharge_value(recharge.get())
+                on:change=move |event| {
+                    if let Some(parsed) = commands::parse_recharge(&event_target_value(&event)) {
+                        recharge.set(parsed);
+                    }
+                }
+            >
+                {recharge_options()}
+            </select>
+        </label>
+    }
+}
+
+fn recharge_options() -> impl IntoView {
     [
         Recharge::Short,
         Recharge::Long,
