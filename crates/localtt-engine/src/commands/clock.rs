@@ -33,6 +33,7 @@ use super::{
 use crate::{
     content::ReferenceSource,
     error::{EngineError, Warning, WarningCode},
+    rules,
     state::WorkingSet,
 };
 
@@ -151,6 +152,15 @@ pub(super) fn clock_move(
             if refill_resources(&mut statblock, Recharge::Dawn, &maxima, &mut warnings) {
                 touched.insert(header.id, statblock);
             }
+        }
+    }
+    // A status that ran out can have changed the hit point maximum.
+    for expired in &expired {
+        let Some(AnyEntity::Statblock(before)) = state.entity(expired.entity)? else {
+            continue;
+        };
+        if rules::hp_maximum(&before, old) != rules::hp_maximum(&before, to) {
+            touched.entry(expired.entity).or_insert(before);
         }
     }
     Ok(Some(ClockMove {

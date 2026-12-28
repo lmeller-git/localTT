@@ -20,11 +20,14 @@ use localtt_core::{
         EntityId,
         EntityKind,
         FeedPayload,
+        Formula,
         InventoryEntryId,
         Keep,
         KnownStat,
+        Modifier,
         OverrideValue,
         PlayerId,
+        RestKind,
         Roll,
         RollKind,
         RulesetId,
@@ -429,13 +432,15 @@ pub enum HpChange {
     Heal,
     /// Temporary hit points.
     Temp,
+    /// Less of the hit point maximum until a long rest; a save prevents it.
+    LowerMaximum,
 }
 
 impl HpChange {
-    /// Builds the command for one creature.
+    /// Builds the command for one creature; `None` when nothing happens to it.
     #[must_use]
-    pub fn command(self, entity: EntityId, amount: i32, saved: bool) -> CommandDto {
-        match self {
+    pub fn command(self, entity: EntityId, amount: i32, saved: bool) -> Option<CommandDto> {
+        Some(match self {
             Self::Damage => CommandDto::ApplyDamage {
                 entity,
                 amount: if saved { amount / 2 } else { amount },
@@ -451,8 +456,29 @@ impl HpChange {
                 amount,
                 expected_rev: None,
             },
-        }
+            Self::LowerMaximum if saved || amount == 0 => return None,
+            Self::LowerMaximum => CommandDto::AddStatus {
+                entity,
+                status: StatusSpecDto {
+                    kind: StatusKind::Effect,
+                    name: format!("Max HP -{amount}"),
+                    reference: None,
+                    text: None,
+                    duration: StatusDuration::UntilRest {
+                        rest: RestKind::Long,
+                    },
+                    source: None,
+                    modifiers: vec![changed_maximum(-amount)],
+                },
+                expected_rev: None,
+            },
+        })
     }
+}
+
+/// A modifier that adds `value` to the hit point maximum.
+fn changed_maximum(value: i32) -> Modifier {
+    Modifier::add(StatKey::Known(KnownStat::HpMax), Formula::Const(value))
 }
 
 /// The status form of the tracker.
@@ -464,6 +490,9 @@ pub struct StatusDraft {
     pub rounds: String,
     /// Whether the creature concentrates on it.
     pub concentration: bool,
+    /// What it adds to the hit point maximum as entered, such as `-10`; empty
+    /// for nothing.
+    pub maximum: String,
 }
 
 impl StatusDraft {
@@ -471,8 +500,8 @@ impl StatusDraft {
     ///
     /// # Errors
     ///
-    /// A display message when the name is empty or the rounds are not a whole
-    /// number in range.
+    /// A display message when the name is empty, or the rounds or the change of
+    /// the maximum are not a whole number in range.
     pub fn command(&self, entity: EntityId, now: CampaignTime) -> Result<CommandDto, String> {
         let name = self.name.trim();
         if name.is_empty() {
@@ -495,7 +524,7 @@ impl StatusDraft {
             text: None,
             duration: self.duration(now)?,
             source: None,
-            modifiers: Vec::new(),
+            modifiers: self.modifiers()?,
         };
         Ok(if self.concentration {
             CommandDto::BeginConcentration {
@@ -510,6 +539,15 @@ impl StatusDraft {
                 expected_rev: None,
             }
         })
+    }
+
+    fn modifiers(&self) -> Result<Vec<Modifier>, String> {
+        let raw = self.maximum.trim();
+        if raw.is_empty() {
+            return Ok(Vec::new());
+        }
+        let value = number(raw, "max HP", -100_000, 100_000)?;
+        Ok(vec![changed_maximum(value)])
     }
 
     fn duration(&self, now: CampaignTime) -> Result<StatusDuration, String> {
@@ -1059,7 +1097,9 @@ mod tests {
     fn a_save_halves_damage_and_nothing_else() {
         let id = EntityId::new();
         let amount = |command| match command {
-            CommandDto::ApplyDamage { amount, .. } | CommandDto::Heal { amount, .. } => amount,
+            Some(CommandDto::ApplyDamage { amount, .. } | CommandDto::Heal { amount, .. }) => {
+                amount
+            }
             other => panic!("unexpected command {other:?}"),
         };
 
@@ -1073,7 +1113,7 @@ mod tests {
         let draft = StatusDraft {
             name: " prone ".to_owned(),
             rounds: "2".to_owned(),
-            concentration: false,
+            ..StatusDraft::default()
         };
 
         let command = draft
@@ -1089,11 +1129,48 @@ mod tests {
     }
 
     #[test]
+    fn a_status_can_change_the_hit_point_maximum() {
+        let maximum_of = |maximum: &str| -> Result<Vec<Modifier>, String> {
+            let draft = StatusDraft {
+                name: "Aid".to_owned(),
+                maximum: maximum.to_owned(),
+                ..StatusDraft::default()
+            };
+            match draft.command(EntityId::new(), at(NOW))? {
+                CommandDto::AddStatus { status, .. } => Ok(status.modifiers),
+                other => panic!("expected a plain status, got {other:?}"),
+            }
+        };
+
+        assert_eq!(maximum_of(""), Ok(Vec::new()));
+        assert_eq!(maximum_of("5"), Ok(vec![changed_maximum(5)]));
+        assert_eq!(maximum_of("-10"), Ok(vec![changed_maximum(-10)]));
+        assert!(maximum_of("half").is_err());
+    }
+
+    #[test]
+    fn a_lowered_maximum_lasts_until_a_long_rest_unless_saved() {
+        let entity = EntityId::new();
+
+        let lowered = HpChange::LowerMaximum.command(entity, 7, false);
+
+        let Some(CommandDto::AddStatus { status, .. }) = lowered else {
+            panic!("expected a status, got {lowered:?}");
+        };
+        assert_eq!(status.name, "Max HP -7");
+        assert_eq!(status.modifiers, [changed_maximum(-7)]);
+        let rest = RestKind::Long;
+        assert_eq!(status.duration, StatusDuration::UntilRest { rest });
+        assert_eq!(HpChange::LowerMaximum.command(entity, 7, true), None);
+        assert_eq!(HpChange::LowerMaximum.command(entity, 0, false), None);
+    }
+
+    #[test]
     fn a_concentration_status_replaces_the_old_one() {
         let draft = StatusDraft {
             name: "Hold Person".to_owned(),
-            rounds: String::new(),
             concentration: true,
+            ..StatusDraft::default()
         };
 
         let command = draft
@@ -1112,7 +1189,7 @@ mod tests {
         let draft = |name: &str, rounds: &str| StatusDraft {
             name: name.to_owned(),
             rounds: rounds.to_owned(),
-            concentration: false,
+            ..StatusDraft::default()
         };
 
         assert!(draft(" ", "1").command(EntityId::new(), at(NOW)).is_err());

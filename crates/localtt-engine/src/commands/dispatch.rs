@@ -1,6 +1,6 @@
 //! Command dispatch: one pure function from `(state, command)` to a [`Transition`].
 
-use localtt_core::types::PlayerId;
+use localtt_core::types::{AnyEntity, PlayerId};
 
 use crate::{
     commands::{
@@ -49,6 +49,27 @@ pub fn apply(
 /// records the actor for roll attribution, and the actor-requiring handlers
 /// reject `None`.
 pub(crate) fn apply_as(
+    state: &dyn WorkingSet,
+    command: &Command,
+    env: &mut dyn CommandEnv,
+    actor: Option<PlayerId>,
+) -> Result<Transition, EngineError> {
+    let mut transition = transition_of(state, command, env, actor)?;
+    let old = state.campaign().clock.now_s;
+    let campaign = transition.campaign.as_ref();
+    let now = campaign.map_or(old, |campaign| campaign.clock.now_s);
+    for document in &mut transition.upserts {
+        if let AnyEntity::Statblock(entity) = document
+            && let Some(AnyEntity::Statblock(before)) = state.entity(entity.id)?
+        {
+            hp::follow_maximum(&before, old, entity, now);
+        }
+    }
+    Ok(transition)
+}
+
+/// What the command itself does.
+fn transition_of(
     state: &dyn WorkingSet,
     command: &Command,
     env: &mut dyn CommandEnv,

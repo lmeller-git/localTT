@@ -36,6 +36,7 @@ use localtt_core::types::{
     Biography,
     FeatureCategory,
     Formula,
+    Hp,
     InventoryEntry,
     InventoryItem,
     KnownStat,
@@ -261,6 +262,18 @@ fn bonus(sheet: &DerivedSheet, stat: KnownStat) -> String {
     text.parse::<i32>().map_or(text, labels::signed)
 }
 
+/// What is left of the hit points, with the written maximum where another one
+/// counts at the moment.
+fn hit_points(hp: Hp, sheet: &DerivedSheet) -> String {
+    let written = hp.max.to_string();
+    let maximum = value(sheet, KnownStat::HpMax);
+    if maximum == written {
+        format!("{} / {written}", hp.current)
+    } else {
+        format!("{} / {maximum} ({written})", hp.current)
+    }
+}
+
 /// Advantage or disadvantage on a stat.
 fn hint(sheet: &DerivedSheet, stat: KnownStat) -> Option<RollHint> {
     sheet.values.get(&StatKey::Known(stat))?.hint
@@ -430,10 +443,7 @@ fn vitals(flow: &mut Flow<'_>, printed: &Printed<'_>) {
     let perception = KnownStat::PassiveScore(Skill::Perception);
     flow.cells(
         &[
-            Cell::value(
-                "Hit points",
-                format!("{} / {}", body.hp.current, body.hp.max),
-            ),
+            Cell::value("Hit points", hit_points(body.hp, sheet)),
             Cell::value("Temporary hit points", body.hp.temp.to_string()),
             Cell::value("Passive perception", value(sheet, perception)),
             Cell::value("Exhaustion", body.exhaustion.to_string()),
@@ -1196,6 +1206,19 @@ mod tests {
 
         assert_written(&pages, &["19\nArmor class", "+7\nInitiative"]);
         assert!(!written(&pages).contains("12\nArmor class"));
+    }
+
+    #[test]
+    fn a_halved_maximum_is_printed_with_the_written_one() {
+        let mut character = aria();
+        character.body.hp.max = 28;
+        character.body.hp.current = 10;
+        assert_written(&pages(&character), &["10 / 28\nHit points"]);
+
+        character.body.exhaustion = 4;
+
+        let pages = pages(&character);
+        assert_written(&pages, &["10 / 14 (28)\nHit points"]);
     }
 
     #[test]

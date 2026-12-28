@@ -15,6 +15,7 @@ mod collect;
 mod formula;
 mod hands;
 mod tables;
+mod vitality;
 mod weapon_proficiency;
 mod weapons;
 mod written;
@@ -59,6 +60,7 @@ use localtt_core::types::{
     StatusId,
 };
 pub(crate) use tables::{ClassLookup, SKILLS, class_name, follow_class_lines};
+pub use vitality::hp_maximum;
 pub use weapon_proficiency::WeaponProficiency;
 pub(crate) use weapons::ability_label;
 pub use weapons::{DerivedAttack, WeaponAttackKind};
@@ -254,8 +256,18 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
         entity.body.speed.walk_ft,
     )];
     base.extend(armor.slowed.filter(|_| !choices::is_dwarf(&entity.body)));
-    let staged = stage_key(&key, base, &collected.pendings, &resolved);
+    let mut staged = stage_key(&key, base, &collected.pendings, &resolved);
+    vitality::slow_down(entity.body.exhaustion, &mut staged);
     values.insert(key, staged.into_value());
+
+    // The hit point maximum, the same number that the commands use.
+    let staged = vitality::staged_hp_maximum(entity, ctx.now);
+    warnings.extend(vitality::warnings(
+        entity,
+        staged.computed,
+        &collected.pendings,
+    ));
+    values.insert(vitality::HP_MAX, staged.into_value());
 
     // Spell DC and spell attack, driven by the first spellcasting block.
     if let Some(block) = entity.body.spellcasting.first() {

@@ -170,7 +170,7 @@ spell attack; weapon attacks; custom keys; resources; slots; hit dice.
 ### 3.4 Derived keys
 
 Every statblock derives `proficiency_bonus`, the six `ability.*`, the six
-`ability_mod.*`, the six `save.*`, all `skill.*`, all `passive.*`, `ac`,
+`ability_mod.*`, the six `save.*`, all `skill.*`, all `passive.*`, `hp.max`, `ac`,
 `initiative` and `speed`. `spell.dc` and `attack.spell` exist only when the
 entity has a spellcasting block; the first block's ability drives both.
 `attack.melee` and `attack.ranged` appear only when a contribution targets them,
@@ -294,9 +294,10 @@ deferred.
 `UntilRest { rest: Short }` statuses. `LongRest` does the same for long
 recharges and additionally:
 
-- sets `hp.current = hp.max`, leaving temporary HP untouched;
+- reduces exhaustion by one (saturating), unless the creature had to go without food;
+- sets `hp.current` to the hit point maximum of section 3.12, once the statuses that the
+  rest ends are gone, leaving temporary HP untouched;
 - resets death saves to 0/0;
-- reduces exhaustion by one (saturating);
 - regains `max(1, max / 2)` dice per hit-die resource, clamped to its maximum.
 
 A maximum that is a formula counts with the value the sheet shows for it, never below
@@ -310,7 +311,7 @@ target that is also dawn-refilled stays one revision.
 command with a kind, the creatures that rest and a duration above zero. The clock
 moves once, with expiries and dawn recharges, and then each creature named recovers.
 One unknown creature refuses the whole rest. With `rations`, every character among them
-eats one on a long rest, and a `Hint` says who had none (`ENG-96`). `AdvanceClock` never counts as a rest.
+eats one on a long rest, and a `Hint` says who had none (`ENG-96`) and so stays exhausted. `AdvanceClock` never counts as a rest.
 
 ### 3.9 `roll_parts`
 
@@ -388,6 +389,33 @@ too when no source lists it. Two classes that give the same choice share one tot
 An overridden stat was changed on purpose and is not reported. Damage is not compared,
 because fighting styles and feats change it. When a class has no data, only written
 values and attacks are compared, and `unknown_classes` names it.
+
+### 3.12 Exhaustion and the hit point maximum
+
+`hp.max` on the sheet is what is written. What counts is `rules::hp_maximum`, the derived
+`hp.max` (`ENG-100`): the written number, plus what features and statuses add or take,
+halved from the fourth level of exhaustion, never below zero. An override wins. Items do
+not change it and warn `UnmodeledCondition`, so that a view, which has no reference at
+hand, shows the same number. An ability modifier in such a formula reads the stored score.
+
+Healing, hit dice, rests, the check for a killing blow and a written number of hit points
+all use it. When a command makes it fall, the current hit points fall with it; when it
+rises again, nobody is healed. Hit points that were above the maximum before stay. A
+status that runs out with the clock counts as such a command. `StatblockView.hp_maximum`
+has it when it differs from the written one.
+
+The levels of exhaustion add up (`ENG-99`):
+
+| Level | Effect on the sheet |
+|---|---|
+| 1 | disadvantage on `ability_mod`, `skill` and `initiative`, so passive scores lose 5 |
+| 2 | `speed` halved, after everything else |
+| 3 | disadvantage on `save` and `attack` |
+| 4 | `hp.max` halved |
+| 5 | `speed` 0 |
+| 6 | warns `Deadly`, as does a maximum of 0; nothing else happens |
+
+A roll that has disadvantage from armor does not get it twice.
 
 ## 4. Dice
 
@@ -553,7 +581,7 @@ attack lines and features (each with a name and a unique id, replaced as a list)
 exhaustion (up to 6) and inspiration. Challenge rating and creature type are for
 creature sheets only; a character sheet refuses them as `Malformed`.
 Current and temporary hit points are overwritten: no temporary points absorb
-anything and no concentration save follows. Current goes up to the maximum, and above
+anything and no concentration save follows. Current goes up to the maximum of section 3.12, and above
 zero it clears the death saves.
 With a new maximum, a creature at full hit points stays at full, and a wounded one
 keeps its hit points up to the new maximum.

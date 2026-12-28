@@ -31,6 +31,7 @@ use crate::{
         armor_proficiency,
         element_for,
         tables::{SKILLS, skill_ability},
+        vitality,
     },
 };
 
@@ -100,12 +101,28 @@ pub(super) fn collect<'a>(entity: &'a StatblockEntity, ctx: &'a RulesContext<'a>
     collector.inventory(ctx);
     collector.worn_armor();
     collector.statuses();
+    collector.exhaustion();
     collector.attunement();
     Collected {
         pendings: collector.pendings,
         items: collector.items,
         warnings: collector.warnings,
     }
+}
+
+/// The applicable modifiers of features and statuses alone, for a value that
+/// does not need the reference.
+pub(super) fn without_items(entity: &StatblockEntity, now: CampaignTime) -> Vec<Pending> {
+    let mut collector = Collector {
+        entity,
+        now,
+        pendings: Vec::new(),
+        items: Vec::new(),
+        warnings: Vec::new(),
+    };
+    collector.features();
+    collector.statuses();
+    collector.pendings
 }
 
 /// The mutable state of one collection pass.
@@ -243,6 +260,25 @@ impl<'a> Collector<'a> {
                         state: SourceState::Inert,
                     },
                 );
+            }
+        }
+    }
+
+    /// The disadvantage that exhaustion brings, on each roll that has none yet:
+    /// disadvantage does not add up.
+    fn exhaustion(&mut self) {
+        for target in vitality::hindered_rolls(self.entity.body.exhaustion) {
+            let hindered = self
+                .pendings
+                .iter()
+                .any(|pending| pending.target == target && pending.op == ModifierOp::Disadvantage);
+            if !hindered {
+                self.pendings.push(Pending {
+                    target,
+                    source: ContributionSource::Base,
+                    label: vitality::EXHAUSTION.to_owned(),
+                    op: ModifierOp::Disadvantage,
+                });
             }
         }
     }

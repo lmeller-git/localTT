@@ -4,6 +4,7 @@
 use localtt_core::types::{
     AnyEntity,
     Audience,
+    CampaignTime,
     DeathSaves,
     EntityId,
     EntityKind,
@@ -27,6 +28,7 @@ use super::{
 };
 use crate::{
     error::{EngineError, Warning, WarningCode},
+    rules::hp_maximum,
     state::WorkingSet,
 };
 
@@ -44,8 +46,8 @@ pub(crate) fn apply_damage(entity: &mut StatblockEntity, amount: i32) {
 
 /// Applies `amount` damage and what it does to a creature's life: a fresh
 /// tally when it drops, a failed death save when it was already down, and
-/// death when the overflow reaches its hit point maximum.
-fn injure(entity: &mut StatblockEntity, amount: i32) {
+/// death when the overflow reaches `maximum`, its hit point maximum at the moment.
+fn injure(entity: &mut StatblockEntity, amount: i32, maximum: i32) {
     let before = LifeState::of(entity.kind(), entity.body.hp, entity.body.death_saves);
     let overflow = amount
         .saturating_sub(entity.body.hp.temp)
@@ -58,7 +60,7 @@ fn injure(entity: &mut StatblockEntity, amount: i32) {
     if before == LifeState::Up || before == LifeState::Stable {
         *saves = DeathSaves::default();
     }
-    if overflow > 0 && overflow >= entity.body.hp.max {
+    if overflow > 0 && overflow >= maximum {
         saves.failures = 3;
     } else if overflow > 0 && before != LifeState::Up {
         saves.failures = saves.failures.saturating_add(1).min(3);
@@ -67,14 +69,15 @@ fn injure(entity: &mut StatblockEntity, amount: i32) {
 
 /// Heals `amount`; healing does not restore temp HP. A creature that is down
 /// heals from zero, whatever its overflow, and gets up with its death saves
-/// cleared. Saturates at the `i32` bounds before clamping to `max`.
+/// cleared. Saturates at the `i32` bounds before clamping to `maximum`, its hit
+/// point maximum at the moment.
 #[inline]
-pub(crate) fn heal(entity: &mut StatblockEntity, amount: i32) {
+pub(crate) fn heal(entity: &mut StatblockEntity, amount: i32, maximum: i32) {
     if amount <= 0 {
         return;
     }
     let hp = &mut entity.body.hp;
-    hp.current = hp.current.max(0).saturating_add(amount).min(hp.max);
+    hp.current = hp.current.max(0).saturating_add(amount).min(maximum);
     if hp.current > 0 {
         entity.body.death_saves = DeathSaves::default();
     }
@@ -85,6 +88,23 @@ pub(crate) fn heal(entity: &mut StatblockEntity, amount: i32) {
 pub(crate) fn set_temp_hp(entity: &mut StatblockEntity, amount: i32) {
     let hp = &mut entity.body.hp;
     hp.temp = hp.temp.max(amount);
+}
+
+/// Lowers the hit points of a changed creature to a maximum that has fallen,
+/// for whatever reason. `before` is how it was at `old`. Hit points that were
+/// above the maximum already stay where somebody wrote them.
+pub(super) fn follow_maximum(
+    before: &StatblockEntity,
+    old: CampaignTime,
+    entity: &mut StatblockEntity,
+    now: CampaignTime,
+) {
+    let was = hp_maximum(before, old);
+    let is = hp_maximum(entity, now);
+    let hp = &mut entity.body.hp;
+    if hp.current > is && (is < was || before.body.hp.current <= was) {
+        hp.current = is;
+    }
 }
 
 /// The `ApplyDamage` command (5.4): the prelude runs first, then the
@@ -107,7 +127,9 @@ pub(super) fn apply_damage_command(
             reason: format!("damage amount {amount} is negative"),
         });
     }
-    injure(&mut statblock, amount);
+    let clock_s = state.campaign().clock.now_s;
+    let maximum = hp_maximum(&statblock, clock_s);
+    injure(&mut statblock, amount, maximum);
     let mut warnings = Vec::new();
     if statblock.body.hp.current < 0 {
         warnings.push(Warning {
@@ -121,7 +143,6 @@ pub(super) fn apply_damage_command(
         });
     }
     let now = env.now();
-    let clock_s = state.campaign().clock.now_s;
     let mut feed_appends = Vec::new();
     let mut feed_keep_from = None;
     let concentrating = amount > 0 && statuses::has_active_concentration(&statblock, clock_s);
@@ -172,7 +193,8 @@ pub(super) fn heal_command(
             reason: format!("healing amount {amount} is negative"),
         });
     }
-    heal(&mut statblock, amount);
+    let maximum = hp_maximum(&statblock, state.campaign().clock.now_s);
+    heal(&mut statblock, amount, maximum);
     let mut document = AnyEntity::from(statblock);
     stamp(&mut document, env.now());
     Ok(one_upsert(document, Vec::new()))
@@ -270,7 +292,8 @@ mod tests {
             (9, (0, 0), 3, (0, 0), LifeState::Up),
         ] {
             let mut entity = creature(EntityKind::Pc, current, saves);
-            injure(&mut entity, amount);
+            let maximum = entity.body.hp.max;
+            injure(&mut entity, amount, maximum);
             assert_eq!(tally(&entity), expected, "{amount} at {current} {saves:?}");
             assert_eq!(life(&entity), state, "{amount} at {current} {saves:?}");
         }
@@ -280,14 +303,14 @@ mod tests {
     fn temporary_hit_points_spare_a_downed_character() {
         let mut entity = creature(EntityKind::Pc, 0, (1, 1));
         entity.body.hp.temp = 5;
-        injure(&mut entity, 5);
+        injure(&mut entity, 5, 20);
         assert_eq!(tally(&entity), (1, 1));
     }
 
     #[test]
     fn a_monster_dies_without_death_saves() {
         let mut entity = creature(EntityKind::Monster, 3, (0, 0));
-        injure(&mut entity, 40);
+        injure(&mut entity, 40, 20);
         assert_eq!(tally(&entity), (0, 0));
         assert_eq!(life(&entity), LifeState::Dead);
     }
@@ -295,12 +318,12 @@ mod tests {
     #[test]
     fn healing_gets_a_downed_character_up_with_a_clean_tally() {
         let mut entity = creature(EntityKind::Pc, -10, (1, 2));
-        heal(&mut entity, 5);
+        heal(&mut entity, 5, 20);
         assert_eq!(entity.body.hp.current, 5);
         assert_eq!(tally(&entity), (0, 0));
 
         let mut entity = creature(EntityKind::Pc, -10, (1, 2));
-        heal(&mut entity, 0);
+        heal(&mut entity, 0, 20);
         assert_eq!(entity.body.hp.current, -10);
         assert_eq!(tally(&entity), (1, 2));
     }

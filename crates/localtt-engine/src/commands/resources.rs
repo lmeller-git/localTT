@@ -404,7 +404,8 @@ pub(super) fn spend_hit_die_command(
             element: Some(ElementRef::Resource(resource)),
         });
     }
-    heal(&mut statblock, result.total.max(0));
+    let maximum = rules::hp_maximum(&statblock, state.campaign().clock.now_s);
+    heal(&mut statblock, result.total.max(0), maximum);
 
     let now = env.now();
     let audience = state.campaign().settings.player_roll_audience_default;

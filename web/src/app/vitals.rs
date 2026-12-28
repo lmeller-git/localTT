@@ -35,7 +35,7 @@ impl Vitals {
         Some(Self {
             name: format::entity_name(entity),
             kind: entity.kind,
-            hp: stats.hp,
+            hp: format::hit_points(stats),
             ac: value("ac"),
             passive: value("passive.perception"),
             statuses: combat::status_marks(

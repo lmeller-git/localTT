@@ -22,7 +22,7 @@ use super::{
     CommandEnv,
     Transition,
     clock::{self, Note},
-    consumption,
+    consumption::{self, Meal},
     load_statblock,
     maxima::{Maxima, no_maximum},
     one_upsert,
@@ -30,6 +30,7 @@ use super::{
 };
 use crate::{
     error::{EngineError, Warning},
+    rules::hp_maximum,
     state::WorkingSet,
 };
 
@@ -117,15 +118,22 @@ pub(super) fn table_rest_command(
     for (entity, stored) in resting {
         let mut document = moved.touched.remove(&entity).unwrap_or(stored);
         let maxima = Maxima::read(&document, to, env.reference())?;
-        rest_effect(&mut document, rest, &maxima, &mut moved.warnings);
+        let mut hungry = false;
         if rations && rest == RestKind::Long {
             let meal = consumption::eat(&mut document);
-            moved.notes.extend(meal.map(|text| Note {
+            hungry = meal == Some(Meal::Nothing);
+            moved.notes.extend(meal.map(|meal| Note {
                 owner: document.owner,
                 entity,
-                text,
+                text: meal.text(&document),
             }));
         }
+        let resting = Resting {
+            rest,
+            until: to,
+            hungry,
+        };
+        rest_effect(&mut document, resting, &maxima, &mut moved.warnings);
         moved.touched.insert(entity, document);
     }
     Ok(clock::finish(state, moved, env))
@@ -174,11 +182,16 @@ fn rest_command(
         Some(seconds) if seconds > 0 => after_rest(old, seconds)?,
         Some(_) | None => old,
     };
+    let resting = Resting {
+        rest,
+        until: to,
+        hungry: false,
+    };
     match clock::clock_move(state, old, to, env.reference())? {
         Some(mut moved) => {
             let mut document = moved.touched.remove(&entity).unwrap_or(target);
             let maxima = Maxima::read(&document, to, env.reference())?;
-            rest_effect(&mut document, rest, &maxima, &mut moved.warnings);
+            rest_effect(&mut document, resting, &maxima, &mut moved.warnings);
             moved.touched.insert(entity, document);
             Ok(clock::finish(state, moved, env))
         }
@@ -186,7 +199,7 @@ fn rest_command(
             let mut document = target;
             let mut warnings = Vec::new();
             let maxima = Maxima::read(&document, to, env.reference())?;
-            rest_effect(&mut document, rest, &maxima, &mut warnings);
+            rest_effect(&mut document, resting, &maxima, &mut warnings);
             let mut document = AnyEntity::from(document);
             stamp(&mut document, env.now());
             Ok(one_upsert(document, warnings))
@@ -194,42 +207,49 @@ fn rest_command(
     }
 }
 
+/// How one creature rests.
+#[derive(Clone, Copy)]
+struct Resting {
+    rest: RestKind,
+    /// When the rest is over.
+    until: CampaignTime,
+    /// Whether it had to go without food, which keeps the exhaustion.
+    hungry: bool,
+}
+
 /// Applies one rest to one document (5.3): refills by recharge class and
 /// clears the covered `UntilRest` statuses. A long rest additionally recovers
-/// hit points, death saves and one exhaustion level (see `docs/engine.md` section 3), and
+/// hit points up to the maximum at the moment (temporary hit points are
+/// untouched), death saves and one exhaustion level (see `docs/engine.md` section 3), and
 /// regains hit dice (see `docs/engine.md` section 3.8).
 fn rest_effect(
     statblock: &mut StatblockEntity,
-    rest: RestKind,
+    resting: Resting,
     maxima: &Maxima,
     warnings: &mut Vec<Warning>,
 ) {
-    clock::refill_resources(statblock, Recharge::Short, maxima, warnings);
-    if rest == RestKind::Long {
-        clock::refill_resources(statblock, Recharge::Long, maxima, warnings);
-        recover_long_rest(statblock, maxima, warnings);
-    }
+    let Resting {
+        rest,
+        until,
+        hungry,
+    } = resting;
     statblock.body.statuses.retain(|status| {
         let StatusDuration::UntilRest { rest: attached } = &status.duration else {
             return true;
         };
         !covers(rest, *attached)
     });
-}
-
-/// The deterministic long-rest recovery (see `docs/engine.md` section 3):
-/// hit points back to the maximum (temporary hit points are untouched),
-/// death saves reset to zero, one exhaustion level shed, and each hit-die
-/// resource regains `max(1, max / 2)` dice.
-fn recover_long_rest(
-    statblock: &mut StatblockEntity,
-    maxima: &Maxima,
-    warnings: &mut Vec<Warning>,
-) {
-    statblock.body.hp.current = statblock.body.hp.max;
-    statblock.body.death_saves = DeathSaves::default();
-    statblock.body.exhaustion = statblock.body.exhaustion.saturating_sub(1);
-    regain_hit_dice(statblock, maxima, warnings);
+    clock::refill_resources(statblock, Recharge::Short, maxima, warnings);
+    if rest == RestKind::Long {
+        clock::refill_resources(statblock, Recharge::Long, maxima, warnings);
+        if !hungry {
+            statblock.body.exhaustion = statblock.body.exhaustion.saturating_sub(1);
+        }
+        // What lowered the maximum until this rest is gone by now.
+        statblock.body.hp.current = hp_maximum(statblock, until);
+        statblock.body.death_saves = DeathSaves::default();
+        regain_hit_dice(statblock, maxima, warnings);
+    }
 }
 
 /// Long-rest hit-dice regain (see `docs/engine.md` section 3.8): `max(1, max / 2)` dice back,
