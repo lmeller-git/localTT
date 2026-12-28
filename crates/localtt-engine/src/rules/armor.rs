@@ -227,6 +227,7 @@ mod tests {
             attuned: false,
             notes: String::new(),
             unidentified: None,
+            shot: 0,
         }
     }
 

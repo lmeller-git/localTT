@@ -626,6 +626,7 @@ mod tests {
             attuned: false,
             notes: notes.to_owned(),
             unidentified: None,
+            shot: 0,
         }
     }
 

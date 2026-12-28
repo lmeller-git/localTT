@@ -1549,6 +1549,7 @@ async fn an_unidentified_item_works_without_telling_the_player_what_it_is() {
                 bonus: None,
             },
             audience: Some(Audience::Public),
+            ammunition: None,
         },
     ] {
         fixture

@@ -136,7 +136,7 @@ fn ManualAttack(
         critical,
     };
     let bonus = attack.bonus.map(|bonus| {
-        let to_hit = rollable.then(|| line.attack(AttackKind::Melee, bonus));
+        let to_hit = rollable.then(|| line.attack(AttackKind::Melee, bonus, None));
         view! {
             <strong class="written">
                 <RollValue state title="Roll to hit" testid="manual-attack-bonus" on_roll=to_hit>

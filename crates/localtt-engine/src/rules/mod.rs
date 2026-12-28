@@ -5,6 +5,7 @@
 //! campaign instant are the only inputs, and nothing here does I/O
 //! (see `docs/engine.md` section 3).
 
+mod ammunition;
 mod armor;
 mod armor_proficiency;
 mod check;
@@ -20,6 +21,7 @@ mod written;
 
 use std::collections::BTreeMap;
 
+pub use ammunition::Ammunition;
 pub(crate) use check::stat_value;
 pub use check::{Count, Finding, Named, SheetCheck, WrittenNumbers, check};
 pub use choices::{OptionPool, SpellTotals};

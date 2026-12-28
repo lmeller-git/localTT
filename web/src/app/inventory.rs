@@ -282,6 +282,23 @@ pub(super) fn InventoryRow(
             </button>
         }
     };
+    let collect = (entry.shot > 0).then(|| {
+        view! {
+            <small data-testid="inventory-shot">{format!("{} shot", entry.shot)}</small>
+            <button
+                type="button"
+                data-testid="inventory-collect"
+                title="Search the field after the fight: half of what was shot is found, the rest is lost."
+                disabled=move || state.with(|state| state.busy)
+                on:click=move |_| {
+                    let command = commands::collect_ammunition_command(entity_id, entry_id);
+                    execute_command(state, command);
+                }
+            >
+                "Collect half"
+            </button>
+        }
+    });
     // Whatever looks like it is used up can be used without opening the form.
     let consumable = commands::is_consumable(entry.known_name());
     let use_now = (qty > 0 && consumable).then(|| use_button("Use"));
@@ -322,6 +339,7 @@ pub(super) fn InventoryRow(
         >
             <div class="line">
                 {name_view}
+                {collect}
                 {use_now}
                 <small>{format!("x{qty} / {state_label}")}</small>
             </div>

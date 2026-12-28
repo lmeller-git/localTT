@@ -358,6 +358,11 @@ fn classify(command: &Command) -> Requirement {
         | Command::SetAcl { entity, .. }
         | Command::DeleteEntity { entity, .. } => Requirement::Owner(*entity),
         Command::Roll {
+            entity: Some(id),
+            ammunition: Some(_),
+            ..
+        } => Requirement::Write(*id),
+        Command::Roll {
             entity: Some(id), ..
         } => Requirement::Read(*id),
         Command::Roll { entity: None, .. } => Requirement::Member,
@@ -375,6 +380,7 @@ fn classify(command: &Command) -> Requirement {
         | Command::AddInventoryItem { entity, .. }
         | Command::EditInventoryItem { entity, .. }
         | Command::UseItem { entity, .. }
+        | Command::CollectAmmunition { entity, .. }
         | Command::RemoveInventoryItem { entity, .. }
         | Command::ApplyDamage { entity, .. }
         | Command::Heal { entity, .. }
@@ -1084,6 +1090,7 @@ mod tests {
                 target: None,
             },
             audience: None,
+            ammunition: None,
         };
         let result = executor.execute_as(&mut store, stranger, &targeted);
         assert!(matches!(
@@ -1098,6 +1105,7 @@ mod tests {
                 target: None,
             },
             audience: None,
+            ammunition: None,
         };
         let result = executor.execute_as(&mut store, outsider, &free);
         assert!(matches!(
@@ -1291,6 +1299,14 @@ mod tests {
                 Requirement::Write(id),
             ),
             (
+                Command::CollectAmmunition {
+                    entity: id,
+                    entry: InventoryEntryId::new(),
+                    expected_rev: None,
+                },
+                Requirement::Write(id),
+            ),
+            (
                 Command::RemoveInventoryItem {
                     entity: id,
                     entry: InventoryEntryId::new(),
@@ -1402,16 +1418,27 @@ mod tests {
                     entity: None,
                     spec: roll.clone(),
                     audience: None,
+                    ammunition: None,
                 },
                 Requirement::Member,
             ),
             (
                 Command::Roll {
                     entity: Some(id),
-                    spec: roll,
+                    spec: roll.clone(),
                     audience: None,
+                    ammunition: None,
                 },
                 Requirement::Read(id),
+            ),
+            (
+                Command::Roll {
+                    entity: Some(id),
+                    spec: roll,
+                    audience: None,
+                    ammunition: Some(InventoryEntryId::new()),
+                },
+                Requirement::Write(id),
             ),
             (
                 Command::CastSpell {
@@ -1579,8 +1606,8 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            54,
-            "one case per variant, plus the second spellings of Roll and AddInventoryItem"
+            56,
+            "one case per variant, plus the other spellings of Roll and AddInventoryItem"
         );
 
         for (command, expected) in cases {

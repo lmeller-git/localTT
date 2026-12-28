@@ -58,6 +58,7 @@ fn give_handout_as(
         attuned: false,
         notes: String::new(),
         unidentified,
+        shot: 0,
     });
     Some(id)
 }
@@ -127,6 +128,7 @@ pub(super) fn add_inventory_item_command(
         attuned: new_item.attuned,
         notes: new_item.notes,
         unidentified: new_item.unidentified,
+        shot: 0,
     });
     let mut document = AnyEntity::from(statblock);
     stamp(&mut document, env.now());

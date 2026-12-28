@@ -103,6 +103,7 @@ use localtt_engine::{
     error::{ElementRef, EngineError, Warning, WarningCode},
     ports::store::StoreFault,
     rules::{
+        Ammunition,
         Contribution,
         ContributionOp,
         ContributionSource,
@@ -396,6 +397,14 @@ fn command_golden_json_covers_every_variant() {
             expected_rev: Some(4),
         },
         json!({"type": "use_item", "entity": entity, "entry": entry_id(), "expected_rev": 4}),
+    );
+    assert_command_json(
+        CommandDto::CollectAmmunition {
+            entity,
+            entry: entry_id(),
+            expected_rev: None,
+        },
+        json!({"type": "collect_ammunition", "entity": entity, "entry": entry_id()}),
     );
     assert_command_json(
         CommandDto::RemoveInventoryItem {
@@ -777,6 +786,7 @@ fn command_golden_json_covers_every_variant() {
                 bonus: None,
             },
             audience: Some(Audience::Public),
+            ammunition: None,
         },
         json!({
             "type": "roll",
@@ -953,6 +963,7 @@ fn the_roll_expression_variant_maps_its_dice_and_target() {
             target: Some(StatKey::parse("attack").expect("a known stat")),
         },
         audience: None,
+        ammunition: None,
     };
 
     let command = Command::try_from(dto).expect("a known command");
@@ -960,6 +971,7 @@ fn the_roll_expression_variant_maps_its_dice_and_target() {
         entity,
         spec,
         audience,
+        ammunition: None,
     } = command
     else {
         panic!("the DTO maps to a roll");
@@ -1121,6 +1133,18 @@ fn every_known_command_maps_to_its_engine_variant() {
             expected_rev: Some(4),
         },
         Command::UseItem {
+            entity,
+            entry: entry_id(),
+            expected_rev: Some(4),
+        }
+    );
+    maps!(
+        CommandDto::CollectAmmunition {
+            entity,
+            entry: entry_id(),
+            expected_rev: Some(4),
+        },
+        Command::CollectAmmunition {
             entity,
             entry: entry_id(),
             expected_rev: Some(4),
@@ -1527,6 +1551,7 @@ fn every_known_command_maps_to_its_engine_variant() {
                 bonus: None,
             },
             audience: Some(Audience::Public),
+            ammunition: Some(entry_id()),
         },
         Command::Roll {
             entity: Some(entity),
@@ -1536,6 +1561,7 @@ fn every_known_command_maps_to_its_engine_variant() {
                 bonus: None,
             },
             audience: Some(Audience::Public),
+            ammunition: Some(entry_id()),
         }
     );
     maps!(
@@ -2625,6 +2651,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
         range_ft: Some((20, 60)),
         proficiency: WeaponProficiency::Proficient,
         shield_in_the_way: false,
+        ammunition: None,
         hint: RollHint::Advantage,
         breakdown: vec![
             Contribution {
@@ -2698,6 +2725,11 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
         range_ft: None,
         proficiency: WeaponProficiency::Missing,
         shield_in_the_way: false,
+        ammunition: Some(Ammunition {
+            entry: entry_id(),
+            name: "Arrows".to_owned(),
+            left: 20,
+        }),
         hint: RollHint::Normal,
         breakdown: Vec::new(),
     };
@@ -2705,6 +2737,10 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
         .expect("the ranged attack DTO serializes");
 
     assert_eq!(value["kind"], json!("ranged"));
+    assert_eq!(
+        value["ammunition"],
+        json!({"entry": entry_id(), "name": "Arrows", "left": 20})
+    );
     assert_eq!(value["proficiency"], json!("missing"));
     assert_eq!(value["ability"], json!("dex"));
     assert_eq!(value["hint"], json!("normal"));
@@ -2741,6 +2777,7 @@ fn sheet_golden_json_includes_derived_attacks_and_defaults_when_absent() {
             range_ft: Some((20, 60)),
             proficiency: WeaponProficiency::Assumed,
             shield_in_the_way: false,
+            ammunition: None,
             hint: RollHint::Normal,
             breakdown: Vec::new(),
         }],

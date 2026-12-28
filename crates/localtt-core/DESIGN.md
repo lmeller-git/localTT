@@ -194,7 +194,7 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
 
 ### 3.6 Items and inventory
 
-- `InventoryEntry { id, item, qty, state, attuned, notes, unidentified: Option<ItemLook> }`;
+- `InventoryEntry { id, item, qty, state, attuned, notes, unidentified: Option<ItemLook>, shot }`;
   `ItemState::{Carried, Equipped, BothHands, Stowed}`; `is_equipped` covers both
   equipped ones.
 - `InventoryItem::{Ref(ContentRef), Inline(InlineItem)}` (tagged `type`).

@@ -514,6 +514,8 @@ impl Merger<'_> {
         self.field(place, item, &mut ours.item, &file.item);
         let qty = shared.map(|shared| &shared.qty);
         self.field(place, qty, &mut ours.qty, &file.qty);
+        let shot = shared.map(|shared| &shared.shot);
+        self.field(place, shot, &mut ours.shot, &file.shot);
         let state = shared.map(|shared| &shared.state);
         self.field(place, state, &mut ours.state, &file.state);
         let attuned = shared.map(|shared| &shared.attuned);

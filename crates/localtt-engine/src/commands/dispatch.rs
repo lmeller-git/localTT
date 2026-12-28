@@ -189,6 +189,11 @@ pub(crate) fn apply_as(
             entry,
             expected_rev,
         } => consumption::use_item_command(state, *entity, *entry, *expected_rev, env),
+        Command::CollectAmmunition {
+            entity,
+            entry,
+            expected_rev,
+        } => consumption::collect_ammunition_command(state, *entity, *entry, *expected_rev, env),
         Command::RemoveInventoryItem {
             entity,
             entry,
@@ -397,7 +402,16 @@ pub(crate) fn apply_as(
             entity,
             spec,
             audience,
-        } => dice_cmd::roll_command(state, *entity, spec, *audience, actor, env),
+            ammunition,
+        } => {
+            let request = dice_cmd::RollRequest {
+                entity: *entity,
+                spec,
+                audience: *audience,
+                ammunition: *ammunition,
+            };
+            dice_cmd::roll_command(state, &request, actor, env)
+        }
         Command::CastSpell {
             entity,
             spell,

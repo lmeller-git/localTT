@@ -648,6 +648,7 @@ mod tests {
             attuned,
             notes: String::new(),
             unidentified: None,
+            shot: 0,
         }
     }
 

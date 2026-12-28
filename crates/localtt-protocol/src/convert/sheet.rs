@@ -24,6 +24,7 @@ use localtt_engine::{
 };
 
 use crate::{
+    AmmunitionDto,
     CarriedDto,
     ContributionDto,
     ContributionOpDto,
@@ -209,6 +210,11 @@ impl From<DerivedAttack> for DerivedAttackDto {
             range_ft: attack.range_ft,
             proficiency: attack.proficiency.into(),
             shield_in_the_way: attack.shield_in_the_way,
+            ammunition: attack.ammunition.map(|found| AmmunitionDto {
+                entry: found.entry,
+                name: found.name,
+                left: found.left,
+            }),
             hint: attack.hint.into(),
             breakdown: attack.breakdown.into_iter().map(Into::into).collect(),
         }

@@ -1445,6 +1445,7 @@ mod tests {
                 attuned: false,
                 notes: String::new(),
                 unidentified: None,
+                shot: 0,
             });
         }
         let value = |number: Option<i32>| DerivedValueDto {

@@ -547,6 +547,17 @@ pub const fn use_item_command(entity: EntityId, entry: InventoryEntryId) -> Comm
     }
 }
 
+/// Picks up half of the ammunition that was shot from an entry.
+#[must_use]
+#[inline]
+pub const fn collect_ammunition_command(entity: EntityId, entry: InventoryEntryId) -> CommandDto {
+    CommandDto::CollectAmmunition {
+        entity,
+        entry,
+        expected_rev: None,
+    }
+}
+
 /// Words of things that are gone once they are used.
 const CONSUMABLES: [&str; 22] = [
     "acid",
@@ -1098,6 +1109,7 @@ pub fn roll_command(
         entity,
         spec: RollSpecDto::Expression { expr, target: None },
         audience,
+        ammunition: None,
     })
 }
 

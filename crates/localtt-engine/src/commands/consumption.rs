@@ -73,6 +73,54 @@ pub(super) fn use_item_command(
     ))
 }
 
+/// The `CollectAmmunition` command: half of what was shot, rounded down, is
+/// there again, the rest is lost.
+pub(super) fn collect_ammunition_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    entry: InventoryEntryId,
+    expected_rev: Option<u64>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    let mut statblock = load_statblock(state, entity, expected_rev)?;
+    let inventory = &mut statblock.body.inventory;
+    let Some(index) = inventory.iter().position(|stored| stored.id == entry) else {
+        return Err(EngineError::NotFound {
+            entity,
+            element: Some(ElementRef::Item(entry)),
+        });
+    };
+    let stored = &mut inventory[index];
+    let name = stored.known_name().to_owned();
+    if stored.shot < 1 {
+        return Err(EngineError::Malformed {
+            reason: format!("no `{name}` was shot"),
+        });
+    }
+    let (shot, found) = (stored.shot, stored.shot / 2);
+    stored.shot = 0;
+    stored.qty = stored.qty.saturating_add(found);
+    if stored.qty < 1 {
+        inventory.remove(index);
+    }
+    let text = format!("{} finds {found} of {shot} shot: {name}", statblock.name);
+    let now = env.now();
+    let minted = notes_of(
+        state,
+        &statblock,
+        now,
+        iter::once(FeedPayload::Hint { text }),
+    );
+    let (feed_appends, feed_keep_from) = cap_feed(state.campaign().settings.feed_capacity, minted);
+    Ok(stamped_with_feed(
+        statblock,
+        now,
+        feed_appends,
+        feed_keep_from,
+        Vec::new(),
+    ))
+}
+
 /// One of an entry that is gone now.
 pub(super) struct Taken {
     /// What it was.
@@ -92,13 +140,14 @@ impl fmt::Display for Taken {
     }
 }
 
-/// Takes one of the entry at `index`, and removes the entry with the last one.
+/// Takes one of the entry at `index`, and removes the entry with the last one,
+/// unless some of it can still be collected.
 pub(super) fn take_one(statblock: &mut StatblockEntity, index: usize) -> Taken {
     let inventory = &mut statblock.body.inventory;
     let name = inventory[index].known_name().to_owned();
     inventory[index].qty -= 1;
     let left = inventory[index].qty;
-    if left < 1 {
+    if left < 1 && inventory[index].shot < 1 {
         inventory.remove(index);
     }
     Taken { name, left }

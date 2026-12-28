@@ -9,6 +9,7 @@ use localtt_core::types::{
     EntityId,
     EntityKind,
     InventoryEntry,
+    InventoryEntryId,
     KnownStat,
     ResourceKind,
     StatKey,
@@ -560,7 +561,9 @@ fn DerivedAttacks(
                 name: attack.name.clone(),
                 critical,
             };
-            let to_hit = rollable.then(|| line.attack(kind, attack.attack_bonus));
+            let shoots = attack.ammunition.as_ref().map(|found| found.entry);
+            let to_hit = rollable.then(|| line.attack(kind, attack.attack_bonus, shoots));
+            let ammunition = attack.ammunition.as_ref().map(format::ammunition);
             let damage_roll = |dice: &DiceExpr| {
                 let expr = combat::with_bonus(dice.clone(), attack.damage_bonus);
                 line.damage(expr, attack.damage_type)
@@ -629,6 +632,9 @@ fn DerivedAttacks(
                         {range.map(|line| view! {
                             <small data-testid="attack-range">{line}</small>
                         })}
+                        {ammunition.map(|line| view! {
+                            <small data-testid="attack-ammunition">{line}</small>
+                        })}
                         {untrained.then(|| view! {
                             <small
                                 data-testid="attack-untrained"
@@ -664,8 +670,13 @@ pub(super) struct AttackLine {
 }
 
 impl AttackLine {
-    /// Rolls to hit.
-    pub(super) fn attack(&self, kind: AttackKind, bonus: i32) -> Callback<()> {
+    /// Rolls to hit; a shot takes one from the entry `ammunition`.
+    pub(super) fn attack(
+        &self,
+        kind: AttackKind,
+        bonus: i32,
+        ammunition: Option<InventoryEntryId>,
+    ) -> Callback<()> {
         let Self {
             state,
             entity,
@@ -675,7 +686,7 @@ impl AttackLine {
         let label = format!("{}, to hit", self.name);
         Callback::new(move |()| {
             let audience = state.with_untracked(rolling::audience);
-            let command = combat::attack(entity, kind, bonus, audience);
+            let command = combat::attack(entity, kind, bonus, audience, ammunition);
             let label = label.clone();
             run_task(state, move |sender| async move {
                 let applied = sender.send(&command).await?;

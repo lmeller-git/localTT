@@ -300,6 +300,7 @@ fn check(entity: EntityId, key: &str, target_dc: Option<i32>) -> Command {
             bonus: None,
         },
         audience: None,
+        ammunition: None,
     }
 }
 
@@ -1036,6 +1037,7 @@ fn expression_rolls_take_context_and_audience() {
                 target: Some(stat("damage.fire").expect("a literal stat key")),
             },
             audience: Some(Audience::Public),
+            ammunition: None,
         },
     );
     let roll = feed_roll(&executor);
@@ -1066,6 +1068,7 @@ fn expression_rolls_take_context_and_audience() {
                 target: None,
             },
             audience: Some(Audience::RollerOnly),
+            ammunition: None,
         },
     );
     let roll = feed_roll(&executor);
@@ -1109,6 +1112,7 @@ fn expression_rolls_take_context_and_audience() {
                 target: Some(stat("house.luck").expect("a custom stat key")),
             },
             audience: None,
+            ammunition: None,
         },
     );
     assert_eq!(
@@ -1129,6 +1133,7 @@ fn expression_rolls_take_context_and_audience() {
                 target: None,
             },
             audience: None,
+            ammunition: None,
         },
     );
     assert!(matches!(
@@ -1167,6 +1172,7 @@ fn a_roll_requires_an_actor_and_a_real_entity() {
                 bonus: None,
             },
             audience: None,
+            ammunition: None,
         },
     );
     assert!(matches!(result, Err(EngineError::Malformed { .. })));
@@ -1181,6 +1187,7 @@ fn a_roll_requires_an_actor_and_a_real_entity() {
                 target: None,
             },
             audience: None,
+            ammunition: None,
         },
     );
     assert!(matches!(
@@ -1231,6 +1238,7 @@ fn a_broken_environment_or_content_source_fails_the_roll() {
         attuned: false,
         notes: String::new(),
         unidentified: None,
+        shot: 0,
     });
     let entities = [AnyEntity::from(aria.clone())];
     let mut store = seeded_store(&party.campaign, &entities);

@@ -301,6 +301,16 @@ pub enum Command {
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
     },
+    /// Picks up half of the ammunition that was shot from an entry; the rest is
+    /// lost.
+    CollectAmmunition {
+        /// The target statblock.
+        entity: EntityId,
+        /// The entry it was shot from.
+        entry: InventoryEntryId,
+        /// Optional compare-and-swap on the entity's revision.
+        expected_rev: Option<u64>,
+    },
     /// Removes one inventory entry.
     RemoveInventoryItem {
         /// The target statblock.
@@ -556,6 +566,9 @@ pub enum Command {
         spec: RollSpec,
         /// Audience override; `None` means the campaign default.
         audience: Option<Audience>,
+        /// The inventory entry a shot takes one from. None left does not stop
+        /// the roll.
+        ammunition: Option<InventoryEntryId>,
     },
     /// Casts a known spell: spends the slot, uses up the material and starts
     /// concentration.

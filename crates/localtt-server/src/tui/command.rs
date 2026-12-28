@@ -195,6 +195,7 @@ pub(super) fn parse(
                         bonus: None,
                     },
                     audience: None,
+                    ammunition: None,
                 });
             }
             let expr = dice::parse(input).map_err(|error| error.to_string())?;
@@ -202,6 +203,7 @@ pub(super) fn parse(
                 entity: target.map(|target| target.id),
                 spec: RollSpec::Expression { expr, target: None },
                 audience: None,
+                ammunition: None,
             })
         }
         PromptKind::AddStatus => {

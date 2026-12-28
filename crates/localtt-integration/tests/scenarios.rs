@@ -1396,6 +1396,7 @@ fn boundary_values_are_storable() {
         attuned: false,
         notes: String::new(),
         unidentified: None,
+        shot: 0,
     });
     pc.body.exhaustion = 6;
     pc.body.death_saves = DeathSaves {

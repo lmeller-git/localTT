@@ -347,7 +347,9 @@ damage bonus is the same ability modifier. A weapon in the state `BothHands` cou
 equipped and deals its versatile damage as its damage (`ENG-95`). Versatile dice, damage type and
 range are copied from the weapon for display. A weapon's own `bonus` counts for the attack
 and damage of that weapon alone (`ENG-76`). `shield_in_the_way` says that the attack, or
-its versatile damage, takes the hand of an equipped shield (`ENG-93`).
+its versatile damage, takes the hand of an equipped shield (`ENG-93`). `ammunition` is
+the line of the inventory that a bow, crossbow, sling or blowgun shoots, by the names of
+both, and how many are left; without such a line it is absent (`ENG-97`).
 
 `IdentifyItem`, and adding an entry with an `unidentified` look, are for the DM.
 
@@ -521,6 +523,11 @@ points or below ends the concentration instead, with a `ConcentrationEnded` entr
 and says so in a `Hint`. None left is `Malformed`. A torch or a candle also becomes a
 status that burns for an hour on the campaign clock, and lamp oil burns for six with a
 lamp or lantern at hand. Any other effect is up to the table.
+
+`Roll.ammunition` (`ENG-97`) names the entry a shot takes one from, and the roll and the
+arrow are one transition. The entry stays at zero with the number shot in `shot`; with
+none left the roll is made all the same. `CollectAmmunition` puts half of `shot`, rounded
+down, back into the amount and forgets the rest.
 
 ### 4.6 Document editing
 
@@ -746,7 +753,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 | `SetInitiative` | `Owner(entity)` | `entity: Some(id)` |
 | `CreateEntity`, `ImportCharacter` | `Member` | `entity: None` |
 | `Roll { entity: None, .. }` | `Member` | `entity: None` |
-| `Roll { entity: Some(id), .. }` | `Read(id)` | `entity: Some(id)` |
+| `Roll { entity: Some(id), .. }` | `Read(id)`, with `ammunition` `Write(id)` | `entity: Some(id)` |
 | `TransferItems`, `TransferCoins` | `Write(source)` | `entity: Some(source)` |
 | `TransferEntity`, `SetAcl`, `DeleteEntity` | `Owner(id)` | `entity: Some(id)` |
 | every other entity command | `Write(entity)` | `entity: Some(id)` |

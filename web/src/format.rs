@@ -30,6 +30,7 @@ use localtt_core::types::{
     TermResult,
 };
 use localtt_protocol::{
+    AmmunitionDto,
     ContributionDto,
     ContributionOpDto,
     DerivedValueDto,
@@ -514,6 +515,17 @@ pub fn contribution_text(contribution: &ContributionDto) -> String {
     match contribution.value {
         Some(value) => format!("{op} {value} ({})", contribution.label),
         None => format!("{op} ({})", contribution.label),
+    }
+}
+
+/// What a weapon shoots and how many are left.
+#[must_use]
+pub fn ammunition(found: &AmmunitionDto) -> String {
+    let AmmunitionDto { name, left, .. } = found;
+    if *left < 1 {
+        format!("{name}: none left")
+    } else {
+        format!("{name}: {left} left")
     }
 }
 

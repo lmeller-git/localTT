@@ -1445,6 +1445,7 @@ fn rolls_require_read_and_hit_dice_require_write() {
             bonus: None,
         },
         audience: None,
+        ammunition: None,
     };
 
     // No grant, and an empty mask, both deny the read the roll needs.
@@ -1484,6 +1485,7 @@ fn rolls_require_read_and_hit_dice_require_write() {
             target: None,
         },
         audience: None,
+        ammunition: None,
     };
     let result = executor.execute_as(world.stranger, &free);
     assert!(matches!(result, Err(EngineError::Environment { .. })));

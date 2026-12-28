@@ -336,6 +336,7 @@ fn a_session_over_sqlite_survives_close_and_reopen() {
                     bonus: None,
                 },
                 audience: None,
+                ammunition: None,
             },
         )
         .expect("rolling a check is bookkeeping");
@@ -358,6 +359,7 @@ fn a_session_over_sqlite_survives_close_and_reopen() {
                     target: None,
                 },
                 audience: Some(Audience::Public),
+                ammunition: None,
             },
         )
         .expect("a free roll only needs membership");
@@ -612,6 +614,7 @@ fn authorization_holds_across_a_persisted_party() {
                     bonus: None,
                 },
                 audience: Some(Audience::RollerOnly),
+                ammunition: None,
             },
         )
         .expect("the mask authorizes the roll");
@@ -626,6 +629,7 @@ fn authorization_holds_across_a_persisted_party() {
                     target: None,
                 },
                 audience: Some(Audience::Public),
+                ammunition: None,
             },
         )
         .expect("a free roll only needs membership");
@@ -749,6 +753,7 @@ fn failed_commands_leave_the_sqlite_file_unchanged() {
                     target: None,
                 },
                 audience: Some(Audience::Public),
+                ammunition: None,
             },
         )
         .expect("a free roll only needs membership");
