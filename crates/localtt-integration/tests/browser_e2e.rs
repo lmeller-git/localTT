@@ -4464,15 +4464,10 @@ async fn cast_from_the_sheet(journey: &mut Journey) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// A shield counts as untrained once the sheet says what the caster can wear.
-async fn cast_in_armor(browser: &Browser, cantrip: &str) -> anyhow::Result<()> {
-    browser
-        .fill("[data-testid='item-search']", "shield")
-        .await?;
+async fn equip_from_search(browser: &Browser, query: &str, name: &str) -> anyhow::Result<()> {
+    browser.fill("[data-testid='item-search']", query).await?;
     browser.click("[data-testid='item-search-button']").await?;
-    browser
-        .wait_text("[data-testid='item-hit']", "Shield")
-        .await?;
+    browser.wait_text("[data-testid='item-hit']", name).await?;
     browser.click("[data-testid='item-hit']").await?;
     browser
         .select_value("[data-testid='inventory-item-state']", "equipped")
@@ -4480,7 +4475,13 @@ async fn cast_in_armor(browser: &Browser, cantrip: &str) -> anyhow::Result<()> {
     browser
         .click("[data-testid='inventory-add-button']")
         .await?;
-    browser.wait_idle().await?;
+    browser.wait_idle().await
+}
+
+/// What the caster wears and holds is in the way: a shield without the
+/// proficiency, once the sheet says what they can wear, and full hands.
+async fn cast_in_armor(browser: &Browser, cantrip: &str) -> anyhow::Result<()> {
+    equip_from_search(browser, "shield", "Shield").await?;
     browser
         .wait_text("[data-testid='ac-value']", "14")
         .await
@@ -4512,6 +4513,24 @@ async fn cast_in_armor(browser: &Browser, cantrip: &str) -> anyhow::Result<()> {
         )
         .await
         .context("the form says that the shield is in the way")?;
+    browser.click("[data-testid='cast-cancel']").await?;
+
+    equip_from_search(browser, "longsword", "Longsword").await?;
+    browser
+        .wait_text(
+            "[data-testid='attack-versatile']",
+            "versatile, without the shield",
+        )
+        .await
+        .context("the attack line says that the shield takes a hand")?;
+    browser.click(cantrip).await?;
+    browser
+        .wait_text(
+            "[data-testid='cast-problems']",
+            "both hands full with Shield, Longsword",
+        )
+        .await
+        .context("the form says that no hand is free")?;
     browser.click("[data-testid='cast-cancel']").await?;
     browser.wait_idle().await
 }

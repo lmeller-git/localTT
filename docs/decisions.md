@@ -218,6 +218,15 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-93: whether a hand is free is a guess from what is equipped.** -- Equipped weapons
+  are the ones with an attack line, not the ones in hand, so a warning for every sword
+  beside a bow would be ignored soon. A shield stays on the arm: with any weapon beside it
+  both hands count as full. Without one, only two light melee weapons do, because nobody
+  equips such a pair for another reason. A two-handed weapon leaves a hand free between
+  attacks. Attacks only get a note, since the player may drop the shield. A focus does for
+  the classes of its kind; the four kinds and their classes are named in the engine, which
+  ENG-90 avoided, because telling a bard that a lute is no focus was worse.
+  -- Accepted (2026-12-28).
 - **ENG-92: what is worn is checked against the proficiencies, and a guess leans to
   "yes".** -- Proficiencies are text, and nobody keeps the inventory exact, so only a clear
   "no" counts, as for weapons (ENG-84). It then does what the book says, disadvantage and a
@@ -243,7 +252,8 @@ behavioural contract is in [`docs/engine.md`](engine.md).
   a sheet are free text; the line with most words in common is suggested, and one is
   removed only if the spell says so. What a spell does stays manual: the reference has it
   only as text. The cast is a `Hint` in the feed, so the schema stays. Extends ENG-50 and
-  ends what ENG-59 deferred. -- Accepted (2026-12-28).
+  ends what ENG-59 deferred. ENG-93 later named the classes of a focus. -- Accepted
+  (2026-12-28).
 - **ENG-1: ports live in `localtt-engine` (`engine::ports`); the adapter implements them.**
   -- With `adapter -> engine` allowed (ARCH-3) the application can own its ports and `core`
   stays pure data, gaining nothing: `StatePatch`, `CampaignSnapshot`, `StoreFault`, the

@@ -32,7 +32,7 @@ use crate::{
     casting::{self, CastSlot},
     content::{SpellMaterial, materialize_content},
     error::{ElementRef, EngineError, Warning, WarningCode},
-    rules::SlotMaxima,
+    rules::{RulesContext, SlotMaxima},
     state::WorkingSet,
 };
 
@@ -81,7 +81,11 @@ pub(super) fn cast_spell_command(
 
     let content = materialize_content(&statblock, env.reference())?;
     let components = data.as_ref().and_then(|data| data.components.as_ref());
-    let found = casting::at_hand(&statblock, components, &content, clock_s);
+    let ctx = RulesContext {
+        now: clock_s,
+        content: &content,
+    };
+    let found = casting::at_hand(&statblock, cast.spell, components, &ctx);
     if !found.hindered_by.is_empty() {
         warnings.push(warn(
             WarningCode::CastHindered,

@@ -343,7 +343,8 @@ contributions become the line's hint. The generic attack keys and their
 overrides do not feed a weapon line: a per-weapon key is out of scope. The
 damage bonus is the same ability modifier; versatile dice, damage type and
 range are copied from the weapon for display. A weapon's own `bonus` counts for the attack
-and damage of that weapon alone (`ENG-76`).
+and damage of that weapon alone (`ENG-76`). `shield_in_the_way` says that the attack, or
+its versatile damage, takes the hand of an equipped shield (`ENG-93`).
 
 `IdentifyItem`, and adding an entry with an `unidentified` look, are for the DM.
 
@@ -470,11 +471,14 @@ starts concentration when the resolved spell requires it or the client requested
   unresolved reference casts with `UnresolvedReference`.
 - A material with a price, or one that the spell uses up, is an inventory line that the
   client names; one of it is gone if the spell uses it up. For any other material a
-  component pouch or focus has to be carried or equipped. Otherwise it warns
-  `MissingMaterial`.
+  component pouch or a focus of the spell's class has to be carried or equipped.
+  Otherwise it warns `MissingMaterial`. A focus that does not say its kind and a class
+  outside the 2014 rules match anything.
 - Conditions that take away actions, or the voice of a spell with a spoken part, warn
-  `CastHindered`, and so does worn armor without the proficiency (section 3.5). Free hands
-  are not checked.
+  `CastHindered`, and so does worn armor without the proficiency (section 3.5) and a
+  spell with gestures or a material when both hands are full: with a shield and a weapon,
+  or with two light melee weapons (`ENG-93`). An equipped focus or a holy symbol is in
+  hand already and makes the gestures of a spell with a material; War Caster makes any.
 - A `Hint` in the feed says who cast what with which slot. What the spell does is up to
   the table.
 

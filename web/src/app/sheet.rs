@@ -581,7 +581,15 @@ fn DerivedAttacks(
             let versatile = attack
                 .versatile_damage
                 .as_ref()
-                .map(|versatile| shown(versatile, "versatile"));
+                .map(|versatile| {
+                    let note = if attack.shield_in_the_way {
+                        "versatile, without the shield"
+                    } else {
+                        "versatile"
+                    };
+                    shown(versatile, note)
+                });
+            let needs_both_hands = attack.shield_in_the_way && attack.versatile_damage.is_none();
             let range = attack
                 .range_ft
                 .map(|(normal, long)| format!("{normal}/{long} ft"));
@@ -625,6 +633,9 @@ fn DerivedAttacks(
                             >
                                 "not proficient"
                             </small>
+                        })}
+                        {needs_both_hands.then(|| view! {
+                            <small data-testid="attack-hands">"two-handed, without the shield"</small>
                         })}
                         {hint.map(|hint| view! {
                             <small class="attack-hint" data-testid="attack-hint">{hint}</small>
