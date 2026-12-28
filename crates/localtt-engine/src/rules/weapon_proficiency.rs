@@ -6,6 +6,8 @@
 
 use localtt_core::types::{WeaponCategory, WeaponProperties};
 
+use super::written::{parts, words};
+
 /// Whether an attack counts the proficiency bonus, and why.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WeaponProficiency {
@@ -140,32 +142,6 @@ fn is_in_table(name: &[String]) -> bool {
     name.iter().any(|word| TABLE.contains(&word.as_str()))
         || (name.iter().any(|word| word == "war") && name.iter().any(|word| word == "pick"))
         || (name.iter().any(|word| word == "light") && name.iter().any(|word| word == "hammer"))
-}
-
-/// The written proficiencies, each as its words.
-fn parts(written: &str) -> impl Iterator<Item = Vec<String>> + '_ {
-    written
-        .split([',', ';', '\n', '/', '&', '.'])
-        .flat_map(|part| part.split(" and "))
-        .map(words)
-        .filter(|words| !words.is_empty())
-}
-
-/// The words of a name in lower case and in the singular.
-fn words(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(|word| {
-            let word = word.to_lowercase();
-            if let Some(stem) = word.strip_suffix("staves") {
-                return format!("{stem}staff");
-            }
-            match word.strip_suffix('s') {
-                Some(stem) if stem.len() > 2 && !stem.ends_with('s') => stem.to_owned(),
-                _ => word,
-            }
-        })
-        .collect()
 }
 
 #[cfg(test)]

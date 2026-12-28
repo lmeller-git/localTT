@@ -48,7 +48,7 @@ pub struct CastPlanDto {
     /// The line that looks like a material which no focus replaces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<InventoryEntryId>,
-    /// Conditions that keep the creature from casting this.
+    /// What keeps the creature from casting this, such as a condition or armor.
     #[serde(default)]
     pub hindered_by: Vec<String>,
 }

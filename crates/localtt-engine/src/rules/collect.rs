@@ -2,6 +2,9 @@
 //! (see `docs/engine.md` section 3).
 
 use localtt_core::types::{
+    Ability,
+    ArmorProperties,
+    AttackKind,
     CampaignTime,
     Condition,
     EntityId,
@@ -10,8 +13,11 @@ use localtt_core::types::{
     InventoryItem,
     ItemProperties,
     ItemState,
+    KnownStat,
     Modifier,
     ModifierOp,
+    Proficiencies,
+    Skill,
     StatKey,
     StatblockEntity,
     StatusDuration,
@@ -20,7 +26,13 @@ use localtt_core::types::{
 use crate::{
     content::{ContentData, ContentKind},
     error::{ElementRef, Warning, WarningCode},
-    rules::{ContributionSource, RulesContext, element_for},
+    rules::{
+        ContributionSource,
+        RulesContext,
+        armor_proficiency,
+        element_for,
+        tables::{SKILLS, skill_ability},
+    },
 };
 
 /// One modifier that passed its condition gate, carrying its unevaluated
@@ -44,6 +56,23 @@ pub(super) struct ItemSource<'a> {
     pub(super) item: Option<&'a InlineItem>,
     /// Whether the entry's quantity lets it contribute (see `docs/engine.md` section 3).
     pub(super) usable: bool,
+}
+
+impl ItemSource<'_> {
+    /// Whether it is in use: equipped and at least one of it.
+    pub(super) fn is_worn(&self) -> bool {
+        self.usable && self.entry.state == ItemState::Equipped
+    }
+
+    /// Whether it is worn armor or a shield that `trained` leaves out.
+    pub(super) fn is_untrained_armor(&self, trained: &Proficiencies) -> bool {
+        self.is_worn()
+            && self.item.is_some_and(|item| {
+                item.properties.as_ref().is_some_and(|properties| {
+                    armor_proficiency::is_missing(trained, &item.name, properties)
+                })
+            })
+    }
 }
 
 /// Everything one collection pass yields: applicable modifiers in source
@@ -70,6 +99,7 @@ pub(super) fn collect<'a>(entity: &'a StatblockEntity, ctx: &'a RulesContext<'a>
     };
     collector.features();
     collector.inventory(ctx);
+    collector.worn_armor();
     collector.statuses();
     collector.attunement();
     Collected {
@@ -148,6 +178,54 @@ impl<'a> Collector<'a> {
         }
     }
 
+    /// What worn armor does to rolls: without the proficiency, disadvantage on
+    /// everything with Strength or Dexterity; else what the armor itself does to
+    /// Stealth. Disadvantage does not add up, so each roll gets one.
+    fn worn_armor(&mut self) {
+        let trained = &self.entity.body.proficiencies;
+        let mut hindered = Vec::new();
+        for source in &self.items {
+            if source.is_untrained_armor(trained) {
+                let name = source.entry.known_name();
+                self.warnings.push(Warning {
+                    code: WarningCode::ArmorProficiency,
+                    message: format!(
+                        "`{name}` is worn without the proficiency: disadvantage with Strength \
+                         and Dexterity, and no spells"
+                    ),
+                    entity: Some(self.entity.id),
+                    element: Some(ElementRef::Item(source.entry.id)),
+                });
+                if hindered.is_empty() {
+                    hindered = strength_and_dexterity_rolls()
+                        .map(|target| (target, source.entry, "not proficient"))
+                        .collect();
+                }
+            }
+        }
+        let noisy = self.items.iter().find(|source| {
+            source.is_worn()
+                && matches!(
+                    source.item.and_then(|item| item.properties.as_ref()),
+                    Some(ItemProperties::Armor(ArmorProperties {
+                        stealth_disadvantage: true,
+                        ..
+                    }))
+                )
+        });
+        if let Some(source) = noisy.filter(|_| hindered.is_empty()) {
+            let stealth = StatKey::Known(KnownStat::Skill(Skill::Stealth));
+            hindered.push((stealth, source.entry, "noisy"));
+        }
+        let pendings = hindered.into_iter().map(|(target, entry, why)| Pending {
+            target,
+            source: ContributionSource::Item(entry.id),
+            label: format!("{} ({why})", entry.known_name()),
+            op: ModifierOp::Disadvantage,
+        });
+        self.pendings.extend(pendings);
+    }
+
     /// Status modifiers in `statuses` order. An expired `Timed` status stays
     /// on the sheet but contributes nothing (soft expiry; see `docs/engine.md` section 3).
     fn statuses(&mut self) {
@@ -170,9 +248,24 @@ impl<'a> Collector<'a> {
         }
     }
 
-    /// The over-attunement warning: more than three attuned entries warn once
-    /// per derivation, element-less (see `docs/engine.md` section 3).
+    /// The attunement warnings: more than three attuned entries warn once per
+    /// derivation, element-less, and so does every item in use that still needs
+    /// attunement (see `docs/engine.md` section 3).
     fn attunement(&mut self) {
+        for source in &self.items {
+            let needs_it = source.item.is_some_and(|item| item.requires_attunement);
+            if needs_it && source.is_worn() && !source.entry.attuned {
+                self.warnings.push(Warning {
+                    code: WarningCode::NotAttuned,
+                    message: format!(
+                        "`{}` is equipped without attunement, so its magic does not work",
+                        source.entry.known_name()
+                    ),
+                    entity: Some(self.entity.id),
+                    element: Some(ElementRef::Item(source.entry.id)),
+                });
+            }
+        }
         let attuned = self
             .entity
             .body
@@ -323,6 +416,30 @@ fn decide(
         }
     }
     outcome
+}
+
+/// Every roll that uses Strength or Dexterity.
+fn strength_and_dexterity_rolls() -> impl Iterator<Item = StatKey> {
+    let concerned = [Ability::Strength, Ability::Dexterity];
+    let skills = SKILLS
+        .into_iter()
+        .filter(move |skill| concerned.contains(&skill_ability(*skill)))
+        .map(KnownStat::Skill);
+    concerned
+        .into_iter()
+        .flat_map(|ability| {
+            [
+                KnownStat::AbilityModifier(ability),
+                KnownStat::Save(ability),
+            ]
+        })
+        .chain(skills)
+        .chain([
+            KnownStat::Initiative,
+            KnownStat::Attack(AttackKind::Melee),
+            KnownStat::Attack(AttackKind::Ranged),
+        ])
+        .map(StatKey::Known)
 }
 
 /// Whether an unexpired status matches `name` case-insensitively.

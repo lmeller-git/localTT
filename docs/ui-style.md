@@ -69,6 +69,7 @@ An override is written beside its struck-through pencilled value. Never show an 
   with one button per side that shows its value, and the campaign's is picked until the player
   picks. What comes from the PDF is listed. "Everything from the PDF" is the other way.
 - **Files sit under the document they belong to.** Pictures and Markdown show in place. Anyone who may write the document can add one, in both views; the section is absent when there is nothing to see or do.
+- **What the rules hold against an item in use** ("not proficient", "not attuned") is on its row, in both views, and "dis." is beside every roll it changes. The list of warnings is expanded.
 - **A critical hit** is a switch on the attack line: a natural 20 sets it, the next damage roll doubles the dice and clears it.
 - **Every roll shows its result on the page** in the roll slip, whatever screen is open. The log is for looking back.
 - Light is day, candles, or game time, which follows the campaign clock and its dawn hour.

@@ -1,7 +1,7 @@
 //! AC bases: body armor, shields, strength requirements and over-armor
 //! warnings (see `docs/engine.md` section 3).
 
-use localtt_core::types::{ArmorProperties, EntityId, InlineItem, ItemProperties, ItemState};
+use localtt_core::types::{ArmorProperties, EntityId, InlineItem, ItemProperties};
 
 use super::{Contribution, ContributionOp, ContributionSource, base_contribution, collect};
 use crate::error::{ElementRef, Warning, WarningCode};
@@ -115,7 +115,7 @@ fn candidates<'i, 'a, T>(
 ) -> Vec<(&'i collect::ItemSource<'a>, T)> {
     items
         .iter()
-        .filter(|source| source.usable && source.entry.state == ItemState::Equipped)
+        .filter(|source| source.is_worn())
         .filter_map(|source| {
             let item = source.item?;
             Some((source, properties(item)?))
@@ -165,7 +165,7 @@ mod tests {
     use super::*;
     use crate::{
         content::ContentEntry,
-        rules::{DerivedSheet, RulesContext, derive},
+        rules::{DerivedSheet, RollHint, RulesContext, derive},
     };
 
     fn hero() -> StatblockEntity {
@@ -544,5 +544,110 @@ mod tests {
             14,
             "11 + 2 dex + 1 ring"
         );
+    }
+
+    /// The stats with disadvantage, in canonical order.
+    fn hindered(sheet: &DerivedSheet) -> Vec<String> {
+        sheet
+            .values
+            .iter()
+            .filter(|(_, value)| value.hint == Some(RollHint::Disadvantage))
+            .map(|(stat, _)| stat.to_string())
+            .collect()
+    }
+
+    fn worn(name: &str, properties: ItemProperties) -> InventoryEntry {
+        let item = inline(name, Some(properties), Vec::new());
+        entry(InventoryEntryId::new(), item, 1, ItemState::Equipped)
+    }
+
+    fn codes(sheet: &DerivedSheet) -> Vec<WarningCode> {
+        sheet.warnings.iter().map(|warning| warning.code).collect()
+    }
+
+    #[test]
+    fn armor_without_proficiency_hinders_strength_and_dexterity() {
+        let mut entity = hero();
+        entity.body.proficiencies.armor = "light armor".to_owned();
+        let plate = ArmorProperties {
+            stealth_disadvantage: true,
+            ..armor(18, Some(0))
+        };
+        let shield = ShieldProperties { ac_bonus: 2 };
+        entity.body.inventory = vec![
+            worn("Plate", ItemProperties::Armor(plate)),
+            worn("Shield", ItemProperties::Shield(shield)),
+        ];
+
+        let sheet = derive_ac(&entity, &BTreeMap::new());
+
+        assert_eq!(
+            codes(&sheet),
+            [WarningCode::ArmorProficiency, WarningCode::ArmorProficiency]
+        );
+        let mut expected = [
+            "ability_mod.str",
+            "ability_mod.dex",
+            "save.str",
+            "save.dex",
+            "skill.athletics",
+            "skill.acrobatics",
+            "skill.sleight_of_hand",
+            "skill.stealth",
+            "initiative",
+            "attack.melee",
+            "attack.ranged",
+        ];
+        let mut hindered = hindered(&sheet);
+        hindered.sort();
+        expected.sort_unstable();
+        assert_eq!(hindered, expected);
+        let stealth = &sheet.values[&stat("skill.stealth").expect("a literal stat")];
+        let reasons = stealth.breakdown.iter();
+        let reasons: Vec<_> = reasons
+            .filter(|it| it.op == ContributionOp::Disadvantage)
+            .map(|it| it.label.as_str())
+            .collect();
+        assert_eq!(reasons, ["Plate (not proficient)"], "it does not add up");
+        assert_eq!(effective_ac(&sheet), 20, "the armor still protects");
+    }
+
+    #[test]
+    fn noisy_armor_hinders_stealth_alone() {
+        let mut entity = hero();
+        entity.body.proficiencies.armor = "all armor".to_owned();
+        let mail = ArmorProperties {
+            stealth_disadvantage: true,
+            ..armor(16, Some(0))
+        };
+        entity.body.inventory = vec![worn("Chain Mail", ItemProperties::Armor(mail))];
+
+        let on = derive_ac(&entity, &BTreeMap::new());
+        entity.body.inventory[0].state = ItemState::Carried;
+        let off = derive_ac(&entity, &BTreeMap::new());
+
+        assert_eq!(hindered(&on), ["skill.stealth"]);
+        assert!(on.warnings.is_empty(), "{:?}", on.warnings);
+        assert!(hindered(&off).is_empty());
+    }
+
+    #[test]
+    fn an_equipped_item_that_needs_attunement_says_so() {
+        let mut entity = hero();
+        let mut ring = inline("Ring", None, Vec::new());
+        ring.requires_attunement = true;
+        let id = InventoryEntryId::new();
+        entity.body.inventory = vec![entry(id, ring, 1, ItemState::Equipped)];
+
+        let without = derive_ac(&entity, &BTreeMap::new());
+        entity.body.inventory[0].attuned = true;
+        let attuned = derive_ac(&entity, &BTreeMap::new());
+        entity.body.inventory[0].attuned = false;
+        entity.body.inventory[0].state = ItemState::Carried;
+        let carried = derive_ac(&entity, &BTreeMap::new());
+
+        assert_eq!(codes(&without), [WarningCode::NotAttuned]);
+        assert_eq!(without.warnings[0].element, Some(ElementRef::Item(id)));
+        assert!(attuned.warnings.is_empty() && carried.warnings.is_empty());
     }
 }

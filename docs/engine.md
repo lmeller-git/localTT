@@ -212,11 +212,22 @@ body armor warns `OverArmored` once; likewise more than one shield. Both warning
 are element-less. An equipped body armor whose strength requirement exceeds the
 final Strength score warns `StrengthRequirement` but still applies.
 
+Worn armor also changes rolls (`ENG-92`). The kind of an armor follows from its Dexterity
+cap: none is light, zero is heavy, anything else is medium. Armor or a shield that the
+armor proficiencies on the sheet leave out warns `ArmorProficiency` and gives
+disadvantage on `ability_mod`, `save` and `skill` with Strength or Dexterity, on
+`initiative`, `attack.melee` and `attack.ranged`, and it hinders casting. What the text
+does not settle counts as proficient, and so does an empty armor box unless the weapon box
+is filled. Otherwise an armor with `stealth_disadvantage` gives it on `skill.stealth`. Two
+reasons on one roll count once.
+
 ### 3.6 Attunement, quantity and conditions
 
 Every entry with `attuned == true` counts, whether or not the item requires
 attunement. More than three warns `OverAttunement` once per derivation; the
-over-limit entries still contribute. An entry with `qty <= 0` that would
+over-limit entries still contribute. An equipped item that requires attunement and has
+none warns `NotAttuned`, and a weapon does not add its own `bonus` until then; its other
+modifiers follow their conditions. An entry with `qty <= 0` that would
 contribute is excluded and warns `ZeroQuantity`; an entry that could not
 contribute anyway is silent.
 
@@ -462,7 +473,8 @@ starts concentration when the resolved spell requires it or the client requested
   component pouch or focus has to be carried or equipped. Otherwise it warns
   `MissingMaterial`.
 - Conditions that take away actions, or the voice of a spell with a spoken part, warn
-  `CastHindered`. Free hands and armor proficiency are not checked.
+  `CastHindered`, and so does worn armor without the proficiency (section 3.5). Free hands
+  are not checked.
 - A `Hint` in the feed says who cast what with which slot. What the spell does is up to
   the table.
 

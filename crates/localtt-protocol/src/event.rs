@@ -82,6 +82,10 @@ pub enum WarningCodeDto {
     OverAttunement,
     /// An equipped armor's strength requirement is unmet.
     StrengthRequirement,
+    /// Armor or a shield is worn that the sheet has no proficiency for.
+    ArmorProficiency,
+    /// An equipped item needs attunement and has none.
+    NotAttuned,
     /// An inventory entry with non-positive quantity was skipped.
     ZeroQuantity,
     /// A custom condition was not modeled.
@@ -92,7 +96,7 @@ pub enum WarningCodeDto {
     ConcentrationUnsupported,
     /// A spell was cast without a material component it needs.
     MissingMaterial,
-    /// A spell was cast in spite of a condition that prevents it.
+    /// A spell was cast in spite of something that prevents it.
     CastHindered,
     /// An engine warning kind this build does not know.
     #[serde(other)]
