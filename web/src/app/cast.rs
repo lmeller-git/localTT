@@ -5,26 +5,34 @@
 //! player can cast anyway.
 
 use leptos::prelude::*;
-use localtt_core::types::{EntityId, InventoryEntryId, SpellEntryId};
-use localtt_protocol::{CastDto, CastPlanDto, endpoint};
+use localtt_core::types::{AttackKind, DiceExpr, EntityId, InventoryEntryId, SpellEntryId};
+use localtt_protocol::{CastDto, CastPlanDto, SpellRollKindDto, endpoint};
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
     api::execute_command_then,
+    rolling::{self, RollValue},
     session::{active, handle_error},
+    sheet::{AttackLine, CriticalSwitch},
     state::AppState,
 };
 use crate::{
     cast::{
         Payment,
+        SpellEffect,
         asks_for_material,
         cast_command,
         components_text,
+        effect,
+        facts_text,
         material_options,
         payments,
         problems,
+        roll_text,
         usual_payment,
     },
+    combat,
+    format,
     http,
 };
 
@@ -47,10 +55,36 @@ pub(super) fn CastForm(
 ) -> impl IntoView {
     let plan = plan_for(state, entity_id, spell);
     let changed = RwSignal::new(Changed::default());
+    let done = RwSignal::new(None::<SpellEffect>);
+    let line = AttackLine {
+        state,
+        entity: entity_id,
+        name,
+        critical: RwSignal::new(false),
+    };
     let form = move || {
-        plan.get().map(|plan| {
-            view! { <Planned state entity_id spell name=name.clone() plan changed open /> }
-        })
+        let line = line.clone();
+        if let Some(effect) = done.get() {
+            let cast = format!("{} is cast.", line.name);
+            return Some(
+                view! {
+                    <p data-testid="cast-done">{cast}</p>
+                    <EffectLines line effect />
+                    <div class="actions">
+                        <button
+                            type="button"
+                            data-testid="cast-close"
+                            on:click=move |_| open.set(false)
+                        >
+                            "Done"
+                        </button>
+                    </div>
+                }
+                .into_any(),
+            );
+        }
+        plan.get()
+            .map(|plan| view! { <Planned line spell plan changed done open /> }.into_any())
     };
     view! {
         <div class="command-form cast-form" data-testid="cast-form">
@@ -90,17 +124,101 @@ fn plan_for(
     plan
 }
 
+/// What the spell makes the table roll. Each number rolls when it is pressed.
+#[component]
+fn EffectLines(line: AttackLine, effect: SpellEffect) -> impl IntoView {
+    let AttackLine {
+        state,
+        entity,
+        critical,
+        ..
+    } = line;
+    let attack = effect.attack.map(|attack| {
+        let kind = if attack.ranged { "ranged" } else { "melee" };
+        let bonus = format::signed(attack.bonus);
+        let on_roll = Some(line.attack(AttackKind::Spell, attack.bonus, None));
+        view! {
+            <span>
+                <RollValue state title="Roll to hit" testid="cast-attack" on_roll>
+                    {format!("{bonus} to hit")}
+                </RollValue>
+                {format!(" ({kind})")}
+            </span>
+        }
+    });
+    let hits = attack.is_some();
+    let rolls = effect
+        .rolls
+        .into_iter()
+        .map(|roll| {
+            let fixed = matches!(roll.dice, DiceExpr::Const { .. });
+            let dice = roll.dice.clone();
+            let name = line.name.clone();
+            let on_roll = (!fixed).then(|| match roll.kind {
+                SpellRollKindDto::Damage => {
+                    let one = <[_; 1]>::try_from(roll.types.clone()).ok();
+                    line.damage(dice, one.map(|[kind]| kind))
+                }
+                SpellRollKindDto::Healing => amount(state, entity, (name, "healing"), dice),
+                SpellRollKindDto::TempHp => amount(state, entity, (name, "temp_hp"), dice),
+                SpellRollKindDto::Affected => amount(state, entity, (name, "affected_hp"), dice),
+            });
+            let text = move || {
+                let doubled = hits && roll.kind == SpellRollKindDto::Damage && critical.get();
+                if doubled {
+                    roll_text(&roll, &combat::critical(&roll.dice))
+                } else {
+                    roll_text(&roll, &roll.dice)
+                }
+            };
+            view! {
+                <RollValue state title="Roll it" testid="cast-roll" on_roll>
+                    {text}
+                </RollValue>
+            }
+        })
+        .collect_view();
+    view! {
+        <div class="cast-effect" data-testid="cast-effect">
+            {attack}
+            {effect.save.map(|save| view! { <span data-testid="cast-save">{save}</span> })}
+            {rolls}
+            {hits.then(|| view! { <CriticalSwitch critical /> })}
+        </div>
+        {effect.higher.map(|text| view! { <small data-testid="cast-higher">{text}</small> })}
+    }
+}
+
+/// Rolls an amount that no critical hit doubles, under the name of the spell and
+/// the key of what it is.
+fn amount(
+    state: RwSignal<AppState>,
+    entity: EntityId,
+    (name, what): (String, &'static str),
+    dice: DiceExpr,
+) -> Callback<()> {
+    let label = format!("{name}, {}", format::amount_label(what).unwrap_or(what));
+    Callback::new(move |()| {
+        let audience = state.with_untracked(rolling::audience);
+        match combat::amount(entity, dice.clone(), what, audience) {
+            Ok(command) => rolling::roll(state, label.clone(), command),
+            Err(message) => state.update(|state| state.fail(message)),
+        }
+    })
+}
+
 /// The form once the server has answered.
 #[component]
 fn Planned(
-    state: RwSignal<AppState>,
-    entity_id: EntityId,
+    line: AttackLine,
     spell: SpellEntryId,
-    name: String,
     plan: CastPlanDto,
     changed: RwSignal<Changed>,
+    /// Set after the cast to what there is to roll then.
+    done: RwSignal<Option<SpellEffect>>,
     open: RwSignal<bool>,
 ) -> impl IntoView {
+    let (state, entity_id, name) = (line.state, line.entity, line.name.clone());
     let ways = payments(&plan);
     let usual = usual_payment(&plan);
     // A way that is gone since the last answer falls back to the usual one.
@@ -116,6 +234,13 @@ fn Planned(
         let plan = plan.clone();
         Memo::new(move |_| problems(&plan, payment.get(), material.get()))
     };
+
+    let effect = {
+        let plan = plan.clone();
+        Memo::new(move |_| effect(&plan, payment.get()))
+    };
+    let does = move || view! { <EffectLines line=line.clone() effect=effect.get() /> };
+    let facts = facts_text(&plan);
 
     let needs = plan.components.as_ref().map_or_else(
         || "The reference does not know this spell, so check its components yourself.".to_owned(),
@@ -163,9 +288,14 @@ fn Planned(
             material.get_untracked(),
             concentrate,
         );
+        let after = effect.get_untracked();
         execute_command_then(state, command, move || {
             // The sheet can be closed by now.
-            let _ = open.try_set(false);
+            if after.is_something() {
+                let _ = done.try_set(Some(after));
+            } else {
+                let _ = open.try_set(false);
+            }
         });
     };
     let problem_list = move || {
@@ -188,11 +318,13 @@ fn Planned(
         }
     };
     view! {
+        {facts.map(|text| view! { <p data-testid="cast-facts">{text}</p> })}
         <p data-testid="cast-components">{needs}</p>
         {concentration.map(|text| view! { <p data-testid="cast-concentration">{text}</p> })}
         {pay}
         {pick}
         {ask_concentration}
+        {does}
         {problem_list}
         <div class="actions">
             <button

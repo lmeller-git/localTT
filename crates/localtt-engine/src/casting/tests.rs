@@ -39,6 +39,8 @@ use crate::content::{
     ItemFacts,
     Provenance,
     SearchQuery,
+    SpellGrowth,
+    SpellRoll,
 };
 
 /// Knows the entries it is given.
@@ -108,6 +110,7 @@ fn spell_data(level: u8, components: Option<SpellComponents>) -> SpellData {
         ritual: true,
         classes: Vec::new(),
         components,
+        ..SpellData::default()
     }
 }
 
@@ -539,4 +542,108 @@ fn the_hand_with_the_focus_makes_the_gestures_of_a_spell_with_a_material() {
     assert!(with(cheap).is_empty());
     assert_eq!(with(components(None)).len(), 1, "no material, no focus");
     assert_eq!(with(dear).len(), 1, "no focus replaces a diamond");
+}
+
+/// A source with one spell that has an attack, a save, dice with the modifier
+/// and one more of them for each step.
+fn rolling_spell(level: u8) -> Entries {
+    let dice = |count| DiceExpr::Roll {
+        count,
+        sides: 6,
+        keep: None,
+    };
+    let data = SpellData {
+        range: Some("Touch".to_owned()),
+        higher_levels: Some("More.".to_owned()),
+        effect: Some(SpellEffect {
+            attack: Some(SpellAttack::Melee),
+            saves: vec![Ability::Wisdom],
+            half_on_save: true,
+            rolls: vec![SpellRoll {
+                kind: SpellRollKind::Damage,
+                types: vec![DamageType::Cold],
+                dice: dice(2),
+                add_ability: true,
+                count: 1,
+                growth: Some(SpellGrowth {
+                    dice: Some(dice(1)),
+                    count: 0,
+                    every: 1,
+                }),
+            }],
+        }),
+        ..spell_data(level, None)
+    };
+    let data = ContentData::Spell(data);
+    Entries(vec![entry("test:spell/one", ContentKind::Spell, data)])
+}
+
+/// The levels of an effect and how many dice each rolls.
+fn dice_by_level(effect: &CastEffect) -> Vec<(u8, i32)> {
+    let count = |rolls: &LeveledRolls| match &rolls.rolls[0].dice {
+        DiceExpr::Add { lhs, .. } => match **lhs {
+            DiceExpr::Roll { count, .. } => (rolls.level, count),
+            _ => panic!("expected dice in {rolls:?}"),
+        },
+        other => panic!("expected the modifier to be added, got {other:?}"),
+    };
+    effect.rolls.iter().map(count).collect()
+}
+
+#[test]
+fn the_effect_has_the_numbers_of_the_caster_at_every_level_it_can_pay() {
+    let caster = caster(&[(CasterProgression::Full, 5)]);
+
+    let plan = plan_of(&caster, &rolling_spell(1));
+
+    let effect = plan.effect.expect("the source knows it");
+    assert_eq!(effect.attack, Some((SpellAttack::Melee, 5)));
+    let save = effect.save.clone().expect("there is a save");
+    assert_eq!(
+        (save.abilities, save.dc, save.half),
+        (vec![Ability::Wisdom], 13, true)
+    );
+    assert_eq!(dice_by_level(&effect), [(1, 2), (2, 3), (3, 4)]);
+    assert_eq!(plan.range.as_deref(), Some("Touch"));
+    assert_eq!(plan.higher_levels.as_deref(), Some("More."));
+}
+
+#[test]
+fn a_spell_without_a_slot_still_rolls_and_a_cantrip_grows_with_the_character() {
+    let novice = caster(&[]);
+    let expert = caster(&[(CasterProgression::Full, 6), (CasterProgression::Pact, 5)]);
+    let dice = |caster, level| {
+        let effect = plan_of(caster, &rolling_spell(level)).effect;
+        dice_by_level(&effect.expect("the source knows it"))
+    };
+
+    assert_eq!(dice(&novice, 1), [(1, 2)]);
+    assert_eq!(dice(&novice, 0), [(0, 2)]);
+    assert_eq!(dice(&expert, 0), [(0, 4)]);
+}
+
+#[test]
+fn a_second_class_casts_with_its_own_ability() {
+    let mut caster = caster(&[(CasterProgression::Full, 1)]);
+    caster.body.abilities.charisma = 20;
+    let spell = caster.body.spellcasting[0].spells.remove(0);
+    let id = spell.id;
+    caster.body.spellcasting.push(SpellcastingBlock {
+        id: SpellcastingBlockId::new(),
+        source: RefOrText::Text("Sorcerer".to_owned()),
+        ability: Ability::Charisma,
+        spells: vec![spell],
+    });
+
+    let plan = plan(
+        &caster,
+        id,
+        &rolling_spell(1),
+        CampaignTime::from_seconds(0),
+    );
+
+    let effect = plan.expect("the spell is there").effect;
+    let effect = effect.expect("the source knows it");
+    assert_eq!(effect.attack, Some((SpellAttack::Melee, 7)));
+    assert_eq!(effect.save.map(|save| save.dc), Some(15));
 }

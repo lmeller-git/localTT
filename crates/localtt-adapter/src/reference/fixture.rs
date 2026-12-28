@@ -45,9 +45,14 @@ use localtt_engine::content::{
     ReferenceSource,
     ScoreRequirement,
     SearchQuery,
+    SpellAttack,
     SpellComponents,
     SpellData,
+    SpellEffect,
+    SpellGrowth,
     SpellMaterial,
+    SpellRoll,
+    SpellRollKind,
     SpellSummary,
     SubclassData,
     Training,
@@ -164,6 +169,27 @@ fn provenance() -> Provenance {
     }
 }
 
+/// Fire damage of `count` dice that grows by `more`.
+fn fire_damage(count: i32, sides: i32, more: i32) -> SpellRoll {
+    let dice = |count| DiceExpr::Roll {
+        count,
+        sides,
+        keep: None,
+    };
+    SpellRoll {
+        kind: SpellRollKind::Damage,
+        types: vec![DamageType::Fire],
+        dice: dice(count),
+        add_ability: false,
+        count: 1,
+        growth: Some(SpellGrowth {
+            dice: Some(dice(more)),
+            count: 0,
+            every: 1,
+        }),
+    }
+}
+
 /// One catalog entry under the fixture provenance.
 fn entry(
     kind: ContentKind,
@@ -221,6 +247,12 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     somatic: true,
                     material: None,
                 }),
+                effect: Some(SpellEffect {
+                    attack: Some(SpellAttack::Ranged),
+                    rolls: vec![fire_damage(1, 10, 1)],
+                    ..SpellEffect::default()
+                }),
+                ..SpellData::default()
             }),
         ),
         entry(
@@ -239,6 +271,34 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     somatic: true,
                     material: None,
                 }),
+                ..SpellData::default()
+            }),
+        ),
+        entry(
+            ContentKind::Spell,
+            "cinder-fan",
+            "Cinder Fan",
+            "Sparks fly from your fingers in a cone.",
+            ContentData::Spell(SpellData {
+                level: 1,
+                school: "Evocation".to_owned(),
+                classes: vec!["Sorcerer".to_owned(), "Wizard".to_owned()],
+                components: Some(SpellComponents {
+                    verbal: true,
+                    somatic: true,
+                    material: None,
+                }),
+                casting_time: Some("1 action".to_owned()),
+                range: Some("Self".to_owned()),
+                duration: Some("Instantaneous".to_owned()),
+                higher_levels: Some("The damage increases by 1d6 for each slot level.".to_owned()),
+                effect: Some(SpellEffect {
+                    saves: vec![Ability::Dexterity],
+                    half_on_save: true,
+                    rolls: vec![fire_damage(3, 6, 1)],
+                    ..SpellEffect::default()
+                }),
+                ..SpellData::default()
             }),
         ),
         entry(
@@ -261,6 +321,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                         consumed: true,
                     }),
                 }),
+                ..SpellData::default()
             }),
         ),
         entry(

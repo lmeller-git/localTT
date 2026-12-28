@@ -231,11 +231,25 @@ pub fn damage(
     audience: Option<Audience>,
 ) -> Result<CommandDto, String> {
     let kind = kind.map_or("roll", damage_type_label);
+    amount(entity, expr, &format!("damage.{kind}"), audience)
+}
+
+/// Builds a roll of dice for `what`, such as `healing`, which the feed names.
+///
+/// # Errors
+///
+/// A display message when the stat key is not accepted by the core model.
+pub fn amount(
+    entity: EntityId,
+    expr: DiceExpr,
+    what: &str,
+    audience: Option<Audience>,
+) -> Result<CommandDto, String> {
     Ok(CommandDto::Roll {
         entity: Some(entity),
         spec: RollSpecDto::Expression {
             expr,
-            target: Some(stat_key(&format!("damage.{kind}"))?),
+            target: Some(stat_key(what)?),
         },
         audience,
         ammunition: None,
@@ -986,6 +1000,29 @@ mod tests {
         assert!(is_concentrating(&[running], at(NOW)));
         assert!(!is_concentrating(std::slice::from_ref(&over), at(NOW)));
         assert!(status_marks(&[over], at(NOW))[0].ended);
+    }
+
+    #[test]
+    fn an_amount_is_rolled_for_what_it_is() {
+        let entity = EntityId::new();
+        let dice = DiceExpr::Const { value: 5 };
+        let target = |command: Result<CommandDto, String>| match command {
+            Ok(CommandDto::Roll {
+                spec:
+                    RollSpecDto::Expression {
+                        target: Some(target),
+                        ..
+                    },
+                ..
+            }) => target.to_string(),
+            other => panic!("expected a roll with a target, got {other:?}"),
+        };
+
+        let healing = amount(entity, dice.clone(), "healing", None);
+        let fire = damage(entity, dice, Some(DamageType::Fire), None);
+
+        assert_eq!(target(healing), "healing");
+        assert_eq!(target(fire), "damage.fire");
     }
 
     #[test]

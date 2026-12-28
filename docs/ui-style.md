@@ -55,6 +55,10 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Casting opens under the spell** (`app/cast.rs`). The lowest slot that is left and the likely
   material are chosen already, so a spell takes two presses. What is missing is listed in
   amber, and the button then says "anyway"; it never blocks.
+- **What a spell rolls stands in the same form**, for the slot that is chosen: to hit, damage,
+  healing, each a dotted number. It rolls before the cast too, for a spell that lasts, and
+  after the cast the form stays with just these until "Done". The text about higher slots
+  shows only when a higher slot pays.
 - **A new character is made page by page.** The form asks like the level-up and shares its steps (`app/level_choices.rs`). A page belongs to what gives the choice, so tools from the race are on the race page and tools from the class on the class page. The tab says how many choices are open, the summary beside it names them, and each name leads to its page. Numbers are handed out where the class needs them until the player moves one.
 - **A choice says how many and lists what there is.** `StepHead` shows "2 of 3" in amber until it fits. `PickRow` is a box to tick with a "Read" fold for the text, so nobody has to leave the form to decide. Say what an entry asks for next to its name, group spells by level, and show only what this class can take now, with a switch for the rest. Leave a box for a name from another book, and say when the free rules know only one.
 - **A short list that is complete is a drop-down**, such as the martial weapons an equipment choice allows or the six numbers for the scores. Use it where nothing can be typed in and there is no text to read before deciding; otherwise use `PickRow`.

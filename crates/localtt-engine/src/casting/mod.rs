@@ -10,11 +10,16 @@ use std::collections::BTreeMap;
 
 use focus::Carried;
 use localtt_core::types::{
+    Ability,
+    AttackKind,
     CampaignTime,
+    DamageType,
+    DiceExpr,
     Formula,
     InventoryEntry,
     InventoryEntryId,
     ItemState,
+    KnownStat,
     Recharge,
     RefId,
     Resource,
@@ -22,6 +27,7 @@ use localtt_core::types::{
     ResourceKind,
     SpellEntry,
     SpellEntryId,
+    SpellcastingBlock,
     StatblockEntity,
     StatusKind,
 };
@@ -32,13 +38,17 @@ use crate::{
         ContentData,
         ContentEntry,
         ReferenceSource,
+        SpellAttack,
         SpellComponents,
         SpellData,
+        SpellEffect,
         SpellMaterial,
+        SpellRollKind,
+        cantrip_steps,
         materialize_content,
     },
     error::{ElementRef, EngineError},
-    rules::{self, RulesContext, SlotMaxima, is_expired},
+    rules::{self, DerivedSheet, RulesContext, SlotMaxima, is_expired},
 };
 
 /// Conditions that take a creature's actions away, and with them its spells.
@@ -106,6 +116,60 @@ pub struct CastPlan {
     pub material: Option<InventoryEntryId>,
     /// What keeps the creature from casting this, such as a condition or armor.
     pub hindered_by: Vec<String>,
+    /// How long casting takes, such as `1 action`.
+    pub casting_time: Option<String>,
+    /// How far the spell reaches.
+    pub range: Option<String>,
+    /// How long it lasts.
+    pub duration: Option<String>,
+    /// What a higher slot changes, as the source says it.
+    pub higher_levels: Option<String>,
+    /// What there is to roll; `None` when that is nothing or nobody knows.
+    pub effect: Option<CastEffect>,
+}
+
+/// What a spell makes the table roll, with the numbers of the caster.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CastEffect {
+    /// The spell attack and its bonus.
+    pub attack: Option<(SpellAttack, i32)>,
+    /// The saves against it.
+    pub save: Option<CastSave>,
+    /// The rolls by the level the spell is cast at, its own level first.
+    pub rolls: Vec<LeveledRolls>,
+}
+
+/// The save against a spell.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CastSave {
+    /// The abilities, in the order of the text.
+    pub abilities: Vec<Ability>,
+    /// The number to reach.
+    pub dc: i32,
+    /// Whether half the damage is left after a save.
+    pub half: bool,
+}
+
+/// What a spell rolls when it is cast at one level.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeveledRolls {
+    /// The level; 0 for a cantrip.
+    pub level: u8,
+    /// The rolls, in the order of the text.
+    pub rolls: Vec<CastRoll>,
+}
+
+/// One roll of a spell.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CastRoll {
+    /// What it is.
+    pub kind: SpellRollKind,
+    /// The damage types. Several are a choice; empty when nobody knows.
+    pub types: Vec<DamageType>,
+    /// The dice, with everything that is added.
+    pub dice: DiceExpr,
+    /// How many of them there are, such as three darts.
+    pub count: u8,
 }
 
 /// What the sheet has for the components of one spell.
@@ -302,6 +366,61 @@ impl CastSlot {
     }
 }
 
+/// The numbers of `effect` for a caster whose block with the spell is
+/// `ability`, at each level in `levels`.
+fn cast_effect(
+    effect: &SpellEffect,
+    (ability, sheet): (Ability, &DerivedSheet),
+    character_level: i32,
+    levels: &[u8],
+) -> CastEffect {
+    let value = |stat| rules::stat_value(sheet, stat);
+    let modifier = value(KnownStat::AbilityModifier(ability));
+    let own = levels.first().copied().unwrap_or_default();
+    let rolls_at = |level: u8| {
+        let rolls = effect.rolls.iter().map(|roll| {
+            let steps = match &roll.growth {
+                Some(_) if own == 0 => cantrip_steps(character_level),
+                Some(growth) => growth.steps(own, level),
+                None => 0,
+            };
+            let (dice, count) = roll.after(steps, modifier);
+            CastRoll {
+                kind: roll.kind,
+                types: roll.types.clone(),
+                dice,
+                count,
+            }
+        });
+        LeveledRolls {
+            level,
+            rolls: rolls.collect(),
+        }
+    };
+    CastEffect {
+        attack: effect
+            .attack
+            .map(|kind| (kind, value(KnownStat::Attack(AttackKind::Spell)))),
+        save: (!effect.saves.is_empty()).then(|| CastSave {
+            abilities: effect.saves.clone(),
+            dc: value(KnownStat::SpellDc),
+            half: effect.half_on_save,
+        }),
+        rolls: levels.iter().map(|level| rolls_at(*level)).collect(),
+    }
+}
+
+/// The sheet as the block with `spell` sees it. The numbers of a caster are
+/// those of the first block, so that block comes first.
+fn seen_by_block(caster: &StatblockEntity, spell: SpellEntryId) -> StatblockEntity {
+    let mut caster = caster.clone();
+    let has_spell = |block: &SpellcastingBlock| block.spells.iter().any(|known| known.id == spell);
+    if let Some(at) = caster.body.spellcasting.iter().position(has_spell) {
+        caster.body.spellcasting.swap(0, at);
+    }
+    caster
+}
+
 /// Says what casting `spell` takes, without changing anything.
 ///
 /// # Errors
@@ -324,12 +443,28 @@ pub(crate) fn plan(
         content: &content,
     };
     let found = at_hand(caster, spell, components.as_ref(), &ctx);
+    let seen = seen_by_block(caster, spell);
+    let sheet = rules::derive(&seen, &ctx);
     let slots = if level == Some(0) {
         Vec::new()
     } else {
-        let granted = granted_slots(caster, &content, now);
-        slot_choices(caster, &granted, level.unwrap_or_default())
+        slot_choices(caster, &sheet.slots, level.unwrap_or_default())
     };
+    let effect = data.as_ref().and_then(|data| {
+        let mut levels = vec![data.level];
+        levels.extend(slots.iter().filter_map(|slot| slot.level));
+        levels.dedup();
+        let ability = seen.body.spellcasting.first()?.ability;
+        let class_levels = seen.body.levels.iter().map(|line| line.level);
+        let character_level = class_levels.fold(0, i32::saturating_add);
+        let effect = data.effect.as_ref()?;
+        Some(cast_effect(
+            effect,
+            (ability, &sheet),
+            character_level,
+            &levels,
+        ))
+    });
     let concentration = data.as_ref().is_some_and(|data| data.concentration);
     let ends = caster
         .body
@@ -349,6 +484,11 @@ pub(crate) fn plan(
         focus: found.focus,
         material: found.material,
         hindered_by: found.hindered_by,
+        casting_time: data.as_ref().and_then(|data| data.casting_time.clone()),
+        range: data.as_ref().and_then(|data| data.range.clone()),
+        duration: data.as_ref().and_then(|data| data.duration.clone()),
+        higher_levels: data.and_then(|data| data.higher_levels),
+        effect,
     })
 }
 

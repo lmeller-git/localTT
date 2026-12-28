@@ -1,7 +1,19 @@
 //! Casting a spell from the sheet: how to pay for it and what is missing.
 
-use localtt_core::types::{EntityId, InventoryEntry, InventoryEntryId, SpellEntryId};
-use localtt_protocol::{CastPlanDto, CastSlotDto, CommandDto, SlotChoiceDto, SpellComponentsDto};
+use localtt_core::types::{DiceExpr, EntityId, InventoryEntry, InventoryEntryId, SpellEntryId};
+use localtt_protocol::{
+    CastAttackDto,
+    CastPlanDto,
+    CastRollDto,
+    CastSaveDto,
+    CastSlotDto,
+    CommandDto,
+    SlotChoiceDto,
+    SpellComponentsDto,
+    SpellRollKindDto,
+};
+
+use crate::{check::ability_name, format};
 
 /// How a spell is paid for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +154,98 @@ pub fn problems(
     problems
 }
 
+/// What a spell does when it is paid for in one way.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SpellEffect {
+    /// The spell attack.
+    pub attack: Option<CastAttackDto>,
+    /// The save against it, as a sentence.
+    pub save: Option<String>,
+    /// The rolls at that level.
+    pub rolls: Vec<CastRollDto>,
+    /// What a higher slot changes, when a higher slot pays.
+    pub higher: Option<String>,
+}
+
+impl SpellEffect {
+    /// Whether the table has something to roll or to beat.
+    #[must_use]
+    pub fn is_something(&self) -> bool {
+        self.attack.is_some() || self.save.is_some() || !self.rolls.is_empty()
+    }
+}
+
+/// What the spell does when `payment` pays for it.
+#[must_use]
+pub fn effect(plan: &CastPlanDto, payment: Payment) -> SpellEffect {
+    let slot = match payment {
+        Payment::Slot(slot) => plan.slots.iter().find(|choice| choice.slot == slot),
+        Payment::Ritual | Payment::Free => None,
+    };
+    let level = slot.and_then(|choice| choice.level).or(plan.level);
+    let higher = plan.higher_levels.clone().filter(|_| level > plan.level);
+    let Some(effect) = &plan.effect else {
+        return SpellEffect {
+            higher,
+            ..SpellEffect::default()
+        };
+    };
+    let mut leveled = effect.rolls.iter();
+    let rolls = leveled
+        .find(|rolls| Some(rolls.level) == level)
+        .or(effect.rolls.first());
+    SpellEffect {
+        attack: effect.attack,
+        save: effect.save.as_ref().map(save_text),
+        rolls: rolls
+            .map(|leveled| leveled.rolls.clone())
+            .unwrap_or_default(),
+        higher,
+    }
+}
+
+fn save_text(save: &CastSaveDto) -> String {
+    let abilities: Vec<_> = save.abilities.iter().copied().map(ability_name).collect();
+    let half = if save.half {
+        ", half damage on a success"
+    } else {
+        ""
+    };
+    format!("DC {} {} save{half}", save.dc, abilities.join(" or "))
+}
+
+/// A roll of a spell with `dice` in place of its own, such as `3 x 1d4+1 force`.
+#[must_use]
+pub fn roll_text(roll: &CastRollDto, dice: &DiceExpr) -> String {
+    let times = if roll.count > 1 {
+        format!("{} x ", roll.count)
+    } else {
+        String::new()
+    };
+    let types: Vec<_> = roll
+        .types
+        .iter()
+        .copied()
+        .map(format::damage_type_label)
+        .collect();
+    let what = match roll.kind {
+        SpellRollKindDto::Damage if types.is_empty() => "damage".to_owned(),
+        SpellRollKindDto::Damage => types.join(" or "),
+        SpellRollKindDto::Healing => "healing".to_owned(),
+        SpellRollKindDto::TempHp => "temporary hit points".to_owned(),
+        SpellRollKindDto::Affected => "hit points of creatures".to_owned(),
+    };
+    format!("{times}{} {what}", format::dice_expr(dice))
+}
+
+/// The casting time, range and duration on one line; `None` when nobody knows them.
+#[must_use]
+pub fn facts_text(plan: &CastPlanDto) -> Option<String> {
+    let facts = [&plan.casting_time, &plan.range, &plan.duration];
+    let known: Vec<&str> = facts.into_iter().flatten().map(String::as_str).collect();
+    (!known.is_empty()).then(|| known.join(" / "))
+}
+
 /// Casts a spell the way it was planned.
 #[must_use]
 pub fn cast_command(
@@ -168,8 +272,8 @@ pub fn cast_command(
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::{ResourceId, ResourceKind};
-    use localtt_protocol::SpellMaterialDto;
+    use localtt_core::types::{Ability, DamageType, ResourceId, ResourceKind};
+    use localtt_protocol::{CastEffectDto, LeveledRollsDto, SpellMaterialDto};
     use serde_json::json;
 
     use super::*;
@@ -201,6 +305,11 @@ mod tests {
             focus: None,
             material: None,
             hindered_by: Vec::new(),
+            casting_time: None,
+            range: None,
+            duration: None,
+            higher_levels: None,
+            effect: None,
         }
     }
 
@@ -271,6 +380,98 @@ mod tests {
         );
         plan.level = Some(0);
         assert!(payments(&plan).is_empty());
+    }
+
+    fn dice(count: i32) -> DiceExpr {
+        DiceExpr::Roll {
+            count,
+            sides: 6,
+            keep: None,
+        }
+    }
+
+    fn fire(count: i32) -> CastRollDto {
+        CastRollDto {
+            kind: SpellRollKindDto::Damage,
+            types: vec![DamageType::Fire],
+            dice: dice(count),
+            count: 1,
+        }
+    }
+
+    #[test]
+    fn the_effect_follows_the_slot_that_pays() {
+        let mut plan = plan(vec![slot(1, 1), slot(2, 1)]);
+        plan.higher_levels = Some("More dice.".to_owned());
+        let unknown = effect(&plan, Payment::Slot(slot(2, 1).slot));
+        plan.effect = Some(CastEffectDto {
+            attack: None,
+            save: Some(CastSaveDto {
+                abilities: vec![Ability::Dexterity],
+                dc: 13,
+                half: true,
+            }),
+            rolls: (1..=2)
+                .map(|level| LeveledRollsDto {
+                    level,
+                    rolls: vec![fire(i32::from(level) + 2)],
+                })
+                .collect(),
+        });
+
+        let low = effect(&plan, usual_payment(&plan));
+        let high = effect(&plan, Payment::Slot(slot(2, 1).slot));
+        let free = effect(&plan, Payment::Free);
+
+        assert_eq!((low.rolls, low.higher), (vec![fire(3)], None));
+        assert_eq!(high.rolls, [fire(4)]);
+        assert_eq!(high.higher.as_deref(), Some("More dice."));
+        assert_eq!(free.rolls, [fire(3)]);
+        assert_eq!(
+            free.save.as_deref(),
+            Some("DC 13 Dexterity save, half damage on a success")
+        );
+        assert!(!unknown.is_something(), "nobody knows what it does");
+        assert_eq!(unknown.higher.as_deref(), Some("More dice."));
+    }
+
+    #[test]
+    fn a_roll_says_what_it_is() {
+        let of = |kind, types: &[DamageType], count| {
+            let roll = CastRollDto {
+                kind,
+                types: types.to_vec(),
+                dice: dice(1),
+                count,
+            };
+            roll_text(&roll, &dice(2))
+        };
+        let damage = SpellRollKindDto::Damage;
+
+        assert_eq!(of(damage, &[DamageType::Force], 3), "3 x 2d6 force");
+        assert_eq!(of(damage, &[], 1), "2d6 damage");
+        assert_eq!(
+            of(damage, &[DamageType::Fire, DamageType::Cold], 1),
+            "2d6 fire or cold"
+        );
+        assert_eq!(of(SpellRollKindDto::Healing, &[], 1), "2d6 healing");
+        assert_eq!(
+            of(SpellRollKindDto::TempHp, &[], 1),
+            "2d6 temporary hit points"
+        );
+        assert_eq!(
+            of(SpellRollKindDto::Affected, &[], 1),
+            "2d6 hit points of creatures"
+        );
+    }
+
+    #[test]
+    fn the_facts_are_one_line_of_what_is_known() {
+        let mut plan = plan(Vec::new());
+        assert_eq!(facts_text(&plan), None);
+        plan.casting_time = Some("1 action".to_owned());
+        plan.duration = Some("1 minute".to_owned());
+        assert_eq!(facts_text(&plan).as_deref(), Some("1 action / 1 minute"));
     }
 
     #[test]

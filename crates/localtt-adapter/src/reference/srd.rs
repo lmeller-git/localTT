@@ -110,8 +110,42 @@ impl IndexedSources {
 
 #[cfg(test)]
 mod tests {
+    use localtt_core::types::{Ability, DiceExpr};
+    use localtt_engine::content::{ContentData, ContentKind, SpellEffect};
+
     use super::*;
     use crate::reference::{SHIPPED_DATA_ROOT, source::DirSnapshot};
+
+    #[test]
+    fn the_shipped_spells_say_what_they_roll() {
+        let built_in = EmbeddedSnapshot::open(INDEX, ENTRIES, ALIASES).expect("the files open");
+        let mut effects: Vec<(String, SpellEffect)> = Vec::new();
+        for summary in built_in.summaries().expect("the names read") {
+            let entry = built_in.entry(&summary.id).expect("the entry reads");
+            if summary.kind == ContentKind::Spell
+                && let Some(ContentData::Spell(spell)) = entry.map(|entry| entry.data)
+                && let Some(effect) = spell.effect
+            {
+                effects.push((summary.name, effect));
+            }
+        }
+
+        let with_rolls = effects
+            .iter()
+            .filter(|(_, effect)| !effect.rolls.is_empty());
+        assert_eq!((effects.len(), with_rolls.count()), (147, 90));
+        let (_, fireball) = effects
+            .iter()
+            .find(|(name, _)| name == "Fireball")
+            .expect("the free rules have it");
+        assert_eq!(fireball.saves, [Ability::Dexterity]);
+        let dice = DiceExpr::Roll {
+            count: 10,
+            sides: 6,
+            keep: None,
+        };
+        assert_eq!(fireball.rolls[0].after(2, 4), (dice, 1));
+    }
 
     #[test]
     fn the_built_in_rules_equal_the_directory() {

@@ -485,12 +485,19 @@ starts concentration when the resolved spell requires it or the client requested
   or with two light melee weapons (`ENG-93`) while nothing is held with both hands. An
   equipped focus or a holy symbol is in hand already and makes the gestures of a spell
   with a material; War Caster makes any.
-- A `Hint` in the feed says who cast what with which slot. What the spell does is up to
-  the table.
+- A `Hint` in the feed says who cast what with which slot. What the spell does to whom is
+  up to the table.
 
 `services::cast_plan` says all of this before the cast and stores nothing: the slots of at
 least the level with what is left, the components, the focus and the likely material, what
 is in the way and which concentration ends. Both use the check in `casting`.
+
+The plan also has what there is to roll (`ENG-98`), if the reference knows it: the bonus of
+the spell attack, the saves with the DC, and the damage or healing at each level that a slot
+can pay. The numbers are those of the block that has the spell, so a second class casts with
+its own ability. A step is one or two slot levels, as the spell says; for a cantrip it is
+reaching character level 5, 11 and 17. A step adds dice, a fixed number, or one more dart.
+The client rolls them as `RollSpec::Check` with the bonus and as `RollSpec::Expression`.
 
 `AddSpell`, `EditSpell` and `RemoveSpell` manage the sheet's spell list. A name is
 trimmed and must be non-empty, a level above 9 is `Malformed`, and a reference

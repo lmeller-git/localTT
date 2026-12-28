@@ -70,7 +70,7 @@ use localtt_engine::{
         RosterAdminEntry,
         RosterEntryView,
     },
-    casting::{CastPlan, CastSlot, SlotChoice},
+    casting::{CastEffect, CastPlan, CastRoll, CastSave, CastSlot, LeveledRolls, SlotChoice},
     commands::{Command, Event, ItemMove, NewSpell, RollSpec, SpellPlacement, StatblockEdit},
     content::{
         ChoiceOption,
@@ -93,9 +93,11 @@ use localtt_engine::{
         Provenance,
         ScoreRequirement,
         SkillChoice,
+        SpellAttack,
         SpellComponents,
         SpellData,
         SpellMaterial,
+        SpellRollKind,
         SubclassData,
         SubclassSpells,
         Training,
@@ -250,6 +252,27 @@ fn a_cast_plan_keeps_what_the_engine_says() {
         focus: None,
         material: Some(entry_id()),
         hindered_by: Vec::new(),
+        casting_time: Some("1 action".to_owned()),
+        range: Some("Touch".to_owned()),
+        duration: Some("Instantaneous".to_owned()),
+        higher_levels: Some("More damage.".to_owned()),
+        effect: Some(CastEffect {
+            attack: Some((SpellAttack::Ranged, 7)),
+            save: Some(CastSave {
+                abilities: vec![Ability::Dexterity],
+                dc: 15,
+                half: true,
+            }),
+            rolls: vec![LeveledRolls {
+                level: 3,
+                rolls: vec![CastRoll {
+                    kind: SpellRollKind::Damage,
+                    types: vec![DamageType::Fire],
+                    dice: DiceExpr::Const { value: 20 },
+                    count: 1,
+                }],
+            }],
+        }),
     };
 
     let dto = CastPlanDto::from(plan);
@@ -274,12 +297,42 @@ fn a_cast_plan_keeps_what_the_engine_says() {
             },
             "material": entry_id(),
             "hindered_by": [],
+            "casting_time": "1 action",
+            "range": "Touch",
+            "duration": "Instantaneous",
+            "higher_levels": "More damage.",
+            "effect": {
+                "attack": {"ranged": true, "bonus": 7},
+                "save": {"abilities": ["dex"], "dc": 15, "half": true},
+                "rolls": [{
+                    "level": 3,
+                    "rolls": [{
+                        "kind": "damage",
+                        "types": ["fire"],
+                        "dice": {"type": "const", "value": 20},
+                        "count": 1,
+                    }],
+                }],
+            },
         })
     );
     let decoded: CastPlanDto = serde_json::from_value(json).expect("the DTO deserializes");
     assert_eq!(decoded, dto);
     let material = dto.components.and_then(|it| it.material);
     assert!(material.is_some_and(|material| material.needs_item()));
+}
+
+#[test]
+fn every_kind_of_spell_roll_keeps_its_name() {
+    for (kind, name) in [
+        (SpellRollKind::Damage, "damage"),
+        (SpellRollKind::Healing, "healing"),
+        (SpellRollKind::TempHp, "temp_hp"),
+        (SpellRollKind::Affected, "affected"),
+    ] {
+        let json = serde_json::to_value(SpellRollKindDto::from(kind)).expect("it serializes");
+        assert_eq!(json, name);
+    }
 }
 
 #[test]
@@ -2296,6 +2349,7 @@ fn a_spell_entry_exposes_the_spell_payload() {
             ritual: false,
             classes: Vec::new(),
             components: None,
+            ..SpellData::default()
         }),
         provenance: provenance(),
         item: ItemFacts::default(),
@@ -2340,6 +2394,7 @@ fn a_spell_entry_exposes_the_spell_payload() {
             ritual: false,
             classes: Vec::new(),
             components: None,
+            ..SpellData::default()
         }),
         provenance: provenance(),
         item: ItemFacts::default(),
@@ -2928,6 +2983,7 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
             ritual: true,
             classes: vec!["Wizard".to_owned()],
             components: None,
+            ..SpellData::default()
         }),
         ContentData::Item(item),
         ContentData::Monster(MonsterData {

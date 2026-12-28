@@ -4364,6 +4364,54 @@ async fn add_spell(browser: &Browser, name: &str) -> anyhow::Result<()> {
     browser.wait_idle().await
 }
 
+/// A spell with a save and more dice for a higher slot, behind Shield on the sheet.
+async fn cast_with_a_higher_slot(browser: &Browser) -> anyhow::Result<()> {
+    add_spell(browser, "Cinder Fan").await?;
+    browser
+        .click("[data-testid='spell-row'][data-level='1']:last-child button.spell-cast")
+        .await?;
+    browser
+        .wait_text(
+            "[data-testid='cast-facts']",
+            "1 action / Self / Instantaneous",
+        )
+        .await?;
+    browser
+        .wait_text(
+            "[data-testid='cast-save']",
+            "DC 15 Dexterity save, half damage on a success",
+        )
+        .await?;
+    browser
+        .wait_text("[data-testid='cast-roll']", "3d6 fire")
+        .await?;
+    ensure!(
+        browser.count("[data-testid='cast-higher']").await? == 0,
+        "the usual slot needs no text about higher ones"
+    );
+    browser
+        .select_value("[data-testid='cast-payment']", "1")
+        .await?;
+    browser
+        .wait_text("[data-testid='cast-roll']", "4d6 fire")
+        .await
+        .context("a higher slot adds a die")?;
+    browser
+        .wait_text("[data-testid='cast-higher']", "increases by 1d6")
+        .await?;
+    browser.click("[data-testid='cast-roll']").await?;
+    browser
+        .wait_text("[data-testid='roll-slip']", "Cinder Fan, damage")
+        .await
+        .context("it rolls before the cast too")?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='cast-cancel']").await?;
+    browser
+        .wait_count("[data-testid='cast-form']", 0)
+        .await
+        .context("the form closes")
+}
+
 async fn cast_from_the_sheet(journey: &mut Journey) -> anyhow::Result<()> {
     let browser = journey.browser();
     browser
@@ -4398,12 +4446,36 @@ async fn cast_from_the_sheet(journey: &mut Journey) -> anyhow::Result<()> {
         browser.count("[data-testid='cast-payment']").await? == 0,
         "a cantrip asks for a slot"
     );
+    browser
+        .wait_text("[data-testid='cast-roll']", "2d10 fire")
+        .await
+        .context("a cantrip grows with the character")?;
     browser.click(now).await?;
+    browser
+        .wait_text("[data-testid='cast-done']", "Fire Bolt is cast.")
+        .await
+        .context("the form stays for the rolls")?;
+    browser.wait_idle().await?;
+    browser
+        .wait_text("[data-testid='cast-attack']", "+7 to hit")
+        .await?;
+    browser.click("[data-testid='cast-attack']").await?;
+    browser
+        .wait_text("[data-testid='roll-slip']", "Fire Bolt, to hit")
+        .await
+        .context("the spell rolls to hit")?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='cast-roll']").await?;
+    browser
+        .wait_text("[data-testid='roll-slip']", "damage")
+        .await
+        .context("the spell rolls its damage")?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='cast-close']").await?;
     browser
         .wait_count(form, 0)
         .await
-        .context("the form closes after the cast")?;
-    browser.wait_idle().await?;
+        .context("the form closes when it is done")?;
     browser.wait_text(&slots(1), "4/4").await?;
 
     // The lowest slot is chosen already, and a higher one can be.
@@ -4478,6 +4550,7 @@ async fn cast_from_the_sheet(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_count("[data-testid='inventory-row']", 0)
         .await
         .context("the spell uses the diamond up")?;
+    cast_with_a_higher_slot(browser).await?;
     browser.wait_idle().await?;
     cast_in_armor(browser, &button(0)).await?;
     flows::show_screen(browser, "log").await?;

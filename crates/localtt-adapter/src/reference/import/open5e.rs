@@ -76,6 +76,7 @@ use crate::reference::{
             subclass_hit_points,
             subclass_training,
         },
+        spell_effect,
         supplies::Names,
     },
     measures::{cost, digits, weight_oz},
@@ -304,8 +305,9 @@ impl Catalog {
             &optional_text(record, "class").unwrap_or_default(),
             &optional_text(record, "archetype").unwrap_or_default(),
         );
-        let higher_level =
-            optional_text(record, "higher_level").filter(|text| !text.trim().is_empty());
+        let higher_levels = optional_text(record, "higher_level")
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty());
 
         let mut description = format!("*{} {school}*\n\n", level_label(level));
         description.push_str(&format!("**Casting Time:** {casting_time}\n"));
@@ -316,23 +318,22 @@ impl Catalog {
             }
             None => description.push_str(&format!("**Components:** {components}\n")),
         }
-        let duration = if concentration {
+        let lasting = if concentration {
             format!("Concentration, {}", lowercase_first(&duration))
         } else {
-            duration
+            duration.clone()
         };
-        description.push_str(&format!("**Duration:** {duration}\n\n"));
+        description.push_str(&format!("**Duration:** {lasting}\n\n"));
         description.push_str(desc.trim_end());
-        if let Some(higher_level) = higher_level {
+        if let Some(higher_levels) = &higher_levels {
             description.push_str("\n\n**At Higher Levels.** ");
-            description.push_str(higher_level.trim_end());
+            description.push_str(higher_levels);
         }
 
         self.push(
             file,
             record,
             Mapped {
-                name,
                 kind: ContentKind::Spell,
                 description,
                 data: ContentData::Spell(SpellData {
@@ -342,7 +343,13 @@ impl Catalog {
                     ritual,
                     classes,
                     components: Some(spell_components(&components, material)),
+                    casting_time: Some(casting_time),
+                    range: Some(range),
+                    duration: Some(duration),
+                    effect: spell_effect::effect(&name, &desc, higher_levels.as_deref()),
+                    higher_levels,
                 }),
+                name,
                 item: ItemFacts::default(),
                 notes: Vec::new(),
             },
@@ -1693,7 +1700,11 @@ mod tests {
             SkillChoice,
             SpellComponents,
             SpellData,
+            SpellEffect,
+            SpellGrowth,
             SpellMaterial,
+            SpellRoll,
+            SpellRollKind,
         },
         dice,
     };
@@ -1793,6 +1804,40 @@ mod tests {
         dice::parse(raw).expect("a literal dice expression")
     }
 
+    /// What the fireball of the records does, for `duration`.
+    fn fireball_facts(duration: &str) -> SpellData {
+        let dice = |count| DiceExpr::Roll {
+            count,
+            sides: 6,
+            keep: None,
+        };
+        SpellData {
+            components: guano(),
+            casting_time: Some("1 action".to_owned()),
+            range: Some("150 feet".to_owned()),
+            duration: Some(duration.to_owned()),
+            higher_levels: Some(
+                "The damage increases by 1d6 for each slot level above 3rd.".to_owned(),
+            ),
+            effect: Some(SpellEffect {
+                rolls: vec![SpellRoll {
+                    kind: SpellRollKind::Damage,
+                    types: vec![DamageType::Fire],
+                    dice: dice(8),
+                    add_ability: false,
+                    count: 1,
+                    growth: Some(SpellGrowth {
+                        dice: Some(dice(1)),
+                        count: 0,
+                        every: 1,
+                    }),
+                }],
+                ..SpellEffect::default()
+            }),
+            ..SpellData::default()
+        }
+    }
+
     fn guano() -> Option<SpellComponents> {
         Some(SpellComponents {
             verbal: true,
@@ -1820,8 +1865,8 @@ mod tests {
                     "components": "V, S, M",
                     "material": "A tiny ball of bat guano and sulfur.",
                     "duration": "Instantaneous",
-                    "desc": "A bright streak flashes from your pointing finger.",
-                    "higher_level": "The damage increases by 1d6 per slot level above 3rd."
+                    "desc": "A bright streak flashes from your pointing finger. It takes 8d6 fire damage.",
+                    "higher_level": "The damage increases by 1d6 for each slot level above 3rd."
                 }]),
             ),
             (
@@ -1968,7 +2013,7 @@ mod tests {
                 concentration: false,
                 ritual: false,
                 classes: Vec::new(),
-                components: guano(),
+                ..fireball_facts("Instantaneous")
             })
         );
         assert_eq!(fireball.ext[&ext_key()]["name"], "Fireball");
@@ -2181,7 +2226,7 @@ mod tests {
                 concentration: true,
                 ritual: true,
                 classes: Vec::new(),
-                components: guano(),
+                ..fireball_facts("Up to 1 minute")
             })
         );
     }

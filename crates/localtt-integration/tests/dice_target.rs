@@ -466,6 +466,7 @@ fn spell_data(level: u8, concentration: bool) -> SpellData {
         ritual: false,
         classes: Vec::new(),
         components: None,
+        ..SpellData::default()
     }
 }
 

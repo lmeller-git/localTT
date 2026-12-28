@@ -188,7 +188,7 @@ pub fn stat_label(stat: &StatKey) -> String {
         return match key.strip_prefix("damage.") {
             Some("roll") => "damage".to_owned(),
             Some(kind) => format!("{kind} damage"),
-            None => key,
+            None => amount_label(&key).map_or(key, str::to_owned),
         };
     };
     match known {
@@ -213,6 +213,17 @@ pub fn stat_label(stat: &StatKey) -> String {
         | KnownStat::PassiveScore(_)
         | KnownStat::SpellDc
         | KnownStat::Group(_) => stat.to_string(),
+    }
+}
+
+/// What a roll that is no damage counts, by its key; `None` for any other key.
+#[must_use]
+pub fn amount_label(key: &str) -> Option<&'static str> {
+    match key {
+        "healing" => Some("healing"),
+        "temp_hp" => Some("temporary hit points"),
+        "affected_hp" => Some("hit points of creatures"),
+        _ => None,
     }
 }
 
@@ -1243,6 +1254,9 @@ mod tests {
         assert_eq!(label("attack.melee"), "melee attack");
         assert_eq!(label("damage.slashing"), "slashing damage");
         assert_eq!(label("damage.roll"), "damage");
+        assert_eq!(label("healing"), "healing");
+        assert_eq!(label("temp_hp"), "temporary hit points");
+        assert_eq!(label("affected_hp"), "hit points of creatures");
         assert_eq!(label("initiative"), "initiative");
     }
 

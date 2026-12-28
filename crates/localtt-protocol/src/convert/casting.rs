@@ -1,16 +1,22 @@
 //! Conversions of the cast plan.
 
 use localtt_engine::{
-    casting::{CastPlan, CastSlot, SlotChoice},
-    content::{SpellComponents, SpellMaterial},
+    casting::{CastEffect, CastPlan, CastRoll, CastSave, CastSlot, LeveledRolls, SlotChoice},
+    content::{SpellAttack, SpellComponents, SpellMaterial, SpellRollKind},
 };
 
 use crate::{
+    CastAttackDto,
+    CastEffectDto,
     CastPlanDto,
+    CastRollDto,
+    CastSaveDto,
     CastSlotDto,
+    LeveledRollsDto,
     SlotChoiceDto,
     SpellComponentsDto,
     SpellMaterialDto,
+    SpellRollKindDto,
     convert::all,
 };
 
@@ -82,6 +88,73 @@ impl From<CastPlan> for CastPlanDto {
             focus: plan.focus,
             material: plan.material,
             hindered_by: plan.hindered_by,
+            casting_time: plan.casting_time,
+            range: plan.range,
+            duration: plan.duration,
+            higher_levels: plan.higher_levels,
+            effect: plan.effect.map(CastEffectDto::from),
+        }
+    }
+}
+
+impl From<CastEffect> for CastEffectDto {
+    #[inline]
+    fn from(effect: CastEffect) -> Self {
+        Self {
+            attack: effect.attack.map(|(kind, bonus)| CastAttackDto {
+                ranged: match kind {
+                    SpellAttack::Melee => false,
+                    SpellAttack::Ranged => true,
+                },
+                bonus,
+            }),
+            save: effect.save.map(CastSaveDto::from),
+            rolls: all(effect.rolls),
+        }
+    }
+}
+
+impl From<CastSave> for CastSaveDto {
+    #[inline]
+    fn from(save: CastSave) -> Self {
+        Self {
+            abilities: save.abilities,
+            dc: save.dc,
+            half: save.half,
+        }
+    }
+}
+
+impl From<LeveledRolls> for LeveledRollsDto {
+    #[inline]
+    fn from(leveled: LeveledRolls) -> Self {
+        Self {
+            level: leveled.level,
+            rolls: all(leveled.rolls),
+        }
+    }
+}
+
+impl From<CastRoll> for CastRollDto {
+    #[inline]
+    fn from(roll: CastRoll) -> Self {
+        Self {
+            kind: roll.kind.into(),
+            types: roll.types,
+            dice: roll.dice,
+            count: roll.count,
+        }
+    }
+}
+
+impl From<SpellRollKind> for SpellRollKindDto {
+    #[inline]
+    fn from(kind: SpellRollKind) -> Self {
+        match kind {
+            SpellRollKind::Damage => Self::Damage,
+            SpellRollKind::Healing => Self::Healing,
+            SpellRollKind::TempHp => Self::TempHp,
+            SpellRollKind::Affected => Self::Affected,
         }
     }
 }
