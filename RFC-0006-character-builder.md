@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Direction agreed (2026-12-28); steps 1 to 5 of section 5 are built; the pages of step 2 are fine for now, step 5 waits for the maintainer to try it |
+| **Status** | Direction agreed (2026-12-28); steps 1 to 6 of section 5 are built; the pages of step 2 are fine for now, step 5 is approved |
 | **Scope** | Export and import of one character, a standalone browser page, merging into a campaign |
 | **Afterwards** | As-built details move to `docs/`, decisions to `docs/decisions.md`, and this file goes away |
 
@@ -104,7 +104,7 @@ One pull request each. The maintainer tries 2, 5 and 7 before they are final.
 6. The merge rules. Until 7 is done, an import always adds a new character.
 7. The merge screen.
 
-## 6. Known so far, and open
+## 6. Known so far
 
 - The rules, the free reference data and the PDF code run in Firefox (`ARCH-49`): 2.9 MB
   compressed with the fonts and the test itself, next to 1.7 MB for today's client. Reading
@@ -113,5 +113,6 @@ One pull request each. The maintainer tries 2, 5 and 7 before they are final.
 - `krilla` 0.8 needs a newer Rust than the workspace supports; 0.7 does not.
 - The PDF uses Alegreya, which is under the OFL (`ARCH-48`). Its three files take 0.9 MB of
   the program.
-- **Open, for step 6:** entries that both sides added separately, such as the same spell,
-  have different ids and must be recognized by their reference or name.
+- The merge rules are in the engine (`docs/engine.md` section 6.4, `ENG-89`). Nothing calls
+  them yet. Step 7 brings the route and the screen, attaches the old version as a PDF, and
+  looks for a missing shared version in the attached one.

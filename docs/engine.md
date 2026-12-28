@@ -25,9 +25,11 @@ authority where this document and the implementation disagree.
 - `import` - reads the fields of a filled-in sheet into a draft (section 6.1), and takes a
   character that a file carried.
 - `transfer` - what of a character leaves a campaign, and enters one (section 6.3).
+- `merge` - a character from a file brought together with the one in the campaign
+  (section 6.4).
 - `level_up` - one more level: the choices, the new sheet and the plan (section 4.7).
 - `creation` - a new character: the choices, its sheet and the plan (section 6.2).
-- `services` - list/get/campaign/roster/sheet/check/level-up/feed reads over a
+- `services` - list/get/campaign/roster/sheet/check/level-up/update/feed reads over a
   `WorkingSet`.
 - `content` - the engine-owned content model, the `ReferenceSource` port,
   `EmptyReference` and `materialize_content` (the content-resolution step
@@ -97,7 +99,8 @@ last participant back to the first moves the clock by one round
 (`SECONDS_PER_ROUND`, 6 seconds), reusing the clock transition path so status
 expiry and dawn recharge run normally. Commands that mutate an
 existing document take an optional `expected_rev: Option<u64>` compare-and-swap;
-a mismatch is `Conflict`. Transfers carry one revision per side
+a mismatch is `Conflict`. `UpdateCharacter` requires it, because the player decided about
+that version. Transfers carry one revision per side
 (`expected_source_rev`, `expected_destination_rev`). `CreateEntity` has no
 revision to compare, and `Roll` is append-only. The campaign document itself
 has no revision in the current wire contract, so campaign-level CAS remains
@@ -724,6 +727,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
   statblocks and materializes inventory references through the `ReferenceSource`.
 - `level_up_plan` has the access of `derived_sheet`. Subclasses that only the DM may look
   up are not offered to a player.
+- `update_plan` needs full field visibility and write access (section 6.4).
 - `feed_after` is described in section 5.4. `feed_page` adds the oldest kept id when the
   ring dropped entries after the cursor.
 - `outcome` gives an actor what a committed command changed for them: the views they can
@@ -798,6 +802,40 @@ sheet: whoever reads all of it.
   its PDF.
 - `ImportCharacter` adds it, and cleans once more, since the client sends it. It takes the
   sheet as it is, while `CreateEntity` fills in the features and saves of the classes.
+
+### 6.4 Updating a character from a file
+
+`UpdateCharacter` merges a character from a file into the one in the campaign, as one
+revision (`ENG-89`). `services::update_plan` takes the same `merge::CharacterUpdate`, stores
+nothing and says what is taken and what is a question. `services::update_target` finds the
+character to update: the one with the file's id, else its origin.
+
+Three versions are compared: the campaign's, the file's, and `shared`, the last one both had.
+
+| Situation | Result |
+|---|---|
+| Only the file changed it | taken, listed in `taken` |
+| Only the campaign changed it, or both the same way | stays, not listed |
+| Both changed it, or there is no shared version | listed in `questions`; the campaign's side stays until `from_file` names it |
+| Removed on one side, changed on the other | a question |
+| Both changed the class lines | everything a level can change is one question, `Part::Level`; `level` lists what it covers |
+
+- `Part::Level` covers the class lines, hit point maximum, abilities, proficiencies, spells,
+  class features and feats, and the slot and hit-die trackers.
+- Hit points, death saves, exhaustion, inspiration, statuses and what is spent of a tracker
+  are always the campaign's. So are the id, owner, grants and files. A lower maximum
+  takes the hit points above it. A changed tracker keeps what was spent; a new one is full.
+- `everything` takes the file's side of every difference, within these limits.
+- Entries are paired by id. An entry without a partner is paired by its reference, or by
+  its name if one side has no reference; features and attacks always by name. Two entries
+  that were both in the shared version are never paired. `MergePlan::file` has the
+  campaign's ids.
+- An item is merged field by field, so fewer arrows here and a note there both stay.
+- The definition of an unidentified item is not compared, stays as it is, and is not in the
+  plan. An item identified after the file was made stays identified. `everything` removes
+  items that the file does not have, but not an unidentified one that was handed out after
+  the file was made: its definition is nowhere else. A player can notice that it stayed.
+- A slot or hit-die tracker that only the campaign has follows a new level (section 3.7).
 
 ## 7. Deferred engine work
 

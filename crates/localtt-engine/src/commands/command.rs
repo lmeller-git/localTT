@@ -50,7 +50,7 @@ use localtt_core::types::{
     TokenHash,
 };
 
-use crate::level_up::LevelUp;
+use crate::{level_up::LevelUp, merge::CharacterUpdate};
 
 /// The largest number of player seats the engine accepts.
 ///
@@ -133,6 +133,18 @@ pub enum Command {
     ImportCharacter {
         /// The character; its id must be fresh.
         character: Box<StatblockEntity>,
+    },
+    /// Brings a player character up to date with a file (see [`crate::merge`]).
+    ///
+    /// A question that the choices leave open keeps the campaign's side.
+    UpdateCharacter {
+        /// The character to change.
+        entity: EntityId,
+        /// The file's versions, and what the player decided.
+        update: Box<CharacterUpdate>,
+        /// The revision the player saw. It is not optional, because the
+        /// decisions are about that version.
+        expected_rev: u64,
     },
     /// Renames a document of any kind, and its row in the initiative order.
     RenameEntity {

@@ -17,8 +17,10 @@ use crate::{
     error::EngineError,
     executor::Executed,
     level_up::{self, LevelUp, LevelUpPlan},
+    merge::{self, CharacterUpdate, MergePlan},
     rules::{self, DerivedSheet, Named, RulesContext, SheetCheck, WrittenNumbers},
     state::WorkingSet,
+    transfer::require_character,
 };
 
 /// The acting client's post-commit projection.
@@ -288,6 +290,62 @@ pub fn level_up_plan(
         level_up::hide_from_players(&mut plan, reference);
     }
     Ok(plan)
+}
+
+/// The character in the campaign that a character from a file can update: the same
+/// one, or else the one it was copied from.
+///
+/// `None` when there is none that `actor` may change.
+#[must_use]
+#[inline]
+pub fn update_target(
+    state: &dyn WorkingSet,
+    character: &StatblockEntity,
+    actor: PlayerId,
+) -> Option<EntityId> {
+    [Some(character.id), character.origin]
+        .into_iter()
+        .flatten()
+        .find(|id| writable_character(state, *id, actor).is_ok())
+}
+
+/// Says what an update from a file would change and what is to decide, without
+/// changing anything.
+///
+/// # Errors
+///
+/// [`EngineError::NotFound`] for a missing id, [`EngineError::Unauthorized`] for
+/// a viewer who may not read and write the whole sheet,
+/// [`EngineError::Malformed`] for anything but player characters of one ruleset,
+/// and [`EngineError::Content`] when the reference source fails.
+#[inline]
+pub fn update_plan(
+    state: &dyn WorkingSet,
+    reference: &dyn ReferenceSource,
+    id: EntityId,
+    update: &CharacterUpdate,
+    viewer: PlayerId,
+) -> Result<MergePlan, EngineError> {
+    let character = writable_character(state, id, viewer)?;
+    let now = state.campaign().clock.now_s;
+    merge::apply(&character, update, now, reference).map(|(_, plan)| plan)
+}
+
+fn writable_character(
+    state: &dyn WorkingSet,
+    id: EntityId,
+    actor: PlayerId,
+) -> Result<StatblockEntity, EngineError> {
+    let character = whole_statblock(state, id, actor)?;
+    require_character(&character)?;
+    if authz::can_write(state.campaign(), &AnyEntity::from(character.clone()), actor) {
+        Ok(character)
+    } else {
+        Err(EngineError::Unauthorized {
+            actor,
+            entity: Some(id),
+        })
+    }
 }
 
 /// Says what one more level would change for a character that need not be in the

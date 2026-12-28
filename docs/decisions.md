@@ -1500,6 +1500,16 @@ Design and rationale: the approved content design; the as-built pipeline is in
   which overwrite without counting as damage or healing: a correction must not trigger a
   concentration save. Race and background link to the reference as classes do.
   -- Accepted (2026-12-27).
+- **ENG-89: an update from a file compares three versions, and an open question keeps the
+  campaign's side.** -- With the last shared version most differences have one obvious
+  answer, and only a real contradiction reaches the player. The preview and the command
+  share one function and the same choices, as for a level-up (ENG-83), so the screen cannot
+  promise something else. The plan names parts and holds the file's side only: the viewer
+  has the campaign's side already, and a merged sheet would give away an unidentified item.
+  Two different levels are one question, because hit points of one and spells of the other
+  make no character. Both sides may add the same spell under different ids, so entries are
+  also recognized by reference or name. Implements RFC-0006 section 4. -- Accepted
+  (2026-12-28).
 - **ENG-88: a character from a file is cleaned both ways and added as it is.** -- An export
   is what the player knows, whoever asks for it, so a file cannot give away an
   unidentified item. Times of the campaign clock mean nothing elsewhere, so effects that

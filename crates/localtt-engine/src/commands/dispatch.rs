@@ -77,6 +77,11 @@ pub(crate) fn apply_as(
         Command::ImportCharacter { character } => {
             creation::import_character_command(state, character.as_ref().clone(), actor, env)
         }
+        Command::UpdateCharacter {
+            entity,
+            update,
+            expected_rev,
+        } => editing::update_character_command(state, *entity, update, *expected_rev, env),
         Command::RenameEntity {
             entity,
             name,
