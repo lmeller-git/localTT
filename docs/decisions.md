@@ -1604,6 +1604,13 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-26: a spell knows its components, and what a material costs is read from its text.** --
+  Casting has to tell a pinch of sulfur, which any focus replaces, from a diamond worth
+  300 gp. Only a price or being used up makes that difference, and both stand in the
+  sentence about the material. The source has fields for them in a later revision, but they
+  are wrong or missing in 16 spells, Revivify among them, so the converter reads the text.
+  A spell from another source can leave the components out; then nobody claims to know
+  them. -- Accepted (2026-12-28).
 - **CONTENT-25: races, backgrounds and classes say what a new character starts with.** --
   All of it stood only in sentences. The converter reads ability scores, traits,
   proficiencies, languages, cantrips, hit points for each level and starting equipment into

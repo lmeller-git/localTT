@@ -47,7 +47,9 @@ use localtt_engine::{
         Provenance,
         ScoreRequirement,
         SkillChoice,
+        SpellComponents,
         SpellData,
+        SpellMaterial,
         SubclassData,
         singular,
     },
@@ -339,6 +341,7 @@ impl Catalog {
                     concentration,
                     ritual,
                     classes,
+                    components: Some(spell_components(&components, material)),
                 }),
                 item: ItemFacts::default(),
                 notes: Vec::new(),
@@ -1495,6 +1498,33 @@ fn slugify(name: &str) -> String {
     slug
 }
 
+/// Reads `V, S, M` and the text of the material.
+fn spell_components(letters: &str, material: Option<String>) -> SpellComponents {
+    let has = |letter| letters.split(',').any(|part| part.trim() == letter);
+    SpellComponents {
+        verbal: has("V"),
+        somatic: has("S"),
+        material: has("M").then(|| {
+            let text = material.unwrap_or_default();
+            SpellMaterial {
+                price_gp: gold_price(&text),
+                consumed: text.contains("consume"),
+                text,
+            }
+        }),
+    }
+}
+
+/// The first price in a text, such as 1000 in `worth at least 1,000gp`.
+fn gold_price(text: &str) -> Option<u32> {
+    let text = text.replace(',', "");
+    text.match_indices("gp").find_map(|(end, _)| {
+        let before = text[..end].trim_end();
+        let digits = before.rfind(|c: char| !c.is_ascii_digit());
+        before[digits.map_or(0, |at| at + 1)..].parse().ok()
+    })
+}
+
 /// The spell stat line prefix: `Cantrip` or `3rd-level`.
 fn level_label(level: u8) -> String {
     match level {
@@ -1661,7 +1691,9 @@ mod tests {
             ContentKind,
             ScoreRequirement,
             SkillChoice,
+            SpellComponents,
             SpellData,
+            SpellMaterial,
         },
         dice,
     };
@@ -1682,6 +1714,7 @@ mod tests {
         parse_measures,
         parse_range,
         required_i32,
+        spell_components,
         split_tag,
         weapon_damage,
         weapon_damage_type,
@@ -1758,6 +1791,18 @@ mod tests {
 
     fn dice(raw: &str) -> DiceExpr {
         dice::parse(raw).expect("a literal dice expression")
+    }
+
+    fn guano() -> Option<SpellComponents> {
+        Some(SpellComponents {
+            verbal: true,
+            somatic: true,
+            material: Some(SpellMaterial {
+                text: "A tiny ball of bat guano and sulfur.".to_owned(),
+                price_gp: None,
+                consumed: false,
+            }),
+        })
     }
 
     fn minimal_records() -> Vec<(&'static str, Value)> {
@@ -1923,6 +1968,7 @@ mod tests {
                 concentration: false,
                 ritual: false,
                 classes: Vec::new(),
+                components: guano(),
             })
         );
         assert_eq!(fireball.ext[&ext_key()]["name"], "Fireball");
@@ -2067,6 +2113,46 @@ mod tests {
     }
 
     #[test]
+    fn a_material_tells_its_price_and_whether_it_is_used_up() {
+        for (text, price_gp, consumed) in [
+            ("A bit of fleece.", None, false),
+            (
+                "Gold dust worth at least 25gp, which the spell consumes.",
+                Some(25),
+                true,
+            ),
+            (
+                "A diamond worth at least 1,000 gp and a vessel worth 2,000 gp.",
+                Some(1000),
+                false,
+            ),
+            (
+                "One 150 gp black onyx stone for each corpse.",
+                Some(150),
+                false,
+            ),
+            (
+                "10 gp worth of charcoal that must be consumed by fire",
+                Some(10),
+                true,
+            ),
+            ("Holy water, which the spell consumes.", None, true),
+        ] {
+            let read = spell_components("S, M", Some(text.to_owned()));
+            assert!(!read.verbal && read.somatic);
+            let material = read.material.expect("it has one");
+            assert_eq!(
+                (material.price_gp, material.consumed),
+                (price_gp, consumed),
+                "{text}"
+            );
+            assert_eq!(material.needs_item(), price_gp.is_some() || consumed);
+        }
+        let spoken = spell_components("V", None);
+        assert!(spoken.verbal && !spoken.somatic && spoken.material.is_none());
+    }
+
+    #[test]
     fn concentration_and_ritual_flags_map() {
         let mut records = minimal_records();
         for (file, value) in &mut records {
@@ -2095,6 +2181,7 @@ mod tests {
                 concentration: true,
                 ritual: true,
                 classes: Vec::new(),
+                components: guano(),
             })
         );
     }

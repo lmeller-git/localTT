@@ -213,6 +213,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                 concentration: false,
                 ritual: false,
                 classes: vec!["Sorcerer".to_owned(), "Wizard".to_owned()],
+                components: None,
             }),
         ),
         entry(
@@ -226,6 +227,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                 concentration: false,
                 ritual: false,
                 classes: vec!["Sorcerer".to_owned(), "Wizard".to_owned()],
+                components: None,
             }),
         ),
         entry(

@@ -956,6 +956,7 @@ mod tests {
             concentration: true,
             ritual: false,
             classes: Vec::new(),
+            components: None,
         };
         let id = RefId::parse("srd2014:spell/bless").expect("the id is well-formed");
         let printed = Printed {

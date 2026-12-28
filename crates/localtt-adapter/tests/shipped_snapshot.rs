@@ -591,6 +591,39 @@ fn every_option_opens_at_a_heading_or_a_bold_name() {
 }
 
 #[test]
+fn every_shipped_spell_knows_its_components() {
+    let source = shipped();
+    let spells = source.spells().expect("the spells");
+    let of = |name: &str| {
+        let spell = spells.iter().find(|spell| spell.name == name);
+        let data = &spell.expect("a spell of the rules").data;
+        data.components.clone().expect("it has components")
+    };
+    let materials: Vec<_> = spells
+        .iter()
+        .map(|spell| spell.data.components.as_ref().expect("it has components"))
+        .filter_map(|components| components.material.as_ref())
+        .collect();
+
+    assert_eq!(materials.len(), 184);
+    let unnamed = materials.iter().filter(|material| material.text.is_empty());
+    assert_eq!(
+        unnamed.count(),
+        1,
+        "the source leaves it out for Water Walk"
+    );
+    let priced = materials.iter().filter(|it| it.price_gp.is_some());
+    assert_eq!(priced.count(), 52);
+    assert_eq!(materials.iter().filter(|it| it.consumed).count(), 29);
+    let guano = of("Fireball").material.expect("it takes a material");
+    assert!(!guano.needs_item());
+    let diamond = of("Revivify").material.expect("it takes a material");
+    assert_eq!((diamond.price_gp, diamond.consumed), (Some(300), true));
+    let word = of("Healing Word");
+    assert!(word.verbal && !word.somatic && word.material.is_none());
+}
+
+#[test]
 fn spells_know_the_classes_that_can_learn_them() {
     let source = shipped();
     let spells = source.spells().expect("the spells");
