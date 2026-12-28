@@ -73,6 +73,7 @@ use localtt_core::{
         PlayerId,
         RefId,
         RefOrText,
+        SpellEntryId,
         StatKey,
         StatblockEntity,
         UnixTime,
@@ -1237,11 +1238,15 @@ async fn everybody_gets_the_spells_with_their_level_and_classes() {
         .collect();
     assert_eq!(
         names,
-        [(Some("Fire Bolt"), Some(0)), (Some("Shield"), Some(1))]
+        [
+            (Some("Fire Bolt"), Some(0)),
+            (Some("Recall"), Some(3)),
+            (Some("Shield"), Some(1)),
+        ]
     );
-    assert_eq!(spells[1]["id"], "fixture:spell/shield");
+    assert_eq!(spells[2]["id"], "fixture:spell/shield");
     assert_eq!(
-        spells[1]["classes"],
+        spells[2]["classes"],
         serde_json::json!(["Sorcerer", "Wizard"])
     );
 }
@@ -2151,6 +2156,82 @@ async fn a_level_is_previewed_before_it_is_added() {
 }
 
 #[tokio::test]
+async fn a_cast_is_planned_before_it_is_made() {
+    // Arrange
+    let fixture = fixture();
+    let path = format!("/api/v1/entities/{}/cast/plan", fixture.entity);
+    let sheet = format!("/api/v1/entities/{}", fixture.entity);
+    let commands = "/api/v1/commands";
+    let learn = json!({
+        "type": "add_spell",
+        "entity": fixture.entity,
+        "placement": { "type": "new", "source": "Wizard", "ability": "int" },
+        "spell": {
+            "name": "Shield",
+            "reference": "fixture:spell/shield",
+            "level": 1,
+            "prepared": true,
+        },
+    });
+    let slots = json!({
+        "type": "add_resource",
+        "entity": fixture.entity,
+        "name": "Level 1 slots",
+        "kind": { "type": "spell_slot", "level": 1 },
+        "max": 2,
+        "recharge": "long",
+    });
+    for command in [learn, slots] {
+        let (status, body) = send(&fixture.router, auth_json(commands, command)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (_, before) = send(&fixture.router, auth_request(Method::GET, &sheet)).await;
+    let spell = before["body"]["spellcasting"][0]["spells"][0]["id"].clone();
+
+    // Act
+    let (status, plan) = send(
+        &fixture.router,
+        auth_json(&path, json!({ "spell": spell.clone() })),
+    )
+    .await;
+    let cast = json!({
+        "type": "cast_spell",
+        "entity": fixture.entity,
+        "spell": spell,
+        "slot": plan["slots"][0]["slot"],
+        "concentrate": false,
+        "expected_rev": plan["rev"],
+    });
+    let (cast_status, body) = send(&fixture.router, auth_json(commands, cast)).await;
+
+    // Assert
+    assert_eq!(status, StatusCode::OK, "{plan}");
+    assert_eq!(plan["level"], 1);
+    assert_eq!(plan["slots"][0]["left"], 2);
+    assert_eq!(
+        plan["components"],
+        json!({ "verbal": true, "somatic": true })
+    );
+    assert_eq!(cast_status, StatusCode::OK, "{body}");
+    let (_, after) = send(&fixture.router, auth_request(Method::GET, &sheet)).await;
+    assert_eq!(after["body"]["resources"][0]["current"], 1);
+    let unknown = json!({ "spell": SpellEntryId::new() });
+    let (status, _) = send(&fixture.router, auth_json(&path, unknown.clone())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let mut player = auth_json(&path, unknown);
+    player.headers_mut().insert(
+        AUTHORIZATION,
+        format!("Bearer {PLAYER_TOKEN}")
+            .parse()
+            .expect("a header value"),
+    );
+    let (status, _) = send(&fixture.router, player).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "the sheet is not shared");
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
 async fn a_character_is_drafted_before_it_is_created() {
     let fixture = fixture();
     let path = "/api/v1/characters/draft";
@@ -2612,6 +2693,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         Diagnostics,
         Endpoint,
         Entities,
+        EntityCastPlan,
         EntityCheck,
         EntityDetail,
         EntityExport,
@@ -2672,6 +2754,11 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         (
             EntityExport::METHOD,
             EntityExport::path(fixture.entity),
+            true,
+        ),
+        (
+            EntityCastPlan::METHOD,
+            EntityCastPlan::path(fixture.entity),
             true,
         ),
         (

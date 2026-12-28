@@ -40,6 +40,8 @@ impl From<WarningCode> for WarningCodeDto {
             WarningCode::UnmodeledCondition => Self::UnmodeledCondition,
             WarningCode::UnmodeledClass => Self::UnmodeledClass,
             WarningCode::ConcentrationUnsupported => Self::ConcentrationUnsupported,
+            WarningCode::MissingMaterial => Self::MissingMaterial,
+            WarningCode::CastHindered => Self::CastHindered,
             _ => Self::Unknown,
         }
     }

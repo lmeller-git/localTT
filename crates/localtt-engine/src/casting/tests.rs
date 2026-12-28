@@ -1,0 +1,427 @@
+use localtt_core::{
+    builders::StatblockBuilder,
+    types::{
+        Abilities,
+        Ability,
+        CasterProgression,
+        ClassLevel,
+        ClassLevelId,
+        ContentRef,
+        EntityId,
+        EntityKind,
+        InlineItem,
+        ItemKind,
+        ItemLook,
+        Namespace,
+        PlayerId,
+        RefOrText,
+        SpellcastingBlock,
+        SpellcastingBlockId,
+        Status,
+        StatusDuration,
+        StatusId,
+    },
+};
+
+use super::*;
+use crate::content::{
+    ContentFault,
+    ContentKind,
+    ContentSummary,
+    ItemFacts,
+    Provenance,
+    SearchQuery,
+};
+
+/// Knows the entries it is given.
+struct Entries(Vec<ContentEntry>);
+
+impl ReferenceSource for Entries {
+    fn get(&self, id: &RefId) -> Result<Option<ContentEntry>, ContentFault> {
+        Ok(self.0.iter().find(|entry| entry.id == *id).cloned())
+    }
+
+    fn search(&self, _: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
+        Ok(Vec::new())
+    }
+
+    fn autocomplete(&self, _: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
+        Ok(Vec::new())
+    }
+
+    fn sources(&self) -> Vec<Provenance> {
+        Vec::new()
+    }
+}
+
+fn entry(id: &str, kind: ContentKind, data: ContentData) -> ContentEntry {
+    ContentEntry {
+        id: RefId::parse(id).expect("a literal reference"),
+        kind,
+        name: id.to_owned(),
+        description: String::new(),
+        data,
+        provenance: Provenance {
+            namespace: Namespace::parse("test").expect("a literal namespace"),
+            source: String::new(),
+            source_revision: String::new(),
+            license: String::new(),
+            attribution: String::new(),
+            url: None,
+        },
+        item: ItemFacts::default(),
+        needs_review: false,
+        review_notes: Vec::new(),
+        ext: BTreeMap::new(),
+    }
+}
+
+fn components(material: Option<SpellMaterial>) -> SpellComponents {
+    SpellComponents {
+        verbal: true,
+        somatic: true,
+        material,
+    }
+}
+
+fn material(text: &str, price_gp: Option<u32>, consumed: bool) -> SpellMaterial {
+    SpellMaterial {
+        text: text.to_owned(),
+        price_gp,
+        consumed,
+    }
+}
+
+fn spell_data(level: u8, components: Option<SpellComponents>) -> SpellData {
+    SpellData {
+        level,
+        school: "Evocation".to_owned(),
+        concentration: true,
+        ritual: true,
+        classes: Vec::new(),
+        components,
+    }
+}
+
+/// A source with one spell, `test:spell/one`.
+fn one_spell(level: u8, components: Option<SpellComponents>) -> Entries {
+    let data = ContentData::Spell(spell_data(level, components));
+    Entries(vec![entry("test:spell/one", ContentKind::Spell, data)])
+}
+
+/// A caster with the levels who knows `test:spell/one`.
+fn caster(levels: &[(CasterProgression, i32)]) -> StatblockEntity {
+    let mut builder = StatblockBuilder::character();
+    builder.abilities(Abilities::all(14)).hp(20, 20);
+    let mut caster = builder
+        .build_entity(EntityKind::Pc, EntityId::new(), "Ada", PlayerId::new())
+        .expect("a valid character");
+    caster.body.levels = levels
+        .iter()
+        .map(|(progression, level)| ClassLevel {
+            id: ClassLevelId::new(),
+            class: RefOrText::Text(format!("{progression:?}")),
+            level: *level,
+            subclass: None,
+            hit_die: Some(6),
+            caster: Some(*progression),
+        })
+        .collect();
+    caster.body.spellcasting = vec![SpellcastingBlock {
+        id: SpellcastingBlockId::new(),
+        source: RefOrText::Text("Wizard".to_owned()),
+        ability: Ability::Intelligence,
+        spells: vec![SpellEntry {
+            id: SpellEntryId::new(),
+            name: "One".to_owned(),
+            reference: Some(RefId::parse("test:spell/one").expect("a literal reference")),
+            level: Some(2),
+            prepared: true,
+        }],
+    }];
+    caster
+}
+
+fn item(name: &str, description: &str) -> InventoryEntry {
+    InventoryEntry {
+        id: InventoryEntryId::new(),
+        item: InventoryItem::Inline(InlineItem {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            kind: ItemKind::Other,
+            requires_attunement: false,
+            weight_oz: None,
+            value: None,
+            properties: None,
+            modifiers: Vec::new(),
+            resource: None,
+            ext: BTreeMap::new(),
+        }),
+        qty: 1,
+        state: ItemState::Carried,
+        attuned: false,
+        notes: String::new(),
+        unidentified: None,
+    }
+}
+
+fn status(kind: StatusKind, name: &str, duration: StatusDuration) -> Status {
+    Status {
+        id: StatusId::new(),
+        kind,
+        name: name.to_owned(),
+        reference: None,
+        text: None,
+        started_at: CampaignTime::from_seconds(0),
+        duration,
+        source: None,
+        modifiers: Vec::new(),
+    }
+}
+
+fn plan_of(caster: &StatblockEntity, reference: &Entries) -> CastPlan {
+    let spell = caster.body.spellcasting[0].spells[0].id;
+    plan(caster, spell, reference, CampaignTime::from_seconds(100)).expect("the spell is there")
+}
+
+/// The id of the item that `at_hand` finds as a focus.
+fn focus_in(items: Vec<InventoryEntry>) -> Option<InventoryEntryId> {
+    let mut caster = caster(&[]);
+    caster.body.inventory = items;
+    let cheap = components(Some(material("A bit of fleece.", None, false)));
+    plan_of(&caster, &one_spell(1, Some(cheap))).focus
+}
+
+/// The name of the item that is suggested for a material with a price.
+fn suggested(text: &str, names: &[&str]) -> Option<String> {
+    let mut caster = caster(&[]);
+    caster.body.inventory = names.iter().map(|name| item(name, "")).collect();
+    let dear = components(Some(material(text, Some(100), false)));
+    let found = plan_of(&caster, &one_spell(1, Some(dear))).material;
+    let inventory = caster.body.inventory.iter();
+    let mut inventory = inventory.filter(|item| Some(item.id) == found);
+    inventory.next().map(|item| item.known_name().to_owned())
+}
+
+#[test]
+fn slots_start_at_the_level_of_the_spell_and_count_what_is_left() {
+    let mut caster = caster(&[(CasterProgression::Full, 5)]);
+    let stored = CastSlot::tracker(ResourceKind::SpellSlot { level: 2 }, ResourceId::new(), 3);
+    let stored = Resource {
+        current: 1,
+        ..stored
+    };
+    let id = stored.id;
+    caster.body.resources = vec![stored];
+
+    let plan = plan_of(&caster, &one_spell(2, None));
+
+    let third = ResourceKind::SpellSlot { level: 3 };
+    assert_eq!(
+        plan.slots,
+        [
+            SlotChoice {
+                slot: CastSlot::Tracked(id),
+                pact: false,
+                level: Some(2),
+                left: 1,
+            },
+            SlotChoice {
+                slot: CastSlot::Granted(third),
+                pact: false,
+                level: Some(3),
+                left: 2,
+            },
+        ]
+    );
+    assert_eq!((plan.level, plan.ritual), (Some(2), true));
+}
+
+#[test]
+fn a_pact_slot_comes_before_a_regular_one_of_its_level() {
+    let levels = [(CasterProgression::Full, 3), (CasterProgression::Pact, 3)];
+    let mut caster = caster(&levels);
+
+    let first = plan_of(&caster, &one_spell(1, None));
+    caster.body.resources = vec![CastSlot::tracker(
+        ResourceKind::PactSlot,
+        ResourceId::new(),
+        2,
+    )];
+    let tracked = plan_of(&caster, &one_spell(1, None));
+
+    for plan in [first, tracked] {
+        let slots: Vec<_> = plan.slots.iter().map(|it| (it.level, it.pact)).collect();
+        assert_eq!(
+            slots,
+            [(Some(1), false), (Some(2), true), (Some(2), false)],
+            "{plan:?}"
+        );
+    }
+}
+
+#[test]
+fn a_cantrip_takes_no_slot() {
+    let caster = caster(&[(CasterProgression::Full, 5)]);
+
+    assert!(plan_of(&caster, &one_spell(0, None)).slots.is_empty());
+}
+
+#[test]
+fn an_unknown_spell_uses_the_level_on_the_sheet() {
+    let caster = caster(&[(CasterProgression::Full, 5)]);
+
+    let plan = plan_of(&caster, &Entries(Vec::new()));
+
+    assert_eq!((plan.level, plan.components), (Some(2), None));
+    assert!(!plan.ritual && !plan.concentration);
+    assert_eq!(plan.slots.len(), 2);
+}
+
+#[test]
+fn a_spell_that_is_not_on_the_sheet_is_not_found() {
+    let caster = caster(&[]);
+    let other = SpellEntryId::new();
+    let now = CampaignTime::from_seconds(0);
+
+    let refused = plan(&caster, other, &one_spell(1, None), now);
+
+    let spell = Some(ElementRef::Spell(other));
+    assert!(matches!(refused, Err(EngineError::NotFound { element, .. }) if element == spell));
+}
+
+#[test]
+fn a_pouch_or_focus_stands_in_for_a_cheap_material() {
+    for (name, text) in [
+        ("Component Pouch", ""),
+        ("Druidic focus of oak", ""),
+        ("Crystal", "Can be used as an Arcane Focus."),
+        ("Lute", "a musical instrument as a spellcasting focus"),
+    ] {
+        let focus = item(name, text);
+        let id = focus.id;
+        assert_eq!(focus_in(vec![item("Rope", ""), focus]), Some(id), "{name}");
+    }
+    assert_eq!(focus_in(vec![item("Rope", "")]), None);
+    let pouch = item("Pouch", "For spell components, see the component pouch.");
+    assert_eq!(focus_in(vec![pouch]), None);
+}
+
+#[test]
+fn only_what_is_at_hand_counts() {
+    let mut stowed = item("Component Pouch", "");
+    stowed.state = ItemState::Stowed;
+    let mut gone = item("Component Pouch", "");
+    gone.qty = 0;
+    let mut unknown = item("Component Pouch", "");
+    unknown.unidentified = Some(ItemLook {
+        name: "Old bag".to_owned(),
+        text: String::new(),
+    });
+
+    assert_eq!(focus_in(vec![stowed, gone, unknown]), None);
+}
+
+#[test]
+fn a_linked_item_is_a_focus_when_the_reference_says_so() {
+    let mut caster = caster(&[]);
+    let mut orb = item("", "");
+    let link = RefId::parse("test:item/orb").expect("a literal reference");
+    orb.item = InventoryItem::Ref(ContentRef {
+        id: link,
+        name: "Orb".to_owned(),
+    });
+    let InventoryItem::Inline(known) = item("Orb", "Can be used as an arcane focus.").item else {
+        panic!("the helper makes inline items");
+    };
+    caster.body.inventory = vec![orb];
+    let cheap = components(Some(material("A bit of fleece.", None, false)));
+    let mut source = one_spell(1, Some(cheap));
+    let known = ContentData::Item(known);
+    source
+        .0
+        .push(entry("test:item/orb", ContentKind::Item, known));
+
+    let plan = plan_of(&caster, &source);
+
+    assert_eq!(plan.focus, Some(caster.body.inventory[0].id));
+}
+
+#[test]
+fn a_dear_material_is_looked_up_by_its_name() {
+    let diamonds = "Diamonds worth 300 gp, which the spell consumes.";
+    for (text, names, expected) in [
+        (
+            diamonds,
+            &["Rope", "Diamond (300 gp)"][..],
+            Some("Diamond (300 gp)"),
+        ),
+        (
+            diamonds,
+            &["Ring of the Diamond Kings of Old", "Component Pouch"],
+            None,
+        ),
+        (
+            "A pearl worth at least 100 gp and an owl feather.",
+            &["Feather", "Owl feather"],
+            Some("Owl feather"),
+        ),
+        ("Ruby dust worth 50 gp", &[], None),
+    ] {
+        assert_eq!(suggested(text, names).as_deref(), expected, "{text}");
+    }
+}
+
+#[test]
+fn a_focus_does_not_replace_a_dear_material() {
+    let mut caster = caster(&[]);
+    caster.body.inventory = vec![item("Component Pouch", "")];
+    let used_up = components(Some(material("Holy water.", None, true)));
+
+    let plan = plan_of(&caster, &one_spell(1, Some(used_up)));
+
+    assert_eq!((plan.focus, plan.material), (None, None));
+}
+
+#[test]
+fn conditions_are_in_the_way_until_they_expire() {
+    let always = StatusDuration::Indefinite;
+    let over = StatusDuration::Timed {
+        expires_at: CampaignTime::from_seconds(50),
+    };
+    let mut caster = caster(&[]);
+    caster.body.statuses = vec![
+        status(StatusKind::Condition, "Stunned", always.clone()),
+        status(StatusKind::Condition, "Paralyzed", over),
+        status(StatusKind::Condition, "Prone", always.clone()),
+        status(StatusKind::Effect, "silence", always),
+    ];
+    let mut silent = components(None);
+    silent.verbal = false;
+
+    let spoken = plan_of(&caster, &one_spell(1, Some(components(None))));
+    let silent = plan_of(&caster, &one_spell(1, Some(silent)));
+    let unknown = plan_of(&caster, &one_spell(1, None));
+
+    assert_eq!(spoken.hindered_by, ["Stunned", "silence"]);
+    assert_eq!(silent.hindered_by, ["Stunned"]);
+    assert_eq!(unknown.hindered_by, ["Stunned"]);
+}
+
+#[test]
+fn the_plan_names_the_concentration_that_ends() {
+    let mut caster = caster(&[]);
+    let bless = status(
+        StatusKind::Concentration,
+        "Bless",
+        StatusDuration::Indefinite,
+    );
+    caster.body.statuses = vec![bless];
+
+    let concentrating = plan_of(&caster, &one_spell(1, None));
+    let unknown = plan_of(&caster, &Entries(Vec::new()));
+
+    assert!(concentrating.concentration);
+    assert_eq!(concentrating.ends, ["Bless"]);
+    assert!(unknown.ends.is_empty());
+}

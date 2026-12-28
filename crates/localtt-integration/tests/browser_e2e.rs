@@ -383,6 +383,16 @@ async fn browser_spell_list() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_casts_from_the_sheet() {
+    let mut journey = Journey::start("browser-cast", "Browser Cast")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = cast_from_the_sheet(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_item_search_and_attack() {
     let mut journey = Journey::start("browser-item-attack", "Browser Item Attack")
         .await
@@ -521,6 +531,11 @@ async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
     browser.click("[data-testid='level-up-cancel']").await?;
     browser.show_detail("simple").await?;
     check("a sheet in the simple view").await?;
+    add_spell(browser, "Revivify").await?;
+    browser.click("[data-testid='spell-cast']").await?;
+    browser.wait_for("[data-testid='cast-material']").await?;
+    check("casting a spell").await?;
+    browser.click("[data-testid='cast-cancel']").await?;
     browser.show_detail("expanded").await?;
     browser.click("[data-testid='detail-close']").await?;
 
@@ -4271,6 +4286,159 @@ async fn spell_list(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_attr("[data-testid='shell']", "data-error", "false")
         .await
         .context("the spell-list journey reports no errors")?;
+    Ok(())
+}
+
+/// Adds the first spell that a search finds.
+async fn add_spell(browser: &Browser, name: &str) -> anyhow::Result<()> {
+    browser.click("[data-testid='spell-add'] summary").await?;
+    browser.fill("[data-testid='spell-search']", name).await?;
+    browser.click("[data-testid='spell-search-button']").await?;
+    browser
+        .click_text("[data-testid='spell-hit']", name)
+        .await?;
+    browser
+        .wait_text("[data-testid='spell-reference']", ":spell/")
+        .await?;
+    if browser.count("[data-testid='spell-source']").await? > 0 {
+        browser
+            .fill("[data-testid='spell-source']", "Wizard")
+            .await?;
+    }
+    browser.click("[data-testid='spell-add-button']").await?;
+    browser
+        .wait_text("[data-testid='spell-panel']", name)
+        .await?;
+    browser.wait_idle().await
+}
+
+async fn cast_from_the_sheet(journey: &mut Journey) -> anyhow::Result<()> {
+    let browser = journey.browser();
+    browser
+        .enter_simple_campaign(journey.server().token())
+        .await?;
+    flows::create_character(
+        browser,
+        &Character::new("Aria Casts")
+            .class("Wizard")
+            .level(5)
+            .max_hp(27)
+            .abilities("8,14,14,18,12,10"),
+    )
+    .await?;
+    for spell in ["Fire Bolt", "Shield", "Recall"] {
+        add_spell(browser, spell)
+            .await
+            .with_context(|| format!("{spell} is added"))?;
+    }
+    let button =
+        |level: u8| format!("[data-testid='spell-row'][data-level='{level}'] button.spell-cast");
+    let slots = |level: u8| format!("[data-testid='slot-entry'][data-kind='spell-{level}']");
+    let (form, now) = ("[data-testid='cast-form']", "[data-testid='cast-now']");
+
+    // A cantrip takes no slot.
+    browser.click(&button(0)).await?;
+    browser
+        .wait_text("[data-testid='cast-components']", "V, S")
+        .await
+        .context("the form says what the spell needs")?;
+    ensure!(
+        browser.count("[data-testid='cast-payment']").await? == 0,
+        "a cantrip asks for a slot"
+    );
+    browser.click(now).await?;
+    browser
+        .wait_count(form, 0)
+        .await
+        .context("the form closes after the cast")?;
+    browser.wait_idle().await?;
+    browser.wait_text(&slots(1), "4/4").await?;
+
+    // The lowest slot is chosen already, and a higher one can be.
+    browser.click(&button(1)).await?;
+    browser
+        .wait_text("[data-testid='cast-payment']", "Level 1 slot (4 left)")
+        .await?;
+    browser.click(now).await?;
+    browser
+        .wait_text(&slots(1), "3/4")
+        .await
+        .context("the cast spends the slot")?;
+    browser.wait_idle().await?;
+    browser.click(&button(1)).await?;
+    browser.wait_for("[data-testid='cast-payment']").await?;
+    browser
+        .select_value("[data-testid='cast-payment']", "1")
+        .await?;
+    browser.click(now).await?;
+    browser
+        .wait_text(&slots(2), "2/3")
+        .await
+        .context("a higher slot can pay")?;
+    browser.wait_text(&slots(1), "3/4").await?;
+    browser.wait_idle().await?;
+
+    // What is missing is named and does not block.
+    browser.click(&button(3)).await?;
+    browser
+        .wait_text("[data-testid='cast-problems']", "material is not chosen")
+        .await
+        .context("the form names the missing diamond")?;
+    browser
+        .wait_text(now, "Cast Recall anyway")
+        .await
+        .context("the spell can still be cast")?;
+    browser.click("[data-testid='cast-cancel']").await?;
+    browser.wait_count(form, 0).await?;
+    browser.wait_text(&slots(3), "2/2").await?;
+
+    // With a diamond in the inventory, the spell takes one.
+    if browser.count("[data-testid='inventory-item-name']").await? == 0 {
+        browser
+            .click("[data-testid='inventory-section'] summary")
+            .await?;
+    }
+    browser
+        .fill("[data-testid='inventory-item-name']", "Diamond")
+        .await?;
+    browser
+        .fill("[data-testid='inventory-item-qty']", "1")
+        .await?;
+    browser
+        .click("[data-testid='inventory-add-button']")
+        .await?;
+    browser
+        .wait_text("[data-testid='inventory-row']", "Diamond")
+        .await?;
+    browser.wait_idle().await?;
+    browser.click(&button(3)).await?;
+    browser
+        .wait_text(now, "Cast Recall")
+        .await
+        .context("the form offers the cast")?;
+    browser
+        .wait_count("[data-testid='cast-problems']", 0)
+        .await
+        .context("the diamond is found")?;
+    browser.click(now).await?;
+    browser.wait_text(&slots(3), "1/2").await?;
+    browser
+        .wait_count("[data-testid='inventory-row']", 0)
+        .await
+        .context("the spell uses the diamond up")?;
+    browser.wait_idle().await?;
+    flows::show_screen(browser, "log").await?;
+    browser
+        .wait_text(
+            "[data-testid='feed-panel']",
+            "Aria Casts casts Recall with a level 3 slot, using up Diamond",
+        )
+        .await
+        .context("the log says what was cast")?;
+    browser
+        .wait_attr("[data-testid='shell']", "data-error", "false")
+        .await
+        .context("the journey reports no errors")?;
     Ok(())
 }
 

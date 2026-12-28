@@ -317,6 +317,7 @@ auth failures and unknown API paths.
 | `GET /api/v1/entities/{id}` | `get_entity` view |
 | `GET /api/v1/entities/{id}/sheet` | derived sheet |
 | `GET /api/v1/entities/{id}/check` | `SheetCheckDto`: how a character compares with the rules; the access of the derived sheet |
+| `POST /api/v1/entities/{id}/cast/plan` | `CastDto`; answers `CastPlanDto`: what casting a spell takes and what the sheet has for it; stores nothing; the access of the derived sheet |
 | `POST /api/v1/entities/{id}/level-up` | `LevelUpDto`; answers `LevelUpPlanDto`: what one more level with these choices would change and what is still to choose; stores nothing; the access of the derived sheet |
 | `POST /api/v1/entities/{id}/update/plan` | `CharacterUpdateDto`, up to 5 MB; answers `MergePlanDto`: what a character from a file would change and what is to decide; stores nothing |
 | `POST /api/v1/entities/{id}/update` | `UpdateCharacterRequest`, up to 5 MB; updates the character and attaches the version before as `Before the update.pdf` |

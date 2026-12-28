@@ -44,7 +44,9 @@ use localtt_engine::content::{
     ReferenceSource,
     ScoreRequirement,
     SearchQuery,
+    SpellComponents,
     SpellData,
+    SpellMaterial,
     SpellSummary,
     SubclassData,
     Training,
@@ -185,7 +187,7 @@ fn entry(
 }
 
 /// The fixed fixture catalog: one entry per kind, a
-/// second class that casts spells, a longsword with weapon
+/// second class that casts spells, a spell that uses up a material with a price, a longsword with weapon
 /// properties and a Thieves' Tools gear item, the `Shield` name shared by a
 /// spell and an item, the unicode name `Élan`, a name with `fire` only as a
 /// substring (`Bonfire`), a description-only `fire` match (`Acolyte`) and one
@@ -213,7 +215,11 @@ fn catalog_entries() -> Vec<ContentEntry> {
                 concentration: false,
                 ritual: false,
                 classes: vec!["Sorcerer".to_owned(), "Wizard".to_owned()],
-                components: None,
+                components: Some(SpellComponents {
+                    verbal: true,
+                    somatic: true,
+                    material: None,
+                }),
             }),
         ),
         entry(
@@ -227,7 +233,33 @@ fn catalog_entries() -> Vec<ContentEntry> {
                 concentration: false,
                 ritual: false,
                 classes: vec!["Sorcerer".to_owned(), "Wizard".to_owned()],
-                components: None,
+                components: Some(SpellComponents {
+                    verbal: true,
+                    somatic: true,
+                    material: None,
+                }),
+            }),
+        ),
+        entry(
+            ContentKind::Spell,
+            "recall",
+            "Recall",
+            "Whoever died within the last minute returns to life.",
+            ContentData::Spell(SpellData {
+                level: 3,
+                school: "Necromancy".to_owned(),
+                concentration: false,
+                ritual: false,
+                classes: vec!["Cleric".to_owned()],
+                components: Some(SpellComponents {
+                    verbal: true,
+                    somatic: true,
+                    material: Some(SpellMaterial {
+                        text: "A diamond worth 300 gp, which the spell consumes.".to_owned(),
+                        price_gp: Some(300),
+                        consumed: true,
+                    }),
+                }),
             }),
         ),
         entry(

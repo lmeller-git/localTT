@@ -15,6 +15,7 @@
 
 #![deny(missing_docs)]
 
+mod casting;
 mod command;
 mod content;
 #[cfg(feature = "engine")]
@@ -33,6 +34,14 @@ mod sheet;
 mod view;
 
 pub use self::{
+    casting::{
+        CastDto,
+        CastPlanDto,
+        CastSlotDto,
+        SlotChoiceDto,
+        SpellComponentsDto,
+        SpellMaterialDto,
+    },
     command::{
         CommandDto,
         ItemMoveDto,

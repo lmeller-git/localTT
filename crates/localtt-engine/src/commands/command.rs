@@ -50,7 +50,7 @@ use localtt_core::types::{
     TokenHash,
 };
 
-use crate::{level_up::LevelUp, merge::CharacterUpdate};
+use crate::{casting::CastSlot, level_up::LevelUp, merge::CharacterUpdate};
 
 /// The largest number of player seats the engine accepts.
 ///
@@ -546,16 +546,22 @@ pub enum Command {
         /// Audience override; `None` means the campaign default.
         audience: Option<Audience>,
     },
-    /// Casts a known spell from a tracked slot.
+    /// Casts a known spell: spends the slot, uses up the material and starts
+    /// concentration.
     CastSpell {
         /// The caster.
         entity: EntityId,
         /// The known spell entry inside one of the entity's blocks.
         spell: SpellEntryId,
-        /// The slot resource to spend.
-        slot: ResourceId,
-        /// The declared upcast in slot levels above the spell's level.
-        upcast_slots: u32,
+        /// The slot to spend; `None` for a cantrip, a ritual or a spell that
+        /// something else pays for.
+        slot: Option<CastSlot>,
+        /// The upcast in slot levels above the spell's level, which is checked
+        /// when it is given.
+        upcast_slots: Option<u32>,
+        /// The inventory line that serves as the material. One of it is gone if
+        /// the spell uses it up.
+        material: Option<InventoryEntryId>,
         /// The client's concentration request; the resolved spell may
         /// concentrate on its own.
         concentrate: bool,

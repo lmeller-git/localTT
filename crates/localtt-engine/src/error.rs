@@ -176,6 +176,10 @@ pub enum WarningCode {
     /// A cast asked for concentration on a resolved spell that does not
     /// concentrate.
     ConcentrationUnsupported,
+    /// A spell was cast without a material component it needs.
+    MissingMaterial,
+    /// A spell was cast in spite of a condition that prevents it.
+    CastHindered,
 }
 
 /// One element inside an entity document, for scoped errors and warnings.

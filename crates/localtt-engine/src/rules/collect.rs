@@ -153,7 +153,7 @@ impl<'a> Collector<'a> {
     fn statuses(&mut self) {
         let entity = self.entity;
         for status in &entity.body.statuses {
-            if expired(&status.duration, self.now) {
+            if is_expired(&status.duration, self.now) {
                 continue;
             }
             for modifier in &status.modifiers {
@@ -331,11 +331,11 @@ fn has_active_status(entity: &StatblockEntity, name: &str, now: CampaignTime) ->
         .body
         .statuses
         .iter()
-        .any(|status| status.name.eq_ignore_ascii_case(name) && !expired(&status.duration, now))
+        .any(|status| status.name.eq_ignore_ascii_case(name) && !is_expired(&status.duration, now))
 }
 
 /// Soft expiry: only `Timed` statuses expire, at `now >= expires_at`.
-fn expired(duration: &StatusDuration, now: CampaignTime) -> bool {
+pub(crate) fn is_expired(duration: &StatusDuration, now: CampaignTime) -> bool {
     match duration {
         StatusDuration::Timed { expires_at } => now >= *expires_at,
         StatusDuration::UntilRest { .. }

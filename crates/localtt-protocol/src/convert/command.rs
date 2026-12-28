@@ -1,13 +1,8 @@
 //! Conversions between the engine's `command` types and their DTOs.
 
-use localtt_engine::commands::{
-    Command,
-    ItemMove,
-    NewSpell,
-    RollSpec,
-    SpellPlacement,
-    StatblockEdit,
-    StatusSpec,
+use localtt_engine::{
+    casting::CastSlot,
+    commands::{Command, ItemMove, NewSpell, RollSpec, SpellPlacement, StatblockEdit, StatusSpec},
 };
 
 use crate::{
@@ -485,13 +480,15 @@ impl TryFrom<CommandDto> for Command {
                 spell,
                 slot,
                 upcast_slots,
+                material,
                 concentrate,
                 expected_rev,
             } => Ok(Self::CastSpell {
                 entity,
                 spell,
-                slot,
+                slot: slot.map(CastSlot::from),
                 upcast_slots,
+                material,
                 concentrate,
                 expected_rev,
             }),

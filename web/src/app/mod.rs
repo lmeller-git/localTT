@@ -4,6 +4,7 @@
 mod alone;
 mod api;
 mod battle;
+mod cast;
 mod check;
 mod create;
 mod creation;

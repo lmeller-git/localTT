@@ -52,6 +52,9 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **A pale box can be written in, and nothing else has one**, apart from the read-aloud text of a letter. `--field` with a border means "change it here": hit points, coins, slots, death saves. Scores, bonuses and proficiency are ink on the page; a number that rolls gets a dotted line instead.
 - **What changes in play is written on the sheet itself** (`WriteBox`): `12` replaces the number, `-5` and `+5` change it. For hit points a sign is real damage or healing, a plain number is a correction.
 - **A level-up is prefilled and asks for the rest.** "Level up" opens above the sheet, in both views. The server plans it on every change, so nothing is calculated in the browser. Only what the level offers is shown, one step for each choice, and one list says what is still missing. It never blocks: unmet scores and open choices are named, and the level can be added.
+- **Casting opens under the spell** (`app/cast.rs`). The lowest slot that is left and the likely
+  material are chosen already, so a spell takes two presses. What is missing is listed in
+  amber, and the button then says "anyway"; it never blocks.
 - **A new character is made page by page.** The form asks like the level-up and shares its steps (`app/level_choices.rs`). A page belongs to what gives the choice, so tools from the race are on the race page and tools from the class on the class page. The tab says how many choices are open, the summary beside it names them, and each name leads to its page. Numbers are handed out where the class needs them until the player moves one.
 - **A choice says how many and lists what there is.** `StepHead` shows "2 of 3" in amber until it fits. `PickRow` is a box to tick with a "Read" fold for the text, so nobody has to leave the form to decide. Say what an entry asks for next to its name, group spells by level, and show only what this class can take now, with a switch for the rest. Leave a box for a name from another book, and say when the free rules know only one.
 - **A short list that is complete is a drop-down**, such as the martial weapons an equipment choice allows or the six numbers for the scores. Use it where nothing can be typed in and there is no text to read before deciding; otherwise use `PickRow`.
@@ -69,7 +72,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **A critical hit** is a switch on the attack line: a natural 20 sets it, the next damage roll doubles the dice and clears it.
 - **Every roll shows its result on the page** in the roll slip, whatever screen is open. The log is for looking back.
 - Light is day, candles, or game time, which follows the campaign clock and its dawn hour.
-- **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). The guided forms for a new character and a level-up are in both (`PROC-11`). Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view.
+- **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). The guided forms for a new character and a level-up (`PROC-11`) and casting a spell (`PROC-12`) are in both. Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view.
 - **The character builder is the same client** (`ARCH-50`), so change a screen once for both. Where
   they differ, ask `BUILDER`; what only the builder shows is in `app/alone.rs`. It leaves out what
   needs a server or other people: papers, log, clock, sharing, attached files, signing out.
@@ -81,7 +84,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - Sharing sits on the document itself, one row per player with the access spelled out. Only the owner and the DM see it.
 - Deleting takes a second click on a question that names what goes. Offer bulk deletion only for creatures outside the battle.
 - Every control has a name: a label, its own text, or `aria-label`. A placeholder is not one. Nothing scrolls the page sideways at 360 pixels. `just e2e` checks both.
-- Do not show a control that implies state the engine does not keep. If the app only counts, label it as counting ("Spend 1", not "Cast").
+- Do not show a control that implies state the engine does not keep. If the app only counts, label it as counting ("Spend 1", not "Cast"). "Cast" on a spell checks and spends what the spell takes; its effect stays with the table.
 - Single-key shortcuts must not fire while a form control has focus. Name them in the button's `title`.
 
 ## Limits

@@ -3,6 +3,7 @@
 //! Everything that names an engine type lives here, behind the `engine`
 //! feature, so clients that only consume the DTOs do not link the engine.
 
+mod casting;
 mod command;
 mod content;
 mod creation;

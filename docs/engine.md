@@ -27,6 +27,7 @@ authority where this document and the implementation disagree.
 - `transfer` - what of a character leaves a campaign, and enters one (section 6.3).
 - `merge` - a character from a file brought together with the one in the campaign
   (section 6.4).
+- `casting` - what a spell takes and what the sheet has for it (section 4.5).
 - `level_up` - one more level: the choices, the new sheet and the plan (section 4.7).
 - `creation` - a new character: the choices, its sheet and the plan (section 6.2).
 - `services` - list/get/campaign/roster/sheet/check/level-up/update/feed reads over a
@@ -447,14 +448,27 @@ check; the `check` group covers skills only and does not reach it. The actor com
 `execute_as`; the feed entry records the composed expression, the result,
 context and audience. A `None` audience uses the campaign default.
 
-`CastSpell` resolves the spell entry, spends the named slot, checks the
-declared upcast against the slot level minus the spell level, and starts
-concentration when the resolved spell requires it or the client requested it. An
-unresolved reference casts with `UnresolvedReference`; the effective spell level
-is the resolved content level, falling back to the stored `SpellEntry.level`, so
-homebrew and unresolved spells still validate. A stored level of `0` refuses a
-slot spend; overspending a slot is allowed and warns `ResourceOverspent`,
-matching `SpendResource`.
+`CastSpell` (`ENG-90`) resolves the spell entry, spends the slot, takes the material and
+starts concentration when the resolved spell requires it or the client requested it.
+
+- The slot is a tracker, or a kind of slot that a class gives; the first one spent starts
+  its tracker. Without a slot it is a cantrip, a ritual or paid by something else.
+- A slot below the spell and a cantrip with a slot are `Malformed`, and so is a declared
+  upcast that does not fit. An empty slot warns `ResourceOverspent`.
+- The level is the one of the resolved content, else the stored `SpellEntry.level`. An
+  unresolved reference casts with `UnresolvedReference`.
+- A material with a price, or one that the spell uses up, is an inventory line that the
+  client names; one of it is gone if the spell uses it up. For any other material a
+  component pouch or focus has to be carried or equipped. Otherwise it warns
+  `MissingMaterial`.
+- Conditions that take away actions, or the voice of a spell with a spoken part, warn
+  `CastHindered`. Free hands and armor proficiency are not checked.
+- A `Hint` in the feed says who cast what with which slot. What the spell does is up to
+  the table.
+
+`services::cast_plan` says all of this before the cast and stores nothing: the slots of at
+least the level with what is left, the components, the focus and the likely material, what
+is in the way and which concentration ends. Both use the check in `casting`.
 
 `AddSpell`, `EditSpell` and `RemoveSpell` manage the sheet's spell list. A name is
 trimmed and must be non-empty, a level above 9 is `Malformed`, and a reference
@@ -467,8 +481,7 @@ of the client-editable fields, so clearing the reference or level stores `None`.
 name is trimmed and must be non-empty; a spell-slot level must be `1..=9`, a hit
 die's sides `4..=12`, and a constant maximum non-negative. A new resource starts
 at its maximum, calculated or not. `EditResource` is partial, cannot change the kind,
-and clamps `current` to a new maximum unless `current` is supplied too. Casting from the browser remains a
-follow-up; the engine already supports it.
+and clamps `current` to a new maximum unless `current` is supplied too.
 
 `BeginConcentration` replaces every existing concentration status and appends
 the new one from the `StatusSpec`. `EndConcentration` removes every
@@ -726,6 +739,8 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 - `derived_sheet` requires full field visibility: a masked read is denied
   because derivation recomputes from hidden sections. It also refuses non-
   statblocks and materializes inventory references through the `ReferenceSource`.
+- `cast_plan` has the access of `derived_sheet`. An unidentified item counts as what it
+  looks like, also for the DM, because the player sees the answer.
 - `level_up_plan` has the access of `derived_sheet`. Subclasses that only the DM may look
   up are not offered to a player.
 - `update_plan` needs full field visibility and write access (section 6.4).

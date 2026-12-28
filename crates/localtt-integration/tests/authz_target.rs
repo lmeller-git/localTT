@@ -1551,8 +1551,9 @@ fn authorization_precedes_validation_and_cas() {
     let cast = Command::CastSpell {
         entity: world.pc.id(),
         spell,
-        slot: ResourceId::new(),
-        upcast_slots: 0,
+        slot: Some(ResourceId::new().into()),
+        upcast_slots: Some(0),
+        material: None,
         concentrate: false,
         expected_rev: None,
     };

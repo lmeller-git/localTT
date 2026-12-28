@@ -218,6 +218,16 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-90: a cast checks slot and components, and never refuses for what is missing.** --
+  The plan before the cast and the command share one check, so the form cannot promise
+  something else. A missing diamond, an empty slot or a stunned caster warns, because
+  a scroll, a feat or the DM can explain it. A material without a price is covered by any
+  pouch or focus: the engine knows no class by name, so it cannot tell whose focus it is.
+  A material with a price, or one that is used up, is picked by the player, since names on
+  a sheet are free text; the line with most words in common is suggested, and one is
+  removed only if the spell says so. What a spell does stays manual: the reference has it
+  only as text. The cast is a `Hint` in the feed, so the schema stays. Extends ENG-50 and
+  ends what ENG-59 deferred. -- Accepted (2026-12-28).
 - **ENG-1: ports live in `localtt-engine` (`engine::ports`); the adapter implements them.**
   -- With `adapter -> engine` allowed (ARCH-3) the application can own its ports and `core`
   stays pure data, gaining nothing: `StatePatch`, `CampaignSnapshot`, `StoreFault`, the
@@ -1464,6 +1474,12 @@ Design and rationale: the approved content design; the as-built pipeline is in
   Players may create entities without DM approval; an entity uses the campaign's
   ruleset, with no mixing; maximum hit points are typed in, not computed; a rest
   moves the clock only when asked. -- Accepted (2026-12-26).
+- **PROC-12: casting a spell is in the simple view too.** -- On paper it is one act:
+  the player crosses out a slot, looks for the diamond and writes down what they
+  concentrate on. The app does that bookkeeping in two presses, and players who never
+  switch views need it most. Ticking a slot by hand stays, for whoever plays like on paper.
+  Brings back slotless cantrips from PROC-8, because a cantrip can take concentration or a
+  material and belongs in the log. Refines PROC-10. -- Accepted (2026-12-28).
 - **PROC-11: the guided forms are in the simple view too.** -- Making a character and
   leveling up is bookkeeping, which PROC-10 puts in the expanded view. But new players
   profit from it most, and they are the ones who never switch. Both forms start with a

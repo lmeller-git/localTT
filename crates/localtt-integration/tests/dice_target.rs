@@ -314,8 +314,9 @@ fn cast_spell(
     Command::CastSpell {
         entity,
         spell,
-        slot,
-        upcast_slots,
+        slot: Some(slot.into()),
+        upcast_slots: Some(upcast_slots),
+        material: None,
         concentrate,
         expected_rev: None,
     }
@@ -1302,7 +1303,7 @@ fn casting_spends_the_slot_and_replaces_concentration() {
         .expect("casting a known spell is bookkeeping");
 
     // Assert: the slot is spent, the old concentration is replaced, and the
-    // replacement is announced on the feed.
+    // feed announces the cast and the replacement.
     assert_eq!(executed.warnings, Vec::new());
     assert_eq!(
         executed.events,
@@ -1313,7 +1314,7 @@ fn casting_spends_the_slot_and_replaces_concentration() {
                 kind: EntityKind::Pc,
             },
             Event::FeedAppended {
-                ids: vec![FeedEntryId::new(1)],
+                ids: vec![FeedEntryId::new(1), FeedEntryId::new(2)],
             },
         ]
     );
@@ -1341,12 +1342,20 @@ fn casting_spends_the_slot_and_replaces_concentration() {
     assert_eq!(hex_status.source, None);
     assert!(hex_status.modifiers.is_empty());
     let feed = executor.state().feed();
-    assert_eq!(feed.len(), 1);
-    assert_eq!(feed[0].audience, Audience::RollerAndDm);
-    assert_eq!(feed[0].actor, Some(party.player));
-    assert_eq!(feed[0].entity, Some(aria.id));
+    assert_eq!(feed.len(), 2);
+    for entry in &feed {
+        assert_eq!(entry.audience, Audience::RollerAndDm);
+        assert_eq!(entry.actor, Some(party.player));
+        assert_eq!(entry.entity, Some(aria.id));
+    }
     assert_eq!(
         feed[0].payload,
+        FeedPayload::Hint {
+            text: format!("{} casts Hex with a level 1 slot", aria.name),
+        }
+    );
+    assert_eq!(
+        feed[1].payload,
         FeedPayload::ConcentrationEnded {
             name: "Hunter's Mark".to_owned(),
         }
@@ -1465,11 +1474,10 @@ fn cast_validation_rejects_bad_spells_and_slots() {
         )
         .expect("casting a third-level spell with a third-level slot");
     assert_eq!(executed.warnings, Vec::new());
+    let appended = |event: &Event| matches!(event, Event::FeedAppended { ids } if ids.len() == 1);
     assert!(
-        executed
-            .events
-            .iter()
-            .all(|event| !matches!(event, Event::FeedAppended { .. }))
+        executed.events.iter().any(appended),
+        "only the cast is announced"
     );
     let updated = statblock_of(executor.state(), aria.id);
     assert_eq!(

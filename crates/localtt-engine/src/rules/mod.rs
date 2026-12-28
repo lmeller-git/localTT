@@ -29,6 +29,7 @@ pub(crate) use choices::{
     spell_totals,
 };
 pub(crate) use class_features::{fill_from_classes, follow_class_features};
+pub(crate) use collect::is_expired;
 use localtt_core::types::{
     Abilities,
     Ability,

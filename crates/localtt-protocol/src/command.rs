@@ -55,7 +55,7 @@ use localtt_core::types::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::LevelUpDto;
+use crate::{CastSlotDto, LevelUpDto};
 
 /// One line of a `transfer_items` command.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -622,16 +622,25 @@ pub enum CommandDto {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         audience: Option<Audience>,
     },
-    /// Casts a known spell from a tracked slot.
+    /// Casts a known spell: spends the slot, uses up the material and starts
+    /// concentration.
     CastSpell {
         /// The caster.
         entity: EntityId,
         /// The known spell entry.
         spell: SpellEntryId,
-        /// The slot resource to spend.
-        slot: ResourceId,
-        /// The declared upcast in slot levels above the spell's level.
-        upcast_slots: u32,
+        /// The slot to spend; absent for a cantrip, a ritual or a spell that
+        /// something else pays for.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slot: Option<CastSlotDto>,
+        /// The upcast in slot levels above the spell's level, which is checked
+        /// when it is given.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        upcast_slots: Option<u32>,
+        /// The inventory line that serves as the material. One of it is gone if
+        /// the spell uses it up.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        material: Option<InventoryEntryId>,
         /// The client's concentration request.
         concentrate: bool,
         /// Optional compare-and-swap on the entity's revision.

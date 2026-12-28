@@ -62,6 +62,8 @@ use crate::{
     identity::{InviteSite, Viewer, create_invite, reissue_invite, revoke_invite},
     protocol::{
         CampaignViewDto,
+        CastDto,
+        CastPlanDto,
         CharacterDraftDto,
         CharacterUpdateDto,
         CommandDto,
@@ -98,6 +100,7 @@ use crate::{
             ENTITY_PDF_ROUTE,
             Endpoint,
             Entities,
+            EntityCastPlan,
             EntityCheck,
             EntityDetail,
             EntityExport,
@@ -195,6 +198,7 @@ fn api_router(state: ApiState) -> Router {
         .route(EntityCheck::ROUTE, get(entity_check).options(preflight))
         .route(EntityExport::ROUTE, get(entity_export).options(preflight))
         .route(ENTITY_PDF_ROUTE, get(entity_pdf).options(preflight))
+        .route(EntityCastPlan::ROUTE, post(cast_plan).options(preflight))
         .route(EntityLevelUp::ROUTE, post(level_up_plan).options(preflight))
         .route(
             EntityUpdatePlan::ROUTE,
@@ -509,6 +513,23 @@ async fn entity_check(
         .await
         .map_err(ErrorResponse::from)?;
     Ok(Json(SheetCheckDto::from(check)))
+}
+
+async fn cast_plan(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<String>, PathRejection>,
+    payload: Result<Json<CastDto>, JsonRejection>,
+) -> Result<Json<CastPlanDto>, ErrorResponse> {
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let id = parse_entity_id(&raw)?;
+    let Json(cast) = payload.map_err(json_rejection)?;
+    let plan = state
+        .app
+        .cast_plan(viewer.id, id, cast.spell)
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(CastPlanDto::from(plan)))
 }
 
 async fn level_up_plan(
