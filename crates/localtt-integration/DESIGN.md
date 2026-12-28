@@ -139,6 +139,10 @@ current schema version equals what this build writes, and every older one loads
 `tests/character_file_target.rs` sends the golden characters, and a new character of
 every class, out of one campaign as a PDF and into another one, and compares the sheets.
 
+`tests/merge_target.rs` changes a character inside and outside its campaign and merges the
+two, once through a PDF and with random changes: nothing may be lost, and the same file
+again may bring nothing.
+
 `tests/browser_e2e.rs` and `tests/ui_snapshots.rs` are the ignored browser
 layers. Both run the real server in-process with `web/dist` and headless
 Firefox; the harness lives in `tests/support/`. See

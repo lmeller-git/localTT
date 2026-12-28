@@ -18,6 +18,7 @@ pub mod error;
 pub mod executor;
 pub mod import;
 pub mod level_up;
+pub mod merge;
 pub mod ports;
 pub mod rules;
 pub mod services;

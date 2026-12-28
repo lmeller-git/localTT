@@ -33,6 +33,7 @@ use crate::{
     content::materialize_content,
     error::EngineError,
     level_up::{self, LevelUp},
+    merge::{self, CharacterUpdate},
     rules,
     state::WorkingSet,
 };
@@ -84,7 +85,17 @@ pub(super) fn rename_entity_command(
     }
     stamp(&mut document, env.now());
     let mut transition = one_upsert(document, Vec::new());
+    rename_in_order(&mut transition, state, entity, name);
+    Ok(transition)
+}
 
+/// Adds the new name of a document to its row in the initiative order.
+fn rename_in_order(
+    transition: &mut Transition,
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    name: &str,
+) {
     let mut campaign = state.campaign().clone();
     if let Some(entry) = campaign
         .initiative
@@ -96,7 +107,6 @@ pub(super) fn rename_entity_command(
         transition.campaign = Some(campaign);
         transition.events.push(Event::CampaignChanged);
     }
-    Ok(transition)
 }
 
 /// The `EditText` command: replaces a note's text, a text handout's text or a
@@ -185,6 +195,32 @@ pub(super) fn level_up_command(
     let mut document = AnyEntity::from(after);
     stamp(&mut document, env.now());
     Ok(one_upsert(document, Vec::new()))
+}
+
+/// The `UpdateCharacter` command: takes what changed in a file, and what the
+/// player decided for it.
+pub(super) fn update_character_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    update: &CharacterUpdate,
+    expected_rev: u64,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    let before = load_statblock(state, entity, Some(expected_rev))?;
+    let now = state.campaign().clock.now_s;
+    let (mut after, _) = merge::apply(&before, update, now, env.reference())?;
+    after.name = validate_name(&after.name)?.to_owned();
+    if after == before {
+        return Ok(Transition::empty());
+    }
+    let name = (after.name != before.name).then(|| after.name.clone());
+    let mut document = AnyEntity::from(after);
+    stamp(&mut document, env.now());
+    let mut transition = one_upsert(document, Vec::new());
+    if let Some(name) = name {
+        rename_in_order(&mut transition, state, entity, &name);
+    }
+    Ok(transition)
 }
 
 fn validate_edit(edit: &StatblockEdit) -> Result<(), EngineError> {

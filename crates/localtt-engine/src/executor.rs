@@ -367,6 +367,7 @@ fn classify(command: &Command) -> Requirement {
         | Command::EditText { entity, .. }
         | Command::EditStatblock { entity, .. }
         | Command::LevelUp { entity, .. }
+        | Command::UpdateCharacter { entity, .. }
         | Command::SetOverride { entity, .. }
         | Command::AddStatus { entity, .. }
         | Command::RemoveStatus { entity, .. }
