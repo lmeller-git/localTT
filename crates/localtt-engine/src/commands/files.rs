@@ -24,7 +24,16 @@ pub(super) fn attach_file_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let mut document = load_target(state, entity, None)?;
-    let files = document.files_mut();
+    attach(document.files_mut(), file)?;
+    stamp(&mut document, env.now());
+    Ok(one_upsert(document, Vec::new()))
+}
+
+/// Adds `file` to the files of a document.
+pub(super) fn attach(
+    files: &mut Vec<AttachedFile>,
+    file: &AttachedFile,
+) -> Result<(), EngineError> {
     if files.len() >= MAX_FILES {
         return Err(EngineError::TooLarge {
             what: "files on one document",
@@ -37,8 +46,7 @@ pub(super) fn attach_file_command(
         name,
         size: file.size,
     });
-    stamp(&mut document, env.now());
-    Ok(one_upsert(document, Vec::new()))
+    Ok(())
 }
 
 /// The `RemoveFile` command: takes a file off a document.
@@ -161,7 +169,7 @@ mod tests {
         (state, id)
     }
 
-    fn attach(files: Vec<AttachedFile>, name: &str) -> Result<Vec<AttachedFile>, EngineError> {
+    fn attached(files: Vec<AttachedFile>, name: &str) -> Result<Vec<AttachedFile>, EngineError> {
         let (state, entity) = page(files);
         let command = Command::AttachFile {
             entity,
@@ -188,9 +196,9 @@ mod tests {
 
     #[test]
     fn a_taken_name_gets_a_number() {
-        let files = attach(vec![file("map.png"), file("map-2.png")], "map.png").expect("it fits");
+        let files = attached(vec![file("map.png"), file("map-2.png")], "map.png").expect("it fits");
         assert_eq!(files[2].name, "map-3.png");
-        let files = attach(vec![file(".notes")], ".notes").expect("it fits");
+        let files = attached(vec![file(".notes")], ".notes").expect("it fits");
         assert_eq!(files[1].name, ".notes-2");
     }
 
@@ -201,11 +209,14 @@ mod tests {
             ("../../etc/passwd", "passwd"),
             (" a\n\tb.txt ", "ab.txt"),
         ] {
-            assert_eq!(attach(Vec::new(), raw).expect(raw)[0].name, name);
+            assert_eq!(attached(Vec::new(), raw).expect(raw)[0].name, name);
         }
         for raw in ["", "  ", "maps/", &"x".repeat(MAX_NAME + 1)] {
             assert!(
-                matches!(attach(Vec::new(), raw), Err(EngineError::Malformed { .. })),
+                matches!(
+                    attached(Vec::new(), raw),
+                    Err(EngineError::Malformed { .. })
+                ),
                 "{raw}"
             );
         }
@@ -215,7 +226,7 @@ mod tests {
     fn a_document_holds_a_limited_number_of_files() {
         let files = (0..MAX_FILES).map(|n| file(&n.to_string())).collect();
         assert!(matches!(
-            attach(files, "one more"),
+            attached(files, "one more"),
             Err(EngineError::TooLarge { .. })
         ));
     }

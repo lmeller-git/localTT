@@ -11,6 +11,23 @@ PROC-8 has the current verdict.
 
 ## Architecture and boundaries
 
+- **ARCH-53: the backup of an update also holds what was merged.** -- Compared with the first
+  import, a character from the builder that levels up twice raised a question about each new
+  level. The merged version is the right one to compare with, but only for a file made from
+  it: a PDF from another device would look as if it took the changes back. So a file lists
+  the times of the files before it, which is what a commit does with its parents. In the
+  backup the note is part of the same revision and needs no field in the sheet. It counts
+  only in the attached file it was written for, so a sheet restored from the backup does not
+  take the update for its own. -- Accepted (2026-12-28).
+- **ARCH-52: an update from a PDF is planned on the server and confirmed in one request.**
+  -- The import answers with the character it could update and the shared version; the
+  client sends them back, as it does with an imported sheet, so nothing waits on the server.
+  A file from the builder holds no shared version, so the server looks for the PDF of the
+  first import, which is attached anyway. It must have the same character id and be no newer
+  than the file, or a change would look like its opposite. The update has a route of its own:
+  it makes the PDF of the old version, and a client may not name a file. Without that PDF
+  there is no update, since the app has no undo. The form is in both views, like the import
+  it belongs to. -- Accepted (2026-12-28).
 - **ARCH-51: the character builder is one HTML file.** -- A browser opens a folder from disk
   as an empty page, because it refuses to load a program from there. `web/examples/single_file.rs`
   therefore puts styles, fonts and the compressed program into one page of 6 MB, the same for
@@ -1179,6 +1196,14 @@ model is in [`docs/architecture.md`](architecture.md) section 7.
   last used them, so an older backup still opens with its files. The price: the
   directory has to be copied along with the campaign, and the JSON export leaves the
   bytes out. -- Accepted (2026-12-27).
+- **STORE-20: a campaign stays in SQLite, not in a git repository.** -- Measured with `gix`
+  0.90. Git would keep the history and say which version two sides share, but not merge a
+  sheet: its line merge turned "Rogue 1 here, Wizard 6 there" into a level 7 character
+  without a conflict, and left links to removed items. The rules of `ENG-89` stay necessary.
+  It costs 71 more crates, does not build for the browser as it is, and has neither push nor
+  delta compression yet. One table of old versions gives the same history (`TODO.md`). Worth
+  another look when several people edit copies of a whole campaign apart from each other.
+  -- Accepted (2026-12-28).
 - **STORE-19: a character file is JSON attached to a PDF, with the version a campaign
   knows.** -- One file serves for reading, printing and saving. The attachment is found by
   its name anywhere in the PDF, because merging programs lose the list of attachments. The
@@ -1504,8 +1529,8 @@ Design and rationale: the approved content design; the as-built pipeline is in
   campaign's side.** -- With the last shared version most differences have one obvious
   answer, and only a real contradiction reaches the player. The preview and the command
   share one function and the same choices, as for a level-up (ENG-83), so the screen cannot
-  promise something else. The plan names parts and holds the file's side only: the viewer
-  has the campaign's side already, and a merged sheet would give away an unidentified item.
+  promise something else. The plan names parts and holds both sides as an export shows them,
+  because a merged sheet would give away an unidentified item.
   Two different levels are one question, because hit points of one and spells of the other
   make no character. Both sides may add the same spell under different ids, so entries are
   also recognized by reference or name. Implements RFC-0006 section 4. -- Accepted

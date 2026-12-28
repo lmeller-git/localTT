@@ -295,7 +295,7 @@ pub fn level_up_plan(
 /// The character in the campaign that a character from a file can update: the same
 /// one, or else the one it was copied from.
 ///
-/// `None` when there is none that `actor` may change.
+/// `None` when there is none of the same ruleset that `actor` may change.
 #[must_use]
 #[inline]
 pub fn update_target(
@@ -306,7 +306,10 @@ pub fn update_target(
     [Some(character.id), character.origin]
         .into_iter()
         .flatten()
-        .find(|id| writable_character(state, *id, actor).is_ok())
+        .find(|id| {
+            writable_character(state, *id, actor)
+                .is_ok_and(|known| known.ruleset == character.ruleset)
+        })
 }
 
 /// Says what an update from a file would change and what is to decide, without

@@ -4,7 +4,14 @@
 //! data, never the pages. A file comes from a player, so its size is limited and
 //! every document in it runs through the schema gate.
 
-use localtt_core::types::{CampaignId, CampaignTime, SchemaVersion, StatblockEntity, UnixTime};
+use localtt_core::types::{
+    CampaignId,
+    CampaignTime,
+    FileId,
+    SchemaVersion,
+    StatblockEntity,
+    UnixTime,
+};
 use localtt_engine::{content::ReferenceSource, error::EngineError, services::detached_sheet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -33,8 +40,13 @@ pub struct CharacterFile {
     format_version: u32,
     exported_at: UnixTime,
     character: StatblockEntity,
+    /// When the files were written that this one was made from, oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    earlier: Vec<UnixTime>,
     #[serde(skip_serializing_if = "Option::is_none")]
     shared: Option<Shared>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    merged: Option<Merged>,
 }
 
 /// The last version that a campaign and the holder of the file both had.
@@ -44,6 +56,18 @@ struct Shared {
     /// Absent when it is the character of the file itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     character: Option<StatblockEntity>,
+}
+
+/// What an update brought into the campaign, noted in the file that keeps the
+/// version before it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+struct Merged {
+    /// The attached file with this note. A copy of it that somebody uploads has
+    /// another id, and says nothing about the character it is attached to.
+    kept_as: FileId,
+    /// When the file that brought the character was written.
+    exported_at: UnixTime,
+    character: StatblockEntity,
 }
 
 /// A character file as it was read.
@@ -100,7 +124,11 @@ struct FileWire {
     exported_at: UnixTime,
     character: Value,
     #[serde(default)]
+    earlier: Vec<UnixTime>,
+    #[serde(default)]
     shared: Option<SharedWire>,
+    #[serde(default)]
+    merged: Option<MergedWire>,
 }
 
 #[derive(Deserialize)]
@@ -108,6 +136,13 @@ struct SharedWire {
     campaign: CampaignId,
     #[serde(default)]
     character: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct MergedWire {
+    kept_as: FileId,
+    exported_at: UnixTime,
+    character: Value,
 }
 
 impl CharacterFile {
@@ -126,7 +161,9 @@ impl CharacterFile {
             format_version: Self::CURRENT_FORMAT_VERSION,
             exported_at,
             character,
+            earlier: Vec::new(),
             shared: None,
+            merged: None,
         }
     }
 
@@ -152,14 +189,53 @@ impl CharacterFile {
     #[inline]
     pub fn changed(self, character: StatblockEntity, exported_at: UnixTime) -> Self {
         let before = self.character;
+        let mut earlier = self.earlier;
+        earlier.push(self.exported_at);
         let shared = self.shared.map(|shared| Shared {
             campaign: shared.campaign,
             character: Some(shared.character.unwrap_or(before)),
         });
         Self {
+            earlier,
             shared,
             ..Self::new(character, exported_at)
         }
+    }
+
+    /// Notes that `character`, from a file written at `exported_at`, was merged
+    /// into the version in this file. The note counts only in the attached file
+    /// `kept_as`.
+    #[must_use]
+    #[inline]
+    pub fn before_merging(
+        self,
+        character: StatblockEntity,
+        exported_at: UnixTime,
+        kept_as: FileId,
+    ) -> Self {
+        Self {
+            merged: Some(Merged {
+                kept_as,
+                exported_at,
+                character,
+            }),
+            ..self
+        }
+    }
+
+    /// What [`Self::before_merging`] noted in the attached file `kept_as`, and
+    /// when it was written, if `later` is that version or was made from it.
+    #[must_use]
+    #[inline]
+    pub fn merged_before(
+        &self,
+        later: &Self,
+        kept_as: FileId,
+    ) -> Option<(UnixTime, &StatblockEntity)> {
+        let merged = self.merged.as_ref()?;
+        let at = merged.exported_at;
+        let is_ancestor = later.exported_at == at || later.earlier.contains(&at);
+        (merged.kept_as == kept_as && is_ancestor).then_some((at, &merged.character))
     }
 
     /// The character.
@@ -191,6 +267,20 @@ impl CharacterFile {
     pub fn shared_with(&self, campaign: CampaignId) -> Option<&StatblockEntity> {
         let shared = self.shared.as_ref()?;
         (shared.campaign == campaign).then(|| shared.character.as_ref().unwrap_or(&self.character))
+    }
+
+    /// Whether `campaign` got the character with this file, and `later` was made
+    /// from it.
+    ///
+    /// For a file attached to a character: it can stand in for the shared version
+    /// that `later` does not hold. A file that `campaign` itself wrote shows what
+    /// happened there, which the holder of `later` never saw.
+    #[must_use]
+    #[inline]
+    pub fn came_before(&self, later: &Self, campaign: CampaignId) -> bool {
+        self.character.id == later.character.id
+            && self.exported_at <= later.exported_at
+            && self.shared_with(campaign).is_none()
     }
 
     /// The character as a PDF that carries this file. Its pages show the values
@@ -280,9 +370,21 @@ fn read(data: &[u8]) -> Result<ReadCharacter, CharacterFault> {
             })
         })
         .transpose()?;
+    let merged = wire
+        .merged
+        .map(|merged| {
+            Ok::<_, LoadError>(Merged {
+                kept_as: merged.kept_as,
+                exported_at: merged.exported_at,
+                character: load_value(&merged.character)?,
+            })
+        })
+        .transpose()?;
     Ok(ReadCharacter {
         file: CharacterFile {
+            earlier: wire.earlier,
             shared,
+            merged,
             ..CharacterFile::new(character, wire.exported_at)
         },
         newer: version.is_some_and(|version| version > SchemaVersion::CURRENT),
@@ -337,6 +439,11 @@ mod tests {
         for file in [
             CharacterFile::new(aria(), now()),
             CharacterFile::from_campaign(aria(), campaign, now()),
+            CharacterFile::from_campaign(aria(), campaign, now()).before_merging(
+                aria(),
+                now(),
+                FileId::new(),
+            ),
             changed,
         ] {
             let read = from_pdf(&to_pdf(&file));
@@ -414,6 +521,16 @@ mod tests {
             ),
             ("no sheet", tampered(|wire| wire["character"] = json!({}))),
             (
+                "a broken merged version",
+                tampered(|wire| {
+                    wire["merged"] = json!({
+                        "kept_as": FileId::new(),
+                        "exported_at": 1,
+                        "character": 1,
+                    });
+                }),
+            ),
+            (
                 "a broken shared version",
                 tampered(|wire| wire["shared"]["character"] = json!(1)),
             ),
@@ -424,5 +541,51 @@ mod tests {
                 "{what}: {read:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_merged_version_counts_for_files_made_from_it() {
+        let at = UnixTime::from_seconds;
+        let [first, laptop, phone] = [aria(), aria(), aria()];
+        let start = CharacterFile::new(first, at(10));
+        let merged = start.clone().changed(laptop.clone(), at(20));
+        let kept_as = FileId::new();
+        let backup = CharacterFile::from_campaign(aria(), CampaignId::new(), at(30))
+            .before_merging(laptop.clone(), at(20), kept_as);
+        let before = |later: &CharacterFile| {
+            let found = backup.merged_before(later, kept_as);
+            found.map(|(at, character)| (at, character.clone()))
+        };
+        let known = Some((at(20), laptop));
+
+        assert_eq!(before(&merged), known, "the same file again");
+        let next = merged.changed(aria(), at(40)).changed(aria(), at(50));
+        assert_eq!(before(&next), known);
+        assert_eq!(backup.merged_before(&next, FileId::new()), None);
+        assert_eq!(before(&start), None);
+        let other_line = start.changed(phone, at(40));
+        assert_eq!(before(&other_line), None, "it never saw the merged version");
+        assert_eq!(next.merged_before(&next, kept_as), None);
+    }
+
+    #[test]
+    fn only_an_older_file_from_elsewhere_came_before() {
+        let campaign = CampaignId::new();
+        let at = UnixTime::from_seconds;
+        let known = aria();
+        let later = CharacterFile::new(known.clone(), at(20));
+        let came_before = |file: &CharacterFile| file.came_before(&later, campaign);
+
+        assert!(came_before(&CharacterFile::new(known.clone(), at(10))));
+        assert!(came_before(&CharacterFile::new(known.clone(), at(20))));
+        assert!(!came_before(&CharacterFile::new(known.clone(), at(21))));
+        assert!(!came_before(&CharacterFile::new(aria(), at(10))));
+        let elsewhere = CampaignId::new();
+        let from = |campaign| CharacterFile::from_campaign(known.clone(), campaign, at(10));
+        assert!(came_before(&from(elsewhere)));
+        assert!(
+            !came_before(&from(campaign)),
+            "it shows what happened in the campaign"
+        );
     }
 }

@@ -1,12 +1,19 @@
 //! Filling a new character from a PDF.
 
+use std::sync::Arc;
+
 use leptos::prelude::*;
 use localtt_core::types::EntityId;
-use localtt_protocol::{EntityViewBodyDto, FindingDto, endpoint::entity_file_path};
+use localtt_protocol::{
+    EntityViewBodyDto,
+    FindingDto,
+    ImportedSheetDto,
+    endpoint::entity_file_path,
+};
 use web_sys::File;
 
 use super::{
-    api::{run_task, session_context},
+    api::{Sender, Stop, run_task, session_context},
     files::FilePicker,
     state::AppState,
     text::open_file,
@@ -15,16 +22,21 @@ use crate::{
     BUILDER,
     check::{finding_text, unchecked_text},
     files::{self, FileKind},
+    format,
     import::{ImportNotes, add_command, keep_command, keepable, unread_text},
     markup::FileRef,
+    merge::PendingUpdate,
 };
 
 /// Picks a filled-in sheet and makes a character of it.
 #[component]
 pub(super) fn FillFromPdf(state: RwSignal<AppState>) -> impl IntoView {
+    // A file belongs to this page alone, so it cannot go into the shared state.
+    let known = RwSignal::new_local(None::<Known>);
     let fill = move |picked: Vec<File>| {
         if let Some(file) = picked.into_iter().next() {
-            import(state, file);
+            known.set(None);
+            read(state, file, known);
         }
     };
     view! {
@@ -40,19 +52,74 @@ pub(super) fn FillFromPdf(state: RwSignal<AppState>) -> impl IntoView {
                 "Reads a character that was saved here as a PDF, or the official 2014 character \
                  sheet with the boxes typed in. Or make it here:"
             </p>
+            {move || known.get().map(|found| view! { <AlreadyHere state found known /> })}
         </div>
     }
 }
 
-/// Reads the file, creates the character and attaches the file to it.
-///
-/// The character is open with its notes before the file is attached, so a
-/// failed upload costs neither.
-fn import(state: RwSignal<AppState>, file: File) {
-    let Some((_, ruleset)) = session_context(state) else {
-        state.update(|state| state.fail("the campaign is not loaded"));
-        return;
+/// A character from a PDF that the campaign has already.
+#[derive(Clone)]
+struct Known {
+    file: File,
+    imported: ImportedSheetDto,
+    entity: EntityId,
+    update: PendingUpdate,
+}
+
+/// Asks what to do with a character that is there already.
+#[component]
+fn AlreadyHere(
+    state: RwSignal<AppState>,
+    found: Known,
+    known: RwSignal<Option<Known>, LocalStorage>,
+) -> impl IntoView {
+    let Known {
+        file,
+        imported,
+        entity,
+        update,
+    } = found;
+    let name = state.with_untracked(|state| {
+        let view = state.entity(entity);
+        view.map_or_else(|| imported.sheet.name.clone(), format::entity_name)
+    });
+    let update = move |_| {
+        state.update(|state| {
+            state.updates.insert(entity, Arc::new(update.clone()));
+            state.popover = None;
+            state.open(entity);
+        });
     };
+    let second = move |_| {
+        let (file, imported) = (file.clone(), imported.clone());
+        run_task(state, move |sender| add(state, sender, file, imported));
+    };
+    view! {
+        <div class="note-box" role="status" data-testid="already-here">
+            <p>{format!("{name} is already in the campaign.")}</p>
+            <div class="actions">
+                <button type="button" class="primary" data-testid="import-update" on:click=update>
+                    {format!("Update {name}")}
+                </button>
+                <button
+                    type="button"
+                    data-testid="import-second"
+                    disabled=move || state.with(|state| state.busy)
+                    on:click=second
+                >
+                    "Add as a second character"
+                </button>
+                <button type="button" on:click=move |_| known.set(None)>
+                    "Cancel"
+                </button>
+            </div>
+        </div>
+    }
+}
+
+/// Reads the file. A character that the campaign has already goes into `known`,
+/// any other one is added.
+fn read(state: RwSignal<AppState>, file: File, known: RwSignal<Option<Known>, LocalStorage>) {
     run_task(state, move |sender| async move {
         let Some(imported) = sender.read_sheet(&file).await? else {
             state.update(|state| {
@@ -70,20 +137,49 @@ fn import(state: RwSignal<AppState>, file: File) {
             });
             return Ok(());
         };
-        let notes = ImportNotes::of(&imported);
-        let id = imported.sheet.id;
-        sender.send(&add_command(imported, ruleset)).await?;
-        state.update(|state| {
-            state.imports.extend(notes.map(|notes| (id, notes)));
-            state.popover = None;
-            state.open(id);
-        });
-        if BUILDER {
-            // Nothing here keeps files.
+        let update = PendingUpdate::of(&imported);
+        let entity = imported.update.as_ref().map(|offer| offer.entity);
+        if let (Some(update), Some(entity)) = (update, entity) {
+            // The form can be closed by now, and then nobody is asking.
+            let _ = known.try_set(Some(Known {
+                file,
+                imported,
+                entity,
+                update,
+            }));
             return Ok(());
         }
-        sender.upload(id, &file).await
+        add(state, sender, file, imported).await
     });
+}
+
+/// Creates the character and attaches the file to it.
+///
+/// The character is open with its notes before the file is attached, so a
+/// failed upload costs neither.
+async fn add(
+    state: RwSignal<AppState>,
+    sender: Sender,
+    file: File,
+    imported: ImportedSheetDto,
+) -> Result<(), Stop> {
+    let Some((_, ruleset)) = session_context(state) else {
+        state.update(|state| state.fail("the campaign is not loaded"));
+        return Ok(());
+    };
+    let notes = ImportNotes::of(&imported);
+    let id = imported.sheet.id;
+    sender.send(&add_command(imported, ruleset)).await?;
+    state.update(|state| {
+        state.imports.extend(notes.map(|notes| (id, notes)));
+        state.popover = None;
+        state.open(id);
+    });
+    if BUILDER {
+        // Nothing here keeps files.
+        return Ok(());
+    }
+    sender.upload(id, &file).await
 }
 
 /// The one list above a sheet that was read from a PDF.

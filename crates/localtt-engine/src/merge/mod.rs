@@ -124,10 +124,14 @@ pub enum Part {
 
 /// What an update changes, and what is to decide.
 ///
-/// It names parts only. Their values are on the sheet as the viewer sees it, and
-/// in `file`.
+/// It names parts only. Their values are in `ours` and `file`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MergePlan {
+    /// The revision of the campaign's character that this is about.
+    pub rev: u64,
+    /// The campaign's character as an export shows it, so an unidentified item
+    /// is the item it looks like.
+    pub ours: StatblockEntity,
     /// The character of the file, where every entry the campaign knows has the
     /// id it has there.
     pub file: StatblockEntity,
@@ -209,6 +213,8 @@ fn merge(
             None => merged.body.levels != file.body.levels,
         },
         plan: MergePlan {
+            rev: ours.rev,
+            ours: portable(ours.clone(), now),
             file: file.clone(),
             taken: BTreeSet::new(),
             questions: BTreeSet::new(),

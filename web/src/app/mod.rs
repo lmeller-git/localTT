@@ -24,6 +24,7 @@ mod level_choices;
 mod level_up;
 mod links;
 mod login;
+mod merge;
 mod paper;
 mod papers;
 mod popover;

@@ -25,7 +25,7 @@ use localtt_core::types::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::event::WarningDto;
+use super::{event::WarningDto, merge::UpdateOfferDto};
 
 /// One statblock's derived sheet at the campaign instant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -375,6 +375,9 @@ pub struct ImportedSheetDto {
     /// Set when the file carried the character as data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub carried: Option<CarriedDto>,
+    /// Set when the character can update one in the campaign instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<UpdateOfferDto>,
 }
 
 /// About a character that a file carried as data.

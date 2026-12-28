@@ -63,6 +63,7 @@ use crate::{
     protocol::{
         CampaignViewDto,
         CharacterDraftDto,
+        CharacterUpdateDto,
         CommandDto,
         CommandOutcomeDto,
         ContentEntryDto,
@@ -78,12 +79,15 @@ use crate::{
         LeftOutDto,
         LevelUpDto,
         LevelUpPlanDto,
+        MergePlanDto,
         NewCharacterDto,
         RosterAdminEntryDto,
         SheetCheckDto,
         SheetViewDto,
         SourceInfoDto,
         SpellSummaryDto,
+        UpdateCharacterRequest,
+        UpdateOfferDto,
         endpoint::{
             Campaign,
             CharacterDraft,
@@ -99,6 +103,8 @@ use crate::{
             EntityExport,
             EntityLevelUp,
             EntitySheet,
+            EntityUpdate,
+            EntityUpdatePlan,
             Feed,
             Health,
             IMPORT_SHEET_ROUTE,
@@ -116,6 +122,10 @@ use crate::{
         },
     },
 };
+
+/// The largest update from a file, in bytes. It holds two versions of a
+/// character, which a character file limits to a little less.
+const MAX_UPDATE_BYTES: usize = 5 * 1024 * 1024;
 
 /// Builds the authenticated API router; the listener and tests share this shape.
 pub(crate) fn router(state: ApiState) -> Router {
@@ -186,6 +196,18 @@ fn api_router(state: ApiState) -> Router {
         .route(EntityExport::ROUTE, get(entity_export).options(preflight))
         .route(ENTITY_PDF_ROUTE, get(entity_pdf).options(preflight))
         .route(EntityLevelUp::ROUTE, post(level_up_plan).options(preflight))
+        .route(
+            EntityUpdatePlan::ROUTE,
+            post(update_plan)
+                .options(preflight)
+                .layer(DefaultBodyLimit::max(MAX_UPDATE_BYTES)),
+        )
+        .route(
+            EntityUpdate::ROUTE,
+            post(update_character)
+                .options(preflight)
+                .layer(DefaultBodyLimit::max(MAX_UPDATE_BYTES)),
+        )
         .route(
             CharacterDraft::ROUTE,
             post(draft_character).options(preflight),
@@ -506,6 +528,46 @@ async fn level_up_plan(
     Ok(Json(LevelUpPlanDto::from(plan)))
 }
 
+async fn update_plan(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<String>, PathRejection>,
+    payload: Result<Json<CharacterUpdateDto>, JsonRejection>,
+) -> Result<Json<MergePlanDto>, ErrorResponse> {
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let id = parse_entity_id(&raw)?;
+    let Json(update) = payload.map_err(json_rejection)?;
+    let plan = state
+        .app
+        .update_plan(viewer.id, id, update.into())
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(plan.into()))
+}
+
+async fn update_character(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<String>, PathRejection>,
+    payload: Result<Json<UpdateCharacterRequest>, JsonRejection>,
+) -> Result<Json<CommandOutcomeDto>, ErrorResponse> {
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let id = parse_entity_id(&raw)?;
+    let Json(request) = payload.map_err(json_rejection)?;
+    let outcome = state
+        .app
+        .update_character(
+            viewer.id,
+            id,
+            request.update.into(),
+            request.exported_at,
+            request.expected_rev,
+        )
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(outcome.into()))
+}
+
 async fn draft_character(
     State(state): State<ApiState>,
     Extension(viewer): Extension<Viewer>,
@@ -738,7 +800,14 @@ async fn import_sheet(
         .read_sheet(viewer.id, bytes.into())
         .await
         .map_err(ErrorResponse::from)?;
-    Ok(Json(imported.map(Into::into)))
+    Ok(Json(imported.map(|read| ImportedSheetDto {
+        update: read.update.map(|offer| UpdateOfferDto {
+            entity: offer.entity,
+            exported_at: offer.exported_at,
+            shared: offer.shared.map(Box::new),
+        }),
+        ..read.imported.into()
+    })))
 }
 
 async fn attached_file(

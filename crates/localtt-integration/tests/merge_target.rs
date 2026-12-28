@@ -154,6 +154,7 @@ fn update(sheet: &StatblockEntity, update: &CharacterUpdate) -> Command {
     Command::UpdateCharacter {
         entity: sheet.id,
         update: Box::new(update.clone()),
+        backup: None,
         expected_rev: sheet.rev,
     }
 }

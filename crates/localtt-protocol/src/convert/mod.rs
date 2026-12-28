@@ -9,6 +9,7 @@ mod creation;
 mod error;
 mod event;
 mod level_up;
+mod merge;
 mod outcome;
 mod sheet;
 mod view;

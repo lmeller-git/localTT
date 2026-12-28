@@ -128,7 +128,7 @@ impl Kept {
         (characters, unreadable)
     }
 
-    /// The file a character came from.
+    /// The file a character came from or was last saved as.
     pub(super) fn file(&self, id: EntityId) -> Option<CharacterFile> {
         let text = self.shelf.read(&format!("{FILE}{id}"))?;
         CharacterFile::from_json(text.as_bytes())
@@ -136,7 +136,7 @@ impl Kept {
             .map(|read| read.file)
     }
 
-    /// Remembers the file a character came from.
+    /// Remembers the file a character came from or was last saved as.
     pub(super) fn keep_file(&mut self, id: EntityId, file: &CharacterFile) -> Result<(), NoRoom> {
         self.shelf.write(&format!("{FILE}{id}"), &text_of(file))
     }

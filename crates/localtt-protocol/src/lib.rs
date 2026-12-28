@@ -26,6 +26,7 @@ mod error;
 mod event;
 mod health;
 mod level_up;
+mod merge;
 mod outcome;
 mod roster;
 mod sheet;
@@ -108,6 +109,14 @@ pub use self::{
         SpellPoolDto,
         SubclassOfferDto,
         TrackerChangeDto,
+    },
+    merge::{
+        CharacterUpdateDto,
+        MergeChoicesDto,
+        MergePlanDto,
+        PartDto,
+        UpdateCharacterRequest,
+        UpdateOfferDto,
     },
     outcome::{CommandOutcomeDto, ExecutedDto, FeedPageDto, StreamEventDto},
     roster::{CreateRosterEntryRequest, InviteDto},

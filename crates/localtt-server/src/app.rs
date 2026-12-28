@@ -22,6 +22,7 @@ use localtt_adapter::{
 };
 use localtt_core::types::{
     AttachedFile,
+    CampaignId,
     EntityId,
     FeedEntryId,
     FileId,
@@ -30,7 +31,9 @@ use localtt_core::types::{
     PlayerId,
     RefId,
     RefOrText,
+    StatblockEntity,
     TokenHash,
+    UnixTime,
 };
 use localtt_engine::{
     authz::{CampaignView, EntityView, EntityViewBody, HandoutView, RosterAdminEntry},
@@ -49,6 +52,7 @@ use localtt_engine::{
     executor::{Executed, Executor},
     import::{Carried, ImportedSheet, read_sheet, take_character},
     level_up::{LevelUp, LevelUpPlan},
+    merge::{CharacterUpdate, MergePlan},
     ports::store::{CampaignSnapshot, CampaignStore},
     rules::SheetCheck,
     services::{self, SheetView},
@@ -73,6 +77,29 @@ const EVENT_BUFFER: usize = 64;
 
 /// The most content hits one search may return, regardless of the request.
 const CONTENT_LIMIT: usize = 100;
+
+/// The name of the PDF that keeps a character as it was before an update.
+const BACKUP_NAME: &str = "Before the update.pdf";
+
+/// A character read from a PDF.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReadSheet {
+    /// The character.
+    pub imported: ImportedSheet,
+    /// Set when it can update one in the campaign instead of being added.
+    pub update: Option<UpdateOffer>,
+}
+
+/// The character in the campaign that an imported one can update.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdateOffer {
+    /// The character in the campaign.
+    pub entity: EntityId,
+    /// When the file was written.
+    pub exported_at: UnixTime,
+    /// The last version that the campaign and the file both had, if it is known.
+    pub shared: Option<StatblockEntity>,
+}
 
 /// A subscriber's projected event stream.
 ///
@@ -435,6 +462,74 @@ impl AppHandle {
         .await
     }
 
+    /// What an update from a file would change, and what is to decide.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::sheet`], and for a viewer who may not write the character or a
+    /// file that does not fit it.
+    #[inline]
+    pub async fn update_plan(
+        &self,
+        viewer: PlayerId,
+        id: EntityId,
+        update: CharacterUpdate,
+    ) -> Result<MergePlan, AppError> {
+        self.request(|reply| Request::UpdatePlan {
+            viewer,
+            id,
+            update: Box::new(update),
+            reply,
+        })
+        .await
+    }
+
+    /// Updates a character from a file, and attaches the version before to it as
+    /// a PDF.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::update_plan`] and [`Self::attach_file`]; a conflict when the
+    /// character is not at `expected_rev` anymore.
+    #[inline]
+    pub async fn update_character(
+        &self,
+        actor: PlayerId,
+        id: EntityId,
+        update: CharacterUpdate,
+        exported_at: UnixTime,
+        expected_rev: u64,
+    ) -> Result<CommandOutcome, AppError> {
+        let file = FileId::new();
+        let before = self.character_file(actor, id).await?;
+        let noted = before.before_merging(update.character.clone(), exported_at, file);
+        let pdf = self.print(noted).await?;
+        let backup = AttachedFile {
+            id: file,
+            name: BACKUP_NAME.to_owned(),
+            size: pdf.len() as u64,
+        };
+        self.with_file_store(move |files| files.save(file, &pdf))
+            .await?;
+        let command = Command::UpdateCharacter {
+            entity: id,
+            update: Box::new(update),
+            backup: Some(backup),
+            expected_rev,
+        };
+        let outcome = self.execute(actor, command).await;
+        let unused = match &outcome {
+            Ok(outcome) => outcome.executed.events.is_empty(),
+            // As in `attach_file`.
+            Err(error) => matches!(error, AppError::Engine(_)),
+        };
+        if unused {
+            self.with_file_store(move |files| files.remove(file))
+                .await?;
+        }
+        outcome
+    }
+
     /// The sheet of a new character for `owner`, and what is still to choose.
     /// Nothing is stored, and the actor queue is not entered.
     ///
@@ -533,12 +628,28 @@ impl AppHandle {
     /// cannot join.
     #[inline]
     pub async fn character_pdf(&self, viewer: PlayerId, id: EntityId) -> Result<Vec<u8>, AppError> {
+        let file = self.character_file(viewer, id).await?;
+        self.print(file).await
+    }
+
+    async fn character_file(
+        &self,
+        viewer: PlayerId,
+        id: EntityId,
+    ) -> Result<CharacterFile, AppError> {
         let CharacterExport {
             campaign,
             character,
             left_out: _,
         } = self.export(viewer, id).await?;
-        let file = CharacterFile::from_campaign(character, campaign, wall_clock());
+        Ok(CharacterFile::from_campaign(
+            character,
+            campaign,
+            wall_clock(),
+        ))
+    }
+
+    async fn print(&self, file: CharacterFile) -> Result<Vec<u8>, AppError> {
         let content = Arc::clone(&self.inner.content);
         tokio::task::spawn_blocking(move || file.to_pdf(content.as_ref()))
             .await
@@ -568,15 +679,21 @@ impl AppHandle {
         &self,
         owner: PlayerId,
         pdf: Vec<u8>,
-    ) -> Result<Option<ImportedSheet>, AppError> {
+    ) -> Result<Option<ReadSheet>, AppError> {
         let content = Arc::clone(&self.inner.content);
         let read = tokio::task::spawn_blocking(move || read_pdf(&pdf, owner, content.as_ref()))
             .await
             .map_err(|_| AppError::ContentTask)??;
         let ReadCharacter { file, newer } = match read {
-            PdfContent::Sheet(sheet) => return Ok(sheet.map(|sheet| *sheet)),
+            PdfContent::Sheet(sheet) => {
+                return Ok(sheet.map(|sheet| ReadSheet {
+                    imported: *sheet,
+                    update: None,
+                }));
+            }
             PdfContent::Character(read) => *read,
         };
+        let update = self.update_offer(owner, &file).await?;
         let character = file.into_character();
         let copy = match self.get_entity(owner, character.id).await {
             Err(AppError::Engine(EngineError::NotFound { .. })) => None,
@@ -592,8 +709,44 @@ impl AppHandle {
         })
         .await
         .map_err(|_| AppError::ContentTask)?
-        .map(Some)
+        .map(|imported| Some(ReadSheet { imported, update }))
         .map_err(AppError::Engine)
+    }
+
+    /// The character that `file` can update, with the last version both had.
+    async fn update_offer(
+        &self,
+        actor: PlayerId,
+        file: &CharacterFile,
+    ) -> Result<Option<UpdateOffer>, AppError> {
+        let character = Box::new(file.character().clone());
+        let target = self
+            .request(|reply| Request::UpdateTarget {
+                actor,
+                character,
+                reply,
+            })
+            .await?;
+        let Some(UpdateTarget {
+            campaign,
+            entity,
+            files: attached,
+        }) = target
+        else {
+            return Ok(None);
+        };
+        let shared = if self.files.is_none() {
+            file.shared_with(campaign).cloned()
+        } else {
+            let file = file.clone();
+            self.with_file_store(move |files| Ok(last_shared(files, &attached, &file, campaign)))
+                .await?
+        };
+        Ok(Some(UpdateOffer {
+            entity,
+            exported_at: file.exported_at(),
+            shared,
+        }))
     }
 
     /// Resolves one reference entry by id without entering the actor queue.
@@ -833,6 +986,43 @@ impl AppHandle {
     }
 }
 
+/// The last version that `campaign` and the holder of `file` both had: the last
+/// one merged that `file` was made from, or else the one in the file, or else the
+/// one the character once came with. A PDF that cannot be read says nothing.
+fn last_shared(
+    files: &FileStore,
+    attached: &[AttachedFile],
+    file: &CharacterFile,
+    campaign: CampaignId,
+) -> Option<StatblockEntity> {
+    let known: Vec<(FileId, CharacterFile)> = attached
+        .iter()
+        .filter(|attached| attached.name.to_lowercase().ends_with(".pdf"))
+        .filter_map(|attached| {
+            let bytes = files.read(attached.id).ok().flatten()?;
+            let pdf = PdfFile::read(&bytes).ok()?;
+            let read = CharacterFile::from_pdf(&pdf).ok().flatten()?;
+            Some((attached.id, read.file))
+        })
+        .collect();
+    let merged = known
+        .iter()
+        .filter_map(|(id, known)| known.merged_before(file, *id))
+        .max_by_key(|(at, _)| *at);
+    let first = || {
+        known
+            .iter()
+            .map(|(_, known)| known)
+            .find(|known| known.came_before(file, campaign))
+            .map(CharacterFile::character)
+    };
+    merged
+        .map(|(_, character)| character)
+        .or_else(|| file.shared_with(campaign))
+        .or_else(first)
+        .cloned()
+}
+
 /// What was found in an uploaded PDF.
 enum PdfContent {
     /// The character it carries as data.
@@ -859,6 +1049,13 @@ fn read_pdf(
     }
     let sheet = read_sheet(pdf.form_fields(), owner, content)?;
     Ok(PdfContent::Sheet(sheet.map(Box::new)))
+}
+
+/// The character that a file can update.
+struct UpdateTarget {
+    campaign: CampaignId,
+    entity: EntityId,
+    files: Vec<AttachedFile>,
 }
 
 enum Request {
@@ -904,6 +1101,17 @@ enum Request {
         viewer: PlayerId,
         id: EntityId,
         reply: oneshot::Sender<Result<CharacterExport, AppError>>,
+    },
+    UpdateTarget {
+        actor: PlayerId,
+        character: Box<StatblockEntity>,
+        reply: oneshot::Sender<Result<Option<UpdateTarget>, AppError>>,
+    },
+    UpdatePlan {
+        viewer: PlayerId,
+        id: EntityId,
+        update: Box<CharacterUpdate>,
+        reply: oneshot::Sender<Result<MergePlan, AppError>>,
     },
     LevelUpPlan {
         viewer: PlayerId,
@@ -963,6 +1171,8 @@ impl Request {
             | Self::Sheet { .. }
             | Self::Check { .. }
             | Self::Export { .. }
+            | Self::UpdateTarget { .. }
+            | Self::UpdatePlan { .. }
             | Self::LevelUpPlan { .. } => RequestKind::Read,
             Self::Subscribe { .. } => RequestKind::Subscribe,
             Self::Save { .. } => RequestKind::Save,
@@ -1115,6 +1325,34 @@ where
                 let _ = reply.send(result);
                 (false, failed)
             }
+            Request::UpdateTarget {
+                actor,
+                character,
+                reply,
+            } => {
+                let result = self.update_target(actor, &character);
+                let failed = result.is_err();
+                let _ = reply.send(result);
+                (false, failed)
+            }
+            Request::UpdatePlan {
+                viewer,
+                id,
+                update,
+                reply,
+            } => {
+                let result = services::update_plan(
+                    self.working_set(),
+                    self.executor.reference(),
+                    id,
+                    &update,
+                    viewer,
+                )
+                .map_err(AppError::Engine);
+                let failed = result.is_err();
+                let _ = reply.send(result);
+                (false, failed)
+            }
             Request::LevelUpPlan {
                 viewer,
                 id,
@@ -1161,6 +1399,23 @@ where
                 (true, false)
             }
         }
+    }
+
+    fn update_target(
+        &self,
+        actor: PlayerId,
+        character: &StatblockEntity,
+    ) -> Result<Option<UpdateTarget>, AppError> {
+        let state = self.working_set();
+        let Some(entity) = services::update_target(state, character, actor) else {
+            return Ok(None);
+        };
+        let view = services::get_entity(state, entity, actor).map_err(AppError::Engine)?;
+        Ok(Some(UpdateTarget {
+            campaign: state.campaign().id,
+            entity,
+            files: view.files.unwrap_or_default(),
+        }))
     }
 
     async fn execute(

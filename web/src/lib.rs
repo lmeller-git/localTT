@@ -19,6 +19,7 @@ pub mod giving;
 pub mod import;
 pub mod level_up;
 pub mod markup;
+pub mod merge;
 pub mod party;
 pub mod trackers;
 pub mod url;

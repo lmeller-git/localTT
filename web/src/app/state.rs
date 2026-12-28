@@ -1,6 +1,9 @@
 //! Client state shared by every panel.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use localtt_core::types::{
     CampaignTime,
@@ -34,6 +37,7 @@ use crate::{
     format,
     format::RollSlipText,
     import::ImportNotes,
+    merge::PendingUpdate,
     url::{Place, Screen},
 };
 
@@ -100,6 +104,8 @@ pub(super) struct AppState {
     pub(super) popover: Option<Popover>,
     /// What is left to do by hand on sheets read from a PDF.
     pub(super) imports: BTreeMap<EntityId, ImportNotes>,
+    /// Updates from a PDF that are not decided yet, by the sheet they change.
+    pub(super) updates: BTreeMap<EntityId, Arc<PendingUpdate>>,
     /// The papers this browser has opened.
     pub(super) seen: BTreeSet<EntityId>,
     /// Derived sheets by entity; a stale one stays until its reload lands.
@@ -161,6 +167,7 @@ impl AppState {
         self.reading = None;
         self.popover = None;
         self.imports.clear();
+        self.updates.clear();
         self.sheets.clear();
         self.stale_sheets.clear();
         self.sheets_loading = false;
@@ -412,6 +419,7 @@ impl AppState {
         self.entities.retain(|entity| entity.id != id);
         self.sheets.remove(&id);
         self.imports.remove(&id);
+        self.updates.remove(&id);
         self.stale_sheets.remove(&id);
         self.concentration.retain(|prompt| prompt.entity != id);
         for open in [&mut self.selected, &mut self.parked] {

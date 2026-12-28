@@ -142,6 +142,9 @@ pub enum Command {
         entity: EntityId,
         /// The file's versions, and what the player decided.
         update: Box<CharacterUpdate>,
+        /// The version before the update, attached to the character in the same
+        /// revision. Its bytes are stored already.
+        backup: Option<AttachedFile>,
         /// The revision the player saw. It is not optional, because the
         /// decisions are about that version.
         expected_rev: u64,

@@ -16,6 +16,7 @@ use localtt_protocol::{
     LeftOutDto,
     NewCharacterDto,
     SpellSummaryDto,
+    UpdateCharacterRequest,
     endpoint::{self, Endpoint as _, EntityExport, entity_pdf_path},
 };
 use wasm_bindgen_futures::spawn_local;
@@ -115,6 +116,18 @@ impl Sender {
             return Err(Stop::SessionEnded);
         }
         Ok(read?)
+    }
+
+    /// Updates a character from a PDF and folds the outcome into the state.
+    pub(super) async fn update_character(
+        &self,
+        entity: EntityId,
+        request: &UpdateCharacterRequest,
+    ) -> Result<(), Stop> {
+        let path = endpoint::EntityUpdate::path(entity);
+        let updated = http::post::<endpoint::EntityUpdate>(&path, &self.token, request).await;
+        self.take(updated)?;
+        Ok(())
     }
 
     /// Makes a character of the choices, without storing it.

@@ -334,6 +334,7 @@ impl From<ImportedSheet> for ImportedSheetDto {
             unread: imported.unread.into_iter().map(Into::into).collect(),
             check: imported.check.into(),
             carried: imported.carried.map(Into::into),
+            update: None,
         }
     }
 }

@@ -188,7 +188,8 @@ impl Builder {
         export_character(self.state(), id, self.player)
     }
 
-    /// The PDF of a character, with the version its campaign knows.
+    /// The PDF of a character, with the version its campaign knows and the times
+    /// of the PDFs before it.
     fn pdf(&mut self, id: EntityId) -> Result<Vec<u8>, EngineError> {
         let character = self.export(id)?.character;
         let now = (self.clock)();
@@ -197,6 +198,9 @@ impl Builder {
             None => CharacterFile::new(character, now),
         };
         let pdf = file.to_pdf(self.rules.as_ref())?;
+        // Without room the next PDF does not name this one, and a campaign that
+        // has this one asks more than it had to.
+        let _ = self.kept.keep_file(id, &file);
         if let Some(rev) = self.rev(id) {
             self.kept.mark_saved(id, rev);
         }

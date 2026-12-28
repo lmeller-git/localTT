@@ -200,6 +200,7 @@ mod tests {
                 unknown_classes: Vec::new(),
             },
             carried,
+            update: None,
         }
     }
 
