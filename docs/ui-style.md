@@ -36,7 +36,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 
 - A section heading has a gold rule under it. A page or stat block header ends in a tapered rule.
 - A stat block or note box sits on a page. Do not nest either in another one.
-- **Trackers** (slots, death saves, hit dice) are square boxes that fill with ink. A proficiency is a dot of ink, not a box, because play never changes it; expertise adds an outline. A filled box is available: clicking it spends one, clicking an empty one gives it back. Slots and hit dice come from the class, or from what the class line sets by hand, and are full until the first box is spent, so they need no setup.
+- **Trackers** (slots, death saves, hit dice) are square boxes that fill with ink. A proficiency is a dot of ink, not a box, because play never changes it; expertise adds an outline. A filled box is available, and clicking it spends one. A rest gives it back; by hand only the edit form does (`ENG-91`), so an empty box has no pale field. Slots and hit dice come from the class, or from what the class line sets by hand, and are full until the first box is spent, so they need no setup.
 - `web/art/` holds the grain and the torn edge, one file per theme. They were drawn for this project; never copy art from a published book. The torn edge cannot read CSS tokens, so update its fill when `--note` changes.
 
 ## The two views
@@ -49,7 +49,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Popovers** (`app/popover.rs`) hold what is needed rarely or from everywhere: "New...", dice and the clock. One at a time; Escape or a press outside closes it and keeps what was typed. A form closes itself when the server accepts it.
 - Making things starts at "New...". Do not put another create form on a screen.
 - A battle shows on every other screen as the turn line. A player opens it for the whole order.
-- **A pale box can be written in, and nothing else has one**, apart from the read-aloud text of a letter. `--field` with a border means "change it here": hit points, coins, slots, death saves. Scores, bonuses and proficiency are ink on the page; a number that rolls gets a dotted line instead.
+- **A pale box can be written in, and nothing else has one**, apart from the read-aloud text of a letter. `--field` with a border means "change it here": hit points, coins, slots that are left, death saves. Scores, bonuses and proficiency are ink on the page; a number that rolls gets a dotted line instead.
 - **What changes in play is written on the sheet itself** (`WriteBox`): `12` replaces the number, `-5` and `+5` change it. For hit points a sign is real damage or healing, a plain number is a correction.
 - **A level-up is prefilled and asks for the rest.** "Level up" opens above the sheet, in both views. The server plans it on every change, so nothing is calculated in the browser. Only what the level offers is shown, one step for each choice, and one list says what is still missing. It never blocks: unmet scores and open choices are named, and the level can be added.
 - **Casting opens under the spell** (`app/cast.rs`). The lowest slot that is left and the likely

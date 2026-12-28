@@ -662,7 +662,7 @@ async fn spend_slot(browser: &Browser) -> anyhow::Result<()> {
         .context("a slot box can be ticked")?;
     browser.wait_idle().await?;
     browser
-        .wait_count("[data-testid='spell-panel'] [data-testid='box-restore']", 1)
+        .wait_count("[data-testid='spell-panel'] [data-testid='box-spent']", 1)
         .await
         .context("the slot is spent")?;
     Ok(())

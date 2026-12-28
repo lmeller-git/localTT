@@ -8,16 +8,13 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-1. Casting a spell from the sheet: the server checks the slot and the components, spends
-   them and starts concentration. What the spell does stays manual. With it, trackers that
-   a rest refills are given back by hand on the edit page only.
-2. The private rulebook pack from the list below.
+1. The private rulebook pack from the list below.
 
 ## Later
 
 | Item | Pick it up when |
 |---|---|
-| Attack and spell effects on the turn card: pick targets, roll to hit or ask for saves, apply damage. One flow, not separate buttons; needs its own spec. | casting from the sheet has been used in play |
+| Attack and spell effects on the turn card: pick targets, roll to hit or ask for saves, apply damage. One flow, not separate buttons; needs its own spec. | casting from the sheet (`ENG-90`) has been used in play |
 | A private pack with the rest of the base rulebook: its subclasses, feats, backgrounds and subraces, written by hand or imported. That text is not under an open licence, so it lives in `<data>/reference` of whoever owns the book and never in this repository. Open5e has more subclasses, feats and backgrounds under open licences, which the converter could read as further namespaces. | the new-character and level-up forms have been used; packs can describe all of these (`CONTENT-25`) |
 | Unpacking an equipment pack that is on a sheet into its contents; the reference knows them (`CONTENT-24`) | somebody buys one during play |
 | Spell data beyond level, school, concentration and ritual (upcast text, damage) | that flow needs it |

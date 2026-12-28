@@ -791,17 +791,15 @@ pub fn edit_slot_command(
     entity: EntityId,
     resource: ResourceId,
     max: Option<&str>,
-    current: Option<&str>,
     recharge: Recharge,
 ) -> Result<CommandDto, String> {
     let max = max.map(parse_resource_max).transpose()?.map(Formula::Const);
-    let current = current.map(parse_resource_current).transpose()?;
     Ok(CommandDto::EditResource {
         entity,
         resource,
         name: None,
         max,
-        current,
+        current: None,
         recharge: Some(recharge),
         expected_rev: None,
     })
@@ -1766,19 +1764,19 @@ mod tests {
         );
         let resource = ResourceId::new();
         assert_eq!(
-            edit_slot_command(entity, resource, Some("3"), Some("2"), Recharge::Short),
+            edit_slot_command(entity, resource, Some("3"), Recharge::Short),
             Ok(CommandDto::EditResource {
                 entity,
                 resource,
                 name: None,
                 max: Some(Formula::Const(3)),
-                current: Some(2),
+                current: None,
                 recharge: Some(Recharge::Short),
                 expected_rev: None,
             })
         );
         assert_eq!(
-            edit_slot_command(entity, resource, None, None, Recharge::Short),
+            edit_slot_command(entity, resource, None, Recharge::Short),
             Ok(CommandDto::EditResource {
                 entity,
                 resource,
@@ -1790,12 +1788,8 @@ mod tests {
             })
         );
         assert_eq!(
-            edit_slot_command(entity, resource, Some("many"), Some("2"), Recharge::Short),
+            edit_slot_command(entity, resource, Some("many"), Recharge::Short),
             Err("maximum must be a whole number".to_owned())
-        );
-        assert_eq!(
-            edit_slot_command(entity, resource, Some("3"), Some("many"), Recharge::Short),
-            Err("current value must be a whole number".to_owned())
         );
         assert_eq!(
             remove_resource_command(entity, resource),

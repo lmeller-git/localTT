@@ -68,23 +68,17 @@ impl TrackerLine {
         }
     }
 
-    /// Spends one, or gives one back. The first box spent starts the tracker.
+    /// Spends one. The first box spent starts the tracker.
     #[must_use]
-    pub fn tick(&self, entity: EntityId, spend: bool) -> CommandDto {
+    pub fn spend(&self, entity: EntityId) -> CommandDto {
         match &self.tracker {
-            Some(tracker) if spend => CommandDto::SpendResource {
+            Some(tracker) => CommandDto::SpendResource {
                 entity,
                 resource: tracker.id,
                 amount: 1,
                 expected_rev: None,
             },
-            Some(tracker) => CommandDto::RestoreResource {
-                entity,
-                resource: tracker.id,
-                amount: 1,
-                expected_rev: None,
-            },
-            None => self.start(entity, self.current() - i32::from(spend)),
+            None => self.start(entity, self.current() - 1),
         }
     }
 
@@ -269,7 +263,7 @@ mod tests {
         let lines = hit_die_lines(&[], Some(&wizard()));
         let CommandDto::AddResource {
             kind, max, current, ..
-        } = lines[0].tick(entity, true)
+        } = lines[0].spend(entity)
         else {
             panic!("a new tracker");
         };
@@ -280,12 +274,8 @@ mod tests {
         let id = stored.id;
         let line = &slot_lines(&[stored], None)[0];
         assert!(matches!(
-            line.tick(entity, true),
+            line.spend(entity),
             CommandDto::SpendResource { resource, amount: 1, .. } if resource == id
-        ));
-        assert!(matches!(
-            line.tick(entity, false),
-            CommandDto::RestoreResource { resource, amount: 1, .. } if resource == id
         ));
     }
 
