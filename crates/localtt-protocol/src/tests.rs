@@ -2155,6 +2155,7 @@ fn a_spell_entry_exposes_the_spell_payload() {
             concentration: false,
             ritual: false,
             classes: Vec::new(),
+            components: None,
         }),
         provenance: provenance(),
         item: ItemFacts::default(),
@@ -2198,6 +2199,7 @@ fn a_spell_entry_exposes_the_spell_payload() {
             concentration: false,
             ritual: false,
             classes: Vec::new(),
+            components: None,
         }),
         provenance: provenance(),
         item: ItemFacts::default(),
@@ -2770,6 +2772,7 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
             concentration: false,
             ritual: true,
             classes: vec!["Wizard".to_owned()],
+            components: None,
         }),
         ContentData::Item(item),
         ContentData::Monster(MonsterData {

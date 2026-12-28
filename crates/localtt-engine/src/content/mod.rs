@@ -188,6 +188,44 @@ pub struct SpellData {
     /// gets it only through a subclass is not among them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub classes: Vec<String>,
+    /// What casting it takes; `None` when the source does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub components: Option<SpellComponents>,
+}
+
+/// What a caster needs for a spell.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpellComponents {
+    /// Whether it is spoken (V).
+    pub verbal: bool,
+    /// Whether it takes gestures (S).
+    pub somatic: bool,
+    /// The material (M).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<SpellMaterial>,
+}
+
+/// The material component of a spell.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpellMaterial {
+    /// What the source says, such as `a bit of fleece`; empty if it says nothing.
+    pub text: String,
+    /// The first price in the text, in gold pieces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_gp: Option<u32>,
+    /// Whether the spell uses it up.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub consumed: bool,
+}
+
+impl SpellMaterial {
+    /// Whether the caster needs the thing itself. A component pouch or a focus
+    /// stands in for everything without a price that is not used up.
+    #[must_use]
+    #[inline]
+    pub const fn needs_item(&self) -> bool {
+        self.price_gp.is_some() || self.consumed
+    }
 }
 
 /// The minimal U2 monster payload.
@@ -916,6 +954,7 @@ pub(crate) mod test_classes {
                     concentration: false,
                     ritual: false,
                     classes: vec!["Paladin".to_owned()],
+                    components: None,
                 },
             };
             Ok(vec![spell("Aid", 2), spell("Bless", 1)])

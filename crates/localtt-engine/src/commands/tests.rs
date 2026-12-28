@@ -3384,6 +3384,7 @@ fn spell_content(reference: &str, name: &str, level: u8, concentration: bool) ->
             concentration,
             ritual: false,
             classes: Vec::new(),
+            components: None,
         }),
         provenance: Provenance {
             namespace: Namespace::parse("test").expect("a literal namespace"),
