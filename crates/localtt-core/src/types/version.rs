@@ -24,10 +24,10 @@ impl SchemaVersion {
     /// unidentified inventory entries. `1.8` adds item handouts with a link, and a weapon's
     /// own bonus. `1.9` adds the files attached to an entity. `1.10` adds
     /// whether a weapon is simple or martial. `1.11` adds the document an entity was
-    /// copied from.
+    /// copied from. `1.12` adds items wielded with both hands.
     pub const CURRENT: Self = Self {
         major: 1,
-        minor: 11,
+        minor: 12,
     };
 
     /// True when this build may load `file`: same or older major.

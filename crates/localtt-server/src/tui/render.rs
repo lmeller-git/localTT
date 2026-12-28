@@ -309,6 +309,7 @@ fn item_state(state: ItemState) -> &'static str {
     match state {
         ItemState::Carried => "carried",
         ItemState::Equipped => "equipped",
+        ItemState::BothHands => "both hands",
         ItemState::Stowed => "stowed",
     }
 }

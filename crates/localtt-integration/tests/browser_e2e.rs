@@ -4698,6 +4698,29 @@ async fn item_attack(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the inventory row exposes its edit form")?;
     browser
+        .select_value("[data-testid='inventory-edit-state']", "both hands")
+        .await?;
+    browser
+        .click("[data-testid='inventory-edit-apply']")
+        .await?;
+    browser
+        .wait_text("[data-testid='attack-damage']", "1d10+3 slashing")
+        .await
+        .context("held with both hands, the longsword deals its larger dice")?;
+    browser
+        .wait_count("[data-testid='attack-versatile']", 0)
+        .await?;
+    browser.wait_idle().await?;
+    if browser
+        .count("[data-testid='inventory-edit'][open]")
+        .await?
+        == 0
+    {
+        browser
+            .click("[data-testid='inventory-edit'] summary")
+            .await?;
+    }
+    browser
         .select_value("[data-testid='inventory-edit-state']", "carried")
         .await?;
     browser

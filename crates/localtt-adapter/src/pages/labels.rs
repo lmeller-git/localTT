@@ -87,6 +87,7 @@ pub(super) fn item_state(state: ItemState) -> Option<&'static str> {
     match state {
         ItemState::Carried => None,
         ItemState::Equipped => Some("equipped"),
+        ItemState::BothHands => Some("in both hands"),
         ItemState::Stowed => Some("stowed"),
     }
 }

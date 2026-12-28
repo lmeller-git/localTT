@@ -151,7 +151,7 @@ impl<'a> Bag<'a> {
                     return false;
                 };
                 let known = self.known.iter().find(|item| item.id == link.id);
-                entry.state == ItemState::Equipped && known.is_some_and(|item| item.kind == kind)
+                entry.state.is_equipped() && known.is_some_and(|item| item.kind == kind)
             })
         };
         match kind {

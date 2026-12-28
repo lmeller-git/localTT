@@ -2,9 +2,10 @@
 //!
 //! "Equipped" also lists the weapons somebody wears on the belt, because only
 //! equipped weapons have an attack line. So a second weapon alone says nothing,
-//! while a shield is strapped on and stays there.
+//! while a shield is strapped on and stays there. A weapon marked as held with
+//! both hands says that the others are not in hand.
 
-use localtt_core::types::{ItemProperties, WeaponTag};
+use localtt_core::types::{ItemProperties, ItemState, WeaponTag};
 
 use super::collect::ItemSource;
 
@@ -20,7 +21,7 @@ pub(super) fn shield<'a>(items: &[ItemSource<'a>]) -> Option<&'a str> {
 
 /// What fills both hands: a shield beside a weapon, or two light melee weapons,
 /// which only a fighter with one in each hand equips together. Empty when a hand
-/// is likely free.
+/// is likely free; one that holds a weapon along with the other can let go.
 pub(super) fn full<'a>(items: &[ItemSource<'a>]) -> Vec<&'a str> {
     let weapons = || {
         let worn = items.iter().filter(|source| source.is_worn());
@@ -34,6 +35,12 @@ pub(super) fn full<'a>(items: &[ItemSource<'a>]) -> Vec<&'a str> {
         return weapons
             .next()
             .map_or_else(Vec::new, |(weapon, _)| vec![shield, weapon]);
+    }
+    if items
+        .iter()
+        .any(|source| source.usable && source.entry.state == ItemState::BothHands)
+    {
+        return Vec::new();
     }
     let light: Vec<_> = weapons()
         .filter(|(_, weapon)| {
@@ -142,7 +149,13 @@ mod tests {
             full_with(&[staff.clone(), dagger.clone(), weapon("Shortsword", &light)]),
             ["Dagger", "Shortsword"]
         );
-        assert!(full_with(&[dagger, staff, crossbow]).is_empty());
+        assert!(full_with(&[dagger.clone(), staff.clone(), crossbow]).is_empty());
+        let mut both = staff;
+        both.state = ItemState::BothHands;
+        assert!(
+            full_with(&[dagger, weapon("Shortsword", &light), both]).is_empty(),
+            "the light ones are on the belt"
+        );
         assert!(
             full_with(&[greatsword]).is_empty(),
             "one hand holds it while the other casts"

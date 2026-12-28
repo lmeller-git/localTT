@@ -191,7 +191,8 @@ pub struct DerivedAttackDto {
     pub damage: DiceExpr,
     /// The ability modifier added to each damage line.
     pub damage_bonus: i32,
-    /// The versatile damage dice, when the weapon has them.
+    /// The versatile damage dice, when the weapon has them and is not held with
+    /// both hands already.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub versatile_damage: Option<DiceExpr>,
     /// The weapon's damage type, when known.

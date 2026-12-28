@@ -12,7 +12,6 @@ use localtt_core::types::{
     InventoryEntry,
     InventoryItem,
     ItemProperties,
-    ItemState,
     KnownStat,
     Modifier,
     ModifierOp,
@@ -61,7 +60,7 @@ pub(super) struct ItemSource<'a> {
 impl ItemSource<'_> {
     /// Whether it is in use: equipped and at least one of it.
     pub(super) fn is_worn(&self) -> bool {
-        self.usable && self.entry.state == ItemState::Equipped
+        self.usable && self.entry.state.is_equipped()
     }
 
     /// Whether it is worn armor or a shield that `trained` leaves out.
@@ -161,7 +160,7 @@ impl<'a> Collector<'a> {
                 continue;
             }
             let state = SourceState::Item {
-                equipped: entry.state == ItemState::Equipped,
+                equipped: entry.state.is_equipped(),
                 attuned: entry.attuned,
             };
             for modifier in &item.modifiers {
