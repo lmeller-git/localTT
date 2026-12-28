@@ -934,11 +934,13 @@ small {
   color: var(--ink-soft);
 }
 
+.cast-effect .critical,
 .attack-detail .critical {
   padding: 0 0.4rem;
   font-size: 0.75rem;
 }
 
+.cast-effect .critical[aria-pressed="true"],
 .attack-detail .critical[aria-pressed="true"] {
   border-color: var(--ink);
   background: var(--ink);
@@ -1144,6 +1146,17 @@ small {
 
 .cast-form ul {
   padding-left: 1.2rem;
+}
+
+.cast-effect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+}
+
+.cast-effect:empty {
+  display: none;
 }
 
 .cast-form .problems {

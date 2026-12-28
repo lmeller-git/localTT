@@ -233,6 +233,15 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-98: a cast shows what there is to roll, and nobody is picked for it.** -- The dice,
+  the DC and the text for a higher slot were a look into the book for every cast. The plan
+  has them for each slot, so the browser calculates nothing. The rolls are ordinary rolls and
+  not part of `CastSpell`: some come turns later, and a table may use its own dice. Several
+  darts are one roll each, because they can go to different creatures. Applying the result
+  to somebody needs targets and stays with the turn card. The save DC and the attack of the
+  second block on a sheet are calculated with its own ability here; the sheet itself still
+  shows those of the first. Ends "what a spell does stays manual" of ENG-90 for the dice.
+  -- Accepted (2026-12-28).
 - **ENG-97: a shot takes an arrow, and half of them can be collected.** -- The roll to hit
   and the arrow are one command, so neither happens without the other. What a bow shoots
   is a guess by name, like the training with a weapon: magic ammunition only when it is
@@ -1688,6 +1697,13 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-27: what a spell rolls is read from its text.** -- Attack, saves, damage, healing
+  and what a higher slot adds. A later revision of the source has fields for some of it, but
+  they leave out the ability modifier and every roll but the first; they served as a check,
+  and the only spell they contradict is one they have wrong (Inflict Wounds). What does not
+  read clearly has no number, such as the choice in Flame Strike, and the text about higher
+  slots is kept beside it. Five spells whose dice are for a mishap have none, and the number
+  of darts, rays and beams is a table of three spells. -- Accepted (2026-12-28).
 - **CONTENT-26: a spell knows its components, and what a material costs is read from its text.** --
   Casting has to tell a pinch of sulfur, which any focus replaces, from a diamond worth
   300 gp. Only a price or being used up makes that difference, and both stand in the

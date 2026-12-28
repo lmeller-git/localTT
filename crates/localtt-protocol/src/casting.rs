@@ -1,6 +1,14 @@
 //! What casting a spell takes, and the slot that pays for it.
 
-use localtt_core::types::{InventoryEntryId, ResourceId, ResourceKind, SpellEntryId};
+use localtt_core::types::{
+    Ability,
+    DamageType,
+    DiceExpr,
+    InventoryEntryId,
+    ResourceId,
+    ResourceKind,
+    SpellEntryId,
+};
 use serde::{Deserialize, Serialize};
 
 /// The spell that a cast plan is about.
@@ -51,6 +59,94 @@ pub struct CastPlanDto {
     /// What keeps the creature from casting this, such as a condition or armor.
     #[serde(default)]
     pub hindered_by: Vec<String>,
+    /// How long casting takes, such as `1 action`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub casting_time: Option<String>,
+    /// How far the spell reaches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<String>,
+    /// How long it lasts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<String>,
+    /// What a higher slot changes, as the source says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub higher_levels: Option<String>,
+    /// What there is to roll; absent when that is nothing or nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<CastEffectDto>,
+}
+
+/// What a spell makes the table roll, with the numbers of the caster.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CastEffectDto {
+    /// The spell attack it takes to hit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attack: Option<CastAttackDto>,
+    /// The saves against it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save: Option<CastSaveDto>,
+    /// The rolls by the level the spell is cast at, its own level first.
+    #[serde(default)]
+    pub rolls: Vec<LeveledRollsDto>,
+}
+
+/// A spell attack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CastAttackDto {
+    /// Whether it is made from afar.
+    pub ranged: bool,
+    /// The bonus to hit.
+    pub bonus: i32,
+}
+
+/// The save against a spell.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CastSaveDto {
+    /// The abilities, in the order of the text.
+    pub abilities: Vec<Ability>,
+    /// The number to reach.
+    pub dc: i32,
+    /// Whether half the damage is left after a save.
+    #[serde(default)]
+    pub half: bool,
+}
+
+/// What a spell rolls when it is cast at one level.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeveledRollsDto {
+    /// The level; 0 for a cantrip.
+    pub level: u8,
+    /// The rolls, in the order of the text.
+    #[serde(default)]
+    pub rolls: Vec<CastRollDto>,
+}
+
+/// One roll of a spell.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CastRollDto {
+    /// What it is.
+    pub kind: SpellRollKindDto,
+    /// The damage types. Several are a choice; empty when nobody knows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub types: Vec<DamageType>,
+    /// The dice, with everything that is added.
+    pub dice: DiceExpr,
+    /// How many of them there are, such as three darts.
+    pub count: u8,
+}
+
+/// What a roll of a spell is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpellRollKindDto {
+    /// Damage.
+    Damage,
+    /// Hit points that come back.
+    Healing,
+    /// Temporary hit points.
+    TempHp,
+    /// How many hit points of creatures the spell affects.
+    Affected,
 }
 
 /// One way to pay for a spell.

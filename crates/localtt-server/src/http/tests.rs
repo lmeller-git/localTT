@@ -1239,14 +1239,15 @@ async fn everybody_gets_the_spells_with_their_level_and_classes() {
     assert_eq!(
         names,
         [
+            (Some("Cinder Fan"), Some(1)),
             (Some("Fire Bolt"), Some(0)),
             (Some("Recall"), Some(3)),
             (Some("Shield"), Some(1)),
         ]
     );
-    assert_eq!(spells[2]["id"], "fixture:spell/shield");
+    assert_eq!(spells[3]["id"], "fixture:spell/shield");
     assert_eq!(
-        spells[2]["classes"],
+        spells[3]["classes"],
         serde_json::json!(["Sorcerer", "Wizard"])
     );
 }

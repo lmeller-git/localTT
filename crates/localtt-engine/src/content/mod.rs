@@ -31,6 +31,7 @@ use thiserror::Error;
 use crate::error::EngineError;
 
 mod origins;
+mod spells;
 mod supplies;
 
 pub use origins::{
@@ -44,6 +45,17 @@ pub use origins::{
     TrainingChoice,
     TrainingKind,
     TraitOptions,
+};
+pub use spells::{
+    SpellAttack,
+    SpellComponents,
+    SpellData,
+    SpellEffect,
+    SpellGrowth,
+    SpellMaterial,
+    SpellRoll,
+    SpellRollKind,
+    cantrip_steps,
 };
 pub use supplies::{ItemFacts, ItemSummary, Supply, item_named, item_words, singular};
 
@@ -171,61 +183,6 @@ pub enum ContentData {
     /// Text-only content: conditions, rules and feats, and whatever its source
     /// has no numbers for.
     Text,
-}
-
-/// The minimal U2 spell payload.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpellData {
-    /// Spell level; 0 for cantrips.
-    pub level: u8,
-    /// School of magic, e.g. `"Evocation"`.
-    pub school: String,
-    /// Whether the spell requires concentration.
-    pub concentration: bool,
-    /// Whether the spell can be cast as a ritual.
-    pub ritual: bool,
-    /// The names of the classes that have it on their spell list. A class that
-    /// gets it only through a subclass is not among them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub classes: Vec<String>,
-    /// What casting it takes; `None` when the source does not say.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub components: Option<SpellComponents>,
-}
-
-/// What a caster needs for a spell.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpellComponents {
-    /// Whether it is spoken (V).
-    pub verbal: bool,
-    /// Whether it takes gestures (S).
-    pub somatic: bool,
-    /// The material (M).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub material: Option<SpellMaterial>,
-}
-
-/// The material component of a spell.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpellMaterial {
-    /// What the source says, such as `a bit of fleece`; empty if it says nothing.
-    pub text: String,
-    /// The first price in the text, in gold pieces.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub price_gp: Option<u32>,
-    /// Whether the spell uses it up.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub consumed: bool,
-}
-
-impl SpellMaterial {
-    /// Whether the caster needs the thing itself. A component pouch or a focus
-    /// stands in for everything without a price that is not used up.
-    #[must_use]
-    #[inline]
-    pub const fn needs_item(&self) -> bool {
-        self.price_gp.is_some() || self.consumed
-    }
 }
 
 /// The minimal U2 monster payload.
@@ -955,6 +912,7 @@ pub(crate) mod test_classes {
                     ritual: false,
                     classes: vec!["Paladin".to_owned()],
                     components: None,
+                    ..SpellData::default()
                 },
             };
             Ok(vec![spell("Aid", 2), spell("Bless", 1)])

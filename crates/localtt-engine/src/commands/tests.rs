@@ -3631,6 +3631,7 @@ fn spell_content(reference: &str, name: &str, level: u8, concentration: bool) ->
             ritual: false,
             classes: Vec::new(),
             components: None,
+            ..SpellData::default()
         }),
         provenance: Provenance {
             namespace: Namespace::parse("test").expect("a literal namespace"),

@@ -446,6 +446,8 @@ it.
 - Classes map into `ClassData`: hit die, saves, the skill choice, what each level brings,
   how many cantrips and spells are known, and the spellcasting ability with its
   slot progression, read from the class table's columns (`CONTENT-17`).
+- Spells map into `SpellData`. Attack, saves, dice and what a higher slot adds are read from
+  the text (`CONTENT-27`).
 - Sources are immutable per process; swapping or re-pinning data requires a
   restart. Direct async REST backends and remote search are deferred; the local
   `ReferenceSource` stays blocking.

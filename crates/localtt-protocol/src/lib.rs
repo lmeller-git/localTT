@@ -35,12 +35,18 @@ mod view;
 
 pub use self::{
     casting::{
+        CastAttackDto,
         CastDto,
+        CastEffectDto,
         CastPlanDto,
+        CastRollDto,
+        CastSaveDto,
         CastSlotDto,
+        LeveledRollsDto,
         SlotChoiceDto,
         SpellComponentsDto,
         SpellMaterialDto,
+        SpellRollKindDto,
     },
     command::{
         CommandDto,
