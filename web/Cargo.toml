@@ -60,5 +60,17 @@ web-sys = { version = "0.3", features = ["Window", "Storage", "Location", "Docum
 name = "rules"
 required-features = ["builder"]
 
+[dev-dependencies]
+base64 = "0.22"
+flate2 = "1"
+
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3"
+
+# Not optimized it takes a minute to compress the program.
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[[example]]
+name = "single_file"
+test = true

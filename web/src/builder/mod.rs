@@ -29,7 +29,7 @@ use localtt_engine::{
 };
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) use self::page::{reopen, with};
+pub(crate) use self::page::{keeps, reopen, with};
 use self::shelf::Kept;
 #[cfg(target_arch = "wasm32")]
 pub(crate) use self::shelf::is_kept;

@@ -240,6 +240,39 @@ async fn browser_simple_view_is_enough_to_play() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_builds_characters_from_a_file() {
+    let page = builder_page().expect("the page is built");
+    let folder = tempfile::tempdir().expect("a folder for downloads");
+    let browser = Browser::launch_saving_to(&page, folder.path())
+        .await
+        .expect("the browser starts");
+    let outcome = builder(&browser, folder.path()).await;
+    finish_alone(browser, "browser-builder", outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_builder_fits_a_phone() {
+    let page = builder_page().expect("the page is built");
+    let browser = Browser::launch_phone(&page)
+        .await
+        .expect("the browser starts");
+    let outcome = builder_on_a_phone(&browser).await;
+    finish_alone(browser, "browser-builder-phone", outcome).await;
+}
+
+/// Ends a journey that has no server.
+async fn finish_alone(mut browser: Browser, name: &str, outcome: anyhow::Result<()>) {
+    if outcome.is_err() {
+        browser.capture_failure(name).await;
+    }
+    let shutdown = browser.shutdown().await;
+    outcome.expect("the journey succeeds");
+    shutdown.expect("the browser stops");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_reconnects_and_resyncs() {
     let mut journey = Journey::start("browser-resync", "Browser Resync")
         .await
@@ -1520,6 +1553,143 @@ async fn save_and_open_again(
         .await
         .context("the PDF stays with the character")?;
     player.wait_idle().await
+}
+
+/// The page a player opens from disk; there is no server in this journey.
+fn builder_page() -> anyhow::Result<String> {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist-page/index.html");
+    let page = page
+        .canonicalize()
+        .context("the character builder is not built; run `just builder-build`")?;
+    Ok(format!("file://{}", page.display()))
+}
+
+async fn builder(browser: &Browser, folder: &Path) -> anyhow::Result<()> {
+    let name = "[data-testid='entity-name']";
+    let unsaved = "[data-testid='unsaved']";
+    let shell = "[data-testid='shell']";
+
+    browser.click("[data-testid='first-character']").await?;
+    browser.click("[data-testid='character-by-hand']").await?;
+    let hero = Character::new("Aria")
+        .class("Wizard")
+        .level(3)
+        .max_hp(17)
+        .abilities("8,14,14,18,12,10");
+    flows::fill_in_character(browser, &hero).await?;
+    for absent in [
+        "clock",
+        "files",
+        "screen-log",
+        "screen-papers",
+        "share",
+        "sign-out-button",
+    ] {
+        ensure!(
+            browser.count(&format!("[data-testid='{absent}']")).await? == 0,
+            "the builder shows {absent}, which needs a server"
+        );
+    }
+    browser
+        .wait_for(unsaved)
+        .await
+        .context("a new character is in no PDF")?;
+
+    browser.click("[data-testid='save-pdf']").await?;
+    let saved = folder.join("Aria.pdf");
+    let pdf = flows::downloaded(&saved).await?;
+    let read = CharacterFile::from_pdf(&PdfFile::read(&pdf)?)?;
+    let character = read.context("the PDF carries the character")?.file;
+    ensure!(character.character().name == "Aria", "it is another one");
+    browser
+        .wait_count(unsaved, 0)
+        .await
+        .context("the PDF has the last changes")?;
+
+    browser.click("[data-testid='duplicate-button']").await?;
+    browser.wait_text(name, "Aria (copy)").await?;
+    browser.wait_for(unsaved).await?;
+    let address = browser.current_url().await?;
+    ensure!(
+        address.contains("#/play/sheet/"),
+        "{address} names no sheet"
+    );
+
+    browser.open("about:blank").await?;
+    browser.open(&address).await?;
+    browser
+        .wait_text(name, "Aria (copy)")
+        .await
+        .context("the characters and the address are there on the next visit")?;
+    browser.wait_count("[data-testid='entity-row']", 2).await?;
+
+    // Aria is still there, so the file makes a third one.
+    browser
+        .click("[data-testid='new-character-button']")
+        .await?;
+    let path = saved.to_str().context("the path is text")?;
+    browser.attach("[data-testid='import-sheet']", path).await?;
+    browser.wait_count("[data-testid='entity-row']", 3).await?;
+    browser.wait_idle().await?;
+    browser.wait_text(name, "Aria").await?;
+    browser.wait_attr(shell, "data-error", "false").await?;
+
+    browser.click("[data-testid='screen-reference']").await?;
+    browser
+        .fill("[data-testid='reference-search']", "fireball")
+        .await?;
+    browser
+        .click("[data-testid='reference-search-button']")
+        .await?;
+    browser
+        .click_text("[data-testid='reference-hit']", "Fireball")
+        .await?;
+    browser
+        .wait_text("[data-testid='reference-text']", "8d6")
+        .await
+        .context("the rules are inside the page")?;
+    browser.click("[data-testid='about'] summary").await?;
+    browser
+        .wait_text("[data-testid='about']", "Wizards of the Coast")
+        .await
+        .context("the page names whose rules these are")
+        .map(drop)
+}
+
+async fn builder_on_a_phone(browser: &Browser) -> anyhow::Result<()> {
+    browser.wait_for("[data-testid='first-character']").await?;
+    let mut found = browser.audit().await?;
+    browser.click("[data-testid='first-character']").await?;
+    browser.click("[data-testid='character-by-hand']").await?;
+    let hero = Character::new("Aria of the Very Long Name").class("Wizard");
+    flows::fill_in_character(browser, &hero).await?;
+    browser.show_detail("expanded").await?;
+    browser.click("[data-testid='level-up-button']").await?;
+    browser
+        .wait_for("[data-testid='level-up-spell-list']")
+        .await
+        .context("the page plans a level")?;
+    browser.wait_idle().await?;
+    found.extend(browser.audit().await?);
+    browser.click("[data-testid='level-up-cancel']").await?;
+
+    browser
+        .click("[data-testid='new-character-button']")
+        .await?;
+    browser.click("[data-testid='character-guided']").await?;
+    for page in ["Race", "Class", "Scores", "Background", "Equipment"] {
+        guide_page(browser, page).await?;
+        browser.wait_idle().await?;
+        found.extend(browser.audit().await?);
+    }
+    browser.click("[data-testid='popover-close']").await?;
+    browser
+        .wait_attr("[data-testid='shell']", "data-error", "false")
+        .await?;
+    browser.click("[data-testid='about'] summary").await?;
+    found.extend(browser.audit().await?);
+    ensure!(found.is_empty(), "{}", found.join("\n"));
+    Ok(())
 }
 
 async fn attached_files(journey: &mut Journey) -> anyhow::Result<()> {

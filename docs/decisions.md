@@ -11,6 +11,12 @@ PROC-8 has the current verdict.
 
 ## Architecture and boundaries
 
+- **ARCH-51: the character builder is one HTML file.** -- A browser opens a folder from disk
+  as an empty page, because it refuses to load a program from there. `web/examples/single_file.rs`
+  therefore puts styles, fonts and the compressed program into one page of 6 MB, the same for
+  GitHub Pages and the tarball. The page forbids itself every connection, so what a player types
+  cannot leave it. It is published by hand (`pages.yml`), or players would save PDFs that
+  their DM's older server cannot read. -- Accepted (2026-12-28).
 - **ARCH-50: the character builder is the campaign client with its answers inside the page.**
   -- The screens must stay the same without a copy, so the switch sits below them: every
   request goes through `send` in `web/src/http.rs`, and with the feature `builder` the page

@@ -61,6 +61,21 @@ Files attached to sheets and pages lie in `<campaign file>.files`. Copy that dir
 along when you move or back up a campaign; the startup backups and the JSON export do
 not contain it. A removed file stays there for up to 30 days, out of reach of the app.
 
+## Character builder
+
+Players can make characters, level them up and try things out without a server. The result is
+a PDF, which a campaign opens under "New..." and "Character". The rules are the free ones (SRD 5.1).
+
+```sh
+just builder-build   # needs Trunk, see below
+```
+
+This writes `web/dist-page/index.html`, one file that works when it is double-clicked, and
+`localtt-character-builder.tar.gz` with the same file to pass on. The GitHub workflow `pages`
+publishes both; start it by hand after switching on Pages in the repository settings with
+"GitHub Actions" as the source. The browser keeps the characters, separately for each place the
+page was opened from; the PDF moves them.
+
 ## Build and serve the browser
 
 The shell is a nested Leptos workspace in `web/`, built with Trunk:

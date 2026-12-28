@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Nothing leaves the page, and nothing else is loaded into it. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>localtt character builder</title>
+    <link rel="icon" href="data:," />
+    <style>/* style */</style>
+  </head>
+  <body>
+    <p id="opening">Opening the character builder...</p>
+    <noscript>This page needs JavaScript.</noscript>
+    <script type="module">
+/* glue */
+const opening = document.getElementById("opening");
+try {
+  const text = document.getElementById("program").textContent;
+  const packed = Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
+  const program = new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
+  await __wbg_init({ module_or_path: await new Response(program).arrayBuffer() });
+  opening.remove();
+} catch (error) {
+  opening.textContent = `This browser cannot open the character builder. A newer one may help. (${error})`;
+  throw error;
+}
+    </script>
+    <script type="application/octet-stream" id="program"><!-- program --></script>
+  </body>
+</html>

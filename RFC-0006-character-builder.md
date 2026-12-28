@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Direction agreed (2026-12-28); steps 1 to 4 of section 5 are built; the pages of step 2 are fine for now |
+| **Status** | Direction agreed (2026-12-28); steps 1 to 5 of section 5 are built; the pages of step 2 are fine for now, step 5 waits for the maintainer to try it |
 | **Scope** | Export and import of one character, a standalone browser page, merging into a campaign |
 | **Afterwards** | As-built details move to `docs/`, decisions to `docs/decisions.md`, and this file goes away |
 
@@ -109,9 +109,9 @@ One pull request each. The maintainer tries 2, 5 and 7 before they are final.
 - The rules, the free reference data and the PDF code run in Firefox (`ARCH-49`): 2.9 MB
   compressed with the fonts and the test itself, next to 1.7 MB for today's client. Reading
   the rules takes about 1 ms, a sheet with its PDF about 5 ms. Uncompressed they are 13 MB,
-  4 MB of it reference data, so step 5 has to keep the data compressed in the single file.
+  4 MB of it reference data. The single file holds them compressed and has 6.2 MB.
 - `krilla` 0.8 needs a newer Rust than the workspace supports; 0.7 does not.
-- The PDF uses Alegreya, which is under the OFL (`ARCH-48`). Its three files take 0.9 MB, so
-  step 5 has to cut them down if the single file gets too large.
+- The PDF uses Alegreya, which is under the OFL (`ARCH-48`). Its three files take 0.9 MB of
+  the program.
 - **Open, for step 6:** entries that both sides added separately, such as the same spell,
   have different ids and must be recognized by their reference or name.

@@ -66,6 +66,9 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Every roll shows its result on the page** in the roll slip, whatever screen is open. The log is for looking back.
 - Light is day, candles, or game time, which follows the campaign clock and its dawn hour.
 - **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). The guided forms for a new character and a level-up are in both (`PROC-11`). Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view.
+- **The character builder is the same client** (`ARCH-50`), so change a screen once for both. Where
+  they differ, ask `BUILDER`; what only the builder shows is in `app/alone.rs`. It leaves out what
+  needs a server or other people: papers, log, clock, sharing, attached files, signing out.
 - Rarely used controls go in the top-bar menu. "Next turn" is the only filled (`.primary`) button in the battle header.
 - Hit points are always a bar plus the number; the bar turns red at half. Statuses are chips: a dashed border means concentration, struck through means the time ran out.
 - Editing happens in place: the form opens on the document itself. A note is replaced by its form; a sheet stays usable below it. Unsaved page text survives opening another document.

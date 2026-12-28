@@ -63,6 +63,10 @@ jobs:
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # tag=v2.90.11
         with:
           tool: trunk@0.22.0
+      - name: Install just
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # tag=v2.90.11
+        with:
+          tool: just
       - name: Install geckodriver
         run: |
           curl -sSL https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-linux64.tar.gz \
@@ -90,6 +94,8 @@ jobs:
           cargo clippy --all-targets --target wasm32-unknown-unknown --features builder -- -D warnings
       - name: Build Trunk assets
         run: cd web && trunk build --release
+      - name: Build the character builder
+        run: just builder-build
       - name: Browser smoke
         timeout-minutes: 10
         run: cargo test --locked -p localtt-integration --test browser_e2e -- --ignored --test-threads=1

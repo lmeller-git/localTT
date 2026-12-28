@@ -359,12 +359,26 @@ fn plain_reason(code: ErrorCode) -> Option<&'static str> {
     match code {
         ErrorCode::FilesFull => Some("this campaign has no room for more files"),
         ErrorCode::CharacterTooNew => {
-            Some("a newer version of localtt made this PDF, and this server cannot read it")
+            Some("a newer version of localtt made this PDF, and this one cannot read it")
         }
         ErrorCode::CharacterUnreadable => {
             Some("the character data in this PDF is damaged, or it holds several characters")
         }
+        ErrorCode::StoreUnavailable if crate::BUILDER => Some(
+            "this browser has no room left, so nothing changed; save a character as a PDF and \
+             delete it here",
+        ),
         _ => None,
+    }
+}
+
+/// The error of a request that the rules inside this page refused.
+#[cfg(feature = "builder")]
+pub(crate) fn refused(refusal: &localtt_protocol::ErrorResponse) -> WebError {
+    WebError::Status {
+        status: refusal.status.as_u16(),
+        code: Some(refusal.body.code),
+        request_id: None,
     }
 }
 

@@ -18,6 +18,14 @@ test-rs:
 web-build:
     cd web && trunk build --release
 
+# The character builder as one HTML file, and that file in a tarball.
+builder-build:
+    cd web && trunk build --release --features builder --dist dist-builder
+    cd web && cargo run --locked --example single_file -- dist-builder dist-page/index.html
+    cp web/dist-page/index.html web/dist-page/localtt-character-builder.html
+    tar --owner=0 --group=0 --numeric-owner -czf web/dist-page/localtt-character-builder.tar.gz -C web/dist-page localtt-character-builder.html
+    rm web/dist-page/localtt-character-builder.html
+
 web-test:
     cd web && cargo test --locked --all-targets
     cd web && cargo test --locked --all-targets --features builder
@@ -27,7 +35,7 @@ web-test:
 web-serve: web-build
     cargo run -p localtt-server --bin localtt -- serve --web-dir web/dist --lan
 
-e2e: web-build
+e2e: web-build builder-build
     cargo test --locked -p localtt-integration --test browser_e2e -- --ignored --nocapture --test-threads=1
 
 ui-shot: web-build
