@@ -218,6 +218,13 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-91: what a rest refills is given back by hand on the edit page only.** -- Slots,
+  hit dice, other trackers and inspiration. An empty box that refilled on a click was too
+  easy to press during play, and the rests of the clock already refill them. The sheet
+  spends, the edit form sets what is left, also for a box ticked by mistake or a tracker
+  that no rest refills. Death saves keep their boxes, because nothing else unticks them.
+  The commands stay as they are: this is about the page, not about what a client may do.
+  -- Accepted (2026-12-28).
 - **ENG-90: a cast checks slot and components, and never refuses for what is missing.** --
   The plan before the cast and the command share one check, so the form cannot promise
   something else. A missing diamond, an empty slot or a stunned caster warns, because

@@ -250,8 +250,8 @@ pub(super) fn TrackerRows(
     }
 }
 
-/// One row: its boxes, and the count. A click on a filled box spends one, on
-/// an empty box it gives one back.
+/// One row: its boxes, and the count. A click on a filled box spends one; a rest
+/// or the edit form gives it back.
 #[component]
 fn TrackerRow(
     state: RwSignal<AppState>,
@@ -272,18 +272,23 @@ fn TrackerRow(
             if !writable {
                 return view! { <span class="pip fixed" class:filled=filled></span> }.into_any();
             }
-            let command = line.tick(entity_id, filled);
-            let title = if filled {
-                format!("{label}: spend 1")
-            } else {
-                format!("{label}: give 1 back")
-            };
+            if !filled {
+                return view! {
+                    <span
+                        class="pip spent"
+                        data-testid="box-spent"
+                        title="A rest gives it back, or Edit"
+                    ></span>
+                }
+                .into_any();
+            }
+            let command = line.spend(entity_id);
+            let title = format!("{label}: spend 1");
             view! {
                 <button
                     type="button"
-                    class="pip"
-                    class:filled=filled
-                    data-testid=if filled { "box-spend" } else { "box-restore" }
+                    class="pip filled"
+                    data-testid="box-spend"
                     title=title.clone()
                     aria-label=title
                     disabled=move || state.with(|state| state.busy)
@@ -374,7 +379,8 @@ fn HitDieRoll(state: RwSignal<AppState>, entity_id: EntityId, line: TrackerLine)
     }
 }
 
-/// Changes or removes a stored tracker.
+/// Changes what a stored tracker counts to, or removes it. What is left of it is
+/// on the edit form of the sheet.
 #[component]
 fn TrackerEdit(
     state: RwSignal<AppState>,
@@ -383,26 +389,24 @@ fn TrackerEdit(
     maximum: Option<i32>,
 ) -> impl IntoView {
     let resource_id = resource.id;
-    let current = resource.current;
     let recharge = resource.recharge;
     let max_is_expression = matches!(resource.max, Formula::Expr(_));
     let stored_max = match &resource.max {
         Formula::Const(max) => Some(*max),
         Formula::Expr(_) => None,
     };
-    let initial_max = maximum.or(stored_max).unwrap_or(current.max(0)).to_string();
-    let initial_current = current.to_string();
+    let initial_max = maximum
+        .or(stored_max)
+        .unwrap_or(resource.current.max(0))
+        .to_string();
     let max_input = RwSignal::new(initial_max);
-    let current_input = RwSignal::new(initial_current.clone());
     let recharge_input = RwSignal::new(recharge);
     let save = move |_| {
         let max = (!max_is_expression).then(|| max_input.get());
-        let current = (current_input.get() != initial_current).then(|| current_input.get());
         let command = match commands::edit_slot_command(
             entity_id,
             resource_id,
             max.as_deref(),
-            current.as_deref(),
             recharge_input.get(),
         ) {
             Ok(command) => command,
@@ -433,17 +437,6 @@ fn TrackerEdit(
                         disabled=max_is_expression
                         prop:value=move || max_input.get()
                         on:input=move |event| max_input.set(event_target_value(&event))
-                    />
-                </label>
-                <label class="narrow">
-                    <span>"Current"</span>
-                    <input
-                        type="number"
-                        name="current"
-                        data-testid="slot-edit-current"
-                        min="0"
-                        prop:value=move || current_input.get()
-                        on:input=move |event| current_input.set(event_target_value(&event))
                     />
                 </label>
                 <label>

@@ -26,6 +26,7 @@ use crate::{
         SheetDraft,
     },
     format,
+    trackers::resource_max,
 };
 
 /// Unsaved pages of the session.
@@ -259,11 +260,23 @@ fn SheetForm(
                             />
                             <span>"Hovers while flying"</span>
                         </label>
+                        <label class="check">
+                            <input
+                                type="checkbox"
+                                data-testid="edit-inspiration"
+                                prop:checked=move || draft.with(|draft| draft.inspiration)
+                                on:change=move |event| {
+                                    draft.update(|draft| draft.inspiration = event_target_checked(&event));
+                                }
+                            />
+                            <span>"Inspiration"</span>
+                        </label>
                     </div>
                     <ProficiencyFields draft />
                     <DraftText draft label="Notes" testid="edit-notes" rows=6 read=|d| &d.notes write=|d| &mut d.notes />
                 </div>
                 <div class="sheet-side">
+                    <LeftFields state entity_id draft />
                     <TraitFields draft />
                     <StoryFields draft />
                 </div>
@@ -660,6 +673,67 @@ fn IdentityFields(state: RwSignal<AppState>, draft: RwSignal<SheetDraft>) -> imp
             }}
         </div>
     }
+}
+
+/// What is left of slots, hit dice and other trackers. A rest refills them, so
+/// this is only for what went wrong or what no rest covers.
+#[component]
+fn LeftFields(
+    state: RwSignal<AppState>,
+    entity_id: EntityId,
+    draft: RwSignal<SheetDraft>,
+) -> impl IntoView {
+    let maxima = state.with_untracked(|state| {
+        let sheet = state.sheets.get(&entity_id);
+        let stats = state.statblock(entity_id);
+        let resources = stats.and_then(|stats| stats.resources.as_ref());
+        resources
+            .into_iter()
+            .flatten()
+            .filter_map(|resource| Some((resource.id, resource_max(resource, sheet)?)))
+            .collect::<BTreeMap<_, _>>()
+    });
+    let rows = draft.with_untracked(|draft| draft.left.clone());
+    (!rows.is_empty()).then(|| {
+        let rows = rows.into_iter().enumerate().map(|(index, row)| {
+            let label = maxima.get(&row.resource).map_or_else(
+                || row.name.clone(),
+                |maximum| format!("{} (of {maximum})", row.name),
+            );
+            view! {
+                <label>
+                    <span>{label}</span>
+                    <input
+                        type="number"
+                        min="0"
+                        name=format!("left-{index}")
+                        data-testid="edit-left"
+                        prop:value=move || {
+                            draft
+                                .with(|draft| {
+                                    draft.left.get(index).map(|row| row.left.clone())
+                                })
+                        }
+                        on:input=move |event| {
+                            draft
+                                .update(|draft| {
+                                    if let Some(row) = draft.left.get_mut(index) {
+                                        row.left = event_target_value(&event);
+                                    }
+                                });
+                        }
+                    />
+                </label>
+            }
+        });
+        view! {
+            <fieldset data-testid="edit-trackers">
+                <legend>"What is left"</legend>
+                <p class="muted small-text">"A rest refills these by itself."</p>
+                {rows.collect_view()}
+            </fieldset>
+        }
+    })
 }
 
 /// Free-text proficiencies, languages and senses.

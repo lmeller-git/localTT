@@ -122,9 +122,9 @@ pub(super) fn StatblockPanel(
     let inspired = Memo::new(move |_| {
         stats.with(|stats| stats.as_ref().is_some_and(|stats| stats.inspiration))
     });
-    let toggle_inspiration = move |_| {
+    let use_inspiration = move |_| {
         let edit = StatblockEditDto {
-            inspiration: Some(!inspired.get_untracked()),
+            inspiration: Some(false),
             ..StatblockEditDto::default()
         };
         write_edit(state, entity_id, Ok(edit));
@@ -355,10 +355,15 @@ pub(super) fn StatblockPanel(
                                 class:filled=move || inspired.get()
                                 class:fixed=!writable
                                 data-testid="inspiration"
-                                aria-label="Inspiration"
+                                aria-label="Use inspiration"
+                                title=move || {
+                                    if inspired.get() { "Use inspiration" } else { "Given with Edit" }
+                                }
                                 aria-pressed=move || inspired.get().to_string()
-                                disabled=move || !writable || state.with(|state| state.busy)
-                                on:click=toggle_inspiration
+                                disabled=move || {
+                                    !writable || !inspired.get() || state.with(|state| state.busy)
+                                }
+                                on:click=use_inspiration
                             ></button>
                         </div>
                         <div class="stat"><span>"Exhaustion"</span>

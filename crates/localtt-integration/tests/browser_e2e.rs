@@ -2240,12 +2240,28 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
             .await
             .with_context(|| format!("{written} in {place} gives {shown}"))?;
     }
-    browser.click("[data-testid='inspiration']").await?;
+    // Inspiration is given with Edit and used up on the sheet.
+    browser.click("[data-testid='edit-button']").await?;
+    browser.click("[data-testid='edit-inspiration']").await?;
+    browser.click("[data-testid='edit-save']").await?;
     browser
         .wait_attr("[data-testid='inspiration']", "aria-pressed", "true")
         .await
-        .context("inspiration is ticked on the sheet")?;
+        .context("Edit gives inspiration")?;
     browser.wait_idle().await?;
+    browser.click("[data-testid='inspiration']").await?;
+    browser
+        .wait_attr("[data-testid='inspiration']", "aria-pressed", "false")
+        .await
+        .context("a click on the sheet uses it")?;
+    browser.wait_idle().await?;
+    ensure!(
+        browser
+            .optional_attr("[data-testid='inspiration']", "disabled")
+            .await?
+            .is_some(),
+        "the sheet gives inspiration"
+    );
 
     // The class brings its hit dice, and a level more brings one more.
     let dice = "[data-testid='slot-entry'][data-kind='hit-10']";
@@ -4024,14 +4040,25 @@ async fn spell_list(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text(first, "3/4")
         .await
         .context("a filled box spends a slot")?;
+    ensure!(
+        browser
+            .count(&format!("{first} button[data-testid='box-spend']"))
+            .await?
+            == 3,
+        "an empty box can be clicked"
+    );
+    browser.click("[data-testid='edit-button']").await?;
     browser
-        .click(&format!("{first} [data-testid='box-restore']"))
-        .await?;
-    browser.wait_idle().await?;
+        .wait_text("[data-testid='edit-trackers']", "LEVEL 1 SLOTS (OF 4)")
+        .await
+        .context("Edit shows what is left")?;
+    browser.fill("[data-testid='edit-left']", "4").await?;
+    browser.click("[data-testid='edit-save']").await?;
     browser
         .wait_text(first, "4/4")
         .await
-        .context("an empty box gives the slot back")?;
+        .context("only Edit gives the slot back by hand")?;
+    browser.wait_idle().await?;
     browser
         .wait_count(slots, 3)
         .await
@@ -4254,20 +4281,14 @@ async fn spell_list(journey: &mut Journey) -> anyhow::Result<()> {
         )
         .await?;
     browser
-        .fill(
-            "[data-testid='slot-entry'][data-kind='pact'] [data-testid='slot-edit-current']",
-            "1",
-        )
-        .await?;
-    browser
         .click_dom("[data-testid='slot-entry'][data-kind='pact'] [data-testid='slot-edit-apply']")
         .await
         .context("the tracker edit is submitted")?;
     browser.wait_idle().await?;
     browser
-        .wait_text("[data-testid='slot-entry'][data-kind='pact']", "1/3")
+        .wait_text("[data-testid='slot-entry'][data-kind='pact']", "2/3")
         .await
-        .context("the tracker edit updates its maximum and current value")?;
+        .context("the tracker edit changes its maximum and not what is left")?;
 
     browser
         .click("[data-testid='slot-entry'][data-kind='pact'] [data-testid='slot-edit'] summary")

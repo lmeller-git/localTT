@@ -28,6 +28,8 @@ use localtt_core::types::{
     OverrideValue,
     Profile,
     RefOrText,
+    Resource,
+    ResourceId,
     Size,
     Skill,
     SkillProficiency,
@@ -243,6 +245,44 @@ impl SpeedDraft {
     }
 }
 
+/// What is left of one tracker, such as spell slots or hit dice.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeftDraft {
+    /// The tracker.
+    pub resource: ResourceId,
+    /// Its name on the sheet.
+    pub name: String,
+    /// The count as entered.
+    pub left: String,
+}
+
+impl LeftDraft {
+    fn read(resource: &Resource) -> Self {
+        Self {
+            resource: resource.id,
+            name: resource.name.clone(),
+            left: resource.current.to_string(),
+        }
+    }
+
+    /// Writes the count, if it is another one than in `original`.
+    fn command(&self, original: &[Self], entity: EntityId) -> Result<Option<CommandDto>, String> {
+        if original.contains(self) {
+            return Ok(None);
+        }
+        let current = number(&self.left, &self.name, 0, 1_000_000)?;
+        Ok(Some(CommandDto::EditResource {
+            entity,
+            resource: self.resource,
+            name: None,
+            max: None,
+            current: Some(current),
+            recharge: None,
+            expected_rev: None,
+        }))
+    }
+}
+
 /// The sheet form.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SheetDraft {
@@ -294,6 +334,10 @@ pub struct SheetDraft {
     pub senses: String,
     /// Session notes.
     pub notes: String,
+    /// Whether the character has inspiration.
+    pub inspiration: bool,
+    /// What is left of each stored tracker.
+    pub left: Vec<LeftDraft>,
     /// The stored identity, which keeps the links of unchanged boxes.
     identity: Identity,
 }
@@ -361,6 +405,13 @@ impl SheetDraft {
                 .unwrap_or_default(),
             senses: stats.senses.clone().unwrap_or_default(),
             notes: stats.notes.clone().unwrap_or_default(),
+            inspiration: stats.inspiration,
+            left: stats
+                .resources
+                .iter()
+                .flatten()
+                .map(LeftDraft::read)
+                .collect(),
             identity,
         }
     }
@@ -399,6 +450,9 @@ impl SheetDraft {
                 expected_rev: None,
             });
         }
+        for left in &self.left {
+            commands.extend(left.command(&original.left, entity)?);
+        }
         Ok(commands)
     }
 
@@ -425,6 +479,9 @@ impl SheetDraft {
         }
         if self.senses != original.senses {
             edit.senses = Some(self.senses.clone());
+        }
+        if self.inspiration != original.inspiration {
+            edit.inspiration = Some(self.inspiration);
         }
         self.edit_paper_boxes(original, &mut edit)?;
         Ok(edit)
@@ -991,6 +1048,43 @@ mod tests {
         assert_eq!((speed.walk_ft, speed.fly_ft), (25, Some(60)));
         assert_eq!(edit.abilities, None);
         assert_eq!(edit.saves, None);
+    }
+
+    #[test]
+    fn what_is_used_up_is_given_back_by_hand() {
+        let mut stats = stats();
+        let tracker = |name: &str, current| {
+            serde_json::from_value::<Resource>(serde_json::json!({
+                "id": ResourceId::new(),
+                "name": name,
+                "kind": { "type": "spell_slot", "level": 1 },
+                "max": 4,
+                "current": current,
+                "recharge": "long",
+            }))
+            .expect("the tracker parses")
+        };
+        let (slots, luck) = (tracker("Level 1 slots", 1), tracker("Luck", 2));
+        stats.resources = Some(vec![slots.clone(), luck]);
+        let original = SheetDraft::new("Aria", &stats);
+        let entity = EntityId::new();
+
+        let mut refilled = original.clone();
+        refilled.left[0].left = "4".to_owned();
+        let mut inspired = original.clone();
+        inspired.inspiration = true;
+        let mut wrong = original.clone();
+        wrong.left[0].left = "many".to_owned();
+
+        assert_eq!(original.left[0].left, "1");
+        assert!(matches!(
+            refilled.commands(&original, entity).as_deref(),
+            Ok([CommandDto::EditResource { resource, current: Some(4), max: None, .. }])
+                if *resource == slots.id
+        ));
+        let edit = only_edit(inspired.commands(&original, entity).expect("it is valid"));
+        assert_eq!(edit.inspiration, Some(true));
+        assert!(wrong.commands(&original, entity).is_err());
     }
 
     #[test]
