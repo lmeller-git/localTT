@@ -4,14 +4,17 @@
 base every server starts from. Namespaces in `<data>/reference` are layered over it,
 and one named `srd2014` there replaces it (CONTENT-18 in `docs/decisions.md`).
 
-Regenerate it from a pinned Open5e checkout:
+Regenerate it from a pinned Open5e checkout. That revision has no gear, tools and packs;
+they come from `Item.json` and `ItemSet.json` in
+`data/v2/wizards-of-the-coast/srd-2014` of a later one, which list the same document:
 
 ```text
-cargo run -p localtt-adapter --bin localtt-content-convert -- \
+cargo run -p localtt-adapter --features convert --bin localtt-content-convert -- \
     --input <open5e>/data/WOTC_5e_SRD_v5.1 \
+    --gear <later open5e>/data/v2/wizards-of-the-coast/srd-2014 \
     --output crates/localtt-adapter/data \
     --namespace srd2014 \
-    --source-revision b22294a4ebd8f5652135ad784eaa20070c4e62ff
+    --source-revision "b22294a4ebd8f5652135ad784eaa20070c4e62ff, gear 3aebcd089acbcd4811c6f5a3cbc483a8d151c8b7"
 ```
 
 The output must stay byte-identical: `index.json` stores byte offsets into

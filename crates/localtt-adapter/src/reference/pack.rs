@@ -49,12 +49,14 @@ use localtt_engine::content::{
     ContentFault,
     ContentKind,
     ContentSummary,
+    ItemFacts,
     Multiclass,
     Provenance,
     ScoreRequirement,
     SkillChoice,
     SubclassData,
     SubclassSpells,
+    Supply,
 };
 use serde::{Deserialize, Serialize};
 use toml::Value;
@@ -119,6 +121,7 @@ struct Common {
     replaces: Option<RefId>,
     dm_only: bool,
     unidentified: Option<ItemLook>,
+    item: ItemFacts,
 }
 
 /// The facts of a class file.
@@ -255,7 +258,7 @@ struct SpellcastingFacts {
 /// The facts of an item file.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ItemFacts {
+struct ItemFile {
     name: String,
     replaces: Option<String>,
     #[serde(default)]
@@ -271,6 +274,12 @@ struct ItemFacts {
     #[serde(default)]
     bonus: Vec<BonusFacts>,
     unidentified: Option<LookFacts>,
+    /// What rules ask for that this item is one of.
+    #[serde(default)]
+    group: String,
+    /// What is in it when it is a pack.
+    #[serde(default)]
+    contents: Vec<String>,
 }
 
 /// What players see of the item before it is identified.
@@ -434,6 +443,7 @@ impl Pack {
             name: common.name,
             description,
             data,
+            item: common.item,
             provenance: self.provenance.clone(),
             needs_review: false,
             review_notes: Vec::new(),
@@ -601,6 +611,7 @@ fn common(name: String, replaces: Option<String>, dm_only: bool) -> Result<Commo
         replaces,
         dm_only,
         unidentified: None,
+        item: ItemFacts::default(),
     })
 }
 
@@ -787,7 +798,7 @@ fn hit_die(raw: &str) -> Result<u8, String> {
 }
 
 fn item(facts: &str, description: &str) -> Result<(Common, ContentData), String> {
-    let facts: ItemFacts = toml::from_str(facts).map_err(|error| error.to_string())?;
+    let facts: ItemFile = toml::from_str(facts).map_err(|error| error.to_string())?;
     let mut common = common(facts.name, facts.replaces, facts.dm_only)?;
     if let Some(look) = facts.unidentified {
         if look.name.trim().is_empty() {
@@ -799,6 +810,10 @@ fn item(facts: &str, description: &str) -> Result<(Common, ContentData), String>
         };
         common.unidentified = Some(look);
     }
+    common.item = ItemFacts {
+        group: facts.group.trim().to_lowercase(),
+        contents: supplies("contents", &facts.contents)?,
+    };
     let properties = properties(facts.weapon, facts.armor, facts.shield)?;
     let implied = properties.as_ref().map(|properties| match properties {
         ItemProperties::Weapon(_) => ItemKind::Weapon,
@@ -827,6 +842,33 @@ fn item(facts: &str, description: &str) -> Result<(Common, ContentData), String>
         ext: Ext::default(),
     });
     Ok((common, data))
+}
+
+/// Reads items with a count before the name, such as `10 torches` or `2 any
+/// martial weapon`.
+fn supplies(field: &str, raw: &[String]) -> Result<Vec<Supply>, String> {
+    raw.iter()
+        .map(|raw| {
+            let text = raw.trim();
+            let count = text
+                .split_once(' ')
+                .and_then(|(count, rest)| Some((count.parse().ok()?, rest.trim())));
+            let (count, name) = count.unwrap_or((1, text));
+            let group = name.strip_prefix("any ").map(str::trim);
+            let name = group.unwrap_or(name);
+            if count == 0 || matches!(name, "" | "any") {
+                return Err(format!(
+                    "{field}: {raw:?} is not like \"rope\", \"10 torches\" or \"any simple \
+                     weapon\""
+                ));
+            }
+            Ok(Supply {
+                name: name.to_owned(),
+                count,
+                any: group.is_some(),
+            })
+        })
+        .collect()
 }
 
 fn measure<T>(

@@ -5,7 +5,11 @@
 //! revision in the provenance and report. The tool does not read git: the
 //! revision is given by the caller.
 
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use localtt_core::types::{
     Abilities,
@@ -37,6 +41,7 @@ use localtt_engine::{
         ContentData,
         ContentEntry,
         ContentKind,
+        ItemFacts,
         MonsterData,
         Multiclass,
         Provenance,
@@ -44,6 +49,7 @@ use localtt_engine::{
         SkillChoice,
         SpellData,
         SubclassData,
+        singular,
     },
     dice,
 };
@@ -56,7 +62,9 @@ use crate::reference::{
         ImportReport,
         Importer,
         choices::{class_choices, spell_classes, subclass_choices, subclass_spells},
+        gear::{Gear, packs, read_gear},
         monster_attacks,
+        supplies::Names,
     },
     measures::{cost, digits, weight_oz},
     snapshot::SourceSnapshot,
@@ -84,6 +92,8 @@ pub struct Open5eImporter {
     namespace: Namespace,
     /// The pinned upstream revision, recorded verbatim.
     source_revision: String,
+    /// Where the gear is, which the dataset itself does not have.
+    gear: Option<PathBuf>,
 }
 
 impl Open5eImporter {
@@ -94,7 +104,17 @@ impl Open5eImporter {
         Self {
             namespace,
             source_revision,
+            gear: None,
         }
+    }
+
+    /// Also reads gear, tools and equipment packs, from the `Item.json` and
+    /// `ItemSet.json` that later revisions have for the same document.
+    #[must_use]
+    #[inline]
+    pub fn with_gear(mut self, dir: PathBuf) -> Self {
+        self.gear = Some(dir);
+        self
     }
 }
 
@@ -127,11 +147,22 @@ impl Importer for Open5eImporter {
             catalog.text("conditions.json", ContentKind::Condition, record)?;
         }
         let sections = read_records(input, "sections")?;
-        catalog.multiclassing = sections
-            .iter()
-            .filter(|record| optional_text(record, "name").as_deref() == Some("Multiclassing"))
-            .find_map(|record| optional_text(record, "desc"))
-            .unwrap_or_default();
+        let rule = |name: &str| {
+            sections
+                .iter()
+                .filter(|record| optional_text(record, "name").as_deref() == Some(name))
+                .find_map(|record| optional_text(record, "desc"))
+                .unwrap_or_default()
+        };
+        catalog.multiclassing = rule("Multiclassing");
+        if let Some(dir) = &self.gear {
+            for gear in read_gear(dir)? {
+                catalog.gear("Item.json", gear)?;
+            }
+            for pack in packs(&rule("Equipment Packs"), &Names::new(&catalog.entries)) {
+                catalog.gear("sections.json", pack)?;
+            }
+        }
 
         for record in &read_records(input, "classes")? {
             catalog.class("classes.json", record)?;
@@ -154,7 +185,7 @@ impl Importer for Open5eImporter {
 }
 
 /// Reads one dataset file as a top-level JSON array of records.
-fn read_records(input: &Path, file: &str) -> Result<Vec<Value>, ImportError> {
+pub(super) fn read_records(input: &Path, file: &str) -> Result<Vec<Value>, ImportError> {
     let name = format!("{file}.json");
     let path = input.join(&name);
     let bytes = fs::read(&path).map_err(|error| ImportError::Unavailable {
@@ -176,6 +207,8 @@ struct Mapped {
     description: String,
     /// Structured payload.
     data: ContentData,
+    /// The group and the contents of an item.
+    item: ItemFacts,
     /// Review notes; non-empty marks `needs_review`.
     notes: Vec<String>,
 }
@@ -192,6 +225,8 @@ struct ItemParts {
     value: Option<Coins>,
     /// Weapon, armor or shield properties.
     properties: Option<ItemProperties>,
+    /// Its group and contents.
+    facts: ItemFacts,
     /// Parse notes for the review map.
     notes: Vec<String>,
 }
@@ -291,6 +326,7 @@ impl Catalog {
                     ritual,
                     classes,
                 }),
+                item: ItemFacts::default(),
                 notes: Vec::new(),
             },
         )
@@ -353,6 +389,7 @@ impl Catalog {
                     hit_points,
                     attacks,
                 }),
+                item: ItemFacts::default(),
                 notes: Vec::new(),
             },
         )
@@ -385,6 +422,7 @@ impl Catalog {
                 weight_oz: None,
                 value: None,
                 properties: None,
+                facts: ItemFacts::default(),
                 notes: Vec::new(),
             },
             record,
@@ -397,6 +435,7 @@ impl Catalog {
         let measures = parse_measures(record);
         let mut notes = measures.notes;
         let properties = Some(weapon_properties(record, &mut notes));
+        let facts = item_group(record);
 
         self.item(
             file,
@@ -408,6 +447,7 @@ impl Catalog {
                 weight_oz: measures.weight_oz,
                 value: measures.value,
                 properties,
+                facts,
                 notes,
             },
             record,
@@ -426,6 +466,7 @@ impl Catalog {
         let measures = parse_measures(record);
         let mut notes = measures.notes;
         let properties = armor_properties(record, &mut notes);
+        let facts = item_group(record);
 
         self.item(
             file,
@@ -437,9 +478,29 @@ impl Catalog {
                 weight_oz: measures.weight_oz,
                 value: measures.value,
                 properties,
+                facts,
                 notes,
             },
             record,
+        )
+    }
+
+    /// Adds a piece of gear.
+    fn gear(&mut self, file: &str, gear: Gear) -> Result<(), ImportError> {
+        self.item(
+            file,
+            &gear.name,
+            gear.description,
+            ItemParts {
+                kind: gear.kind,
+                requires_attunement: false,
+                weight_oz: gear.weight_oz,
+                value: gear.value,
+                properties: None,
+                facts: gear.facts,
+                notes: Vec::new(),
+            },
+            &gear.source,
         )
     }
 
@@ -472,6 +533,7 @@ impl Catalog {
                     resource: None,
                     ext: Ext::default(),
                 }),
+                item: parts.facts,
                 notes: parts.notes,
             },
         )
@@ -512,6 +574,7 @@ impl Catalog {
                 kind: ContentKind::Class,
                 description: desc.trim_end().to_owned(),
                 data,
+                item: ItemFacts::default(),
                 notes,
             },
         )?;
@@ -539,6 +602,7 @@ impl Catalog {
                         spells,
                         spell_list,
                     }),
+                    item: ItemFacts::default(),
                     notes: Vec::new(),
                 },
             )?;
@@ -565,6 +629,7 @@ impl Catalog {
                     optional_text(record, "traits").as_deref(),
                 ),
                 data: ContentData::Text,
+                item: ItemFacts::default(),
                 notes: Vec::new(),
             },
         )?;
@@ -581,6 +646,7 @@ impl Catalog {
                         optional_text(subtype, "traits").as_deref(),
                     ),
                     data: ContentData::Text,
+                    item: ItemFacts::default(),
                     notes: Vec::new(),
                 },
             )?;
@@ -625,6 +691,7 @@ impl Catalog {
                 kind: ContentKind::Feat,
                 description,
                 data: ContentData::Text,
+                item: ItemFacts::default(),
                 notes: Vec::new(),
             },
         )
@@ -642,6 +709,7 @@ impl Catalog {
                 kind,
                 description: text(record, file, "desc")?.trim_end().to_owned(),
                 data: ContentData::Text,
+                item: ItemFacts::default(),
                 notes: Vec::new(),
             },
         )
@@ -686,6 +754,7 @@ impl Catalog {
             kind,
             description,
             data,
+            item,
             notes,
         } = mapped;
         let id = self.entry_id(file, kind, &name)?;
@@ -710,6 +779,7 @@ impl Catalog {
             name,
             description,
             data,
+            item,
             provenance: self.provenance.clone(),
             needs_review: !notes.is_empty(),
             review_notes: notes,
@@ -796,6 +866,23 @@ fn armor_properties(record: &Value, notes: &mut Vec<String>) -> Option<ItemPrope
             }))
         }
         _ => None,
+    }
+}
+
+/// The group of a weapon or armor: its category in the singular. The source
+/// also has categories such as `Spell`, for other ways to get an armor class.
+fn item_group(record: &Value) -> ItemFacts {
+    let category = category(record).unwrap_or_default().to_lowercase();
+    let group = singular(&category);
+    let known = group.ends_with(" weapon")
+        || ["light armor", "medium armor", "heavy armor", "shield"].contains(&group);
+    ItemFacts {
+        group: if known {
+            group.to_owned()
+        } else {
+            String::new()
+        },
+        contents: Vec::new(),
     }
 }
 
@@ -1562,6 +1649,7 @@ mod tests {
         class_data,
         class_skills,
         damage_type,
+        item_group,
         level_label,
         multiclass,
         optional_i32,
@@ -1891,6 +1979,65 @@ mod tests {
             entry_of(&snapshot.entries, "srd2014:feat/sharpshooter").description,
             "You are a master of ranged weapons.\n\n- Attacking at long range doesn't impose disadvantage."
         );
+    }
+
+    #[test]
+    fn weapons_and_armor_are_grouped_by_their_category() {
+        let group = |category: &str| item_group(&json!({ "category": category })).group;
+
+        assert_eq!(group("Martial Ranged Weapons"), "martial ranged weapon");
+        assert_eq!(group("Light Armor"), "light armor");
+        assert_eq!(group("Shield"), "shield");
+        assert_eq!(group("Class Feature"), "");
+    }
+
+    #[test]
+    fn gear_comes_from_its_own_directory() {
+        let mut records = minimal_records();
+        for (file, rows) in &mut records {
+            if *file == "sections" {
+                rows.as_array_mut().expect("rows").push(json!({
+                    "name": "Equipment Packs",
+                    "desc": "Explorer's Pack (10 gp). Includes a backpack and 10 torches.",
+                }));
+            }
+        }
+        let dir = write_dataset(&records);
+        let gear = |key: &str, name: &str| {
+            json!({
+                "pk": key,
+                "fields": {
+                    "name": name,
+                    "category": "adventuring-gear",
+                    "desc": "",
+                    "cost": "1.00",
+                    "weight": "1.000",
+                },
+            })
+        };
+        let gear = write_dataset(&[
+            (
+                "Item",
+                json!([gear("a_backpack", "Backpack"), gear("a_torch", "Torch")]),
+            ),
+            ("ItemSet", json!([])),
+        ]);
+
+        let snapshot = importer()
+            .with_gear(gear.path().to_path_buf())
+            .import(dir.path())
+            .expect("the dataset converts");
+
+        assert_eq!(snapshot.report.counts[&ContentKind::Item], 6);
+        let pack = entry_of(&snapshot.entries, "srd2014:item/explorer-s-pack");
+        assert_eq!(pack.item.group, "equipment pack");
+        let contents: Vec<_> = pack
+            .item
+            .contents
+            .iter()
+            .map(|supply| (supply.name.as_str(), supply.count))
+            .collect();
+        assert_eq!(contents, [("Backpack", 1), ("Torch", 10)]);
     }
 
     #[test]

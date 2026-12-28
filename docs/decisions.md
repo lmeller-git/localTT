@@ -1482,6 +1482,14 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-24: gear comes from a later revision of the source, and an item knows its group and contents.** --
+  The pinned dataset has weapons and armor but no rope, no tools and no packs, so neither
+  starting equipment nor a handout could link to them. A later revision lists them for the
+  same document; its other records have another shape, so only the gear is read from it. The
+  rules ask for "any simple weapon" or "a holy symbol": the group is kept with the entry, and
+  whoever needs the items of a group asks the loaded sources, so that a homebrew weapon is
+  among them. What is in a pack stands with the pack. Neither is on a sheet, so both are
+  beside the item and not in it. -- Accepted (2026-12-27).
 - **CONTENT-23: a class says what it lets a player choose, and a spell who can learn it.** --
   Fighting styles, invocations and the like stood only in the text, so a level-up could not
   ask for them and a check could not miss them. The converter reads the options from the

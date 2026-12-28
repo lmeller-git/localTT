@@ -3,6 +3,7 @@ name = "Frost Dagger"
 kind = "weapon"
 
 [weapon]
+category = "simple"
 damage = "1d4"
 type = "piercing"
 range = [20, 60]

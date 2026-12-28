@@ -16,6 +16,7 @@ use localtt_engine::content::{
     ContentFault,
     ContentKind,
     ContentSummary,
+    ItemSummary,
     Provenance,
     ReferenceSource,
     SearchQuery,
@@ -119,6 +120,8 @@ pub struct IndexedSources {
     files: LinkedFiles,
     /// Every spell by name, read when somebody first asks for them.
     spells: OnceLock<Vec<SpellSummary>>,
+    /// Every item by name, read when somebody first asks for them.
+    items: OnceLock<Vec<ItemSummary>>,
 }
 
 impl IndexedSources {
@@ -218,6 +221,7 @@ impl IndexedSources {
             dm_only: rules.dm_only,
             files: rules.files,
             spells: OnceLock::new(),
+            items: OnceLock::new(),
         };
         let mut notes = rules.notes;
         let order = pack_order(user, &mut skipped);
@@ -313,32 +317,48 @@ impl IndexedSources {
             dm_only: BTreeSet::new(),
             files: LinkedFiles::new(),
             spells: OnceLock::new(),
+            items: OnceLock::new(),
         })
     }
 
     /// Reads every spell that no other entry replaces.
     fn read_spells(&self) -> Result<Vec<SpellSummary>, ContentFault> {
-        let mut found = Vec::new();
+        self.read_all(ContentKind::Spell, |entry| match entry.data {
+            ContentData::Spell(data) => Some(SpellSummary {
+                id: entry.id,
+                name: entry.name,
+                data,
+            }),
+            _ => None,
+        })
+    }
+
+    /// Reads every item that no other entry replaces.
+    fn read_items(&self) -> Result<Vec<ItemSummary>, ContentFault> {
+        self.read_all(ContentKind::Item, |entry| match entry.data {
+            ContentData::Item(item) => Some(ItemSummary::new(entry.id, item, entry.item)),
+            _ => None,
+        })
+    }
+
+    /// Reads the entries of a kind that no other entry replaces, by name.
+    fn read_all<T>(
+        &self,
+        kind: ContentKind,
+        read: impl Fn(ContentEntry) -> Option<T>,
+    ) -> Result<Vec<T>, ContentFault> {
+        let mut entries = Vec::new();
         for source in &self.sources {
-            let summaries = source.summaries.iter().filter(|summary| {
-                summary.kind == ContentKind::Spell && !self.replaced.contains_key(&summary.id)
-            });
+            let summaries = source
+                .summaries
+                .iter()
+                .filter(|summary| summary.kind == kind && !self.replaced.contains_key(&summary.id));
             for summary in summaries {
-                if let Some(ContentEntry {
-                    data: ContentData::Spell(data),
-                    ..
-                }) = source.reader.entry(&summary.id)?
-                {
-                    found.push(SpellSummary {
-                        id: summary.id.clone(),
-                        name: summary.name.clone(),
-                        data,
-                    });
-                }
+                entries.extend(source.reader.entry(&summary.id)?);
             }
         }
-        found.sort_by(|left, right| (&left.name, &left.id).cmp(&(&right.name, &right.id)));
-        Ok(found)
+        entries.sort_by(|left, right| (&left.name, &left.id).cmp(&(&right.name, &right.id)));
+        Ok(entries.into_iter().filter_map(read).collect())
     }
 
     /// Shared matching and ordering for `search` and `autocomplete` (see
@@ -659,6 +679,15 @@ impl ReferenceSource for IndexedSources {
     }
 
     #[inline]
+    fn items(&self) -> Result<Vec<ItemSummary>, ContentFault> {
+        if let Some(items) = self.items.get() {
+            return Ok(items.clone());
+        }
+        let items = self.read_items()?;
+        Ok(self.items.get_or_init(|| items).clone())
+    }
+
+    #[inline]
     fn sources(&self) -> Vec<Provenance> {
         self.sources
             .iter()
@@ -675,6 +704,7 @@ mod tests {
         ContentEntry,
         ContentFault,
         ContentKind,
+        ItemFacts,
         Provenance,
         ReferenceSource,
         SearchQuery,
@@ -713,6 +743,7 @@ mod tests {
                 description: "A test entry.".to_owned(),
                 data: ContentData::Text,
                 provenance: provenance(namespace),
+                item: ItemFacts::default(),
                 needs_review: false,
                 review_notes: Vec::new(),
                 ext: Ext::default(),
@@ -802,6 +833,7 @@ mod tests {
             description: description.to_owned(),
             data: ContentData::Text,
             provenance: provenance("fixture"),
+            item: ItemFacts::default(),
             needs_review: false,
             review_notes: Vec::new(),
             ext: Ext::default(),

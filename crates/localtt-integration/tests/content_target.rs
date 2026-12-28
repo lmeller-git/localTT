@@ -23,6 +23,7 @@ use localtt_engine::content::{
     ContentFault,
     ContentKind,
     ContentSummary,
+    ItemFacts,
     Provenance,
     ReferenceSource,
     SearchQuery,
@@ -30,7 +31,8 @@ use localtt_engine::content::{
 use tempfile::TempDir;
 
 /// The pinned Open5e revision the shipped snapshot records.
-const SRD_REVISION: &str = "b22294a4ebd8f5652135ad784eaa20070c4e62ff";
+const SRD_REVISION: &str =
+    "b22294a4ebd8f5652135ad784eaa20070c4e62ff, gear 3aebcd089acbcd4811c6f5a3cbc483a8d151c8b7";
 
 /// A reference id literal.
 fn ref_id(raw: &str) -> RefId {
@@ -205,6 +207,7 @@ fn aliases_resolve_one_hop() {
         description: "A test crown.".to_owned(),
         data: ContentData::Text,
         provenance: test_provenance(),
+        item: ItemFacts::default(),
         needs_review: false,
         review_notes: Vec::new(),
         ext: Ext::default(),

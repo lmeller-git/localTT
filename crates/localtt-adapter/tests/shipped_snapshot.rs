@@ -40,6 +40,7 @@ use localtt_engine::{
         MonsterData,
         ReferenceSource,
         SubclassData,
+        item_named,
     },
     dice,
     rules::{PactSlots, RulesContext, derive},
@@ -665,4 +666,69 @@ fn only_the_wizard_has_a_spellbook_and_the_bard_borrows_spells() {
             (ClassChoiceKind::AnyClass, 2)
         ]
     );
+}
+
+#[test]
+fn every_pack_holds_items_that_are_known() {
+    let items = shipped().items().expect("the source works");
+    let packs: Vec<_> = items
+        .iter()
+        .filter(|item| item.is_any("equipment pack"))
+        .collect();
+    assert_eq!(packs.len(), 7);
+
+    let mut unknown = Vec::new();
+    for pack in packs {
+        assert!(pack.facts.contents.len() > 5, "{}", pack.name);
+        for supply in &pack.facts.contents {
+            if item_named(&items, &supply.name).is_none() {
+                unknown.push(supply.name.as_str());
+            }
+        }
+    }
+    // The gear table of the source has no entry for these.
+    assert_eq!(
+        unknown,
+        [
+            "10 feet of string",
+            "Alms box",
+            "Block of incense",
+            "Censer",
+            "Vestments",
+            "Little bag of sand",
+            "Small knife",
+        ]
+    );
+}
+
+#[test]
+fn a_group_finds_its_items() {
+    let items = shipped().items().expect("the source works");
+    let count = |group| items.iter().filter(|item| item.is_any(group)).count();
+
+    for (group, expected) in [
+        ("simple weapon", 14),
+        ("simple melee weapon", 10),
+        ("martial weapon", 23),
+        ("martial melee weapon", 18),
+        ("musical instrument", 10),
+        ("artisan's tools", 17),
+        ("holy symbol", 3),
+        ("arcane focus", 5),
+        ("druidic focus", 4),
+        ("light armor", 3),
+    ] {
+        assert_eq!(count(group), expected, "{group}");
+    }
+}
+
+#[test]
+fn the_shipped_gear_has_a_price_and_a_weight() {
+    let source = shipped();
+    let rope = item(&source, "srd2014:item/rope-hempen-50-feet");
+
+    assert_eq!(rope.kind, ItemKind::Gear);
+    assert_eq!(rope.weight_oz, Some(160));
+    assert_eq!(rope.value.map(|value| value.gp), Some(1));
+    assert!(rope.description.contains("2 hit points"));
 }

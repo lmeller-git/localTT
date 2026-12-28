@@ -253,7 +253,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        content::{ContentData, ContentEntry, ContentKind, Provenance},
+        content::{ContentData, ContentEntry, ContentKind, ItemFacts, Provenance},
         error::{ElementRef, WarningCode},
         rules::{DerivedSheet, RulesContext, derive},
     };
@@ -402,6 +402,7 @@ mod tests {
                 attribution: "test".to_owned(),
                 url: None,
             },
+            item: ItemFacts::default(),
             needs_review: false,
             review_notes: Vec::new(),
             ext: Ext::default(),

@@ -14,7 +14,14 @@ use std::{
 };
 
 use localtt_core::types::{Ext, RefId};
-use localtt_engine::content::{ContentData, ContentEntry, ContentFault, ContentKind, Provenance};
+use localtt_engine::content::{
+    ContentData,
+    ContentEntry,
+    ContentFault,
+    ContentKind,
+    ItemFacts,
+    Provenance,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::reference::aliases::AliasTable;
@@ -223,6 +230,9 @@ pub(crate) struct EntryRecord {
     pub(crate) description: String,
     /// Structured payload, typed per kind.
     pub(crate) data: ContentData,
+    /// The group and the contents of an item.
+    #[serde(default, skip_serializing_if = "ItemFacts::is_empty")]
+    pub(crate) item: ItemFacts,
     /// Source and licensing of this entry.
     pub(crate) provenance: Provenance,
     /// Conversion fidelity: true when the importer had to guess.
@@ -242,6 +252,7 @@ impl From<&ContentEntry> for EntryRecord {
             name: entry.name.clone(),
             description: entry.description.clone(),
             data: entry.data.clone(),
+            item: entry.item.clone(),
             provenance: entry.provenance.clone(),
             needs_review: entry.needs_review,
             review_notes: entry.review_notes.clone(),
@@ -259,6 +270,7 @@ impl From<EntryRecord> for ContentEntry {
             name: record.name,
             description: record.description,
             data: record.data,
+            item: record.item,
             provenance: record.provenance,
             needs_review: record.needs_review,
             review_notes: record.review_notes,
@@ -439,6 +451,7 @@ mod tests {
         ContentEntry,
         ContentFault,
         ContentKind,
+        ItemFacts,
         Provenance,
     };
     use tempfile::TempDir;
@@ -475,6 +488,7 @@ mod tests {
             name: name.to_owned(),
             description: "A test entry.".to_owned(),
             data: ContentData::Text,
+            item: ItemFacts::default(),
             provenance: provenance(),
             needs_review: false,
             review_notes: Vec::new(),
