@@ -1,12 +1,13 @@
 //! One open document: a sheet or a paper.
 
 use leptos::prelude::*;
-use localtt_core::types::{EntityId, HandoutContent, InventoryItem, Profile};
+use localtt_core::types::{EntityId, EntityKind, HandoutContent, InventoryItem, Profile};
 use localtt_protocol::{CommandDto, EntityViewBodyDto};
 
 use super::{
     api::{execute_command, select_entity},
     edit::{DeleteButton, EditForm, PageDrafts},
+    export::{LeftOutList, SavePdf},
     files::FileSection,
     import::ImportList,
     inventory::ItemName,
@@ -146,6 +147,16 @@ fn EntityPage(
             })
     });
     let manages = Memo::new(move |_| state.with(|state| state.manages(entity_id)));
+    // A PDF holds the whole sheet, so it is only for someone who can read it.
+    let savable = Memo::new(move |_| {
+        body == DetailBody::Statblock
+            && entity.with(|entity| {
+                entity
+                    .as_ref()
+                    .is_some_and(|entity| entity.kind == EntityKind::Pc && entity.hidden.is_empty())
+            })
+    });
+    let left_out = RwSignal::new(None);
     let paper = match body {
         DetailBody::Statblock => "detail-body paper-sheet",
         DetailBody::Note => "detail-body paper-note",
@@ -265,11 +276,15 @@ fn EntityPage(
                         "Level up"
                     </button>
                 </Show>
+                <Show when=move || savable.get() && !editing.get()>
+                    <SavePdf state entity_id left_out />
+                </Show>
                 {move || {
                     manages.get().then(|| view! { <DeleteButton state entity_id /> })
                 }}
             </div>
             {move || manages.get().then(|| view! { <SharePanel state entity_id /> })}
+            <LeftOutList left_out />
             <ImportList state entity_id />
             <Show when=move || levelling.get() && !editing.get()>
                 <LevelUpForm state entity_id open=levelling />

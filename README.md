@@ -176,3 +176,5 @@ report and artifact locations.
 
 The fonts in `web/fonts/` keep their own licences (CC-BY-SA 4.0 and OFL 1.1), separate
 from the licence of this repository. See [`web/fonts/README.md`](web/fonts/README.md).
+So do the fonts of the PDF in
+[`crates/localtt-adapter/fonts/`](crates/localtt-adapter/fonts/README.md) (OFL 1.1).

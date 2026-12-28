@@ -1,21 +1,11 @@
-//! Reading the form fields and attached files of a PDF, and writing one with an
-//! attached file.
+//! Reading the form fields and attached files of a PDF.
 //!
 //! A file comes from a player, so nothing in it is trusted: the library limits
 //! nesting and reference chains, and a limit applies to what a stream may unpack
 //! to.
 
 use localtt_engine::import::FormFields;
-use lopdf::{
-    Dictionary,
-    Document,
-    LoadOptions,
-    Object,
-    Stream,
-    decode_text_string,
-    dictionary,
-    text_string,
-};
+use lopdf::{Dictionary, Document, LoadOptions, Object, Stream, decode_text_string};
 use thiserror::Error;
 
 /// The most bytes one compressed part of a file may unpack to. The fields of the
@@ -153,89 +143,6 @@ fn attachment<'a>(
     file.ok()?.as_stream().ok()
 }
 
-/// A PDF with one page that says `title`, and `data` attached as `name`.
-pub(crate) fn page_with_attachment(title: &str, name: &str, data: Vec<u8>) -> Vec<u8> {
-    let mut document = Document::with_version("1.7");
-    let size = i64::try_from(data.len()).unwrap_or(i64::MAX);
-    let file = document.add_object(Stream::new(
-        dictionary! {
-            "Type" => "EmbeddedFile",
-            "Subtype" => "application/json",
-            "Params" => dictionary! { "Size" => size },
-        },
-        data,
-    ));
-    let attached = document.add_object(dictionary! {
-        "Type" => "Filespec",
-        "F" => text_string(name),
-        "UF" => text_string(name),
-        "EF" => dictionary! { "F" => file, "UF" => file },
-        "AFRelationship" => "Source",
-    });
-    let font = document.add_object(dictionary! {
-        "Type" => "Font",
-        "Subtype" => "Type1",
-        "BaseFont" => "Helvetica",
-        "Encoding" => "WinAnsiEncoding",
-    });
-    let mut text = b"BT /F1 18 Tf 60 760 Td <".to_vec();
-    text.extend(
-        title
-            .chars()
-            .flat_map(|c| format!("{:02X}", latin(c)).into_bytes()),
-    );
-    text.extend(b"> Tj ET");
-    let text = document.add_object(Stream::new(Dictionary::new(), text));
-    let pages = document.new_object_id();
-    let page = document.add_object(dictionary! {
-        "Type" => "Page",
-        "Parent" => pages,
-        "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
-        "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
-        "Contents" => text,
-    });
-    document.objects.insert(
-        pages,
-        dictionary! {
-            "Type" => "Pages",
-            "Kids" => vec![page.into()],
-            "Count" => 1,
-        }
-        .into(),
-    );
-    let catalog = document.add_object(dictionary! {
-        "Type" => "Catalog",
-        "Pages" => pages,
-        "Names" => dictionary! {
-            "EmbeddedFiles" => dictionary! {
-                "Names" => vec![text_string(name), attached.into()],
-            },
-        },
-        "AF" => vec![attached.into()],
-    });
-    let info = document.add_object(dictionary! {
-        "Title" => text_string(title),
-        "Producer" => text_string("localtt"),
-    });
-    document.trailer.set("Root", catalog);
-    document.trailer.set("Info", info);
-    document.compress();
-    let mut bytes = Vec::new();
-    document
-        .save_to(&mut bytes)
-        .expect("writing to memory works");
-    bytes
-}
-
-/// The code of a character in the encoding of the built-in fonts, which have
-/// Western European letters only.
-fn latin(c: char) -> u8 {
-    u8::try_from(c)
-        .ok()
-        .filter(|code| matches!(code, 0x20..=0x7E | 0xA0..=0xFF))
-        .unwrap_or(b'?')
-}
-
 /// Adds one field, if `field` is one. A value of another kind than the field
 /// counts as empty.
 fn read_field(document: &Document, field: &Dictionary, fields: &mut FormFields) {
@@ -259,7 +166,46 @@ fn read_field(document: &Document, field: &Dictionary, fields: &mut FormFields) 
 /// PDFs for tests: the official form without its looks, and merged files.
 #[cfg(any(test, feature = "testing"))]
 pub mod sample {
-    use lopdf::{Document, Object, dictionary, text_string};
+    use lopdf::{Document, Object, Stream, dictionary, text_string};
+
+    /// A PDF without pages, and with `data` attached as `name`.
+    ///
+    /// # Panics
+    ///
+    /// When the PDF cannot be written, which only a full memory can cause.
+    #[must_use]
+    #[inline]
+    pub fn with_attachment(name: &str, data: Vec<u8>) -> Vec<u8> {
+        let mut document = Document::with_version("1.7");
+        let file = document.add_object(Stream::new(dictionary! { "Type" => "EmbeddedFile" }, data));
+        let attached = document.add_object(dictionary! {
+            "Type" => "Filespec",
+            "F" => text_string(name),
+            "UF" => text_string(name),
+            "EF" => dictionary! { "F" => file },
+        });
+        let pages = document.add_object(dictionary! {
+            "Type" => "Pages",
+            "Kids" => Vec::<Object>::new(),
+            "Count" => 0,
+        });
+        let catalog = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages,
+            "Names" => dictionary! {
+                "EmbeddedFiles" => dictionary! {
+                    "Names" => vec![text_string(name), attached.into()],
+                },
+            },
+        });
+        document.trailer.set("Root", catalog);
+        document.compress();
+        let mut bytes = Vec::new();
+        document
+            .save_to(&mut bytes)
+            .expect("writing to memory works");
+        bytes
+    }
 
     /// The objects of all `files` in one, with the pages of the first. The list
     /// of attachments is lost, as with some programs.
@@ -363,7 +309,10 @@ pub mod sample {
 
 #[cfg(test)]
 mod tests {
-    use super::{sample::character_sheet, *};
+    use super::{
+        sample::{character_sheet, with_attachment},
+        *,
+    };
 
     #[test]
     fn text_and_circles_are_read() {
@@ -400,7 +349,7 @@ mod tests {
 
     #[test]
     fn an_attached_file_is_found_by_name_and_limited() {
-        let pdf = page_with_attachment("Zoë – ends", "data.json", vec![b'x'; 5_000]);
+        let pdf = with_attachment("data.json", vec![b'x'; 5_000]);
         assert!(pdf.len() < 4_000, "the data is packed");
         let file = PdfFile::read(&pdf).expect("this is a PDF");
 
@@ -416,12 +365,6 @@ mod tests {
                 let _ = file.attachments("data.json", 5_000);
             }
         }
-    }
-
-    #[test]
-    fn a_letter_the_font_lacks_is_a_question_mark() {
-        let codes = ['A', 'ë', '–', '\n', '\u{85}', 'Ж'].map(latin);
-        assert_eq!(codes, [b'A', 0xEB, b'?', b'?', b'?', b'?']);
     }
 
     #[test]

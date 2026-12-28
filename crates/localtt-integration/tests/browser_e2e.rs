@@ -5,7 +5,10 @@
 
 mod support;
 
+use std::path::Path;
+
 use anyhow::{Context, ensure};
+use localtt_adapter::{character::CharacterFile, pdf::PdfFile};
 use localtt_core::types::EntityId;
 use localtt_engine::commands::Command;
 use support::{
@@ -181,6 +184,16 @@ async fn browser_fills_a_character_from_a_pdf() {
         .await
         .expect("the browser-test server and browser start");
     let outcome = filled_from_pdf(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_saves_a_character_and_opens_it_again() {
+    let mut journey = Journey::start("browser-export", "Browser Export")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = saved_as_pdf(&mut journey).await;
     journey.finish(outcome).await;
 }
 
@@ -1435,6 +1448,80 @@ async fn import_as_player(player: &Browser, invite_url: &str) -> anyhow::Result<
     player.wait_count(notes, 0).await
 }
 
+async fn saved_as_pdf(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
+    let folder = tempfile::tempdir()?;
+    let mut player = Browser::launch_saving_to(journey.server().base_url(), folder.path()).await?;
+    let result = save_and_open_again(&player, &invite_url, folder.path()).await;
+    if result.is_err() {
+        player.capture_failure("browser-export-player").await;
+    }
+    let shutdown = player.shutdown().await;
+    result?;
+    shutdown
+}
+
+async fn save_and_open_again(
+    player: &Browser,
+    invite_url: &str,
+    folder: &Path,
+) -> anyhow::Result<()> {
+    let sheet = "[data-testid='entity-detail']";
+    let import = async |path: &Path| {
+        flows::open_new(player, "new-character").await?;
+        let path = path.to_str().context("the path is text")?;
+        player.attach("[data-testid='import-sheet']", path).await
+    };
+    player.open(invite_url).await?;
+    player
+        .wait_attr("[data-testid='shell']", "data-state", "ready")
+        .await?;
+    player.show_detail("simple").await?;
+    let filled_in = folder.join("filled-in.pdf");
+    std::fs::write(&filled_in, flows::filled_in_sheet())?;
+    import(&filled_in).await?;
+    player
+        .wait_text("[data-testid='files']", "filled-in.pdf")
+        .await?;
+    player.wait_idle().await?;
+    let mira = player
+        .wait_attr_change(sheet, "data-entity-id", "")
+        .await?
+        .attr("data-entity-id")
+        .await?
+        .context("the sheet has an id")?;
+
+    player.click("[data-testid='save-pdf']").await?;
+    player
+        .wait_text("[data-testid='left-out']", "filled-in.pdf")
+        .await
+        .context("the list says that the attached file is not in the PDF")?;
+    let saved = folder.join("Mira.pdf");
+    let pdf = flows::downloaded(&saved).await?;
+    let read = CharacterFile::from_pdf(&PdfFile::read(&pdf)?)?;
+    let character = read.context("the PDF carries the character")?.file;
+    ensure!(character.character().name == "Mira", "it is another one");
+    player.click("[data-testid='left-out-done']").await?;
+    player.wait_count("[data-testid='left-out']", 0).await?;
+
+    // Mira is still there, so the file makes a second one.
+    import(&saved).await?;
+    player
+        .wait_attr_change(sheet, "data-entity-id", &mira)
+        .await
+        .context("the character from the file opens")?;
+    player
+        .wait_text("[data-testid='identity']", "Wizard 3")
+        .await?;
+    player
+        .wait_text("[data-testid='files']", "Mira.pdf")
+        .await
+        .context("the PDF stays with the character")?;
+    player.wait_idle().await
+}
+
 async fn attached_files(journey: &mut Journey) -> anyhow::Result<()> {
     let dm = journey.browser();
     dm.enter_simple_campaign(journey.server().token()).await?;
@@ -2107,6 +2194,7 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         "hit-dice",
         "attack-section",
         "inventory-section",
+        "save-pdf",
     ] {
         browser
             .wait_for(&format!("[data-testid='{paper}']"))

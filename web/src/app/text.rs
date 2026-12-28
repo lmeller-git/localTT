@@ -201,6 +201,15 @@ pub(super) fn open_file(state: RwSignal<AppState>, file: FileRef) {
     });
 }
 
+/// Saves a loaded file on the device as `name`, whatever its kind.
+pub(super) fn save_file(file: FileUrl, name: &str) {
+    save(file.as_str(), name);
+    spawn_local(async move {
+        gloo_timers::future::TimeoutFuture::new(OPEN_FOR).await;
+        drop(file);
+    });
+}
+
 fn save(address: &str, name: &str) {
     if let Some(anchor) = document()
         .create_element("a")

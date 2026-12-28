@@ -1,7 +1,10 @@
 //! Browser steps shared by more than one journey.
 
-use anyhow::Context;
+use std::{path::Path, time::Duration};
+
+use anyhow::{Context, ensure};
 use localtt_adapter::pdf::sample::character_sheet;
+use tokio::time::{Instant, sleep};
 
 use super::browser::Browser;
 
@@ -246,6 +249,25 @@ pub(crate) async fn add_goblins_to_battle(browser: &Browser, count: &str) -> any
         .await
         .context("the goblins are submitted")?;
     browser.wait_idle().await
+}
+
+/// Waits until the browser has saved a whole PDF at `path`, and reads it.
+pub(crate) async fn downloaded(path: &Path) -> anyhow::Result<Vec<u8>> {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        // Firefox reserves the name with an empty file first.
+        if let Ok(pdf) = std::fs::read(path)
+            && pdf.trim_ascii_end().ends_with(b"%%EOF")
+        {
+            return Ok(pdf);
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "{} was not saved",
+            path.display()
+        );
+        sleep(Duration::from_millis(100)).await;
+    }
 }
 
 /// A made-up sheet of a level 3 wizard as a PDF. The initiative and the level 2

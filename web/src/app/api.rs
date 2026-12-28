@@ -13,9 +13,10 @@ use localtt_protocol::{
     EventDto,
     FeedEntryViewDto,
     ImportedSheetDto,
+    LeftOutDto,
     NewCharacterDto,
     SpellSummaryDto,
-    endpoint::{self, Endpoint as _},
+    endpoint::{self, Endpoint as _, EntityExport, entity_pdf_path},
 };
 use wasm_bindgen_futures::spawn_local;
 
@@ -89,6 +90,19 @@ impl Sender {
         let path = endpoint::attach_file_path(entity, &file.name());
         self.take(http::upload(&path, &self.token, file).await)?;
         Ok(())
+    }
+
+    /// Fetches the PDF of a character, and what it leaves out.
+    pub(super) async fn character_pdf(
+        &self,
+        id: EntityId,
+    ) -> Result<(http::FileUrl, LeftOutDto), Stop> {
+        let left_out = http::get::<EntityExport>(&EntityExport::path(id), &self.token).await?;
+        let pdf = http::file(&entity_pdf_path(id), &self.token).await?;
+        if !active(self.state, &self.token) {
+            return Err(Stop::SessionEnded);
+        }
+        Ok((pdf, left_out))
     }
 
     /// Reads a filled-in character sheet; `None` for any other file.

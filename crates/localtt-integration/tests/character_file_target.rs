@@ -87,7 +87,9 @@ fn travel(character: &StatblockEntity, home: &Campaign) -> (StatblockEntity, Lef
     let state = holding(home, vec![AnyEntity::from(character.clone())]);
     let export = export_character(&state, character.id, character.owner).expect("the owner may");
     let now = UnixTime::from_seconds(1_750_000_000);
-    let pdf = CharacterFile::from_campaign(export.character, home.id, now).to_pdf();
+    let pdf = CharacterFile::from_campaign(export.character, home.id, now)
+        .to_pdf(&shipped())
+        .expect("the reference works");
 
     let pdf = PdfFile::read(&pdf).expect("the export is a PDF");
     let read = CharacterFile::from_pdf(&pdf).expect("the data is whole");

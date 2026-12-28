@@ -63,7 +63,7 @@ DM browser stays open.
 
 ## Journeys
 
-`just e2e` runs thirty-one journeys, each against its own fresh campaign:
+`just e2e` runs thirty-two journeys, each against its own fresh campaign:
 
 | Test | Covers |
 |---|---|
@@ -83,6 +83,7 @@ DM browser stays open.
 | `browser_shows_formatted_text_and_pictures` | headings, tables, links and pictures of a reference entry and of a page |
 | `browser_attaches_files` | a picture, a Markdown file and a PDF added to a letter, the PDF opening in its own tab, the picture moving into the text once the text names it, and a player in a second browser seeing both but no way to change them, then losing one as the DM removes it |
 | `browser_fills_a_character_from_a_pdf` | a player in the simple view: another PDF refused with a reason, a made-up sheet becoming an open character with its PDF attached, a box that was not understood listed with its text, a written initiative and slot count kept in place of the calculated ones, and the list staying while the sheet is edited until it is dismissed |
+| `browser_saves_a_character_and_opens_it_again` | a player in the simple view saving a character as a PDF, the list naming the attached file it leaves out, the saved file carrying the character, and the same file opening as a second character beside the first |
 | `browser_levels_a_character_up` | a fighter taking level 4 with the average hit points filled in and a skipped subclass, a fighting style and two ability points listed as missing, all chosen with the hit points following Constitution, a style replaced by another after reading its text, a roll taken back; then a first wizard level whose Intelligence is too low, named but not refused, with cantrips and book spells counted apart, spells of other classes on request and one typed by hand; then a paladin without cantrips, whose style adds to that of the fighter |
 | `browser_creates_a_character_step_by_step` | a hill dwarf cleric with every choice made: race and kind, a tool, subclass, skills, cantrips and prepared spells, fixed numbers changing places, languages, equipment with its open items and a pack, and an idea for a flaw, all of it on the finished sheet; then a half-elf bard with rolled scores, a background of the player's own and coins, created with choices still open |
 | `browser_edits_and_deletes_documents` | unsaved note text surviving a switch to another document, a renamed and rewritten note, a changed AC and maximum on a sheet, then in the simple view: one box from every part of the sheet form (class line, identity with a linked race, a skill, languages, story), hit points, coins, exhaustion and inspiration written on the sheet itself, checks and an attack rolled from the sheet, each with a visible result, hit dice spent and gained with a level, an attack and a feature written on it, deletion asking first, and clearing fallen monsters once they are out of the battle |

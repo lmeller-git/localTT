@@ -791,6 +791,8 @@ sheet: whoever reads all of it.
   one (`DATA-16`).
 - `import::take_character` cleans a character from a file in the same way, gives it to the
   person who brings it, and makes a copy when the id is taken.
+- `services::detached_sheet` derives a character that is in no campaign, for the pages of
+  its PDF.
 - `ImportCharacter` adds it, and cleans once more, since the client sends it. It takes the
   sheet as it is, while `CreateEntity` fills in the features and saves of the classes.
 

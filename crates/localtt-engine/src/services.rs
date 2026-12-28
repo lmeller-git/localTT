@@ -129,19 +129,30 @@ pub fn derived_sheet(
     viewer: PlayerId,
 ) -> Result<SheetView, EngineError> {
     let statblock = whole_statblock(state, id, viewer)?;
-    let content = materialize_content(&statblock, reference)?;
-    let sheet = rules::derive(
-        &statblock,
-        &RulesContext {
-            now: state.campaign().clock.now_s,
-            content: &content,
-        },
-    );
     Ok(SheetView {
         entity: id,
         rev: statblock.rev,
-        sheet,
+        sheet: detached_sheet(&statblock, reference, state.campaign().clock.now_s)?,
     })
+}
+
+/// Derives a character that is in no campaign, at the clock time `now`.
+///
+/// # Errors
+///
+/// [`EngineError::Content`] when the reference source fails.
+#[inline]
+pub fn detached_sheet(
+    character: &StatblockEntity,
+    reference: &dyn ReferenceSource,
+    now: CampaignTime,
+) -> Result<DerivedSheet, EngineError> {
+    let content = materialize_content(character, reference)?;
+    let context = RulesContext {
+        now,
+        content: &content,
+    };
+    Ok(rules::derive(character, &context))
 }
 
 /// Compares one character with the rules, for one viewer.

@@ -93,7 +93,7 @@ production, and the home of the end-to-end scenario suite.
   `ports/`, and the feature-gated `testing`. The behaviour contract is in
   [`engine.md`](engine.md).
 - **adapter**: `pdf` (form fields and attached files), `character` (one character as a
-  PDF), `store/` (SQLite, the `StoreBackup` capability, the
+  PDF), `pages` (the pages of that PDF), `store/` (SQLite, the `StoreBackup` capability, the
   `ExportBundle` envelope and its decoder; `MemoryStore` under the `testing`
   feature), `load` (the one document pipeline: schema gate, migrations, parse),
   `reference/` (snapshot reader, index, aliases; `FixtureSource` under `testing`
@@ -381,6 +381,10 @@ each start. `--lan` is the only way to bind a non-loopback address.
   4 MiB, and runs each document through the schema gate. It finds the data also in merged
   files; two different characters in one file are refused. A newer minor version is read
   and reported, a newer major is refused.
+- **Its pages** (`adapter::pages`, `ARCH-48`) are drawn with `krilla` and the fonts in
+  `crates/localtt-adapter/fonts/`. `canvas` holds fonts and marks, `flow` breaks text into
+  columns and pages, `mod` says what a sheet shows and in which order. The marks of all
+  pages are collected before anything is written, so tests read them directly.
 
 ## 8. Content pipeline
 
