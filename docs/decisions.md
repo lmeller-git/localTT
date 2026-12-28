@@ -223,6 +223,10 @@ removed; what they led to is in `docs/`.
 - **VER-4: `SchemaVersion::CURRENT` is `1.2`.** -- The spell-entry level is an
   additive minor: `1.1` documents load with `level: None` and are re-stamped at
   `1.2`. -- Accepted (spell list, 2026-11-11).
+- **VER-5: no rebuild of the schema; a targeted 2.0 waits.** -- Compatibility is about 1% of
+  the lines that the last 11 minor versions added, and none needed a migration. What costs
+  is a few stored shapes, listed with a plan in [`docs/schema-2.md`](schema-2.md). Until
+  then `1.x` grows by minor versions as before. -- Deferred (2026-12-28).
 
 ## Engine
 
