@@ -279,7 +279,56 @@ async fn level_up_forms(
             .capture_scrolled(browser, name, DESKTOP, at)
             .await?;
     }
-    browser.click("[data-testid='level-up-cancel']").await
+    browser.click("[data-testid='level-up-cancel']").await?;
+    creation_form(browser, scenario).await
+}
+
+/// Every page of the form for a new character, half filled in.
+async fn creation_form(browser: &Browser, scenario: &mut Scenario) -> anyhow::Result<()> {
+    let tick = async |testid: &str, name: &str| {
+        let row = format!("[data-testid='{testid}'][data-name='{name}'] input");
+        browser.click(&row).await
+    };
+    let page = async |name: &str| {
+        let tab = format!("[data-testid='guide-tab'][data-page='{name}']");
+        browser.click(&tab).await
+    };
+    let form = "[data-testid='character-guide']";
+    flows::open_new(browser, "new-character").await?;
+    browser.click("[data-testid='character-guided']").await?;
+    browser
+        .fill("[data-testid='guide-name']", "Mira Stone")
+        .await?;
+    tick("guide-race", "Dwarf").await?;
+    browser.wait_for("[data-testid='guide-subrace']").await?;
+    tick("guide-subrace", "Hill Dwarf").await?;
+    page("Class").await?;
+    tick("guide-class", "Cleric").await?;
+    browser
+        .wait_text("[data-testid='guide-class-brings']", "Spellcasting")
+        .await?;
+    page("Background").await?;
+    tick("guide-background", "Acolyte").await?;
+    browser
+        .wait_text("[data-testid='guide-feature']", "Shelter")
+        .await?;
+    for size in [DESKTOP, MOBILE] {
+        for name in [
+            "Race",
+            "Class",
+            "Scores",
+            "Background",
+            "Equipment",
+            "Person",
+        ] {
+            page(name).await?;
+            let shot = format!("create-{}", name.to_lowercase());
+            scenario
+                .capture_scrolled(browser, &shot, size, form)
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 /// Fills a character from a PDF and shows what is left to do by hand.

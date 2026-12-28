@@ -7,6 +7,7 @@ use localtt_protocol::{ContentKindDto, ContentSummaryDto};
 use super::{
     api::{execute_command_then, load_content, run_task, search_kind, session_context},
     battle::join_battle,
+    creation::{CreationForm, Guide},
     import::FillFromPdf,
     inventory::ItemFields,
     links::{CLASS_NOTE, LinkField},
@@ -443,7 +444,40 @@ fn close(state: RwSignal<AppState>) {
 
 #[component]
 pub(super) fn CharacterForm(state: RwSignal<AppState>) -> impl IntoView {
+    // Both ways keep what was entered while the other one shows.
+    let guide = Guide::new(state);
     let draft = RwSignal::new(CharacterDraft::default());
+    let by_hand = RwSignal::new(false);
+    let way = move |to: bool, label: &'static str, testid: &'static str| {
+        view! {
+            <button
+                type="button"
+                data-testid=testid
+                aria-pressed=move || (by_hand.get() == to).to_string()
+                on:click=move |_| by_hand.set(to)
+            >
+                {label}
+            </button>
+        }
+    };
+    view! {
+        <FillFromPdf state />
+        <div class="choices wrap" role="group" aria-label="How to make the character">
+            {way(false, "Step by step", "character-guided")}
+            {way(true, "By hand", "character-by-hand")}
+        </div>
+        <Show
+            when=move || !by_hand.get()
+            fallback=move || view! { <QuickCharacterForm state draft /> }
+        >
+            <CreationForm guide />
+        </Show>
+    }
+}
+
+/// The few numbers a sheet needs, for somebody who writes the rest by hand.
+#[component]
+fn QuickCharacterForm(state: RwSignal<AppState>, draft: RwSignal<CharacterDraft>) -> impl IntoView {
     let submit = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
         let Some((actor, ruleset)) = session_context(state) else {
@@ -460,7 +494,6 @@ pub(super) fn CharacterForm(state: RwSignal<AppState>) -> impl IntoView {
     };
 
     view! {
-        <FillFromPdf state />
         <form class="command-form" data-testid="character-form" on:submit=submit>
             <label>
                 <span>"Name"</span>

@@ -4,6 +4,8 @@ mod api;
 mod battle;
 mod check;
 mod create;
+mod creation;
+mod creation_pages;
 mod debug;
 mod desk;
 mod detail;
@@ -600,6 +602,12 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn a_state_update_keeps_the_shell_and_its_typed_input() {
+        // There are two forms for a new character.
+        keeps_typed_text("character-guided", "guide-name").await;
+        keeps_typed_text("character-by-hand", "character-name").await;
+    }
+
+    async fn keeps_typed_text(way: &str, field: &str) {
         // Arrange: a signed-in shell with a half-typed character name.
         let document = window()
             .and_then(|window| window.document())
@@ -613,18 +621,22 @@ mod tests {
         let root: web_sys::HtmlElement = root.unchecked_into();
         let state = RwSignal::new(AppState {
             session: Session::Ready,
-            detail: detail::Detail::Expanded,
             ..state_for(Role::Dm)
         });
         let _shell = mount_to(root.clone(), move || {
             view! { <Frame state token_input=RwSignal::new(String::new()) /> }
         });
         let name = || {
-            root.query_selector("[data-testid='character-name']")
+            root.query_selector(&format!("[data-testid='{field}']"))
                 .expect("the selector is valid")
                 .expect("the character form is mounted")
                 .unchecked_into::<web_sys::HtmlInputElement>()
         };
+        root.query_selector(&format!("[data-testid='{way}']"))
+            .expect("the selector is valid")
+            .expect("both forms are offered")
+            .unchecked_into::<web_sys::HtmlElement>()
+            .click();
         TimeoutFuture::new(20).await;
         name().set_value("Half typed");
 
