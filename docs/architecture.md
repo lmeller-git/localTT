@@ -493,6 +493,7 @@ it.
 - [`crates/localtt-integration/DESIGN.md`](../crates/localtt-integration/DESIGN.md)
   - the scenario suite and golden-character catalog.
 - [`docs/decisions.md`](decisions.md) - the decision log.
+- [`docs/schema-2.md`](schema-2.md) - findings and plan for a schema 2.0; deferred.
 - [`docs/testing.md`](testing.md) - native, WASM, browser E2E and UI snapshot
   layers, selectors and artifacts.
 - [`TODO.md`](../TODO.md) - next steps and deferred work.
