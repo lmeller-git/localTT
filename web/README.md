@@ -1,7 +1,8 @@
 # localtt web
 
 The browser client for local-tt: a Leptos 0.8 CSR app built with Trunk. It is a
-nested Cargo workspace and depends only on `localtt-protocol` and `localtt-core`.
+nested Cargo workspace and depends only on `localtt-protocol` and `localtt-core`; its
+browser tests also use `localtt-engine` and `localtt-adapter`.
 
 ## Prerequisites
 
@@ -37,7 +38,7 @@ just ui-shot
 
 Native tests cover the pure command, formatting and URL helpers. The headless
 WASM tests mount the login shell and cover the auth, session-reset and roster
-helpers. `just test` runs both layers with
+helpers, and run the rules and the PDF code inside the page. `just test` runs both layers with
 the rest of the workspace. The browser E2E and UI snapshot suites need Firefox
 and `geckodriver`, rebuild the assets, and write artifacts under `target/`. See
 [`docs/testing.md`](../docs/testing.md) for the journeys, selectors and report

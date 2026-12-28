@@ -40,4 +40,7 @@ wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Window", "Storage", "Location", "Document", "Element", "HtmlElement", "Node", "Headers", "History", "Navigator", "Clipboard", "EventTarget", "KeyboardEvent", "Blob", "File", "FileList", "HtmlAnchorElement", "HtmlInputElement", "Response", "Url"] }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+getrandom = { version = "0.4.3", features = ["wasm_js"] }
+localtt-adapter = { path = "../crates/localtt-adapter", default-features = false, features = ["srd"] }
+localtt-engine = { path = "../crates/localtt-engine" }
 wasm-bindgen-test = "0.3"

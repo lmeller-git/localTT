@@ -11,10 +11,19 @@ PROC-8 has the current verdict.
 
 ## Architecture and boundaries
 
+- **ARCH-49: the adapter builds for the browser without its `sqlite` feature, and `srd` puts
+  the free rules inside the program.** -- The builder page (RFC-0006) needs the reference data
+  and the PDF code, but SQLite needs a C compiler and a file system. A feature is smaller
+  than a crate of its own: nothing moves, and the server keeps `sqlite` as a default. A page
+  has no folder to read, and the single file for players must not load anything, so
+  `IndexedSources::built_in` reads the same snapshot files from memory, with the same checks.
+  The page chooses where random numbers come from (`web/Cargo.toml`), because a library
+  should not decide that for every WASM host. A test in Firefox calculates a character,
+  writes its PDF and reads it back. -- Accepted (2026-12-28).
 - **ARCH-48: the pages of the PDF have a layout of our own, drawn with `krilla` in
   Alegreya.** -- The official sheet cannot be passed on, and a layout of our own can grow:
   long text flows on instead of being cut off. The first page has what a fight needs,
-  spells start on a page of their own. A box to tick is empty while a use is left, because
+  spells start in a column of their own after it. A box to tick is empty while a use is left, because
   that is how people mark paper; on screen a filled box is one that is left. The pages show
   what the sheet shows, so a feature without a text of its own is only a name, and nothing
   from the rulebook has to be credited there. Letters that the font lacks print as "?";

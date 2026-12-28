@@ -3,7 +3,8 @@
 //!
 //! Layout: `index` composes loaded snapshots, `snapshot` owns the on-disk
 //! format and its writer, `source` defines the reader seam and the directory
-//! reader, `fixture` is the in-memory test source (feature `testing`),
+//! reader, `srd` holds the shipped snapshot inside the program (feature `srd`),
+//! `fixture` is the in-memory test source (feature `testing`),
 //! `aliases` owns one-hop resolution, `pack` reads the packs people write by hand
 //! and `files` finds what they link to,
 //! `replace` settles which entry stands in for another, and `import` holds the one-time
@@ -28,6 +29,8 @@ mod pack;
 mod replace;
 mod snapshot;
 mod source;
+#[cfg(feature = "srd")]
+mod srd;
 
 #[cfg(feature = "testing")]
 pub use fixture::FixtureSource;

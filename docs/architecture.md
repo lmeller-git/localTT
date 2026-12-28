@@ -132,8 +132,9 @@ production, and the home of the end-to-end scenario suite.
   the document pipeline `load`, and the content reference (`reference/`: snapshot
   format, index). Test doubles (`MemoryStore`, `FixtureSource`) are behind the
   `testing` feature and the Open5e converter behind `convert`, so the shipped
-  server binary links neither (ARCH-39). The snapshot pipeline is described in
-  section 8.
+  server binary links neither (ARCH-39). The SQLite store is behind `sqlite`, a default
+  feature; without it the crate builds for the browser (ARCH-49). The snapshot pipeline is
+  described in section 8.
 - **protocol** (`crates/localtt-protocol`) -- transport contract shared by the
   server and clients: command, event, warning, content, sheet, health,
   diagnostics, response and safe error DTOs. It depends on `core`; the engine
@@ -388,8 +389,9 @@ each start. `--lan` is the only way to bind a non-loopback address.
 
 ## 8. Content pipeline
 
-Content is runtime data, not embedded in the binary. At startup the server layers the
-namespaces in `<data>/reference` over the shipped snapshot in
+Content is runtime data, not embedded in the server. Only a browser page without a server
+has the shipped snapshot inside (`IndexedSources::built_in`, feature `srd`, `ARCH-49`). At
+startup the server layers the namespaces in `<data>/reference` over the shipped snapshot in
 `crates/localtt-adapter/data/srd2014/` (`CONTENT-18`). An installed binary has that
 directory in `../share/localtt/reference` beside its own (`CONTENT-9`):
 
