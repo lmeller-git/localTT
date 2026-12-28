@@ -14,7 +14,10 @@ use super::{
     api::visit,
     state::{AppState, is_paper},
 };
-use crate::url::{Place, Screen};
+use crate::{
+    BUILDER,
+    url::{Place, Screen},
+};
 
 const SEEN_KEY: &str = "localtt.seen";
 
@@ -31,7 +34,12 @@ enum Step {
 }
 
 fn address() -> Option<String> {
-    window()?.location().pathname().ok()
+    let location = window()?.location();
+    if BUILDER {
+        // The page can lie in any folder, so its path says nothing.
+        return Some(location.hash().ok()?.trim_start_matches('#').to_owned());
+    }
+    location.pathname().ok()
 }
 
 /// How many steps of this app lie behind the current history entry.
@@ -50,12 +58,17 @@ fn write_address(path: &str, step: Step) {
     let Some(history) = window().and_then(|window| window.history().ok()) else {
         return;
     };
+    let url = if BUILDER {
+        format!("#{path}")
+    } else {
+        path.to_owned()
+    };
     let _ = match step {
         Step::Push => {
-            history.push_state_with_url(&JsValue::from_f64(depth() + 1.0), "", Some(path))
+            history.push_state_with_url(&JsValue::from_f64(depth() + 1.0), "", Some(&url))
         }
         Step::Replace => {
-            history.replace_state_with_url(&JsValue::from_f64(depth()), "", Some(path))
+            history.replace_state_with_url(&JsValue::from_f64(depth()), "", Some(&url))
         }
     };
 }

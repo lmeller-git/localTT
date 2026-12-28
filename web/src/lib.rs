@@ -5,6 +5,8 @@
 
 #![deny(missing_docs)]
 
+#[cfg(feature = "builder")]
+pub mod builder;
 pub mod check;
 pub mod combat;
 pub mod commands;
@@ -20,6 +22,10 @@ pub mod markup;
 pub mod party;
 pub mod trackers;
 pub mod url;
+
+/// Whether this is the character builder, which works without a server.
+#[cfg(target_arch = "wasm32")]
+const BUILDER: bool = cfg!(feature = "builder");
 
 #[cfg(target_arch = "wasm32")]
 mod app;

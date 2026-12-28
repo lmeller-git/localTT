@@ -68,7 +68,9 @@ jobs:
         run: |
           cd web
           cargo clippy --all-targets -- -D warnings
+          cargo clippy --all-targets --features builder -- -D warnings
           cargo clippy --all-targets --target wasm32-unknown-unknown -- -D warnings
+          cargo clippy --all-targets --target wasm32-unknown-unknown --features builder -- -D warnings
   # TODO add semver back in, once published on crates.io
   # semver:
   #   runs-on: ubuntu-latest

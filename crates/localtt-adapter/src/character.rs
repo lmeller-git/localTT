@@ -211,12 +211,32 @@ impl CharacterFile {
             spells: &spells,
             saved_at: self.exported_at,
         };
-        let data = serde_json::to_vec(self).expect("a character has only text keys");
         let attachment = Attachment {
             name: ATTACHMENT,
-            data,
+            data: self.to_json(),
         };
         Ok(pages::write(&printed, attachment))
+    }
+
+    /// The data of the file without the pages, for a place that keeps characters.
+    ///
+    /// # Panics
+    ///
+    /// Never: a character has only text keys, so it always serializes.
+    #[must_use]
+    #[inline]
+    pub fn to_json(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("a character has only text keys")
+    }
+
+    /// Reads what [`Self::to_json`] wrote.
+    ///
+    /// # Errors
+    ///
+    /// [`CharacterFault::TooNew`] and [`CharacterFault::Damaged`].
+    #[inline]
+    pub fn from_json(data: &[u8]) -> Result<ReadCharacter, CharacterFault> {
+        read(data)
     }
 
     /// Reads the character that `pdf` carries; `None` when it carries none.
@@ -234,7 +254,7 @@ impl CharacterFile {
         attached.dedup();
         match attached.as_slice() {
             [] => Ok(None),
-            [data] => read(data).map(Some),
+            [data] => Self::from_json(data).map(Some),
             _ => Err(CharacterFault::Several),
         }
     }

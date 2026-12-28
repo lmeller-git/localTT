@@ -1,6 +1,13 @@
 //! Minimal authenticated JSON client for the browser shell.
+//!
+//! `send` is the one place that differs in the character builder (feature
+//! `builder`): there the page answers instead of a server.
 
-use gloo_net::http::{Request, Response};
+#[cfg(not(feature = "builder"))]
+use gloo_net::http::Request;
+use gloo_net::http::Response;
+#[cfg(feature = "builder")]
+use js_sys::Uint8Array;
 use localtt_protocol::{
     ErrorBody,
     ErrorCode,
@@ -9,6 +16,8 @@ use localtt_protocol::{
 use serde::{Serialize, de::DeserializeOwned};
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
+#[cfg(feature = "builder")]
+use web_sys::ResponseInit;
 use web_sys::{Blob, File, Url};
 
 const REQUEST_ID_HEADER: &str = "x-request-id";
@@ -104,62 +113,87 @@ impl std::fmt::Display for WebError {
     }
 }
 
-/// Performs an authenticated GET and decodes a protocol DTO.
-async fn api_get<T: DeserializeOwned>(path: &str, token: &str) -> Result<T, WebError> {
-    let response = Request::get(path)
-        .header("Authorization", &auth_header(token))
-        .send()
-        .await
-        .map_err(|error| WebError::Transport(error.to_string()))?;
-    decode(response).await
+/// What a request carries.
+enum Payload<'a> {
+    Nothing,
+    Json(String),
+    File(&'a File),
 }
 
-/// Performs an authenticated JSON POST and decodes a protocol DTO.
-async fn api_post<T, B>(path: &str, token: &str, body: &B) -> Result<T, WebError>
-where
-    T: DeserializeOwned,
-    B: Serialize + ?Sized,
-{
-    let body = serde_json::to_string(body).map_err(|error| WebError::Encode(error.to_string()))?;
-    let response = Request::post(path)
-        .header("Authorization", &auth_header(token))
-        .header("Content-Type", "application/json")
-        .body(body)
-        .map_err(|error| WebError::Encode(error.to_string()))?
-        .send()
-        .await
-        .map_err(|error| WebError::Transport(error.to_string()))?;
-    decode(response).await
+impl Payload<'_> {
+    fn json<B: Serialize + ?Sized>(body: &B) -> Result<Self, WebError> {
+        serde_json::to_string(body)
+            .map(Self::Json)
+            .map_err(|error| WebError::Encode(error.to_string()))
+    }
 }
 
-/// Performs an authenticated POST that expects an empty successful response.
-async fn api_post_empty(path: &str, token: &str) -> Result<(), WebError> {
-    let response = Request::post(path)
-        .header("Authorization", &auth_header(token))
-        .send()
-        .await
-        .map_err(|error| WebError::Transport(error.to_string()))?;
-    expect_empty(response).await
+/// Sends an authenticated request to the server.
+#[cfg(not(feature = "builder"))]
+async fn send(
+    method: Method,
+    path: &str,
+    token: &str,
+    payload: Payload<'_>,
+) -> Result<Response, WebError> {
+    let request = match method {
+        Method::Get => Request::get(path),
+        Method::Post => Request::post(path),
+        Method::Delete => Request::delete(path),
+    }
+    .header("Authorization", &format!("Bearer {token}"));
+    let sent = match payload {
+        Payload::Nothing => request.send().await,
+        Payload::Json(body) => {
+            let request = request
+                .header("Content-Type", "application/json")
+                .body(body)
+                .map_err(|error| WebError::Encode(error.to_string()))?;
+            request.send().await
+        }
+        Payload::File(file) => {
+            let request = request
+                .header("Content-Type", "application/octet-stream")
+                .body(JsValue::from(file))
+                .map_err(|error| WebError::Encode(error.to_string()))?;
+            request.send().await
+        }
+    };
+    sent.map_err(|error| WebError::Transport(error.to_string()))
 }
 
-/// Performs an authenticated POST with no body and decodes a protocol DTO.
-async fn api_post_action<T: DeserializeOwned>(path: &str, token: &str) -> Result<T, WebError> {
-    let response = Request::post(path)
-        .header("Authorization", &auth_header(token))
-        .send()
-        .await
-        .map_err(|error| WebError::Transport(error.to_string()))?;
-    decode(response).await
-}
-
-/// Performs an authenticated DELETE that expects an empty successful response.
-async fn api_delete(path: &str, token: &str) -> Result<(), WebError> {
-    let response = Request::delete(path)
-        .header("Authorization", &auth_header(token))
-        .send()
-        .await
-        .map_err(|error| WebError::Transport(error.to_string()))?;
-    expect_empty(response).await
+/// Asks the rules inside this page, which answer like the server.
+#[cfg(feature = "builder")]
+async fn send(
+    method: Method,
+    path: &str,
+    _token: &str,
+    payload: Payload<'_>,
+) -> Result<Response, WebError> {
+    let failed = |_: JsValue| WebError::Transport("the page could not answer".to_owned());
+    let body = match payload {
+        Payload::Nothing => Vec::new(),
+        Payload::Json(body) => body.into_bytes(),
+        Payload::File(file) => {
+            let bytes = JsFuture::from(file.array_buffer()).await.map_err(failed)?;
+            Uint8Array::new(&bytes).to_vec()
+        }
+    };
+    let (status, answer) = match crate::builder::with(|builder| builder.answer(method, path, &body))
+    {
+        Ok(answer) => (200, answer),
+        Err(refusal) => {
+            let body = serde_json::to_vec(&refusal.body);
+            let body = body.map_err(|error| WebError::Encode(error.to_string()))?;
+            (refusal.status.as_u16(), body)
+        }
+    };
+    let init = ResponseInit::new();
+    init.set_status(status);
+    let answer = Uint8Array::from(answer.as_slice());
+    web_sys::Response::new_with_opt_js_u8_array_and_init(Some(&answer), &init)
+        .map(Response::from)
+        .map_err(failed)
 }
 
 /// GETs one endpoint at `path` (its route, or the marker's `path` builder).
@@ -169,7 +203,7 @@ where
     E::Response: DeserializeOwned,
 {
     debug_assert_eq!(E::METHOD, Method::Get);
-    api_get(path, token).await
+    decode(send(E::METHOD, path, token, Payload::Nothing).await?).await
 }
 
 /// POSTs `body` to one endpoint and decodes its response.
@@ -184,7 +218,7 @@ where
     E::Response: DeserializeOwned,
 {
     debug_assert_eq!(E::METHOD, Method::Post);
-    api_post(path, token, body).await
+    decode(send(E::METHOD, path, token, Payload::json(body)?).await?).await
 }
 
 /// POSTs no body to an endpoint that answers with an empty success.
@@ -193,7 +227,7 @@ where
     E: Endpoint<Request = (), Response = ()>,
 {
     debug_assert_eq!(E::METHOD, Method::Post);
-    api_post_empty(path, token).await
+    expect_empty(send(E::METHOD, path, token, Payload::Nothing).await?).await
 }
 
 /// POSTs no body to an endpoint and decodes its response.
@@ -203,7 +237,7 @@ where
     E::Response: DeserializeOwned,
 {
     debug_assert_eq!(E::METHOD, Method::Post);
-    api_post_action(path, token).await
+    decode(send(E::METHOD, path, token, Payload::Nothing).await?).await
 }
 
 /// DELETEs one endpoint that answers with an empty success.
@@ -212,7 +246,7 @@ where
     E: Endpoint<Request = (), Response = ()>,
 {
     debug_assert_eq!(E::METHOD, Method::Delete);
-    api_delete(path, token).await
+    expect_empty(send(E::METHOD, path, token, Payload::Nothing).await?).await
 }
 
 /// The address of a loaded file inside this page, freed when it is dropped.
@@ -238,14 +272,7 @@ pub(crate) async fn upload<T: DeserializeOwned>(
     token: &str,
     file: &File,
 ) -> Result<T, WebError> {
-    let response = Request::post(path)
-        .header("Authorization", &auth_header(token))
-        .header("Content-Type", "application/octet-stream")
-        .body(JsValue::from(file))
-        .map_err(|error| WebError::Encode(error.to_string()))?
-        .send()
-        .await
-        .map_err(|error| WebError::Transport(error.to_string()))?;
+    let response = send(Method::Post, path, token, Payload::File(file)).await?;
     decode(response).await
 }
 
@@ -256,11 +283,7 @@ pub(crate) async fn file_text(path: &str, token: &str) -> Result<String, WebErro
 }
 
 async fn file_response(path: &str, token: &str) -> Result<Response, WebError> {
-    let response = Request::get(path)
-        .header("Authorization", &auth_header(token))
-        .send()
-        .await
-        .map_err(|error| WebError::Transport(error.to_string()))?;
+    let response = send(Method::Get, path, token, Payload::Nothing).await?;
     if response.status() >= 400 {
         let (status, text, request_id) = read(response).await?;
         return Err(status_error(status, &text, request_id));
@@ -329,10 +352,6 @@ fn write_request_id(
         write!(formatter, " [request {request_id}]")?;
     }
     Ok(())
-}
-
-fn auth_header(token: &str) -> String {
-    format!("Bearer {token}")
 }
 
 /// What went wrong, for a code that says more than the HTTP status.

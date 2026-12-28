@@ -33,15 +33,7 @@ use localtt_core::types::{
     TokenHash,
 };
 use localtt_engine::{
-    authz::{
-        self,
-        CampaignView,
-        EntityView,
-        EntityViewBody,
-        FeedEntryView,
-        HandoutView,
-        RosterAdminEntry,
-    },
+    authz::{CampaignView, EntityView, EntityViewBody, HandoutView, RosterAdminEntry},
     commands::{Command, CommandEnv, Event},
     content::{
         ContentEntry,
@@ -1070,7 +1062,12 @@ where
                 limit,
                 reply,
             } => {
-                let _ = reply.send(Ok(self.feed_page(viewer, cursor, limit)));
+                let _ = reply.send(Ok(services::feed_page(
+                    self.working_set(),
+                    viewer,
+                    cursor,
+                    limit,
+                )));
                 (false, false)
             }
             Request::Campaign { viewer, reply } => {
@@ -1177,7 +1174,7 @@ where
         let response = match result {
             Ok(executed) => {
                 self.refresh_registry(&executed);
-                let outcome = self.outcome(actor, executed);
+                let outcome = services::outcome(self.working_set(), actor, executed);
                 self.dispatch(&outcome.executed);
                 Ok(outcome)
             }
@@ -1198,47 +1195,6 @@ where
             .any(|event| matches!(event, Event::CampaignChanged));
         if campaign_changed || self.registry.is_degraded() {
             self.registry.refresh(self.working_set().campaign());
-        }
-    }
-
-    fn outcome(&self, actor: PlayerId, executed: Executed) -> CommandOutcome {
-        let state = self.working_set();
-        let mut views = Vec::new();
-        let mut campaign = None;
-        let mut feed = Vec::new();
-        for event in &executed.events {
-            match event {
-                Event::EntityChanged { id, .. } => {
-                    if !views.iter().any(|view: &EntityView| view.id == *id)
-                        && let Ok(view) = services::get_entity(state, *id, actor)
-                    {
-                        views.push(view);
-                    }
-                }
-                Event::EntityRemoved { .. } => {}
-                Event::CampaignChanged => {
-                    if campaign.is_none() {
-                        campaign = services::campaign_view(state, actor).ok();
-                    }
-                }
-                Event::FeedAppended { ids } => {
-                    for id in ids {
-                        if feed.iter().any(|entry: &FeedEntryView| entry.id == *id) {
-                            continue;
-                        }
-                        if let Some(entry) = feed_view(state, actor, *id) {
-                            feed.push(entry);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        CommandOutcome {
-            executed,
-            views,
-            campaign,
-            feed,
         }
     }
 
@@ -1300,7 +1256,7 @@ where
                 let _ = subscriber.sender.send(StreamEvent::CampaignChanged);
             }
             for id in &feed {
-                if feed_view(state, subscriber.viewer, *id).is_some() {
+                if services::feed_entry(state, subscriber.viewer, *id).is_some() {
                     let _ = subscriber.sender.send(StreamEvent::FeedAppended(*id));
                 }
             }
@@ -1359,43 +1315,9 @@ where
         Ok(EventStream { receiver })
     }
 
-    fn feed_page(&self, viewer: PlayerId, cursor: Option<FeedEntryId>, limit: usize) -> FeedPage {
-        let state = self.working_set();
-        let entries = services::feed_after(state, viewer, cursor, limit);
-        let trimmed_before = cursor.and_then(|cursor| {
-            state
-                .feed()
-                .first()
-                .map(|entry| entry.id)
-                .filter(|oldest| cursor < *oldest)
-        });
-        FeedPage {
-            entries,
-            trimmed_before,
-        }
-    }
-
     fn working_set(&self) -> &dyn WorkingSet {
         self.executor.state()
     }
-}
-
-/// One visible feed entry by id, or `None` when absent or hidden.
-fn feed_view(state: &dyn WorkingSet, viewer: PlayerId, id: FeedEntryId) -> Option<FeedEntryView> {
-    state
-        .feed()
-        .into_iter()
-        .find(|entry| entry.id == id)
-        .and_then(|entry| {
-            authz::entry_visible(state.campaign(), &entry, viewer).then_some(FeedEntryView {
-                id: entry.id,
-                ts: entry.ts,
-                clock_s: entry.clock_s,
-                actor: entry.actor,
-                entity: entry.entity,
-                payload: entry.payload,
-            })
-        })
 }
 
 #[cfg(test)]

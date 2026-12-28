@@ -1,8 +1,11 @@
 # localtt web
 
 The browser client for local-tt: a Leptos 0.8 CSR app built with Trunk. It is a
-nested Cargo workspace and depends only on `localtt-protocol` and `localtt-core`; its
-browser tests also use `localtt-engine` and `localtt-adapter`.
+nested Cargo workspace and depends only on `localtt-protocol` and `localtt-core`.
+
+With the feature `builder` it is the character builder, which needs no server: then it
+also contains `localtt-engine` and `localtt-adapter`, and `src/builder/` answers the
+requests inside the page (`ARCH-50`).
 
 ## Prerequisites
 

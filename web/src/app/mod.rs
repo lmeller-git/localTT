@@ -1,5 +1,7 @@
 //! The Leptos browser shell.
 
+#[cfg(feature = "builder")]
+mod alone;
 mod api;
 mod battle;
 mod check;
@@ -66,6 +68,12 @@ fn App() -> impl IntoView {
         ..AppState::default()
     });
     let token_input = RwSignal::new(String::new());
+
+    #[cfg(feature = "builder")]
+    alone::open(state);
+    if crate::BUILDER {
+        return view! { <Frame state token_input /> };
+    }
 
     // A join link replaces the login input only when this browser has no
     // stored session; otherwise the user confirms before signing out. The same
@@ -420,6 +428,7 @@ mod tests {
         assert!(stored_token().is_none());
     }
 
+    #[cfg(not(feature = "builder"))]
     #[wasm_bindgen_test]
     fn the_login_shell_mounts() {
         console_error_panic_hook::set_once();

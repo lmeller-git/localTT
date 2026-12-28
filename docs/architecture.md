@@ -140,6 +140,9 @@ production, and the home of the end-to-end scenario suite.
   diagnostics, response and safe error DTOs. It depends on `core`; the engine
   conversions sit behind the `engine` feature, so a WASM client consumes it without
   pulling in the engine, axum or tokio.
+- **web, feature `builder`** (`web/src/builder/`) -- the same client without a server
+  (`ARCH-50`). `answer` takes the requests, `shelf` keeps the hidden campaign in the
+  browser, `page` connects both to this page.
 - **web** (`web/`) -- the Leptos 0.8 CSR browser client: token entry, join-link
   consumption and the `SignedOut`/`Connecting`/`Ready` session lifecycle, REST
   reads (health, campaign, entity/sheet, feed, reference), `/ws` resync, the core

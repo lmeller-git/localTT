@@ -1,7 +1,7 @@
 //! Response and subscription DTOs (`docs/architecture.md` section 6).
 //!
-//! The actor's owned results (`CommandOutcome`, `FeedPage`, `StreamEvent`) live
-//! in `localtt-server`, which converts them into these shapes at the edge.
+//! `CommandOutcome` and `FeedPage` come from the engine's services and
+//! `StreamEvent` from `localtt-server`; they become these shapes at the edge.
 
 use localtt_core::types::{EntityId, FeedEntryId};
 use serde::{Deserialize, Serialize};

@@ -4,6 +4,7 @@ use localtt_core::types::{
     AnyEntity,
     CampaignTime,
     EntityId,
+    FeedEntry,
     FeedEntryId,
     PlayerId,
     StatblockEntity,
@@ -11,12 +12,39 @@ use localtt_core::types::{
 
 use crate::{
     authz::{self, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
+    commands::Event,
     content::{ReferenceSource, materialize_content, weapon_named},
     error::EngineError,
+    executor::Executed,
     level_up::{self, LevelUp, LevelUpPlan},
     rules::{self, DerivedSheet, Named, RulesContext, SheetCheck, WrittenNumbers},
     state::WorkingSet,
 };
+
+/// The acting client's post-commit projection.
+///
+/// Views are scoped to the actor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandOutcome {
+    /// Warnings and delivery hints returned by the engine.
+    pub executed: Executed,
+    /// Fresh views of entities the actor can still read.
+    pub views: Vec<EntityView>,
+    /// The fresh campaign view when the campaign document changed.
+    pub campaign: Option<CampaignView>,
+    /// Fresh views of the visible entries appended by this command.
+    pub feed: Vec<FeedEntryView>,
+}
+
+/// One ascending feed page plus the ring-trim signal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FeedPage {
+    /// Visible entries after the cursor, ascending.
+    pub entries: Vec<FeedEntryView>,
+    /// Oldest retained id when the cursor sits below the ring, so the client
+    /// knows entries between its cursor and the retained window were lost.
+    pub trimmed_before: Option<FeedEntryId>,
+}
 
 /// Every entity the viewer may read, ascending id.
 ///
@@ -326,15 +354,97 @@ pub fn feed_after(
         .filter(|entry| cursor.is_none_or(|cursor| entry.id > cursor))
         .filter(|entry| authz::entry_visible(state.campaign(), entry, viewer))
         .take(limit)
-        .map(|entry| FeedEntryView {
-            id: entry.id,
-            ts: entry.ts,
-            clock_s: entry.clock_s,
-            actor: entry.actor,
-            entity: entry.entity,
-            payload: entry.payload,
-        })
+        .map(view_of_entry)
         .collect()
+}
+
+fn view_of_entry(entry: FeedEntry) -> FeedEntryView {
+    FeedEntryView {
+        id: entry.id,
+        ts: entry.ts,
+        clock_s: entry.clock_s,
+        actor: entry.actor,
+        entity: entry.entity,
+        payload: entry.payload,
+    }
+}
+
+/// [`feed_after`] with the sign that the ring dropped entries after `cursor`.
+#[must_use]
+#[inline]
+pub fn feed_page(
+    state: &dyn WorkingSet,
+    viewer: PlayerId,
+    cursor: Option<FeedEntryId>,
+    limit: usize,
+) -> FeedPage {
+    let trimmed_before = cursor.and_then(|cursor| {
+        state
+            .feed()
+            .first()
+            .map(|entry| entry.id)
+            .filter(|oldest| cursor < *oldest)
+    });
+    FeedPage {
+        entries: feed_after(state, viewer, cursor, limit),
+        trimmed_before,
+    }
+}
+
+/// What `actor` sees of a command that was just committed to `state`.
+#[must_use]
+#[inline]
+pub fn outcome(state: &dyn WorkingSet, actor: PlayerId, executed: Executed) -> CommandOutcome {
+    let mut views: Vec<EntityView> = Vec::new();
+    let mut campaign = None;
+    let mut feed: Vec<FeedEntryView> = Vec::new();
+    for event in &executed.events {
+        match event {
+            Event::EntityChanged { id, .. } => {
+                if !views.iter().any(|view| view.id == *id)
+                    && let Ok(view) = get_entity(state, *id, actor)
+                {
+                    views.push(view);
+                }
+            }
+            Event::EntityRemoved { .. } => {}
+            Event::CampaignChanged => {
+                if campaign.is_none() {
+                    campaign = campaign_view(state, actor).ok();
+                }
+            }
+            Event::FeedAppended { ids } => {
+                for id in ids {
+                    if feed.iter().any(|entry| entry.id == *id) {
+                        continue;
+                    }
+                    feed.extend(feed_entry(state, actor, *id));
+                }
+            }
+        }
+    }
+    CommandOutcome {
+        executed,
+        views,
+        campaign,
+        feed,
+    }
+}
+
+/// One visible feed entry by id, or `None` when absent or hidden.
+#[must_use]
+#[inline]
+pub fn feed_entry(
+    state: &dyn WorkingSet,
+    viewer: PlayerId,
+    id: FeedEntryId,
+) -> Option<FeedEntryView> {
+    state
+        .feed()
+        .into_iter()
+        .find(|entry| entry.id == id)
+        .filter(|entry| authz::entry_visible(state.campaign(), entry, viewer))
+        .map(view_of_entry)
 }
 
 #[cfg(test)]
@@ -469,6 +579,48 @@ mod tests {
 
     fn entity_ids(views: &[EntityView]) -> Vec<EntityId> {
         views.iter().map(|view| view.id).collect()
+    }
+
+    #[test]
+    fn an_outcome_holds_what_its_actor_may_see() {
+        let (campaign, dm, owner, reader, _) = party();
+        let id = EntityId::new();
+        let feed = [
+            entry(4, Audience::Public, None),
+            entry(5, Audience::RollerOnly, Some(owner)),
+        ];
+        let state = loaded(&campaign, &[pc(id, owner, Vec::new())], &feed);
+        let changed = Event::EntityChanged {
+            id,
+            rev: 1,
+            kind: EntityKind::Pc,
+        };
+        let executed = Executed {
+            warnings: Vec::new(),
+            events: vec![
+                changed.clone(),
+                changed,
+                Event::FeedAppended {
+                    ids: feed.iter().map(|entry| entry.id).collect(),
+                },
+            ],
+        };
+        let seen_by = |viewer| {
+            let outcome = outcome(&state, viewer, executed.clone());
+            assert!(outcome.campaign.is_none());
+            (entity_ids(&outcome.views), ids(&outcome.feed))
+        };
+
+        assert_eq!(seen_by(owner), (vec![id], vec![4, 5]));
+        assert_eq!(seen_by(dm), (vec![id], vec![4]));
+        assert_eq!(seen_by(reader), (vec![], vec![4]));
+
+        let trimmed = |cursor| {
+            let cursor = Some(FeedEntryId::new(cursor));
+            feed_page(&state, owner, cursor, 10).trimmed_before
+        };
+        assert_eq!(trimmed(2), Some(FeedEntryId::new(4)));
+        assert_eq!(trimmed(4), None);
     }
 
     #[test]
