@@ -8,7 +8,10 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 
 ## Next, in order
 
-Nothing is lined up.
+1. A character builder without a campaign, and a PDF that carries the character:
+   [`RFC-0006-character-builder.md`](RFC-0006-character-builder.md), in the order of its
+   section 5.
+2. The private rulebook pack from the list below.
 
 ## Later
 
@@ -23,7 +26,6 @@ Nothing is lined up.
 | Trackers that calculate their maximum from the sheet (`CHA`, proficiency bonus, level) in the tracker form; the engine refills them (`ENG-85`) | adjusting a tracker after a level or a new score is forgotten |
 | Swapping an invocation or a prepared spell while leveling up; now by hand on the sheet | somebody misses it in the form |
 | Handwritten sheets: show each box as a picture, type the numbers by hand; no text recognition | there is an exported example with ink |
-| Write a character into the printed sheet as a PDF | someone wants to print one |
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |
 | QR codes for join links | players join on phones; links are enough on tablets and laptops |
 | Remove the TUI | it gets in the way of a change (`ARCH-41`) |
