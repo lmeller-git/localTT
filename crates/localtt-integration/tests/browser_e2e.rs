@@ -1642,11 +1642,11 @@ async fn update(browser: &Browser, token: &str, folder: &Path) -> anyhow::Result
     browser.wait_idle().await?;
     browser.wait_text(coins, "7").await?;
 
-    // The same file again has nothing to offer, unless everything is taken.
+    // The same file again brings nothing, unless everything is taken.
     flows::write_box(browser, "coin-gp", "9").await?;
     browser.wait_text(coins, "9").await?;
     import(&path).await?;
-    browser.wait_count(question, 1).await?;
+    browser.wait_for("[data-testid='update-nothing']").await?;
     browser.wait_attr(confirm, "disabled", "true").await?;
     browser.click("[data-testid='update-everything']").await?;
     browser.wait_text(taken, "Coins - 9 gp to 7 gp").await?;

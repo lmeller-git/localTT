@@ -112,7 +112,17 @@ impl From<Part> for PartDto {
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::{Ability, KnownStat, ResourceId, StatKey};
+    use localtt_core::types::{
+        Ability,
+        AttackEntryId,
+        FeatureEntryId,
+        InventoryEntryId,
+        KnownStat,
+        ResourceId,
+        SpellEntryId,
+        SpellcastingBlockId,
+        StatKey,
+    };
     use serde_json::json;
 
     use super::*;
@@ -135,6 +145,40 @@ mod tests {
                 serde_json::from_value::<PartDto>(wire).expect("it parses"),
                 part
             );
+        }
+    }
+
+    #[test]
+    fn every_part_survives_the_way_to_the_engine_and_back() {
+        let parts = [
+            PartDto::Level,
+            PartDto::Name,
+            PartDto::Race,
+            PartDto::Background,
+            PartDto::Alignment,
+            PartDto::Experience,
+            PartDto::Classes,
+            PartDto::HitPointMaximum,
+            PartDto::CreatureType,
+            PartDto::Size,
+            PartDto::Senses,
+            PartDto::Speed,
+            PartDto::Saves,
+            PartDto::Skills,
+            PartDto::Proficiencies,
+            PartDto::Coins,
+            PartDto::Notes,
+            PartDto::Biography,
+            PartDto::Ability(Ability::Wisdom),
+            PartDto::Override(StatKey::Known(KnownStat::Ac)),
+            PartDto::Resource(ResourceId::new()),
+            PartDto::SpellBlock(SpellcastingBlockId::new()),
+            PartDto::Spell(SpellEntryId::new()),
+            PartDto::Item(InventoryEntryId::new()),
+            PartDto::Attack(AttackEntryId::new()),
+            PartDto::Feature(FeatureEntryId::new()),
+        ];
+        for part in parts {
             assert_eq!(PartDto::from(Part::from(part.clone())), part);
         }
     }

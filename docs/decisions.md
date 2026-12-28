@@ -11,6 +11,14 @@ PROC-8 has the current verdict.
 
 ## Architecture and boundaries
 
+- **ARCH-53: the backup of an update also holds what was merged.** -- Compared with the first
+  import, a character from the builder that levels up twice raised a question about each new
+  level. The merged version is the right one to compare with, but only for a file made from
+  it: a PDF from another device would look as if it took the changes back. So a file lists
+  the times of the files before it, which is what a commit does with its parents. In the
+  backup the note is part of the same revision and needs no field in the sheet. It counts
+  only in the attached file it was written for, so a sheet restored from the backup does not
+  take the update for its own. -- Accepted (2026-12-28).
 - **ARCH-52: an update from a PDF is planned on the server and confirmed in one request.**
   -- The import answers with the character it could update and the shared version; the
   client sends them back, as it does with an imported sheet, so nothing waits on the server.
@@ -1188,6 +1196,14 @@ model is in [`docs/architecture.md`](architecture.md) section 7.
   last used them, so an older backup still opens with its files. The price: the
   directory has to be copied along with the campaign, and the JSON export leaves the
   bytes out. -- Accepted (2026-12-27).
+- **STORE-20: a campaign stays in SQLite, not in a git repository.** -- Measured with `gix`
+  0.90. Git would keep the history and say which version two sides share, but not merge a
+  sheet: its line merge turned "Rogue 1 here, Wizard 6 there" into a level 7 character
+  without a conflict, and left links to removed items. The rules of `ENG-89` stay necessary.
+  It costs 71 more crates, does not build for the browser as it is, and has neither push nor
+  delta compression yet. One table of old versions gives the same history (`TODO.md`). Worth
+  another look when several people edit copies of a whole campaign apart from each other.
+  -- Accepted (2026-12-28).
 - **STORE-19: a character file is JSON attached to a PDF, with the version a campaign
   knows.** -- One file serves for reading, printing and saving. The attachment is found by
   its name anywhere in the PDF, because merging programs lose the list of attachments. The

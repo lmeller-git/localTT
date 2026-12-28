@@ -893,6 +893,7 @@ async fn a_changed_character_updates_the_one_in_the_campaign() {
     assert_eq!(plan["ours"]["name"], "Aria");
     let request = json!({
         "update": update_of(&imported, &json!({"from_file": ["coins"]})),
+        "exported_at": imported["update"]["exported_at"],
         "expected_rev": plan["rev"],
     });
     let path = EntityUpdate::path(aria);
@@ -934,7 +935,7 @@ async fn an_update_without_a_change_leaves_nothing_behind() {
 
     let request = json!({
         "update": update_of(&imported, &json!({})),
-        "expected_rev": before["rev"],
+        "exported_at": imported["update"]["exported_at"], "expected_rev": before["rev"],
     });
     let update = auth_json(&EntityUpdate::path(aria), request);
     let (status, body) = send(&fixture.router, update).await;
@@ -1001,13 +1002,71 @@ async fn the_pdf_of_the_first_import_says_what_both_had() {
 }
 
 #[tokio::test]
+async fn the_next_pdf_is_compared_with_the_last_one_merged() {
+    // Arrange: a character from the builder, with its PDF attached.
+    let fixture = fixture();
+    let at = UnixTime::from_seconds;
+    let earns = |file: &CharacterFile, gp, seconds| {
+        let mut character = file.character().clone();
+        character.body.coins.gp = gp;
+        file.clone().changed(character, at(seconds))
+    };
+    let (_, aria) = exported(&fixture, fixture.entity, TOKEN).await;
+    let mut made = carried(&aria).into_character();
+    made.id = EntityId::new();
+    let first = CharacterFile::new(made, at(1_000));
+    let id = first.character().id;
+    let add = json!({"type": "import_character", "character": first.character()});
+    let (status, body) = send(&fixture.router, auth_json("/api/v1/commands", add)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let path = attach_file_path(id, "Borin.pdf");
+    let mut request = player_request(Method::POST, &path, TOKEN);
+    *request.body_mut() = Body::from(printed(&first));
+    let (status, body) = send(&fixture.router, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let planned = async |file: &CharacterFile| {
+        let (_, imported) = send(&fixture.router, import(TOKEN, printed(file))).await;
+        let update = update_of(&imported, &json!({}));
+        let path = EntityUpdatePlan::path(id);
+        let (status, plan) = send(&fixture.router, auth_json(&path, update)).await;
+        assert_eq!(status, StatusCode::OK, "{plan}");
+        (imported, plan)
+    };
+    let laptop = earns(&first, 7, 2_000);
+
+    // Act
+    let (imported, plan) = planned(&laptop).await;
+    assert_eq!(plan["taken"], json!(["coins"]));
+    let request = json!({
+        "update": update_of(&imported, &json!({})),
+        "exported_at": imported["update"]["exported_at"],
+        "expected_rev": plan["rev"],
+    });
+    let path = EntityUpdate::path(id);
+    let (status, body) = send(&fixture.router, auth_json(&path, request)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // Assert
+    let nothing = json!([]);
+    let (_, same) = planned(&laptop).await;
+    assert_eq!((&same["taken"], &same["questions"]), (&nothing, &nothing));
+    let (_, next) = planned(&earns(&laptop, 9, 3_000)).await;
+    assert_eq!(next["taken"], json!(["coins"]));
+    assert_eq!(next["questions"], nothing, "the last update answered this");
+    // A PDF from another device never saw the seven coins.
+    let (_, other) = planned(&earns(&first, 9, 4_000)).await;
+    assert_eq!(other["questions"], json!(["coins"]));
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
 async fn only_who_may_write_the_sheet_plans_and_makes_an_update() {
     let fixture = fixture();
     let aria = fixture.entity;
     let (_, pdf) = exported(&fixture, aria, TOKEN).await;
     let (_, imported) = send(&fixture.router, import(TOKEN, pdf)).await;
     let update = update_of(&imported, &json!({"everything": true}));
-    let request = json!({"update": update, "expected_rev": 0});
+    let request = json!({"update": update, "exported_at": 0, "expected_rev": 0});
 
     for (path, body) in [
         (EntityUpdatePlan::path(aria), update),

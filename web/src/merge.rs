@@ -15,6 +15,7 @@ use localtt_core::types::{
     SpellEntry,
     SpellcastingBlock,
     StatblockEntity,
+    UnixTime,
 };
 use localtt_protocol::{
     CharacterUpdateDto,
@@ -49,6 +50,7 @@ use crate::{
 pub struct PendingUpdate {
     /// Whether a newer version wrote the PDF, so that something may be missing.
     pub newer: bool,
+    exported_at: UnixTime,
     update: CharacterUpdateDto,
 }
 
@@ -60,6 +62,7 @@ impl PendingUpdate {
         let offer = imported.update.as_ref()?;
         Some(Self {
             newer: imported.carried.is_some_and(|carried| carried.newer),
+            exported_at: offer.exported_at,
             update: CharacterUpdateDto {
                 character: imported.sheet.clone(),
                 shared: offer.shared.clone(),
@@ -99,6 +102,7 @@ impl PendingUpdate {
         update.choices.from_file = answered(plan, answers);
         UpdateCharacterRequest {
             update,
+            exported_at: self.exported_at,
             expected_rev: plan.rev,
         }
     }
@@ -780,6 +784,7 @@ mod tests {
         assert_eq!(PendingUpdate::of(&imported), None);
         imported.update = Some(UpdateOfferDto {
             entity: EntityId::new(),
+            exported_at: UnixTime::from_seconds(7),
             shared: Some(Box::new(shared.clone())),
         });
         let pending = PendingUpdate::of(&imported).expect("there is an offer");
@@ -791,6 +796,7 @@ mod tests {
         let request = pending.confirmed(&plan, false, &answers);
 
         assert_eq!(request.expected_rev, 4);
+        assert_eq!(request.exported_at, UnixTime::from_seconds(7));
         assert_eq!(request.update.shared.as_deref(), Some(&shared));
         let from_file = BTreeSet::from([PartDto::Coins]);
         assert_eq!(request.update.choices.from_file, from_file);

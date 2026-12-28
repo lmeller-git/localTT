@@ -13,6 +13,7 @@ use localtt_core::types::{
     SpellcastingBlockId,
     StatKey,
     StatblockEntity,
+    UnixTime,
 };
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +22,8 @@ use serde::{Deserialize, Serialize};
 pub struct UpdateOfferDto {
     /// The character in the campaign.
     pub entity: EntityId,
+    /// When the file was written.
+    pub exported_at: UnixTime,
     /// The last version that the campaign and the file both had, if it is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared: Option<Box<StatblockEntity>>,
@@ -45,6 +48,8 @@ pub struct CharacterUpdateDto {
 pub struct UpdateCharacterRequest {
     /// The update.
     pub update: CharacterUpdateDto,
+    /// When the file was written, as the offer said.
+    pub exported_at: UnixTime,
     /// The revision the player saw; the server refuses any other.
     pub expected_rev: u64,
 }

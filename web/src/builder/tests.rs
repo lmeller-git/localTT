@@ -3,7 +3,7 @@ use std::sync::{Mutex, OnceLock};
 use localtt_adapter::{character::ReadCharacter, pdf::PdfFile};
 use localtt_core::{
     builders::StatblockBuilder,
-    types::{Abilities, AnyEntity, CampaignId, EntityKind},
+    types::{Abilities, AnyEntity, CampaignId, EntityKind, FileId},
 };
 use localtt_protocol::{
     CampaignViewDto,
@@ -325,6 +325,28 @@ fn a_pdf_still_carries_the_version_of_its_campaign() {
     let copied = carried(&pdf(&mut builder, copy));
     assert_eq!(copied.character().origin, Some(id));
     assert_eq!(copied.shared_with(campaign), Some(&theirs));
+}
+
+#[test]
+fn a_pdf_names_the_ones_before_it() {
+    let drawer = Drawer::new(usize::MAX);
+    let mut builder = open(&drawer);
+    let id = add(&mut builder);
+    let first = carried(&pdf(&mut builder, id));
+    let kept_as = FileId::new();
+    let merged =
+        first
+            .clone()
+            .before_merging(first.character().clone(), first.exported_at(), kept_as);
+
+    let later = || UnixTime::from_seconds(now().seconds() + 60);
+    let mut builder = Builder::open(Box::new(drawer.clone()), Arc::clone(&builder.rules), later);
+    rename(&mut builder, id, "Arya").expect("the owner may");
+    let second = carried(&pdf(&mut builder, id));
+
+    assert_eq!(second.character().name, "Arya");
+    let known = merged.merged_before(&second, kept_as);
+    assert_eq!(known, Some((first.exported_at(), first.character())));
 }
 
 #[test]

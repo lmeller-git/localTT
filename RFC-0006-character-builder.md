@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Direction agreed (2026-12-28); all steps of section 5 are built; the pages of step 2 are fine for now, step 5 is approved, step 7 waits for the maintainer to try it |
+| **Status** | Direction agreed (2026-12-28); all steps of section 5 are built; the pages of step 2 are fine for now, steps 5 and 7 are approved |
 | **Scope** | Export and import of one character, a standalone browser page, merging into a campaign |
 | **Afterwards** | As-built details move to `docs/`, decisions to `docs/decisions.md`, and this file goes away |
 
@@ -115,6 +115,5 @@ One pull request each. The maintainer tries 2, 5 and 7 before they are final.
   the program.
 - The merge rules are in the engine (`docs/engine.md` section 6.4, `ENG-89`), the update is
   `ARCH-52`.
-- **Open:** a file from the builder is always compared with the first import. Whoever updates
-  the campaign from the builder again and again is asked about each new level. A list of the
-  earlier versions in the file would show which one is newer.
+- A character that is updated from the builder more than once is compared with the last PDF
+  that was merged (`ARCH-53`).

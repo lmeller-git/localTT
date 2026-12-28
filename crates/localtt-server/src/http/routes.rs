@@ -556,7 +556,13 @@ async fn update_character(
     let Json(request) = payload.map_err(json_rejection)?;
     let outcome = state
         .app
-        .update_character(viewer.id, id, request.update.into(), request.expected_rev)
+        .update_character(
+            viewer.id,
+            id,
+            request.update.into(),
+            request.exported_at,
+            request.expected_rev,
+        )
         .await
         .map_err(ErrorResponse::from)?;
     Ok(Json(outcome.into()))
@@ -797,6 +803,7 @@ async fn import_sheet(
     Ok(Json(imported.map(|read| ImportedSheetDto {
         update: read.update.map(|offer| UpdateOfferDto {
             entity: offer.entity,
+            exported_at: offer.exported_at,
             shared: offer.shared.map(Box::new),
         }),
         ..read.imported.into()

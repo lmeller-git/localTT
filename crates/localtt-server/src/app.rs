@@ -33,6 +33,7 @@ use localtt_core::types::{
     RefOrText,
     StatblockEntity,
     TokenHash,
+    UnixTime,
 };
 use localtt_engine::{
     authz::{CampaignView, EntityView, EntityViewBody, HandoutView, RosterAdminEntry},
@@ -94,6 +95,8 @@ pub struct ReadSheet {
 pub struct UpdateOffer {
     /// The character in the campaign.
     pub entity: EntityId,
+    /// When the file was written.
+    pub exported_at: UnixTime,
     /// The last version that the campaign and the file both had, if it is known.
     pub shared: Option<StatblockEntity>,
 }
@@ -494,15 +497,18 @@ impl AppHandle {
         actor: PlayerId,
         id: EntityId,
         update: CharacterUpdate,
+        exported_at: UnixTime,
         expected_rev: u64,
     ) -> Result<CommandOutcome, AppError> {
-        let pdf = self.character_pdf(actor, id).await?;
+        let file = FileId::new();
+        let before = self.character_file(actor, id).await?;
+        let noted = before.before_merging(update.character.clone(), exported_at, file);
+        let pdf = self.print(noted).await?;
         let backup = AttachedFile {
-            id: FileId::new(),
+            id: file,
             name: BACKUP_NAME.to_owned(),
             size: pdf.len() as u64,
         };
-        let file = backup.id;
         self.with_file_store(move |files| files.save(file, &pdf))
             .await?;
         let command = Command::UpdateCharacter {
@@ -622,12 +628,28 @@ impl AppHandle {
     /// cannot join.
     #[inline]
     pub async fn character_pdf(&self, viewer: PlayerId, id: EntityId) -> Result<Vec<u8>, AppError> {
+        let file = self.character_file(viewer, id).await?;
+        self.print(file).await
+    }
+
+    async fn character_file(
+        &self,
+        viewer: PlayerId,
+        id: EntityId,
+    ) -> Result<CharacterFile, AppError> {
         let CharacterExport {
             campaign,
             character,
             left_out: _,
         } = self.export(viewer, id).await?;
-        let file = CharacterFile::from_campaign(character, campaign, wall_clock());
+        Ok(CharacterFile::from_campaign(
+            character,
+            campaign,
+            wall_clock(),
+        ))
+    }
+
+    async fn print(&self, file: CharacterFile) -> Result<Vec<u8>, AppError> {
         let content = Arc::clone(&self.inner.content);
         tokio::task::spawn_blocking(move || file.to_pdf(content.as_ref()))
             .await
@@ -691,8 +713,7 @@ impl AppHandle {
         .map_err(AppError::Engine)
     }
 
-    /// The character that `file` can update, with the last version both had: the
-    /// one in the file, or else the one the character once came with.
+    /// The character that `file` can update, with the last version both had.
     async fn update_offer(
         &self,
         actor: PlayerId,
@@ -714,18 +735,18 @@ impl AppHandle {
         else {
             return Ok(None);
         };
-        let shared = match file.shared_with(campaign) {
-            Some(shared) => Some(shared.clone()),
-            None if self.files.is_none() => None,
-            None => {
-                let file = file.clone();
-                self.with_file_store(move |files| {
-                    Ok(first_version(files, &attached, &file, campaign))
-                })
+        let shared = if self.files.is_none() {
+            file.shared_with(campaign).cloned()
+        } else {
+            let file = file.clone();
+            self.with_file_store(move |files| Ok(last_shared(files, &attached, &file, campaign)))
                 .await?
-            }
         };
-        Ok(Some(UpdateOffer { entity, shared }))
+        Ok(Some(UpdateOffer {
+            entity,
+            exported_at: file.exported_at(),
+            shared,
+        }))
     }
 
     /// Resolves one reference entry by id without entering the actor queue.
@@ -965,24 +986,41 @@ impl AppHandle {
     }
 }
 
-/// The character that an attached PDF shows as `file` had it when it came into
-/// `campaign`. A file that cannot be read says nothing.
-fn first_version(
+/// The last version that `campaign` and the holder of `file` both had: the last
+/// one merged that `file` was made from, or else the one in the file, or else the
+/// one the character once came with. A PDF that cannot be read says nothing.
+fn last_shared(
     files: &FileStore,
     attached: &[AttachedFile],
     file: &CharacterFile,
     campaign: CampaignId,
 ) -> Option<StatblockEntity> {
-    attached
+    let known: Vec<(FileId, CharacterFile)> = attached
         .iter()
         .filter(|attached| attached.name.to_lowercase().ends_with(".pdf"))
         .filter_map(|attached| {
             let bytes = files.read(attached.id).ok().flatten()?;
             let pdf = PdfFile::read(&bytes).ok()?;
-            Some(CharacterFile::from_pdf(&pdf).ok().flatten()?.file)
+            let read = CharacterFile::from_pdf(&pdf).ok().flatten()?;
+            Some((attached.id, read.file))
         })
-        .find(|known| known.came_before(file, campaign))
-        .map(CharacterFile::into_character)
+        .collect();
+    let merged = known
+        .iter()
+        .filter_map(|(id, known)| known.merged_before(file, *id))
+        .max_by_key(|(at, _)| *at);
+    let first = || {
+        known
+            .iter()
+            .map(|(_, known)| known)
+            .find(|known| known.came_before(file, campaign))
+            .map(CharacterFile::character)
+    };
+    merged
+        .map(|(_, character)| character)
+        .or_else(|| file.shared_with(campaign))
+        .or_else(first)
+        .cloned()
 }
 
 /// What was found in an uploaded PDF.

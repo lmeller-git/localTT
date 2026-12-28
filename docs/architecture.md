@@ -388,10 +388,15 @@ each start. `--lan` is the only way to bind a non-loopback address.
   files; two different characters in one file are refused. A newer minor version is read
   and reported, a newer major is refused.
 - **A character that is there already can be updated** (`ARCH-52`). `POST /import/sheet`
-  then names it in `update`, with the last version that both had: the one in the file, or
-  else the one in the oldest attached PDF with the same character id that is not newer than
-  the file and that this campaign did not write itself. The client sends both back for the
-  plan and for the update, so the server keeps nothing in between.
+  then names it in `update`, with the last version that both had. That is the first of:
+  the last version an update merged, if the file was made from it; the one in the file; the
+  one in the oldest attached PDF with the same character id that is not newer than the file
+  and that this campaign did not write itself. The client sends both back for the plan and
+  for the update, so the server keeps nothing in between.
+- **An update is remembered in its backup** (`ARCH-53`). `Before the update.pdf` also holds
+  the version that was merged, the time its file was written and the id of the attached
+  file. A `CharacterFile` lists in `earlier` when the files were written that it was made
+  from. Whoever deletes the backup is asked more at the next update.
 - **Its pages** (`adapter::pages`, `ARCH-48`) are drawn with `krilla` and the fonts in
   `crates/localtt-adapter/fonts/`. `canvas` holds fonts and marks, `flow` breaks text into
   columns and pages, `mod` says what a sheet shows and in which order. The marks of all
