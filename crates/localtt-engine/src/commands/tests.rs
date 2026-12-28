@@ -135,6 +135,25 @@ fn wizard(id: EntityId, max: i32, current: i32, temp: i32) -> AnyEntity {
     )
 }
 
+fn plain(kind: EntityKind, id: EntityId) -> StatblockEntity {
+    let mut builder = StatblockBuilder::character();
+    builder.abilities(Abilities::all(10)).hp(8, 8);
+    builder
+        .build_entity(kind, id, "Ada", PlayerId::new())
+        .expect("abilities and hp are set")
+}
+
+/// The hints that a transition adds to the feed.
+fn hints(transition: &Transition) -> Vec<String> {
+    let payloads = transition.feed_appends.iter().map(|entry| &entry.payload);
+    payloads
+        .filter_map(|payload| match payload {
+            FeedPayload::Hint { text } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn wizard_with_statuses(id: EntityId, statuses: Vec<Status>) -> AnyEntity {
     let mut document = wizard(id, 32, 32, 0);
     let AnyEntity::Statblock(statblock) = &mut document else {
@@ -2763,6 +2782,7 @@ fn a_table_rest_moves_the_clock_once_and_rests_only_those_named() {
             rest: RestKind::Long,
             entities: vec![second, first, second],
             advance_seconds: 28_800,
+            rations: false,
         },
         &mut FixedEnv,
     )
@@ -2782,6 +2802,115 @@ fn a_table_rest_moves_the_clock_once_and_rests_only_those_named() {
     let mut expected = vec![(first, 32, 1), (second, 20, 1)];
     expected.sort_unstable();
     assert_eq!(rested, expected, "one revision each, and no one else");
+}
+
+#[test]
+fn a_long_rest_uses_up_rations_if_asked_to() {
+    let (fed, hungry, helper) = (EntityId::new(), EntityId::new(), EntityId::new());
+    let mut ada = plain(EntityKind::Pc, fed);
+    let mut rations = inventory_entry(InventoryEntryId::new(), "test:item/rations", "Rations");
+    rations.qty = 2;
+    ada.body.inventory = vec![rations];
+    let bo = plain(EntityKind::Pc, hungry);
+    let guide = plain(EntityKind::Npc, helper);
+    let state = state_with(vec![ada.into(), bo.into(), guide.into()]);
+    let rest = |rest, rations| {
+        let command = Command::Rest {
+            rest,
+            entities: vec![fed, hungry, helper],
+            advance_seconds: 28_800,
+            rations,
+        };
+        let transition = apply(&state, &command, &mut FixedEnv).expect("the table rests");
+        let left = transition.upserts.iter().find_map(|document| {
+            let AnyEntity::Statblock(document) = document else {
+                return None;
+            };
+            Some(document.body.inventory.first()?.qty)
+        });
+        let mut lines = hints(&transition);
+        lines.sort();
+        (left, lines)
+    };
+
+    let (left, lines) = rest(RestKind::Long, true);
+
+    assert_eq!(left, Some(1));
+    assert_eq!(lines.len(), 2, "an NPC needs none: {lines:?}");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.ends_with("eats Rations (1 left)"))
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.ends_with("has no rations to eat"))
+    );
+    assert_eq!(rest(RestKind::Long, false), (Some(2), Vec::new()));
+    assert_eq!(rest(RestKind::Short, true), (Some(2), Vec::new()));
+}
+
+#[test]
+fn a_torch_is_used_up_and_burns_on_the_clock() {
+    let (id, torches) = (EntityId::new(), InventoryEntryId::new());
+    let mut ada = plain(EntityKind::Pc, id);
+    let mut entry = inventory_entry(torches, "test:item/torch", "Torch");
+    entry.qty = 2;
+    ada.body.inventory = vec![entry];
+    let command = Command::UseItem {
+        entity: id,
+        entry: torches,
+        expected_rev: None,
+    };
+
+    let first = apply(&state_with(vec![ada.into()]), &command, &mut FixedEnv).expect("one is lit");
+    let AnyEntity::Statblock(after) = &first.upserts[0] else {
+        panic!("a character stays a statblock");
+    };
+    let second = apply(
+        &state_with(vec![after.clone().into()]),
+        &command,
+        &mut FixedEnv,
+    )
+    .expect("the last one is lit");
+
+    assert_eq!(after.body.inventory[0].qty, 1);
+    let light = &after.body.statuses[0];
+    assert_eq!(light.name, "Lit torch");
+    let expires_at = CampaignTime::from_seconds(light.started_at.seconds() + 3600);
+    assert_eq!(light.duration, StatusDuration::Timed { expires_at });
+    let line = &hints(&first)[0];
+    assert!(
+        line.ends_with("uses Torch (1 left), which burns for 1 hour"),
+        "{line}"
+    );
+    let AnyEntity::Statblock(last) = &second.upserts[0] else {
+        panic!("a character stays a statblock");
+    };
+    assert!(last.body.inventory.is_empty());
+}
+
+#[test]
+fn nothing_is_used_that_is_not_there() {
+    let (id, gone) = (EntityId::new(), InventoryEntryId::new());
+    let mut ada = plain(EntityKind::Pc, id);
+    let mut entry = inventory_entry(gone, "test:item/torch", "Torch");
+    entry.qty = 0;
+    ada.body.inventory = vec![entry];
+    let state = state_with(vec![ada.into()]);
+    let used = |entry| {
+        let command = Command::UseItem {
+            entity: id,
+            entry,
+            expected_rev: None,
+        };
+        apply(&state, &command, &mut FixedEnv).expect_err("nothing to use")
+    };
+
+    assert!(matches!(used(gone), EngineError::Malformed { .. }));
+    let unknown = used(InventoryEntryId::new());
+    assert!(matches!(unknown, EngineError::NotFound { .. }));
 }
 
 #[test]
@@ -2813,6 +2942,7 @@ fn a_table_rest_runs_out_timed_statuses_and_refills_at_dawn_once() {
             rest: RestKind::Short,
             entities: vec![id],
             advance_seconds: 30_000,
+            rations: false,
         },
         &mut FixedEnv,
     )
@@ -2840,6 +2970,7 @@ fn a_table_rest_needs_time_and_creatures_that_exist() {
                 rest: RestKind::Long,
                 entities,
                 advance_seconds,
+                rations: false,
             },
             &mut FixedEnv,
         )

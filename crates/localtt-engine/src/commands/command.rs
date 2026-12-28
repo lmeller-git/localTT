@@ -292,6 +292,15 @@ pub enum Command {
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
     },
+    /// Takes one of an inventory entry, because it is used up.
+    UseItem {
+        /// The target statblock.
+        entity: EntityId,
+        /// The entry to take one of.
+        entry: InventoryEntryId,
+        /// Optional compare-and-swap on the entity's revision.
+        expected_rev: Option<u64>,
+    },
     /// Removes one inventory entry.
     RemoveInventoryItem {
         /// The target statblock.
@@ -534,6 +543,8 @@ pub enum Command {
         entities: Vec<EntityId>,
         /// How long the rest takes; must be positive.
         advance_seconds: i64,
+        /// Whether each character eats a ration; only on a long rest.
+        rations: bool,
     },
     /// Rolls dice; the actor comes from [`Executor::execute_as`].
     ///

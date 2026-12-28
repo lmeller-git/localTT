@@ -71,7 +71,7 @@ DM browser stays open.
 | Test | Covers |
 |---|---|
 | `browser_login_create_and_save` | login, empty roster, character creation, campaign save, diagnostics panel, debug ring and a rejected roll |
-| `browser_hp_temp_and_long_rest` | damage, temporary hit points absorbing damage first, healing, a long rest moving the clock and restoring everyone but the fallen, and the page light following the game time |
+| `browser_hp_temp_and_long_rest` | damage, temporary hit points absorbing damage first, healing, a torch used up and burning, a long rest moving the clock, taking a ration and restoring everyone but the fallen, and the page light following the game time |
 | `browser_screens_follow_the_address` | an address for every screen, sheet and entry, a reload opening the same entry, Back returning to a sheet with half-typed text still in it, and the "New..." list |
 | `browser_fits_a_phone_and_names_its_controls` | every screen, form and popover in a window 360 pixels wide, with everything unfolded: nothing scrolls sideways, every control has a name of its own beside its placeholder, and every id is unique and found by what points at it |
 | `browser_handout_give` | an item prepared from a searched weapon, a magic bonus and a look, giving it to the only statblock and the recipient inventory |

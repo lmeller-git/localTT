@@ -536,6 +536,62 @@ pub fn edit_item_command(
     }
 }
 
+/// Takes one of an inventory entry, because it is used up.
+#[must_use]
+#[inline]
+pub const fn use_item_command(entity: EntityId, entry: InventoryEntryId) -> CommandDto {
+    CommandDto::UseItem {
+        entity,
+        entry,
+        expected_rev: None,
+    }
+}
+
+/// Words of things that are gone once they are used.
+const CONSUMABLES: [&str; 22] = [
+    "acid",
+    "alchemist",
+    "ale",
+    "antitoxin",
+    "bearing",
+    "caltrop",
+    "candle",
+    "chalk",
+    "elixir",
+    "food",
+    "holy water",
+    "incense",
+    "oil",
+    "philter",
+    "piton",
+    "poison",
+    "potion",
+    "ration",
+    "scroll",
+    "spike",
+    "torch",
+    "wine",
+];
+
+/// Whether an item looks like one that is gone once it is used, by its name.
+#[must_use]
+pub fn is_consumable(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let words: Vec<&str> = name.split(|c: char| !c.is_alphabetic()).collect();
+    if words.iter().any(|word| ["case", "kit"].contains(word)) {
+        return false;
+    }
+    CONSUMABLES.iter().any(|known| {
+        if known.contains(' ') {
+            return name.contains(known);
+        }
+        let mut singular = words
+            .iter()
+            .flat_map(|word| [Some(*word), word.strip_suffix('s'), word.strip_suffix("es")]);
+        singular.any(|word| word == Some(*known))
+    })
+}
+
 /// Builds an inventory removal command.
 #[must_use]
 #[inline]
@@ -992,7 +1048,8 @@ pub fn advance_clock_command(amount: &str, unit: ClockUnit) -> Result<CommandDto
     })
 }
 
-/// Builds a rest of `hours` for everyone in `entities`.
+/// Builds a rest of `hours` for everyone in `entities`; with `rations`, each
+/// character eats one on a long rest.
 ///
 /// # Errors
 ///
@@ -1002,6 +1059,7 @@ pub fn rest_command(
     rest: RestKind,
     hours: &str,
     entities: Vec<EntityId>,
+    rations: bool,
 ) -> Result<CommandDto, String> {
     let hours = hours
         .trim()
@@ -1016,6 +1074,7 @@ pub fn rest_command(
         rest,
         entities,
         advance_seconds,
+        rations: rations && rest == RestKind::Long,
     })
 }
 
@@ -1538,19 +1597,51 @@ mod tests {
     }
 
     #[test]
+    fn consumables_are_known_by_their_name() {
+        for name in [
+            "Torches",
+            "Rations (1 day)",
+            "Potion of Healing",
+            "Lamp Oil (flask)",
+            "Holy Water (flask)",
+            "Alchemist's Fire (flask)",
+            "Ball bearings (bag of 1000)",
+        ] {
+            assert!(is_consumable(name), "{name}");
+        }
+        for name in [
+            "Rope",
+            "Waterskin",
+            "Case, Map or Scroll",
+            "Poisoner's Kit",
+            "Scale Mail",
+        ] {
+            assert!(!is_consumable(name), "{name}");
+        }
+    }
+
+    #[test]
     fn a_rest_takes_whole_hours() {
         let aria = EntityId::new();
         assert_eq!(
-            rest_command(RestKind::Long, " 8 ", vec![aria]),
+            rest_command(RestKind::Long, " 8 ", vec![aria], true),
             Ok(CommandDto::Rest {
                 rest: RestKind::Long,
                 entities: vec![aria],
                 advance_seconds: 28_800,
+                rations: true,
             })
+        );
+        assert!(
+            matches!(
+                rest_command(RestKind::Short, "1", vec![aria], true),
+                Ok(CommandDto::Rest { rations: false, .. })
+            ),
+            "nobody eats on a short rest"
         );
         for hours in ["", "0", "-1", "1.5", "9223372036854775807"] {
             assert!(
-                rest_command(RestKind::Short, hours, vec![aria]).is_err(),
+                rest_command(RestKind::Short, hours, vec![aria], false).is_err(),
                 "{hours} hours"
             );
         }

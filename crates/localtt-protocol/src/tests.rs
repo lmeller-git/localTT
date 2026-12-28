@@ -390,6 +390,14 @@ fn command_golden_json_covers_every_variant() {
         }),
     );
     assert_command_json(
+        CommandDto::UseItem {
+            entity,
+            entry: entry_id(),
+            expected_rev: Some(4),
+        },
+        json!({"type": "use_item", "entity": entity, "entry": entry_id(), "expected_rev": 4}),
+    );
+    assert_command_json(
         CommandDto::RemoveInventoryItem {
             entity,
             entry: entry_id(),
@@ -756,8 +764,9 @@ fn command_golden_json_covers_every_variant() {
             rest: RestKind::Long,
             entities: vec![entity],
             advance_seconds: 28_800,
+            rations: true,
         },
-        json!({"type": "rest", "rest": "long", "entities": [entity], "advance_seconds": 28800}),
+        json!({"type": "rest", "rest": "long", "entities": [entity], "advance_seconds": 28800, "rations": true}),
     );
     assert_command_json(
         CommandDto::Roll {
@@ -1102,6 +1111,18 @@ fn every_known_command_maps_to_its_engine_variant() {
             state: Some(ItemState::Stowed),
             attuned: Some(false),
             notes: Some("packed".to_owned()),
+            expected_rev: Some(4),
+        }
+    );
+    maps!(
+        CommandDto::UseItem {
+            entity,
+            entry: entry_id(),
+            expected_rev: Some(4),
+        },
+        Command::UseItem {
+            entity,
+            entry: entry_id(),
             expected_rev: Some(4),
         }
     );
@@ -1488,11 +1509,13 @@ fn every_known_command_maps_to_its_engine_variant() {
             rest: RestKind::Short,
             entities: vec![entity],
             advance_seconds: 3600,
+            rations: false,
         },
         Command::Rest {
             rest: RestKind::Short,
             entities: vec![entity],
             advance_seconds: 3600,
+            rations: false,
         }
     );
     maps!(

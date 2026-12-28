@@ -422,7 +422,7 @@ pub(super) fn StatblockPanel(
             </div>
             <div class="sheet-side">
                 <PaperLines state testid="traits" lines=traits />
-                <section><h3>"Statuses"</h3>{status_lines}</section>
+                <section data-testid="statuses"><h3>"Statuses"</h3>{status_lines}</section>
                 <section data-testid="features"><h3>"Features"</h3><Features state entity_id writable features /></section>
                 <section data-testid="hit-dice"><h3>"Hit dice"</h3><TrackerRows state entity_id writable lines=hit_dice /></section>
                 <ExpandedOnly state>

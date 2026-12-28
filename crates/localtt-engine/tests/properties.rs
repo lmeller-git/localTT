@@ -324,6 +324,7 @@ impl Op {
                 },
                 entities: entities.map(entity).to_vec(),
                 advance_seconds: i64::from(advance),
+                rations: false,
             }),
             Op::Rest {
                 entity: slot,

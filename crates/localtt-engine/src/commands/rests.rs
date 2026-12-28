@@ -21,7 +21,8 @@ use localtt_core::types::{
 use super::{
     CommandEnv,
     Transition,
-    clock,
+    clock::{self, Note},
+    consumption,
     load_statblock,
     maxima::{Maxima, no_maximum},
     one_upsert,
@@ -75,15 +76,28 @@ pub(super) fn long_rest_command(
     )
 }
 
+/// The fields of one [`super::Command::Rest`].
+pub(super) struct TableRest<'a> {
+    pub(super) rest: RestKind,
+    pub(super) entities: &'a [EntityId],
+    pub(super) advance_seconds: i64,
+    pub(super) rations: bool,
+}
+
 /// The `Rest` command: the clock moves once, with everything that brings, and
 /// then the rest effect lands on each creature named, all in one transition.
+/// On a long rest the characters eat, if the command says so.
 pub(super) fn table_rest_command(
     state: &dyn WorkingSet,
-    rest: RestKind,
-    entities: &[EntityId],
-    advance_seconds: i64,
+    table: &TableRest<'_>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
+    let TableRest {
+        rest,
+        entities,
+        advance_seconds,
+        rations,
+    } = *table;
     if advance_seconds <= 0 {
         return Err(EngineError::Malformed {
             reason: format!("a rest takes time, got {advance_seconds} seconds"),
@@ -104,6 +118,14 @@ pub(super) fn table_rest_command(
         let mut document = moved.touched.remove(&entity).unwrap_or(stored);
         let maxima = Maxima::read(&document, to, env.reference())?;
         rest_effect(&mut document, rest, &maxima, &mut moved.warnings);
+        if rations && rest == RestKind::Long {
+            let meal = consumption::eat(&mut document);
+            moved.notes.extend(meal.map(|text| Note {
+                owner: document.owner,
+                entity,
+                text,
+            }));
+        }
         moved.touched.insert(entity, document);
     }
     Ok(clock::finish(state, moved, env))

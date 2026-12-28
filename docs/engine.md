@@ -309,7 +309,8 @@ target that is also dawn-refilled stays one revision.
 `Rest` is the same for the whole table and what the browser sends (`ENG-77`): a DM
 command with a kind, the creatures that rest and a duration above zero. The clock
 moves once, with expiries and dawn recharges, and then each creature named recovers.
-One unknown creature refuses the whole rest. `AdvanceClock` never counts as a rest.
+One unknown creature refuses the whole rest. With `rations`, every character among them
+eats one on a long rest, and a `Hint` says who had none (`ENG-96`). `AdvanceClock` never counts as a rest.
 
 ### 3.9 `roll_parts`
 
@@ -515,6 +516,11 @@ feed entry. A long rest regains `max(1, max / 2)` hit dice per hit-die pool.
 unexpired concentration status: DC `max(10, damage / 2)`, using the damage
 operand before temporary-HP absorption. Damage that leaves the entity at 0 hit
 points or below ends the concentration instead, with a `ConcentrationEnded` entry.
+
+`UseItem` (`ENG-96`) takes one of an inventory entry, removes the entry with the last one
+and says so in a `Hint`. None left is `Malformed`. A torch or a candle also becomes a
+status that burns for an hour on the campaign clock, and lamp oil burns for six with a
+lamp or lantern at hand. Any other effect is up to the table.
 
 ### 4.6 Document editing
 

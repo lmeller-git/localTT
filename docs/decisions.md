@@ -221,6 +221,14 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-96: what is used up is crossed off with one press, and a night takes a ration.** --
+  `UseItem` is one command and no kind of item, since names on a sheet are free text and
+  packs know their own things: the page puts the button where the name looks like a
+  consumable, and every item has it under "Edit". What burns is a timed status, so the
+  clock puts it out and nobody counts hours. Food is a switch of the rest, on unless the
+  DM says otherwise, for an inn or a table that ignores food; having none is only said.
+  Water is left out: a day takes two waterskins, which nobody counts. What a potion does
+  stays manual, as for spells (ENG-90). -- Accepted (2026-12-28).
 - **ENG-95: "both hands" is a state of the item, not a guess.** -- What is equipped does
   not say how a longsword is held, so the player says it: the attack line then shows the
   larger dice, and two light weapons beside it are on the belt. It is a fourth `ItemState`
