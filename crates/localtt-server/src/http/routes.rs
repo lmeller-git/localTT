@@ -74,6 +74,8 @@ use crate::{
         HealthDto,
         ImportedSheetDto,
         InviteDto,
+        LevelUpDto,
+        LevelUpPlanDto,
         RosterAdminEntryDto,
         SheetCheckDto,
         SheetViewDto,
@@ -89,6 +91,7 @@ use crate::{
             Entities,
             EntityCheck,
             EntityDetail,
+            EntityLevelUp,
             EntitySheet,
             Feed,
             Health,
@@ -174,6 +177,7 @@ fn api_router(state: ApiState) -> Router {
         .route(EntityDetail::ROUTE, get(entity).options(preflight))
         .route(EntitySheet::ROUTE, get(entity_sheet).options(preflight))
         .route(EntityCheck::ROUTE, get(entity_check).options(preflight))
+        .route(EntityLevelUp::ROUTE, post(level_up_plan).options(preflight))
         .route(
             IMPORT_SHEET_ROUTE,
             post(import_sheet)
@@ -471,6 +475,23 @@ async fn entity_check(
         .await
         .map_err(ErrorResponse::from)?;
     Ok(Json(SheetCheckDto::from(check)))
+}
+
+async fn level_up_plan(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<String>, PathRejection>,
+    payload: Result<Json<LevelUpDto>, JsonRejection>,
+) -> Result<Json<LevelUpPlanDto>, ErrorResponse> {
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let id = parse_entity_id(&raw)?;
+    let Json(choices) = payload.map_err(json_rejection)?;
+    let plan = state
+        .app
+        .level_up_plan(viewer.id, id, choices.into())
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(LevelUpPlanDto::from(plan)))
 }
 
 async fn command(

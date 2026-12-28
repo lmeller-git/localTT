@@ -66,6 +66,26 @@ fn item(source: &IndexedSources, raw: &str) -> InlineItem {
 }
 
 #[test]
+fn every_class_finds_its_subclass() {
+    let source = shipped();
+    for (class, subclass) in [
+        ("Paladin", "Oath of Devotion"),
+        (" fighter ", "Champion"),
+        ("Wizard", "School of Evocation"),
+    ] {
+        let known: Vec<String> = source
+            .subclasses(class)
+            .expect("the source works")
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        assert_eq!(known, [subclass], "{class}");
+    }
+    let none = source.subclasses("Gunslinger").expect("the source works");
+    assert_eq!(none, []);
+}
+
+#[test]
 fn the_shipped_longsword_carries_weapon_properties() {
     let source = shipped();
     let sword = item(&source, "srd2014:item/longsword");

@@ -53,6 +53,7 @@ use localtt_engine::{
     },
     executor::{Executed, Executor},
     import::{ImportedSheet, read_sheet},
+    level_up::{LevelUp, LevelUpPlan},
     ports::store::{CampaignSnapshot, CampaignStore},
     rules::SheetCheck,
     services::{self, SheetView},
@@ -414,6 +415,27 @@ impl AppHandle {
     pub async fn check(&self, viewer: PlayerId, id: EntityId) -> Result<SheetCheck, AppError> {
         self.request(|reply| Request::Check { viewer, id, reply })
             .await
+    }
+
+    /// What one more level with these choices would change.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::sheet`], and for a choice that no level can offer.
+    #[inline]
+    pub async fn level_up_plan(
+        &self,
+        viewer: PlayerId,
+        id: EntityId,
+        choices: LevelUp,
+    ) -> Result<LevelUpPlan, AppError> {
+        self.request(|reply| Request::LevelUpPlan {
+            viewer,
+            id,
+            choices: Box::new(choices),
+            reply,
+        })
+        .await
     }
 
     /// Every spell of the reference, without entering the actor queue.
@@ -778,6 +800,12 @@ enum Request {
         id: EntityId,
         reply: oneshot::Sender<Result<SheetCheck, AppError>>,
     },
+    LevelUpPlan {
+        viewer: PlayerId,
+        id: EntityId,
+        choices: Box<LevelUp>,
+        reply: oneshot::Sender<Result<LevelUpPlan, AppError>>,
+    },
     Subscribe {
         viewer: PlayerId,
         token_hash: Option<TokenHash>,
@@ -828,7 +856,8 @@ impl Request {
             | Self::Campaign { .. }
             | Self::RosterAdmin { .. }
             | Self::Sheet { .. }
-            | Self::Check { .. } => RequestKind::Read,
+            | Self::Check { .. }
+            | Self::LevelUpPlan { .. } => RequestKind::Read,
             Self::Subscribe { .. } => RequestKind::Subscribe,
             Self::Save { .. } => RequestKind::Save,
             Self::Stats { .. } => RequestKind::Stats,
@@ -961,6 +990,24 @@ where
                     self.working_set(),
                     self.executor.reference(),
                     id,
+                    viewer,
+                )
+                .map_err(AppError::Engine);
+                let failed = result.is_err();
+                let _ = reply.send(result);
+                (false, failed)
+            }
+            Request::LevelUpPlan {
+                viewer,
+                id,
+                choices,
+                reply,
+            } => {
+                let result = services::level_up_plan(
+                    self.working_set(),
+                    self.executor.reference(),
+                    id,
+                    &choices,
                     viewer,
                 )
                 .map_err(AppError::Engine);

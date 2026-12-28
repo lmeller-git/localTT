@@ -1443,6 +1443,16 @@ Design and rationale: the approved content design; the as-built pipeline is in
   is read: its fields have names, while any other layout would need its own mapping.
   `lopdf` reads the PDF; it is pure Rust, limits nesting and unpacking, and runs on the
   blocking pool where a fault cannot reach the actor. -- Accepted (2026-12-27).
+- **ENG-83: a level-up is one command, and its preview is the same calculation.** --
+  Editing the class level already moved features and trackers, but hit points, scores and
+  choices were separate edits, each with a chance to forget one. One command adds all of
+  it as one revision. The preview takes the same choices and returns the difference, so a
+  client calculates nothing and shows what will happen. Following ENG-80, open choices,
+  unmet multiclassing scores and kept overrides are named and do not stop the level: a
+  table may play it differently, or decide next week. The client sends what the die shows
+  and not the hit points, because the rest depends on the other choices. A character that
+  makes every choice the plan asks for, from level 1 to 20 in any class, raises no question
+  in the check; a scenario plays that for all twelve. -- Accepted (2026-12-27).
 - **CONTENT-21: a subclass says what each level brings, and a class what multiclassing takes.** --
   A level-up has to offer both, and a sheet should list subclass features as it lists class
   features (ENG-79). The converter reads the level from the text under each heading, because

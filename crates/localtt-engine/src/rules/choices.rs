@@ -132,6 +132,38 @@ pub(crate) fn option_pools(
         .collect()
 }
 
+/// The choices of named options that one class line has a part in, with the
+/// options that this line allows.
+pub(crate) fn option_pools_of(
+    line: &ClassLevel,
+    body: &StatblockBody,
+    content: &BTreeMap<RefId, ContentEntry>,
+) -> Vec<OptionPool> {
+    let mut pools = option_pools(body, content);
+    pools.retain_mut(|pool| {
+        let mut own = Vec::new();
+        let mut gives = false;
+        for (source, choice) in choices(line, content) {
+            let counts = choice.kind == ClassChoiceKind::Option && choice.count_at(line.level) > 0;
+            if !counts || choice.feature != pool.feature {
+                continue;
+            }
+            if !gives {
+                pool.source = source.clone();
+            }
+            gives = true;
+            own.extend(choice.from.iter().map(|option| option.name.as_str()));
+        }
+        // A subclass that lists none takes them from its class.
+        if !own.is_empty() {
+            pool.open
+                .retain(|option| own.contains(&option.name.as_str()));
+        }
+        gives
+    });
+    pools
+}
+
 /// How many of a `kind` the class and the subclass of a line give in all.
 pub(crate) fn given(
     line: &ClassLevel,
@@ -352,114 +384,9 @@ mod tests {
 
     use super::*;
     use crate::{
-        content::{ContentData, SubclassSpells, test_classes},
+        content::test_classes,
         rules::{RulesContext, derive},
     };
-
-    fn option(name: &str, level: Option<u8>) -> ChoiceOption {
-        ChoiceOption {
-            name: name.to_owned(),
-            level,
-            needs: None,
-        }
-    }
-
-    fn choice(
-        feature: &str,
-        kind: ClassChoiceKind,
-        counts: &[u8],
-        from: &[(&str, Option<u8>)],
-    ) -> ClassChoice {
-        ClassChoice {
-            feature: feature.to_owned(),
-            kind,
-            counts: counts.to_vec(),
-            from: from
-                .iter()
-                .map(|(name, level)| option(name, *level))
-                .collect(),
-        }
-    }
-
-    /// The test classes with choices like the real ones.
-    fn content() -> BTreeMap<RefId, ContentEntry> {
-        use ClassChoiceKind::{AnyClass, Cantrip, Option, Spell};
-
-        const STYLE: &str = "Fighting Style";
-        let mut entries = test_classes::entries();
-        for entry in entries.values_mut() {
-            match &mut entry.data {
-                ContentData::Class(class) => {
-                    class.choices = match entry.name.as_str() {
-                        "Fighter" => vec![choice(
-                            STYLE,
-                            Option,
-                            &[1],
-                            &[("Archery", None), ("Defense", None)],
-                        )],
-                        "Paladin" => vec![choice(
-                            STYLE,
-                            Option,
-                            &[0, 1],
-                            &[("Defense", None), ("Dueling", None)],
-                        )],
-                        "Warlock" => vec![
-                            choice(
-                                "Invocations",
-                                Option,
-                                &[0, 2],
-                                &[("Sight", None), ("Leap", Some(9))],
-                            ),
-                            choice(
-                                "Arcanum",
-                                Spell,
-                                &[[0; 10].as_slice(), &[1, 1, 2]].concat(),
-                                &[],
-                            ),
-                        ],
-                        "Cleric" => vec![
-                            choice("Extra", Cantrip, &[1], &[]),
-                            choice("Extra", Spell, &[2], &[]),
-                            choice("Extra", AnyClass, &[2], &[]),
-                        ],
-                        _ => Vec::new(),
-                    };
-                    if let Some(casting) = &mut class.spellcasting {
-                        (casting.cantrips, casting.spells, casting.spellbook) =
-                            match entry.name.as_str() {
-                                "Warlock" => (vec![2], vec![2, 3, 4], Vec::new()),
-                                "Wizard" => (vec![3], Vec::new(), vec![6, 8]),
-                                _ => Default::default(),
-                            };
-                    }
-                }
-                ContentData::Subclass(subclass) => {
-                    subclass.choices = vec![
-                        choice(STYLE, Option, &[&[0; 9][..], &[1]].concat(), &[]),
-                        choice(
-                            "Land",
-                            Option,
-                            &[0, 0, 1],
-                            &[("Arctic", None), ("Coast", None)],
-                        ),
-                    ];
-                    let spells =
-                        |level, name: &str, option: std::option::Option<&str>| SubclassSpells {
-                            level,
-                            spells: vec![name.to_owned()],
-                            option: option.map(str::to_owned),
-                        };
-                    subclass.spells = vec![
-                        spells(3, "Bless", None),
-                        spells(3, "Blur", Some("Coast")),
-                        spells(5, "Aid", None),
-                    ];
-                }
-                _ => {}
-            }
-        }
-        entries
-    }
 
     /// A character with these class lines and features.
     fn hero(lines: &[(&str, i32, Option<&str>)], features: &[(&str, &str)]) -> StatblockEntity {
@@ -496,7 +423,7 @@ mod tests {
         lines: &[(&str, i32, Option<&str>)],
         features: &[(&str, &str)],
     ) -> Vec<(String, usize, Vec<String>, Vec<String>)> {
-        option_pools(&hero(lines, features).body, &content())
+        option_pools(&hero(lines, features).body, &test_classes::choosing())
             .into_iter()
             .map(|pool| {
                 let open = pool.open.into_iter().map(|option| option.name).collect();
@@ -597,7 +524,7 @@ mod tests {
 
     fn totals(line: (&str, i32, Option<&str>), features: &[(&str, &str)]) -> Option<SpellTotals> {
         let hero = hero(&[line], features);
-        let content = content();
+        let content = test_classes::choosing();
         let sheet = derive(
             &hero,
             &RulesContext {
@@ -648,7 +575,7 @@ mod tests {
     fn a_subclass_prepares_its_spells_by_level_and_option() {
         let always = |level, features: &[(&str, &str)]| {
             let hero = hero(&[("Fighter", level, Some("Champion"))], features);
-            always_prepared(&hero.body.levels[0], &hero.body, &content())
+            always_prepared(&hero.body.levels[0], &hero.body, &test_classes::choosing())
         };
 
         assert_eq!(always(2, &[]), Vec::<String>::new());
@@ -660,7 +587,7 @@ mod tests {
     fn a_subclass_is_open_once_the_class_has_the_level() {
         let open = |level, subclass| {
             let hero = hero(&[("Fighter", level, subclass)], &[]);
-            open_subclass(&hero.body.levels[0], &content()).map(str::to_owned)
+            open_subclass(&hero.body.levels[0], &test_classes::choosing()).map(str::to_owned)
         };
 
         assert_eq!(open(2, None), None);

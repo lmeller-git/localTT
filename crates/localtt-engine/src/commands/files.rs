@@ -1,4 +1,4 @@
-//! Files attached to a document (see `docs/engine.md` section 4.8).
+//! Files attached to a document (see `docs/engine.md` section 4.10).
 //!
 //! The engine only keeps the list. The server stores the bytes before it
 //! attaches a file and is the only one that can: a client that could name a file

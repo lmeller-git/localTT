@@ -79,4 +79,5 @@ pub(crate) use self::{
     editing::MAX_ENTITY_NAME,
     hp::heal,
     resources::spend_resource,
+    spells::validated_spell_name,
 };

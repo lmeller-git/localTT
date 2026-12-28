@@ -7,6 +7,7 @@ mod command;
 mod content;
 mod error;
 mod event;
+mod level_up;
 mod outcome;
 mod sheet;
 mod view;

@@ -166,6 +166,15 @@ impl TryFrom<CommandDto> for Command {
                 edit: Box::new((*edit).into()),
                 expected_rev,
             }),
+            CommandDto::LevelUp {
+                entity,
+                choices,
+                expected_rev,
+            } => Ok(Self::LevelUp {
+                entity,
+                choices: Box::new((*choices).into()),
+                expected_rev,
+            }),
             CommandDto::SetOverride {
                 entity,
                 stat,

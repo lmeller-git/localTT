@@ -49,6 +49,8 @@ use localtt_core::types::{
     TokenHash,
 };
 
+use crate::level_up::LevelUp;
+
 /// The largest number of player seats the engine accepts.
 ///
 /// DM seats do not count against this cap.
@@ -147,6 +149,19 @@ pub enum Command {
         entity: EntityId,
         /// The new values; an unset field is left unchanged.
         edit: Box<StatblockEdit>,
+        /// Optional compare-and-swap on the entity's revision.
+        expected_rev: Option<u64>,
+    },
+    /// Adds one level to a character, with the choices that come with it.
+    ///
+    /// The features, trackers and hit points of the level follow by themselves.
+    /// Choices that are left open are no obstacle: `services::level_up_plan`
+    /// names them.
+    LevelUp {
+        /// The target character.
+        entity: EntityId,
+        /// What the player decided.
+        choices: Box<LevelUp>,
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
     },

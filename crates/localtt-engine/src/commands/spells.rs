@@ -30,7 +30,7 @@ pub(super) fn add_spell_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let mut statblock = load_statblock(state, entity, expected_rev)?;
-    let name = validated_name(
+    let name = validated_spell_name(
         &new_spell.name,
         new_spell.reference.as_ref(),
         new_spell.level,
@@ -90,7 +90,7 @@ pub(super) fn edit_spell_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let mut statblock = load_statblock(state, entity, expected_rev)?;
-    let name = validated_name(edit.name, edit.reference, edit.level)?;
+    let name = validated_spell_name(edit.name, edit.reference, edit.level)?;
     let Some(stored) = statblock
         .body
         .spellcasting
@@ -150,7 +150,7 @@ pub(super) fn remove_spell_command(
 }
 
 /// Trims the name and checks the level and reference kind.
-fn validated_name(
+pub(crate) fn validated_spell_name(
     name: &str,
     reference: Option<&RefId>,
     level: Option<u8>,

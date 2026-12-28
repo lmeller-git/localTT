@@ -572,6 +572,22 @@ pub trait ReferenceSource: Send + Sync {
     /// Ranked name autocomplete, deterministic order.
     fn autocomplete(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault>;
 
+    /// The subclasses of the class with this name, ordered by name.
+    ///
+    /// A source without subclass data has none.
+    #[inline]
+    fn subclasses(&self, _class: &str) -> Result<Vec<ContentSummary>, ContentFault> {
+        Ok(Vec::new())
+    }
+
+    /// Every entry of a kind, ordered by name.
+    ///
+    /// A source that cannot list its entries has none.
+    #[inline]
+    fn list(&self, _kind: ContentKind) -> Result<Vec<ContentSummary>, ContentFault> {
+        Ok(Vec::new())
+    }
+
     /// Every spell, ordered by name.
     ///
     /// A source without spell data has none.
@@ -758,6 +774,73 @@ pub(crate) mod test_classes {
                 .collect())
         }
 
+        fn subclasses(&self, class: &str) -> Result<Vec<ContentSummary>, ContentFault> {
+            let entries = entries().into_values();
+            Ok(entries
+                .filter(|entry| {
+                    matches!(&entry.data, ContentData::Subclass(data) if data.class == class)
+                })
+                .map(|entry| ContentSummary {
+                    id: entry.id,
+                    kind: entry.kind,
+                    name: entry.name,
+                })
+                .collect())
+        }
+
+        fn sources(&self) -> Vec<Provenance> {
+            Vec::new()
+        }
+    }
+
+    /// A source with the classes that have choices, two spells and a feat.
+    pub(crate) struct Choosing;
+
+    impl ReferenceSource for Choosing {
+        fn get(&self, id: &RefId) -> Result<Option<ContentEntry>, ContentFault> {
+            Ok(choosing().remove(id))
+        }
+
+        fn search(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
+            TestClasses.search(query)
+        }
+
+        fn autocomplete(
+            &self,
+            query: &SearchQuery<'_>,
+        ) -> Result<Vec<ContentSummary>, ContentFault> {
+            TestClasses.autocomplete(query)
+        }
+
+        fn list(&self, kind: ContentKind) -> Result<Vec<ContentSummary>, ContentFault> {
+            let feat = ContentSummary {
+                id: RefId::parse("test:feat/grappler").expect("a literal reference"),
+                kind: ContentKind::Feat,
+                name: "Grappler".to_owned(),
+            };
+            Ok(if kind == ContentKind::Feat {
+                vec![feat]
+            } else {
+                Vec::new()
+            })
+        }
+
+        fn spells(&self) -> Result<Vec<SpellSummary>, ContentFault> {
+            let spell = |name: &str, level| SpellSummary {
+                id: RefId::parse(&format!("test:spell/{}", name.to_lowercase()))
+                    .expect("a literal reference"),
+                name: name.to_owned(),
+                data: SpellData {
+                    level,
+                    school: String::new(),
+                    concentration: false,
+                    ritual: false,
+                    classes: vec!["Paladin".to_owned()],
+                },
+            };
+            Ok(vec![spell("Aid", 2), spell("Bless", 1)])
+        }
+
         fn sources(&self) -> Vec<Provenance> {
             Vec::new()
         }
@@ -779,6 +862,119 @@ pub(crate) mod test_classes {
         .chain([subclass()])
         .map(|entry| (entry.id.clone(), entry))
         .collect()
+    }
+
+    fn option(name: &str, level: Option<u8>) -> ChoiceOption {
+        ChoiceOption {
+            name: name.to_owned(),
+            level,
+            needs: None,
+        }
+    }
+
+    fn choice(
+        feature: &str,
+        kind: ClassChoiceKind,
+        counts: &[u8],
+        from: &[(&str, Option<u8>)],
+    ) -> ClassChoice {
+        ClassChoice {
+            feature: feature.to_owned(),
+            kind,
+            counts: counts.to_vec(),
+            from: from
+                .iter()
+                .map(|(name, level)| option(name, *level))
+                .collect(),
+        }
+    }
+
+    /// The class entries with choices like the real ones.
+    pub(crate) fn choosing() -> BTreeMap<RefId, ContentEntry> {
+        use ClassChoiceKind::{AnyClass, Cantrip, Option, Spell};
+
+        const STYLE: &str = "Fighting Style";
+        let mut entries = entries();
+        for entry in entries.values_mut() {
+            match &mut entry.data {
+                ContentData::Class(class) => {
+                    if entry.name == "Cleric" {
+                        class.skills = Some(SkillChoice {
+                            choose: 2,
+                            from: vec![Skill::Insight, Skill::Religion],
+                        });
+                    }
+                    class.choices = match entry.name.as_str() {
+                        "Fighter" => vec![choice(
+                            STYLE,
+                            Option,
+                            &[1],
+                            &[("Archery", None), ("Defense", None)],
+                        )],
+                        "Paladin" => vec![choice(
+                            STYLE,
+                            Option,
+                            &[0, 1],
+                            &[("Defense", None), ("Dueling", None)],
+                        )],
+                        "Warlock" => vec![
+                            choice(
+                                "Invocations",
+                                Option,
+                                &[0, 2],
+                                &[("Sight", None), ("Leap", Some(9))],
+                            ),
+                            choice(
+                                "Arcanum",
+                                Spell,
+                                &[[0; 10].as_slice(), &[1, 1, 2]].concat(),
+                                &[],
+                            ),
+                        ],
+                        "Cleric" => vec![
+                            choice("Extra", Cantrip, &[1], &[]),
+                            choice("Extra", Spell, &[2], &[]),
+                            choice("Extra", AnyClass, &[2], &[]),
+                        ],
+                        _ => Vec::new(),
+                    };
+                    if let Some(casting) = &mut class.spellcasting {
+                        (casting.cantrips, casting.spells, casting.spellbook) =
+                            match entry.name.as_str() {
+                                "Warlock" => (vec![2], vec![2, 3, 4], Vec::new()),
+                                "Wizard" => (vec![3], Vec::new(), vec![6, 8]),
+                                _ => Default::default(),
+                            };
+                    }
+                }
+                ContentData::Subclass(subclass) => {
+                    subclass.choices = vec![
+                        choice(STYLE, Option, &[&[0; 9][..], &[1]].concat(), &[]),
+                        choice("Lore", ClassChoiceKind::Skill, &[0, 0, 3], &[]),
+                        choice("Lore", ClassChoiceKind::Expertise, &[0, 0, 2], &[]),
+                        choice(
+                            "Land",
+                            Option,
+                            &[0, 0, 1],
+                            &[("Arctic", None), ("Coast", None)],
+                        ),
+                    ];
+                    let spells =
+                        |level, name: &str, option: std::option::Option<&str>| SubclassSpells {
+                            level,
+                            spells: vec![name.to_owned()],
+                            option: option.map(str::to_owned),
+                        };
+                    subclass.spells = vec![
+                        spells(3, "Bless", None),
+                        spells(3, "Blur", Some("Coast")),
+                        spells(5, "Aid", None),
+                    ];
+                }
+                _ => {}
+            }
+        }
+        entries
     }
 
     /// The one subclass, of the fighter.
@@ -833,6 +1029,35 @@ pub(crate) mod test_classes {
             .collect()
     }
 
+    /// The fighter asks for one of two scores, the ranger for both of two.
+    fn multiclass(class: &str) -> Option<Multiclass> {
+        let needs = |any_of: &[Ability]| ScoreRequirement {
+            any_of: any_of.to_vec(),
+            minimum: 13,
+        };
+        let weapons = ["Simple weapons", "martial weapons"].map(str::to_owned);
+        match class {
+            "Fighter" => Some(Multiclass {
+                requires: vec![needs(&[Ability::Strength, Ability::Dexterity])],
+                armor: Vec::new(),
+                weapons: weapons.into(),
+                tools: Vec::new(),
+                skills: None,
+            }),
+            "Ranger" => Some(Multiclass {
+                requires: vec![needs(&[Ability::Dexterity]), needs(&[Ability::Wisdom])],
+                armor: vec!["Light armor".to_owned(), "shields".to_owned()],
+                weapons: weapons.into(),
+                tools: Vec::new(),
+                skills: Some(SkillChoice {
+                    choose: 1,
+                    from: Vec::new(),
+                }),
+            }),
+            _ => None,
+        }
+    }
+
     fn class(name: &str, hit_die: u8, progression: Option<CasterProgression>) -> ContentEntry {
         ContentEntry {
             id: RefId::parse(&format!("test:class/{}", name.to_lowercase()))
@@ -847,13 +1072,21 @@ pub(crate) mod test_classes {
                 spellcasting: progression.map(|progression| ClassSpellcasting {
                     ability: Ability::Charisma,
                     progression,
-                    cantrips: Vec::new(),
-                    spells: Vec::new(),
+                    cantrips: if name == "Warlock" {
+                        vec![2, 2, 2, 3]
+                    } else {
+                        Vec::new()
+                    },
+                    spells: if name == "Warlock" {
+                        vec![2, 3, 4, 5]
+                    } else {
+                        Vec::new()
+                    },
                     spellbook: Vec::new(),
                 }),
                 features: features(name),
                 choices: Vec::new(),
-                multiclass: None,
+                multiclass: multiclass(name),
             }),
             provenance: Provenance {
                 namespace: Namespace::parse("test").expect("a literal namespace"),

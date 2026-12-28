@@ -24,6 +24,7 @@ pub mod endpoint;
 mod error;
 mod event;
 mod health;
+mod level_up;
 mod outcome;
 mod roster;
 mod sheet;
@@ -68,6 +69,24 @@ pub use self::{
     error::{ErrorBody, ErrorCode, ErrorResponse, HttpStatus},
     event::{ElementRefDto, EventDto, WarningCodeDto, WarningDto},
     health::{HealthDto, PROTOCOL_VERSION},
+    level_up::{
+        HitPointGainDto,
+        KeptNumberDto,
+        LearnsDto,
+        LevelInDto,
+        LevelUpDto,
+        LevelUpPlanDto,
+        MissingDto,
+        NumberChangeDto,
+        OffersDto,
+        OptionPickDto,
+        OptionPoolDto,
+        RequirementDto,
+        SpellOfferDto,
+        SpellPoolDto,
+        SubclassOfferDto,
+        TrackerChangeDto,
+    },
     outcome::{CommandOutcomeDto, ExecutedDto, FeedPageDto, StreamEventDto},
     roster::{CreateRosterEntryRequest, InviteDto},
     sheet::{

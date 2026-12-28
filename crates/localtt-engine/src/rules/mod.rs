@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 pub(crate) use check::stat_value;
 pub use check::{Count, Finding, Named, SheetCheck, WrittenNumbers, check};
 pub use choices::{OptionPool, SpellTotals};
+pub(crate) use choices::{given, open_subclass, option_pools_of, spell_totals};
 pub(crate) use class_features::{fill_from_classes, follow_class_features};
 use localtt_core::types::{
     Abilities,
@@ -44,7 +45,7 @@ use localtt_core::types::{
     StatblockEntity,
     StatusId,
 };
-pub(crate) use tables::{SKILLS, follow_class_lines};
+pub(crate) use tables::{ClassLookup, SKILLS, class_name, follow_class_lines};
 pub use weapon_proficiency::WeaponProficiency;
 pub(crate) use weapons::ability_label;
 pub use weapons::{DerivedAttack, WeaponAttackKind};

@@ -116,6 +116,16 @@ impl ReferenceSource for FixtureSource {
     }
 
     #[inline]
+    fn subclasses(&self, class: &str) -> Result<Vec<ContentSummary>, ContentFault> {
+        self.index.subclasses(class)
+    }
+
+    #[inline]
+    fn list(&self, kind: ContentKind) -> Result<Vec<ContentSummary>, ContentFault> {
+        self.index.list(kind)
+    }
+
+    #[inline]
     fn spells(&self) -> Result<Vec<SpellSummary>, ContentFault> {
         self.index.spells()
     }

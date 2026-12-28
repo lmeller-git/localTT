@@ -207,9 +207,37 @@ pub(super) fn subclass_data<'a>(
     }
 }
 
+/// The classes and subclasses among the entries of a sheet.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ClassLookup<'a> {
+    content: &'a BTreeMap<RefId, ContentEntry>,
+}
+
+impl<'a> ClassLookup<'a> {
+    pub(crate) fn new(content: &'a BTreeMap<RefId, ContentEntry>) -> Self {
+        Self { content }
+    }
+
+    /// The data of a class; `None` when nothing describes it.
+    pub(crate) fn class(self, class: &RefOrText) -> Option<&'a ClassData> {
+        class_data(class, self.content).ok().map(|(_, data)| data)
+    }
+
+    /// The name of a class in the reference; `None` when nothing describes it.
+    pub(crate) fn name(self, class: &RefOrText) -> Option<&'a str> {
+        let (id, _) = class_data(class, self.content).ok()?;
+        self.content.get(id).map(|entry| entry.name.as_str())
+    }
+
+    /// The data of the subclass on `line`; `None` when nothing describes it.
+    pub(crate) fn subclass(self, line: &ClassLevel) -> Option<&'a SubclassData> {
+        subclass_data(line, self.content).map(|(_, data)| data)
+    }
+}
+
 /// The highest level of the spells a class can learn or prepare at `level`; 0
 /// before it has any.
-pub(crate) fn highest_spell_level(progression: CasterProgression, level: i32) -> u8 {
+pub(super) fn highest_spell_level(progression: CasterProgression, level: i32) -> u8 {
     if progression == CasterProgression::Pact {
         return pact_slots(level).map_or(0, |pact| pact.level);
     }
@@ -406,7 +434,7 @@ fn pact_slots(level: i32) -> Option<PactSlots> {
 }
 
 /// The class name snapshot: the reference's display name or the inline text.
-pub(super) fn class_name(class: &RefOrText) -> String {
+pub(crate) fn class_name(class: &RefOrText) -> String {
     match class {
         RefOrText::Ref(reference) => reference.name.clone(),
         RefOrText::Text(text) => text.clone(),
