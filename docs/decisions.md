@@ -1482,6 +1482,14 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-25: races, backgrounds and classes say what a new character starts with.** --
+  All of it stood only in sentences. The converter reads ability scores, traits,
+  proficiencies, languages, cantrips, hit points for each level and starting equipment into
+  fields; what has no field stays a trait with its text. A subrace names its race instead of
+  repeating it. Whatever a person decides is kept as a choice, with a count and names or a
+  group. Packs can say all of this, and hold feats as text, because the SRD has one
+  background and one feat and a table will want its own. Suggested personality traits and the
+  like are kept as lists. -- Accepted (2026-12-27).
 - **CONTENT-24: gear comes from a later revision of the source, and an item knows its group and contents.** --
   The pinned dataset has weapons and armor but no rope, no tools and no packs, so neither
   starting equipment nor a handout could link to them. A later revision lists them for the

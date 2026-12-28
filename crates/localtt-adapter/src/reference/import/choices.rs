@@ -316,7 +316,7 @@ fn option(name: &str) -> ChoiceOption {
 }
 
 /// The first two columns of the first table in a text, without its head.
-fn rows(text: &str) -> Vec<(&str, &str)> {
+pub(super) fn rows(text: &str) -> Vec<(&str, &str)> {
     let table = text
         .lines()
         .map(str::trim)

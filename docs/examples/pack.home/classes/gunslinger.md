@@ -3,6 +3,16 @@ name = "Gunslinger"
 hit_die = "d10"
 saves = ["dex", "cha"]
 skills = { choose = 2, from = ["acrobatics", "perception", "sleight_of_hand", "stealth"] }
+equipment = [
+    ["crossbow, light + 20 bolts", "any simple weapon"],
+    ["leather armor + 2 daggers"],
+    ["explorer's pack", "dungeoneer's pack"],
+]
+
+[training]
+armor = ["light armor"]
+weapons = ["simple weapons", "firearms"]
+tools = ["tinker's tools"]
 
 [spellcasting]
 ability = "wis"

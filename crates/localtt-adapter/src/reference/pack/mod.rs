@@ -69,6 +69,10 @@ use crate::reference::{
     source::SnapshotReader,
 };
 
+mod origins;
+
+use origins::{TrainingFacts, equipment};
+
 /// The file that makes a directory a pack.
 pub(crate) const PACK_FILE: &str = "pack.toml";
 
@@ -76,9 +80,12 @@ pub(crate) const PACK_FILE: &str = "pack.toml";
 const FENCE: &str = "+++";
 
 /// The folders that hold entries, and the kind each one gives them.
-const FOLDERS: [(&str, ContentKind); 3] = [
+const FOLDERS: [(&str, ContentKind); 6] = [
     ("classes", ContentKind::Class),
     ("subclasses", ContentKind::Subclass),
+    ("races", ContentKind::Race),
+    ("backgrounds", ContentKind::Background),
+    ("feats", ContentKind::Feat),
     ("items", ContentKind::Item),
 ];
 
@@ -141,6 +148,8 @@ struct ClassFacts {
     /// Choices by the feature they belong to.
     choices: Option<BTreeMap<String, ChoiceFacts>>,
     multiclass: Option<MulticlassFacts>,
+    training: Option<TrainingFacts>,
+    equipment: Option<Vec<Vec<String>>>,
 }
 
 /// The facts of a subclass file.
@@ -165,6 +174,11 @@ struct SubclassFacts {
     /// Spells that count as being on the list of the class.
     #[serde(default)]
     spell_list: Vec<String>,
+    #[serde(default)]
+    training: TrainingFacts,
+    /// Hit points for every level of the class.
+    #[serde(default)]
+    hit_points: u8,
 }
 
 /// Something a class lets the player choose.
@@ -414,6 +428,9 @@ impl Pack {
         let (common, data) = match kind {
             ContentKind::Class => class(facts, &description)?,
             ContentKind::Subclass => subclass(facts)?,
+            ContentKind::Race => origins::race(facts)?,
+            ContentKind::Background => origins::background(facts)?,
+            ContentKind::Feat => origins::feat(facts)?,
             _ => item(facts, &description)?,
         };
         if let Some(target) = common.replaces {
@@ -572,7 +589,10 @@ fn kind_of(dir: &Path, path: &Path) -> Result<ContentKind, String> {
         .iter()
         .find(|(name, _)| folder == Some(Path::new(name)))
         .map(|(_, kind)| *kind)
-        .ok_or_else(|| "entries go in the folder classes or items".to_owned())
+        .ok_or_else(|| {
+            let names: Vec<&str> = FOLDERS.iter().map(|(name, _)| *name).collect();
+            format!("entries go in one of the folders {}", names.join(", "))
+        })
 }
 
 /// Splits a file into its facts and its description. The facts keep the line break
@@ -631,19 +651,19 @@ fn class(facts: &str, description: &str) -> Result<(Common, ContentData), String
             })?,
             choices: choices(facts.choices.unwrap_or_default())?,
             multiclass: facts.multiclass.map(multiclass),
+            training: facts.training.unwrap_or_default().into(),
+            equipment: equipment(&facts.equipment.unwrap_or_default())?,
         }),
         None if facts.saves.is_some()
             || facts.skills.is_some()
             || facts.spellcasting.is_some()
             || facts.features.is_some()
             || facts.choices.is_some()
-            || facts.multiclass.is_some() =>
+            || facts.multiclass.is_some()
+            || facts.training.is_some()
+            || facts.equipment.is_some() =>
         {
-            return Err(
-                "a class with saves, skills, spellcasting, features, choices or multiclass also \
-                 needs a hit_die"
-                    .to_owned(),
-            );
+            return Err("a class with more than a name and a text also needs a hit_die".to_owned());
         }
         None => ContentData::Text,
     };
@@ -678,6 +698,8 @@ fn subclass(facts: &str) -> Result<(Common, ContentData), String> {
             })
             .collect(),
         spell_list: facts.spell_list,
+        training: facts.training.into(),
+        hit_points: facts.hit_points,
     });
     Ok((common(facts.name, facts.replaces, facts.dm_only)?, data))
 }
