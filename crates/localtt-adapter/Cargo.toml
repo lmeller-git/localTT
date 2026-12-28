@@ -48,3 +48,9 @@ required-features = ["convert"]
 # them for every test target without a per-test `required-features`.
 localtt-adapter = { path = ".", features = ["convert", "testing"] }
 tempfile = { workspace = true }
+
+# Minimal-versions floor for a transitive dependency; `cfg(any())` never
+# enables it.
+[target.'cfg(any())'.dependencies]
+# font-types derives `AnyBitPattern` for a generic type, possible from 1.5.0.
+bytemuck_derive = { version = "1.5.0", optional = true }
