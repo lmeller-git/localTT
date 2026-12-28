@@ -7,33 +7,47 @@ use localtt_core::types::{
     FeedEntry,
     FeedEntryId,
     FeedPayload,
+    InventoryEntryId,
     PlayerId,
     Roll,
     RollContext,
     RollKind,
     StatKey,
+    StatblockEntity,
 };
 
-use super::{CommandEnv, Event, RollSpec, Transition, cap_feed, load_statblock};
+use super::{CommandEnv, Event, RollSpec, Transition, cap_feed, load_statblock, stamped_with_feed};
 use crate::{
     content::materialize_content,
     dice::{self, RollPlan, TermPlan},
-    error::EngineError,
+    error::{ElementRef, EngineError},
     rules::{self, RulesContext},
     state::WorkingSet,
 };
 
+/// The fields of one [`super::Command::Roll`].
+pub(super) struct RollRequest<'a> {
+    pub(super) entity: Option<EntityId>,
+    pub(super) spec: &'a RollSpec,
+    pub(super) audience: Option<Audience>,
+    pub(super) ammunition: Option<InventoryEntryId>,
+}
+
 /// The `Roll` command (see `docs/engine.md` section 4): validates the spec, rolls the plan
 /// through the environment and appends exactly one feed entry. The actor is
-/// required; a roll is always attributed.
+/// required; a roll is always attributed. A shot takes its ammunition along.
 pub(super) fn roll_command(
     state: &dyn WorkingSet,
-    entity: Option<EntityId>,
-    spec: &RollSpec,
-    audience: Option<Audience>,
+    request: &RollRequest<'_>,
     actor: Option<PlayerId>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
+    let RollRequest {
+        entity,
+        spec,
+        audience,
+        ammunition,
+    } = *request;
     let Some(actor) = actor else {
         return Err(EngineError::Malformed {
             reason: "a roll requires an actor".to_owned(),
@@ -99,6 +113,10 @@ pub(super) fn roll_command(
             (plan, Some(context))
         }
     };
+    let shooter = match ammunition {
+        Some(entry) => shoot(state, entity, entry)?,
+        None => None,
+    };
     // One gate for both specs: the wire expression and the sheet-derived dice
     // meet the same caps, and no draw happens before the plan is validated.
     dice::validate(&plan.expression)?;
@@ -126,6 +144,15 @@ pub(super) fn roll_command(
     };
     let (feed_appends, feed_keep_from) =
         cap_feed(state.campaign().settings.feed_capacity, vec![entry]);
+    if let Some(shooter) = shooter {
+        return Ok(stamped_with_feed(
+            shooter,
+            now,
+            feed_appends,
+            feed_keep_from,
+            Vec::new(),
+        ));
+    }
     let events = vec![Event::FeedAppended {
         ids: feed_appends.iter().map(|entry| entry.id).collect(),
     }];
@@ -138,6 +165,34 @@ pub(super) fn roll_command(
         warnings: Vec::new(),
         events,
     })
+}
+
+/// The sheet after one shot from `entry`; `None` when there is nothing left to
+/// shoot, which the roll does not care about.
+fn shoot(
+    state: &dyn WorkingSet,
+    entity: Option<EntityId>,
+    entry: InventoryEntryId,
+) -> Result<Option<StatblockEntity>, EngineError> {
+    let Some(id) = entity else {
+        return Err(EngineError::Malformed {
+            reason: "a shot requires an entity that has the ammunition".to_owned(),
+        });
+    };
+    let mut statblock = load_statblock(state, id, None)?;
+    let mut inventory = statblock.body.inventory.iter_mut();
+    let Some(stored) = inventory.find(|stored| stored.id == entry) else {
+        return Err(EngineError::NotFound {
+            entity: id,
+            element: Some(ElementRef::Item(entry)),
+        });
+    };
+    if stored.qty < 1 {
+        return Ok(None);
+    }
+    stored.qty -= 1;
+    stored.shot = stored.shot.saturating_add(1);
+    Ok(Some(statblock))
 }
 
 /// The stat-family map (see `docs/engine.md` section 4): the key's prefix decides the

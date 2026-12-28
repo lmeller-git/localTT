@@ -20,6 +20,7 @@ use localtt_core::{
         EntityId,
         EntityKind,
         FeedPayload,
+        InventoryEntryId,
         Keep,
         KnownStat,
         OverrideValue,
@@ -177,6 +178,7 @@ fn check_command(
             bonus: None,
         },
         audience: None,
+        ammunition: None,
     })
 }
 
@@ -191,16 +193,19 @@ pub fn check(entity: EntityId, stat: StatKey, audience: Option<Audience>) -> Com
             bonus: None,
         },
         audience,
+        ammunition: None,
     }
 }
 
-/// Builds a roll to hit with the bonus an attack line shows.
+/// Builds a roll to hit with the bonus an attack line shows; a shot takes one
+/// from the entry `ammunition`.
 #[must_use]
 pub fn attack(
     entity: EntityId,
     kind: AttackKind,
     bonus: i32,
     audience: Option<Audience>,
+    ammunition: Option<InventoryEntryId>,
 ) -> CommandDto {
     CommandDto::Roll {
         entity: Some(entity),
@@ -210,6 +215,7 @@ pub fn attack(
             bonus: Some(bonus),
         },
         audience,
+        ammunition,
     }
 }
 
@@ -232,6 +238,7 @@ pub fn damage(
             target: Some(stat_key(&format!("damage.{kind}"))?),
         },
         audience,
+        ammunition: None,
     })
 }
 
@@ -921,10 +928,14 @@ mod tests {
 
     #[test]
     fn an_attack_rolls_with_its_own_bonus() {
-        let CommandDto::Roll { spec, .. } = attack(EntityId::new(), AttackKind::Ranged, 7, None)
+        let arrows = Some(InventoryEntryId::new());
+        let CommandDto::Roll {
+            spec, ammunition, ..
+        } = attack(EntityId::new(), AttackKind::Ranged, 7, None, arrows)
         else {
             panic!("a roll command");
         };
+        assert_eq!(ammunition, arrows);
         assert_eq!(
             spec,
             RollSpecDto::Check {

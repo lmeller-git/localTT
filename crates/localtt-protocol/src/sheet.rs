@@ -174,6 +174,17 @@ pub enum WeaponAttackKindDto {
     Ranged,
 }
 
+/// The ammunition that an attack takes from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AmmunitionDto {
+    /// The inventory entry it lies in.
+    pub entry: InventoryEntryId,
+    /// What the table calls it.
+    pub name: String,
+    /// How many are left; may be none.
+    pub left: i32,
+}
+
 /// One equipped weapon's derived attack line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DerivedAttackDto {
@@ -208,6 +219,9 @@ pub struct DerivedAttackDto {
     /// equipped shield is in.
     #[serde(default)]
     pub shield_in_the_way: bool,
+    /// What the weapon shoots, when the inventory lists any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ammunition: Option<AmmunitionDto>,
     /// Net advantage or disadvantage from attack contributions.
     pub hint: RollHintDto,
     /// The attack-bonus contributions in application order.

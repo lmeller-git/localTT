@@ -130,6 +130,7 @@ pub use self::{
     outcome::{CommandOutcomeDto, ExecutedDto, FeedPageDto, StreamEventDto},
     roster::{CreateRosterEntryRequest, InviteDto},
     sheet::{
+        AmmunitionDto,
         CarriedDto,
         ContributionDto,
         ContributionOpDto,

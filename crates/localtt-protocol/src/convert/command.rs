@@ -261,6 +261,15 @@ impl TryFrom<CommandDto> for Command {
                 entry,
                 expected_rev,
             }),
+            CommandDto::CollectAmmunition {
+                entity,
+                entry,
+                expected_rev,
+            } => Ok(Self::CollectAmmunition {
+                entity,
+                entry,
+                expected_rev,
+            }),
             CommandDto::RemoveInventoryItem {
                 entity,
                 entry,
@@ -481,10 +490,12 @@ impl TryFrom<CommandDto> for Command {
                 entity,
                 spec,
                 audience,
+                ammunition,
             } => Ok(Self::Roll {
                 entity,
                 spec: spec.into(),
                 audience,
+                ammunition,
             }),
             CommandDto::CastSpell {
                 entity,

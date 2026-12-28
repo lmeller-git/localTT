@@ -170,6 +170,7 @@ fn item(name: &str, description: &str) -> InventoryEntry {
         attuned: false,
         notes: String::new(),
         unidentified: None,
+        shot: 0,
     }
 }
 

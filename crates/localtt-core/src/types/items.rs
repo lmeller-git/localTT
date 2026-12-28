@@ -24,6 +24,9 @@ pub struct InventoryEntry {
     /// What players see instead of the item, until the DM identifies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unidentified: Option<ItemLook>,
+    /// How many of it were shot and not collected yet; only ammunition has any.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub shot: i32,
 }
 
 impl InventoryEntry {

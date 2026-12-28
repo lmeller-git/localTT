@@ -748,6 +748,7 @@ impl Reader<'_> {
                 attuned: false,
                 notes: String::new(),
                 unidentified: None,
+                shot: 0,
             });
         }
         Ok(())

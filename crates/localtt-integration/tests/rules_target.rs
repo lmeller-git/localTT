@@ -172,6 +172,7 @@ fn entry(
         attuned,
         notes: String::new(),
         unidentified: None,
+        shot: 0,
     }
 }
 

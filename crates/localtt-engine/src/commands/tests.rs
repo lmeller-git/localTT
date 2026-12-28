@@ -2892,6 +2892,104 @@ fn a_torch_is_used_up_and_burns_on_the_clock() {
 }
 
 #[test]
+fn a_shot_takes_an_arrow_and_half_of_them_come_back() {
+    let (id, arrows) = (EntityId::new(), InventoryEntryId::new());
+    let mut ada = plain(EntityKind::Pc, id);
+    let mut entry = inventory_entry(arrows, "test:item/arrow", "Arrows");
+    entry.qty = 3;
+    ada.body.inventory = vec![entry];
+    let player = ada.owner;
+    let shoot = Command::Roll {
+        entity: Some(id),
+        spec: RollSpec::Expression {
+            expr: DiceExpr::Const { value: 1 },
+            target: None,
+        },
+        audience: None,
+        ammunition: Some(arrows),
+    };
+    let collect = Command::CollectAmmunition {
+        entity: id,
+        entry: arrows,
+        expected_rev: None,
+    };
+    let run = |ada: &StatblockEntity, command: &Command| {
+        let state = state_with(vec![ada.clone().into()]);
+        let mut env = RollingEnv {
+            rng: crate::dice::tests::ScriptedRng::new(&[]),
+        };
+        apply_as(&state, command, &mut env, Some(player))
+    };
+    let after = |transition: &Transition| match transition.upserts.as_slice() {
+        [AnyEntity::Statblock(after)] => after.clone(),
+        other => panic!("one character changes, got {other:?}"),
+    };
+    let left = |ada: &StatblockEntity| {
+        let entry = &ada.body.inventory[0];
+        (entry.qty, entry.shot)
+    };
+
+    assert!(run(&ada, &collect).is_err(), "nothing was shot yet");
+    for expected in [(2, 1), (1, 2), (0, 3)] {
+        let transition = run(&ada, &shoot).expect("an arrow flies");
+        assert_eq!(transition.feed_appends.len(), 1);
+        ada = after(&transition);
+        assert_eq!(left(&ada), expected);
+    }
+    let empty = run(&ada, &shoot).expect("the roll does not need an arrow");
+    assert!(empty.upserts.is_empty());
+    assert_eq!(empty.feed_appends.len(), 1);
+
+    let found = run(&ada, &collect).expect("the field is searched");
+    assert_eq!(hints(&found), ["Ada finds 1 of 3 shot: Arrows"]);
+    assert_eq!(left(&after(&found)), (1, 0));
+
+    let mut single = after(&found);
+    single.body.inventory[0].qty = 0;
+    single.body.inventory[0].shot = 1;
+    let none = run(&single, &collect).expect("the field is searched");
+    assert!(
+        after(&none).body.inventory.is_empty(),
+        "the last one is lost"
+    );
+}
+
+#[test]
+fn a_shot_needs_a_line_of_ammunition_on_the_sheet() {
+    let id = EntityId::new();
+    let ada = plain(EntityKind::Pc, id);
+    let player = ada.owner;
+    let state = state_with(vec![ada.into()]);
+    let run = |command: &Command| {
+        let mut env = RollingEnv {
+            rng: crate::dice::tests::ScriptedRng::new(&[]),
+        };
+        apply_as(&state, command, &mut env, Some(player)).expect_err("nothing to shoot")
+    };
+    let shoot = |entity| Command::Roll {
+        entity,
+        spec: RollSpec::Expression {
+            expr: DiceExpr::Const { value: 1 },
+            target: None,
+        },
+        audience: None,
+        ammunition: Some(InventoryEntryId::new()),
+    };
+
+    assert!(matches!(run(&shoot(None)), EngineError::Malformed { .. }));
+    assert!(matches!(
+        run(&shoot(Some(id))),
+        EngineError::NotFound { .. }
+    ));
+    let collect = Command::CollectAmmunition {
+        entity: id,
+        entry: InventoryEntryId::new(),
+        expected_rev: None,
+    };
+    assert!(matches!(run(&collect), EngineError::NotFound { .. }));
+}
+
+#[test]
 fn nothing_is_used_that_is_not_there() {
     let (id, gone) = (EntityId::new(), InventoryEntryId::new());
     let mut ada = plain(EntityKind::Pc, id);
@@ -3026,6 +3124,7 @@ fn an_expression_roll_is_attributed_and_fed_once() {
             target: Some(target.clone()),
         },
         audience: None,
+        ammunition: None,
     };
     let mut env = RollingEnv {
         rng: crate::dice::tests::ScriptedRng::new(&[17]),
@@ -3101,6 +3200,7 @@ fn a_roll_needs_an_actor_a_real_entity_and_a_port() {
             entity: Some(id),
             spec: expression(),
             audience: None,
+            ammunition: None,
         },
         &mut FixedEnv,
     );
@@ -3113,6 +3213,7 @@ fn a_roll_needs_an_actor_a_real_entity_and_a_port() {
             entity: Some(ghost),
             spec: expression(),
             audience: None,
+            ammunition: None,
         },
         &mut RollingEnv {
             rng: crate::dice::tests::ScriptedRng::new(&[]),
@@ -3138,6 +3239,7 @@ fn a_roll_needs_an_actor_a_real_entity_and_a_port() {
                 bonus: None,
             },
             audience: None,
+            ammunition: None,
         },
         &mut RollingEnv {
             rng: crate::dice::tests::ScriptedRng::new(&[]),
@@ -3161,6 +3263,7 @@ fn a_roll_needs_an_actor_a_real_entity_and_a_port() {
                 target: None,
             },
             audience: None,
+            ammunition: None,
         },
         &mut RollingEnv {
             rng: crate::dice::tests::ScriptedRng::new(&[]),
@@ -3182,6 +3285,7 @@ fn a_roll_needs_an_actor_a_real_entity_and_a_port() {
             entity: Some(id),
             spec: expression(),
             audience: None,
+            ammunition: None,
         },
         &mut FixedEnv,
         Some(actor),
@@ -3203,6 +3307,7 @@ fn a_check_roll_derives_its_plan_from_the_sheet() {
             bonus: None,
         },
         audience: None,
+        ammunition: None,
     };
     let mut env = RollingEnv {
         rng: crate::dice::tests::ScriptedRng::new(&[17]),
@@ -3267,6 +3372,7 @@ fn a_check_refuses_derived_pools_outside_the_caps() {
             bonus: None,
         },
         audience: None,
+        ammunition: None,
     };
 
     // The empty script would panic on any draw: the caps must refuse the
@@ -3386,6 +3492,7 @@ fn inventory_entry(id: InventoryEntryId, reference: &str, name: &str) -> Invento
         attuned: false,
         notes: String::new(),
         unidentified: None,
+        shot: 0,
     }
 }
 

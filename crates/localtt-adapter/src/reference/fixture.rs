@@ -338,6 +338,39 @@ fn catalog_entries() -> Vec<ContentEntry> {
         ),
         entry(
             ContentKind::Item,
+            "shortbow",
+            "Shortbow",
+            "A simple ranged weapon that shoots arrows.",
+            ContentData::Item(InlineItem {
+                name: "Shortbow".to_owned(),
+                description: "A simple ranged weapon that shoots arrows.".to_owned(),
+                kind: ItemKind::Weapon,
+                requires_attunement: false,
+                weight_oz: Some(32),
+                value: Some(Coins {
+                    gp: 25,
+                    ..Coins::default()
+                }),
+                properties: Some(ItemProperties::Weapon(WeaponProperties {
+                    category: Some(WeaponCategory::Simple),
+                    damage: Some(DiceExpr::Roll {
+                        count: 1,
+                        sides: 6,
+                        keep: None,
+                    }),
+                    damage_type: Some(DamageType::Piercing),
+                    range_ft: Some((80, 320)),
+                    versatile_damage: None,
+                    tags: vec![WeaponTag::Ammunition, WeaponTag::TwoHanded],
+                    bonus: 0,
+                })),
+                modifiers: Vec::new(),
+                resource: None,
+                ext: Ext::default(),
+            }),
+        ),
+        entry(
+            ContentKind::Item,
             "thieves-tools",
             "Thieves' Tools",
             "Tools for picking locks and disarming traps.",

@@ -458,6 +458,7 @@ fn apply_moves(
             attuned: false,
             notes,
             unidentified,
+            shot: 0,
         });
     }
 }
@@ -572,6 +573,7 @@ mod tests {
             attuned: false,
             notes: String::new(),
             unidentified: Some(look.clone()),
+            shot: 0,
         });
 
         apply_moves(

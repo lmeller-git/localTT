@@ -24,6 +24,7 @@ use super::{
     ContributionOp,
     ContributionSource,
     RollHint,
+    ammunition::{self, Ammunition},
     collect,
     formula,
     hands,
@@ -71,6 +72,8 @@ pub struct DerivedAttack {
     /// Whether the attack, or its versatile damage, takes the hand that an
     /// equipped shield is in.
     pub shield_in_the_way: bool,
+    /// What the weapon shoots, when the inventory lists any.
+    pub ammunition: Option<Ammunition>,
     /// Net advantage or disadvantage from attack contributions.
     pub hint: RollHint,
     /// The attack-bonus contributions in application order.
@@ -161,6 +164,11 @@ pub(super) fn derive(
                 && (both_hands
                     || weapon.tags.contains(&WeaponTag::TwoHanded)
                     || weapon.versatile_damage.is_some()),
+            ammunition: weapon
+                .tags
+                .contains(&WeaponTag::Ammunition)
+                .then(|| ammunition::find(&item.name, items))
+                .flatten(),
             hint: staged.hint.unwrap_or(RollHint::Normal),
             breakdown: staged.breakdown,
         });

@@ -4804,12 +4804,72 @@ async fn item_attack(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_count("[data-testid='attack-row']", 0)
         .await
         .context("a gear item adds no attack line")?;
+    shoot_and_collect(browser).await?;
 
     browser
         .wait_attr("[data-testid='shell']", "data-error", "false")
         .await
         .context("the item journey reports no errors")?;
     Ok(())
+}
+
+/// A bow takes an arrow with each roll to hit, and half of them come back.
+async fn shoot_and_collect(browser: &Browser) -> anyhow::Result<()> {
+    browser
+        .fill("[data-testid='item-search']", "shortbow")
+        .await?;
+    browser.click("[data-testid='item-search-button']").await?;
+    browser
+        .wait_text("[data-testid='item-hit']", "Shortbow")
+        .await?;
+    browser.click("[data-testid='item-hit']").await?;
+    browser
+        .select_value("[data-testid='inventory-item-state']", "equipped")
+        .await?;
+    browser
+        .click("[data-testid='inventory-add-button']")
+        .await?;
+    browser.wait_idle().await?;
+    browser.wait_count("[data-testid='attack-row']", 1).await?;
+    browser
+        .wait_count("[data-testid='attack-ammunition']", 0)
+        .await
+        .context("a sheet without arrows does not count them")?;
+
+    browser
+        .fill("[data-testid='inventory-item-name']", "Arrows")
+        .await?;
+    browser
+        .fill("[data-testid='inventory-item-qty']", "2")
+        .await?;
+    browser
+        .select_value("[data-testid='inventory-item-state']", "carried")
+        .await?;
+    browser
+        .click("[data-testid='inventory-add-button']")
+        .await?;
+    let ammunition = "[data-testid='attack-ammunition']";
+    browser.wait_text(ammunition, "Arrows: 2 left").await?;
+    for left in ["Arrows: 1 left", "Arrows: none left"] {
+        browser.wait_idle().await?;
+        browser.click("[data-testid='attack-bonus']").await?;
+        browser
+            .wait_text(ammunition, left)
+            .await
+            .context("a roll to hit takes an arrow")?;
+    }
+    browser.wait_idle().await?;
+    browser
+        .wait_text("[data-testid='inventory-shot']", "2 shot")
+        .await?;
+    browser.click("[data-testid='inventory-collect']").await?;
+    browser
+        .wait_text(ammunition, "Arrows: 1 left")
+        .await
+        .context("half of them are found")?;
+    browser
+        .wait_count("[data-testid='inventory-collect']", 0)
+        .await
 }
 
 async fn entity_id(browser: &Browser) -> anyhow::Result<EntityId> {

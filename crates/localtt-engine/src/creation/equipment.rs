@@ -140,6 +140,7 @@ impl<'a> Bag<'a> {
             attuned: false,
             notes: String::new(),
             unidentified: None,
+            shot: 0,
         });
     }
 

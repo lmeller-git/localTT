@@ -191,6 +191,9 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-18: schema `1.13` adds `shot` to an inventory entry.** -- See `ENG-97`. It is
+  written only when it is not zero, so other sheets look as before. An item that changes
+  hands starts at zero. -- Accepted (2026-12-28).
 - **DATA-17: schema `1.12` adds the item state `both_hands`.** -- See `ENG-95`. An older
   build refuses a sheet that uses it, as with the conditions of `1.6`; one that does not
   use it still opens. -- Accepted (2026-12-28).
@@ -221,6 +224,13 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-97: a shot takes an arrow, and half of them can be collected.** -- The roll to hit
+  and the arrow are one command, so neither happens without the other. What a bow shoots
+  is a guess by name, like the training with a weapon: magic ammunition only when it is
+  equipped, and nothing at all when the sheet lists no arrows, for tables that do not
+  count. No arrow left never stops a roll. The sheet counts the shots, because the book
+  gives half back after a fight and nobody remembers how many there were. Thrown weapons
+  stay manual: most are picked up again. -- Accepted (2026-12-28).
 - **ENG-96: what is used up is crossed off with one press, and a night takes a ration.** --
   `UseItem` is one command and no kind of item, since names on a sheet are free text and
   packs know their own things: the page puts the button where the name looks like a
