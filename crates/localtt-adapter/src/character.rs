@@ -4,14 +4,16 @@
 //! data, never the pages. A file comes from a player, so its size is limited and
 //! every document in it runs through the schema gate.
 
-use localtt_core::types::{CampaignId, SchemaVersion, StatblockEntity, UnixTime};
+use localtt_core::types::{CampaignId, CampaignTime, SchemaVersion, StatblockEntity, UnixTime};
+use localtt_engine::{content::ReferenceSource, error::EngineError, services::detached_sheet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
 use crate::{
     load::{LoadError, load_value, value_version},
-    pdf::{self, PdfFile},
+    pages::{self, Attachment, Printed},
+    pdf::PdfFile,
 };
 
 /// The name of the attached file with the data.
@@ -191,12 +193,30 @@ impl CharacterFile {
         (shared.campaign == campaign).then(|| shared.character.as_ref().unwrap_or(&self.character))
     }
 
-    /// The character as a PDF that carries this file.
-    #[must_use]
+    /// The character as a PDF that carries this file. Its pages show the values
+    /// that `reference` gives.
+    ///
+    /// # Errors
+    ///
+    /// [`EngineError::Content`] when the reference source fails.
     #[inline]
-    pub fn to_pdf(&self) -> Vec<u8> {
+    pub fn to_pdf(&self, reference: &dyn ReferenceSource) -> Result<Vec<u8>, EngineError> {
+        let character = &self.character;
+        // Outside a campaign no time has passed.
+        let sheet = detached_sheet(character, reference, CampaignTime::from_seconds(0))?;
+        let spells = pages::known_spells(character, reference).map_err(EngineError::Content)?;
+        let printed = Printed {
+            character,
+            sheet: &sheet,
+            spells: &spells,
+            saved_at: self.exported_at,
+        };
         let data = serde_json::to_vec(self).expect("a character has only text keys");
-        pdf::page_with_attachment(&self.character.name, ATTACHMENT, data)
+        let attachment = Attachment {
+            name: ATTACHMENT,
+            data,
+        };
+        Ok(pages::write(&printed, attachment))
     }
 
     /// Reads the character that `pdf` carries; `None` when it carries none.
@@ -255,9 +275,11 @@ mod tests {
         builders::StatblockBuilder,
         types::{Abilities, EntityId, EntityKind, PlayerId},
     };
+    use localtt_engine::content::EmptyReference;
     use serde_json::json;
 
     use super::*;
+    use crate::pdf::sample::{character_sheet, merged, with_attachment};
 
     fn now() -> UnixTime {
         UnixTime::from_seconds(1_750_000_000)
@@ -275,12 +297,17 @@ mod tests {
         CharacterFile::from_pdf(&PdfFile::read(pdf).expect("this is a PDF"))
     }
 
+    fn to_pdf(file: &CharacterFile) -> Vec<u8> {
+        file.to_pdf(&EmptyReference)
+            .expect("no reference cannot fail")
+    }
+
     /// The file with its JSON changed.
     fn tampered(change: impl FnOnce(&mut Value)) -> Vec<u8> {
         let file = CharacterFile::from_campaign(aria(), CampaignId::new(), now());
         let mut wire = serde_json::to_value(file).expect("the file serializes");
         change(&mut wire);
-        pdf::page_with_attachment("Aria", ATTACHMENT, wire.to_string().into_bytes())
+        with_attachment(ATTACHMENT, wire.to_string().into_bytes())
     }
 
     #[test]
@@ -292,7 +319,7 @@ mod tests {
             CharacterFile::from_campaign(aria(), campaign, now()),
             changed,
         ] {
-            let read = from_pdf(&file.to_pdf());
+            let read = from_pdf(&to_pdf(&file));
 
             assert_eq!(read, Ok(Some(ReadCharacter { file, newer: false })));
         }
@@ -335,26 +362,26 @@ mod tests {
 
     #[test]
     fn a_merged_pdf_counts_only_with_one_character() {
-        let [aria, borin] = [aria(), aria()].map(|sheet| CharacterFile::new(sheet, now()).to_pdf());
+        let [aria, borin] = [aria(), aria()].map(|sheet| to_pdf(&CharacterFile::new(sheet, now())));
 
-        let twice = from_pdf(&pdf::sample::merged(&[&aria, &aria])).expect("it is one character");
+        let twice = from_pdf(&merged(&[&aria, &aria])).expect("it is one character");
         assert_eq!(twice, from_pdf(&aria).expect("it carries a character"));
         assert!(twice.is_some());
-        let both = from_pdf(&pdf::sample::merged(&[&aria, &borin]));
+        let both = from_pdf(&merged(&[&aria, &borin]));
         assert_eq!(both, Err(CharacterFault::Several));
     }
 
     #[test]
     fn a_pdf_without_data_carries_no_character() {
-        let sheet = pdf::sample::character_sheet(&[("CharacterName", "Aria")], &[]);
+        let sheet = character_sheet(&[("CharacterName", "Aria")], &[]);
         assert_eq!(from_pdf(&sheet), Ok(None));
-        let other = pdf::page_with_attachment("Aria", "notes.json", b"{}".to_vec());
+        let other = with_attachment("notes.json", b"{}".to_vec());
         assert_eq!(from_pdf(&other), Ok(None));
     }
 
     #[test]
     fn damaged_data_is_refused() {
-        let pdf = |data: &[u8]| pdf::page_with_attachment("Aria", ATTACHMENT, data.to_vec());
+        let pdf = |data: &[u8]| with_attachment(ATTACHMENT, data.to_vec());
         let nested = "[".repeat(100_000);
         for (what, bytes) in [
             ("nothing", pdf(b"")),

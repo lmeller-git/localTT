@@ -11,6 +11,17 @@ PROC-8 has the current verdict.
 
 ## Architecture and boundaries
 
+- **ARCH-48: the pages of the PDF have a layout of our own, drawn with `krilla` in
+  Alegreya.** -- The official sheet cannot be passed on, and a layout of our own can grow:
+  long text flows on instead of being cut off. The first page has what a fight needs,
+  spells start on a page of their own. A box to tick is empty while a use is left, because
+  that is how people mark paper; on screen a filled box is one that is left. The pages show
+  what the sheet shows, so a feature without a text of its own is only a name, and nothing
+  from the rulebook has to be credited there. Letters that the font lacks print as "?";
+  the attached data keeps them. `krilla` shares its code with Typst, makes subsets of fonts
+  and compiles for the browser; 0.7 is the last version for our MSRV. Alegreya is under the
+  OFL, which allows embedding, and already lends the client its digits. "Save as PDF" is in
+  both views, since everybody can take a paper sheet home. -- Accepted (2026-12-28).
 - **ARCH-47: a new character is made in a popover, one page for each source.** -- Race, class,
   scores, background, equipment and person each have a page with everything that source
   leaves to choose, in the order of the rulebook. The pages can be opened in any order and

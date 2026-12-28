@@ -12,6 +12,7 @@ mod detail;
 mod edit;
 mod entities;
 mod entries;
+mod export;
 mod files;
 mod giving;
 mod import;

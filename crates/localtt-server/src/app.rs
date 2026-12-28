@@ -547,9 +547,11 @@ impl AppHandle {
             left_out: _,
         } = self.export(viewer, id).await?;
         let file = CharacterFile::from_campaign(character, campaign, wall_clock());
-        tokio::task::spawn_blocking(move || file.to_pdf())
+        let content = Arc::clone(&self.inner.content);
+        tokio::task::spawn_blocking(move || file.to_pdf(content.as_ref()))
             .await
-            .map_err(|_| AppError::ContentTask)
+            .map_err(|_| AppError::ContentTask)?
+            .map_err(AppError::Engine)
     }
 
     async fn export(&self, viewer: PlayerId, id: EntityId) -> Result<CharacterExport, AppError> {

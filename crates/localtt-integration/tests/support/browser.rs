@@ -3,6 +3,7 @@
 use std::{
     fs,
     net::{SocketAddr, TcpListener, TcpStream},
+    path::Path,
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
@@ -39,6 +40,19 @@ impl Browser {
     /// Starts geckodriver and opens `base_url` in headless Firefox.
     pub(crate) async fn launch(base_url: &str) -> anyhow::Result<Self> {
         Self::launch_with(base_url, json!({"args": ["-headless"]})).await
+    }
+
+    /// As [`Self::launch`], and saves files into `folder` without asking.
+    pub(crate) async fn launch_saving_to(base_url: &str, folder: &Path) -> anyhow::Result<Self> {
+        let options = json!({
+            "args": ["-headless"],
+            "prefs": {
+                "browser.download.folderList": 2,
+                "browser.download.dir": folder,
+                "browser.download.useDownloadDir": true,
+            },
+        });
+        Self::launch_with(base_url, options).await
     }
 
     /// As [`Self::launch`], as narrow as a phone.

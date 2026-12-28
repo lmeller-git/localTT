@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Direction agreed (2026-12-28); step 1 of section 5 is built, without buttons in the client |
+| **Status** | Direction agreed (2026-12-28); steps 1 and 2 of section 5 are built; the maintainer has not tried step 2 yet |
 | **Scope** | Export and import of one character, a standalone browser page, merging into a campaign |
 | **Afterwards** | As-built details move to `docs/`, decisions to `docs/decisions.md`, and this file goes away |
 
@@ -109,7 +109,7 @@ One pull request each. The maintainer tries 2, 5 and 7 before they are final.
 - Part of the rules, a PDF reader and a PDF writer (`krilla` 0.7) compile for the browser:
   about 1.3 MB compressed, next to 1.7 MB for today's client. They have not run there yet.
 - `krilla` 0.8 needs a newer Rust than the workspace supports; 0.7 does not.
-- **Open, for step 2:** the fonts of the PDF. Those of the client are partly CC-BY-SA; fonts
-  under the OFL may be embedded in documents without further conditions.
+- The PDF uses Alegreya, which is under the OFL (`ARCH-48`). Its three files take 0.9 MB, so
+  step 5 has to cut them down if the single file gets too large.
 - **Open, for step 6:** entries that both sides added separately, such as the same spell,
   have different ids and must be recognized by their reference or name.

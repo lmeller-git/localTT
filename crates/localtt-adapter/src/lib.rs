@@ -16,6 +16,7 @@
 
 pub mod character;
 pub mod load;
+mod pages;
 pub mod pdf;
 pub mod reference;
 pub mod rng;
