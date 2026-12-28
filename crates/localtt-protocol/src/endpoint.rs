@@ -18,6 +18,8 @@ use localtt_core::types::{EntityId, FeedEntryId, FileId, PlayerId, RefId};
 
 use crate::{
     CampaignViewDto,
+    CastDto,
+    CastPlanDto,
     CharacterDraftDto,
     CharacterUpdateDto,
     CommandDto,
@@ -173,6 +175,11 @@ endpoint!(
     /// `POST /api/v1/entities/{id}/level-up`: what one more level with these
     /// choices would change. Nothing is stored.
     EntityLevelUp, Post, "/api/v1/entities/{id}/level-up", LevelUpDto => LevelUpPlanDto
+);
+endpoint!(
+    /// `POST /api/v1/entities/{id}/cast/plan`: what casting a spell takes and
+    /// what the sheet has for it. Nothing is stored.
+    EntityCastPlan, Post, "/api/v1/entities/{id}/cast/plan", CastDto => CastPlanDto
 );
 endpoint!(
     /// `POST /api/v1/entities/{id}/update/plan`: what an update from a file would
@@ -351,6 +358,15 @@ impl EntityLevelUp {
     }
 }
 
+impl EntityCastPlan {
+    /// The request path for what casting a spell from one sheet takes.
+    #[must_use]
+    #[inline]
+    pub fn path(id: EntityId) -> String {
+        format!("/api/v1/entities/{id}/cast/plan")
+    }
+}
+
 impl EntityUpdatePlan {
     /// The request path for the preview of an update.
     #[must_use]
@@ -474,6 +490,11 @@ mod tests {
             (
                 EntityUpdate::path(entity),
                 EntityUpdate::ROUTE,
+                entity.to_string(),
+            ),
+            (
+                EntityCastPlan::path(entity),
+                EntityCastPlan::ROUTE,
                 entity.to_string(),
             ),
             (

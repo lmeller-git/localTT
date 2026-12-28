@@ -7,11 +7,13 @@ use localtt_core::types::{
     FeedEntry,
     FeedEntryId,
     PlayerId,
+    SpellEntryId,
     StatblockEntity,
 };
 
 use crate::{
     authz::{self, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
+    casting::{self, CastPlan},
     commands::Event,
     content::{ReferenceSource, materialize_content, weapon_named},
     error::EngineError,
@@ -290,6 +292,27 @@ pub fn level_up_plan(
         level_up::hide_from_players(&mut plan, reference);
     }
     Ok(plan)
+}
+
+/// Says what casting a spell from a sheet takes and what the sheet has for it,
+/// without changing anything.
+///
+/// # Errors
+///
+/// [`EngineError::NotFound`] for a missing sheet or spell,
+/// [`EngineError::Unauthorized`] for a viewer who may not read the whole sheet,
+/// [`EngineError::Malformed`] for anything but a statblock, and
+/// [`EngineError::Content`] when the reference source fails.
+#[inline]
+pub fn cast_plan(
+    state: &dyn WorkingSet,
+    reference: &dyn ReferenceSource,
+    id: EntityId,
+    spell: SpellEntryId,
+    viewer: PlayerId,
+) -> Result<CastPlan, EngineError> {
+    let caster = whole_statblock(state, id, viewer)?;
+    casting::plan(&caster, spell, reference, state.campaign().clock.now_s)
 }
 
 /// The character in the campaign that a character from a file can update: the same

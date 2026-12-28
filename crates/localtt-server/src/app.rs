@@ -31,12 +31,14 @@ use localtt_core::types::{
     PlayerId,
     RefId,
     RefOrText,
+    SpellEntryId,
     StatblockEntity,
     TokenHash,
     UnixTime,
 };
 use localtt_engine::{
     authz::{CampaignView, EntityView, EntityViewBody, HandoutView, RosterAdminEntry},
+    casting::CastPlan,
     commands::{Command, CommandEnv, Event},
     content::{
         ContentEntry,
@@ -457,6 +459,28 @@ impl AppHandle {
             viewer,
             id,
             choices: Box::new(choices),
+            reply,
+        })
+        .await
+    }
+
+    /// What casting a spell from a sheet takes, and what the sheet has for it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::sheet`], and for a viewer who may not read the whole sheet or a
+    /// spell that is not on it.
+    #[inline]
+    pub async fn cast_plan(
+        &self,
+        viewer: PlayerId,
+        id: EntityId,
+        spell: SpellEntryId,
+    ) -> Result<CastPlan, AppError> {
+        self.request(|reply| Request::CastPlan {
+            viewer,
+            id,
+            spell,
             reply,
         })
         .await
@@ -1113,6 +1137,12 @@ enum Request {
         update: Box<CharacterUpdate>,
         reply: oneshot::Sender<Result<MergePlan, AppError>>,
     },
+    CastPlan {
+        viewer: PlayerId,
+        id: EntityId,
+        spell: SpellEntryId,
+        reply: oneshot::Sender<Result<CastPlan, AppError>>,
+    },
     LevelUpPlan {
         viewer: PlayerId,
         id: EntityId,
@@ -1173,6 +1203,7 @@ impl Request {
             | Self::Export { .. }
             | Self::UpdateTarget { .. }
             | Self::UpdatePlan { .. }
+            | Self::CastPlan { .. }
             | Self::LevelUpPlan { .. } => RequestKind::Read,
             Self::Subscribe { .. } => RequestKind::Subscribe,
             Self::Save { .. } => RequestKind::Save,
@@ -1346,6 +1377,24 @@ where
                     self.executor.reference(),
                     id,
                     &update,
+                    viewer,
+                )
+                .map_err(AppError::Engine);
+                let failed = result.is_err();
+                let _ = reply.send(result);
+                (false, failed)
+            }
+            Request::CastPlan {
+                viewer,
+                id,
+                spell,
+                reply,
+            } => {
+                let result = services::cast_plan(
+                    self.working_set(),
+                    self.executor.reference(),
+                    id,
+                    spell,
                     viewer,
                 )
                 .map_err(AppError::Engine);

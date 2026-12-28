@@ -27,6 +27,7 @@ use wasm_bindgen_futures::spawn_local;
 
 use super::{
     api::{execute_command, execute_command_then, open_content, run_task},
+    cast::CastForm,
     detail::ExpandedOnly,
     rolling::{self, RollValue, roll_check},
     session::{active, handle_error},
@@ -495,6 +496,7 @@ pub(super) fn SpellRow(
     let prepared = spell.prepared;
     let reference = spell.reference;
     let stored_name = spell.name.clone();
+    let spell_name = spell.name.clone();
     let name_input = RwSignal::new(spell.name);
     let level_input = RwSignal::new(commands::spell_level_value(level));
     let prepared_input = RwSignal::new(prepared);
@@ -630,11 +632,32 @@ pub(super) fn SpellRow(
             </details>
         }
     });
+    let casting = RwSignal::new(false);
+    let cast_name = spell_name.clone();
+    let cast = writable.then(|| {
+        let label = format!("Cast {spell_name}");
+        view! {
+            <button
+                type="button"
+                class="spell-cast"
+                data-testid="spell-cast"
+                aria-label=label
+                aria-expanded=move || casting.get().to_string()
+                on:click=move |_| casting.update(|open| *open = !*open)
+            >
+                "Cast"
+            </button>
+        }
+    });
     view! {
         <li class="spell-row" data-testid="spell-row" data-spell-id=id.to_string() data-level=level_attr>
             {prepared_box}
             {name_view}
             {badge.map(|badge| view! { <span class="badge">{badge}</span> })}
+            {cast}
+            <Show when=move || casting.get()>
+                <CastForm state entity_id spell=id name=cast_name.clone() open=casting />
+            </Show>
             {edit}
         </li>
     }

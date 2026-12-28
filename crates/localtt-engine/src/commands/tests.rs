@@ -13,6 +13,9 @@ use localtt_core::{
         Audience,
         Campaign,
         CampaignTime,
+        CasterProgression,
+        ClassLevel,
+        ClassLevelId,
         ContentRef,
         DeathSaves,
         DiceExpr,
@@ -49,6 +52,7 @@ use localtt_core::{
         SpellEntryId,
         SpellcastingBlock,
         SpellcastingBlockId,
+        StatblockEntity,
         Status,
         StatusDuration,
         StatusId,
@@ -66,11 +70,13 @@ use super::{
     RollSpec,
     SpellPlacement,
     StatusSpec,
+    Transition,
     apply,
     apply_as,
     cap_feed,
 };
 use crate::{
+    casting::CastSlot,
     content::{
         ContentData,
         ContentEntry,
@@ -82,7 +88,9 @@ use crate::{
         Provenance,
         ReferenceSource,
         SearchQuery,
+        SpellComponents,
         SpellData,
+        SpellMaterial,
         materialize_content,
     },
     dice::RollPlan,
@@ -3444,8 +3452,9 @@ fn casting_resolves_spends_and_replaces_concentration() {
         &Command::CastSpell {
             entity: id,
             spell: hex,
-            slot,
-            upcast_slots: 0,
+            slot: Some(slot.into()),
+            upcast_slots: Some(0),
+            material: None,
             concentrate: false,
             expected_rev: None,
         },
@@ -3468,18 +3477,29 @@ fn casting_resolves_spends_and_replaces_concentration() {
         Some(RefId::parse("test:spell/hex").expect("a literal reference"))
     );
     assert_eq!(status.started_at, state.campaign().clock.now_s);
-    assert_eq!(transition.feed_appends.len(), 1);
+    let payloads: Vec<_> = transition
+        .feed_appends
+        .iter()
+        .map(|entry| entry.payload.clone())
+        .collect();
     assert_eq!(
-        transition.feed_appends[0].payload,
-        FeedPayload::ConcentrationEnded {
-            name: "Hunter's Mark".to_owned()
-        }
+        payloads,
+        [
+            FeedPayload::Hint {
+                text: "Aria casts Hex with a level 1 slot".to_owned()
+            },
+            FeedPayload::ConcentrationEnded {
+                name: "Hunter's Mark".to_owned()
+            },
+        ]
     );
-    assert_eq!(transition.feed_appends[0].actor, Some(owner));
-    assert_eq!(transition.feed_appends[0].audience, Audience::RollerAndDm);
+    for entry in &transition.feed_appends {
+        assert_eq!(entry.actor, Some(owner));
+        assert_eq!(entry.audience, Audience::RollerAndDm);
+    }
     assert!(matches!(
         transition.events.as_slice(),
-        [Event::EntityChanged { .. }, Event::FeedAppended { .. }]
+        [Event::EntityChanged { .. }, Event::FeedAppended { ids }] if ids.len() == 2
     ));
 }
 
@@ -3532,8 +3552,9 @@ fn casting_rejects_cantrips_bad_slots_and_upcasts() {
             &Command::CastSpell {
                 entity: id,
                 spell,
-                slot,
-                upcast_slots,
+                slot: Some(slot.into()),
+                upcast_slots: Some(upcast_slots),
+                material: None,
                 concentrate: false,
                 expected_rev: None,
             },
@@ -3619,8 +3640,9 @@ fn casting_warns_for_unresolved_and_forced_concentration() {
             &Command::CastSpell {
                 entity: id,
                 spell,
-                slot: slot3,
-                upcast_slots: 0,
+                slot: Some(slot3.into()),
+                upcast_slots: Some(0),
+                material: None,
                 concentrate,
                 expected_rev: None,
             },
@@ -3646,7 +3668,7 @@ fn casting_warns_for_unresolved_and_forced_concentration() {
     };
     assert_eq!(stamped.body.statuses.len(), 1);
     assert_eq!(stamped.body.statuses[0].name, "Fireball");
-    assert!(forced.feed_appends.is_empty());
+    assert_eq!(forced.feed_appends.len(), 1);
 
     // Unresolved: warn and cast anyway; concentration starts from the
     // client's request with the name snapshot.
@@ -4273,8 +4295,9 @@ fn casting_falls_back_to_the_stored_level() {
         &Command::CastSpell {
             entity: id,
             spell: bolt,
-            slot: slot3,
-            upcast_slots: 0,
+            slot: Some(slot3.into()),
+            upcast_slots: Some(0),
+            material: None,
             concentrate: false,
             expected_rev: None,
         },
@@ -4297,8 +4320,9 @@ fn casting_falls_back_to_the_stored_level() {
             &Command::CastSpell {
                 entity: id,
                 spell: cantrip,
-                slot: slot3,
-                upcast_slots: 0,
+                slot: Some(slot3.into()),
+                upcast_slots: Some(0),
+                material: None,
                 concentrate: false,
                 expected_rev: None,
             },
@@ -4313,8 +4337,9 @@ fn casting_falls_back_to_the_stored_level() {
             &Command::CastSpell {
                 entity: id,
                 spell: bolt,
-                slot: slot3,
-                upcast_slots: 2,
+                slot: Some(slot3.into()),
+                upcast_slots: Some(2),
+                material: None,
                 concentrate: false,
                 expected_rev: None,
             },
@@ -4328,8 +4353,9 @@ fn casting_falls_back_to_the_stored_level() {
         &Command::CastSpell {
             entity: id,
             spell: missile,
-            slot: slot3,
-            upcast_slots: 2,
+            slot: Some(slot3.into()),
+            upcast_slots: Some(2),
+            material: None,
             concentrate: false,
             expected_rev: None,
         },
@@ -4377,8 +4403,9 @@ fn casting_prefers_the_resolved_content_level_over_the_stored_level() {
         &Command::CastSpell {
             entity: id,
             spell: stored_low,
-            slot: slot3,
-            upcast_slots: 0,
+            slot: Some(slot3.into()),
+            upcast_slots: Some(0),
+            material: None,
             concentrate: false,
             expected_rev: None,
         },
@@ -4398,8 +4425,9 @@ fn casting_prefers_the_resolved_content_level_over_the_stored_level() {
         &Command::CastSpell {
             entity: id,
             spell: stored_high,
-            slot: slot1,
-            upcast_slots: 0,
+            slot: Some(slot1.into()),
+            upcast_slots: Some(0),
+            material: None,
             concentrate: false,
             expected_rev: None,
         },
@@ -4407,6 +4435,234 @@ fn casting_prefers_the_resolved_content_level_over_the_stored_level() {
         Some(actor),
     )
     .expect("the resolved 1st level fits a 1st-level slot");
+}
+
+/// The spell of `spell_content` with a material.
+fn with_material(mut entry: ContentEntry, price_gp: Option<u32>, consumed: bool) -> ContentEntry {
+    let ContentData::Spell(data) = &mut entry.data else {
+        panic!("the entry is a spell");
+    };
+    data.components = Some(SpellComponents {
+        verbal: true,
+        somatic: true,
+        material: Some(SpellMaterial {
+            text: "Diamond dust".to_owned(),
+            price_gp,
+            consumed,
+        }),
+    });
+    entry
+}
+
+/// A level 5 caster who knows one level 1 spell, and has two of one item.
+fn stocked_caster(spell: SpellEntryId, dust: InventoryEntryId) -> StatblockEntity {
+    let known = spell_entry(spell, "Glyph", Some("test:spell/glyph"), Some(1));
+    let AnyEntity::Statblock(mut caster) = caster(EntityId::new(), Vec::new(), vec![known]) else {
+        panic!("the wizard is a statblock");
+    };
+    caster.body.levels = vec![ClassLevel {
+        id: ClassLevelId::new(),
+        class: RefOrText::Text("Wizard".to_owned()),
+        level: 5,
+        subclass: None,
+        hit_die: None,
+        caster: Some(CasterProgression::Full),
+    }];
+    let mut entry = inventory_entry(dust, "test:item/dust", "Dust");
+    entry.qty = 2;
+    caster.body.inventory = vec![entry];
+    caster
+}
+
+fn cast_glyph(
+    caster: &StatblockEntity,
+    glyph: ContentEntry,
+    slot: Option<CastSlot>,
+    material: Option<InventoryEntryId>,
+) -> Result<Transition, EngineError> {
+    let state = state_with(vec![AnyEntity::from(caster.clone())]);
+    let mut env = ContentEnv {
+        reference: map_reference(vec![glyph]),
+    };
+    let command = Command::CastSpell {
+        entity: caster.id,
+        spell: caster.body.spellcasting[0].spells[0].id,
+        slot,
+        upcast_slots: None,
+        material,
+        concentrate: false,
+        expected_rev: None,
+    };
+    apply_as(&state, &command, &mut env, Some(PlayerId::new()))
+}
+
+fn upserted(transition: &Transition) -> &StatblockEntity {
+    let AnyEntity::Statblock(statblock) = &transition.upserts[0] else {
+        panic!("the caster is a statblock");
+    };
+    statblock
+}
+
+#[test]
+fn casting_starts_the_tracker_of_a_slot_from_the_class() {
+    let caster = stocked_caster(SpellEntryId::new(), InventoryEntryId::new());
+    let glyph = spell_content("test:spell/glyph", "Glyph", 1, false);
+    let third = CastSlot::Granted(ResourceKind::SpellSlot { level: 3 });
+
+    let first = cast_glyph(&caster, glyph.clone(), Some(third), None).expect("a slot is there");
+    let after = upserted(&first);
+    let second = cast_glyph(after, glyph.clone(), Some(third), None).expect("one is left");
+    let ninth = CastSlot::Granted(ResourceKind::SpellSlot { level: 9 });
+
+    assert!(first.warnings.is_empty());
+    assert_eq!(after.body.resources.len(), 1);
+    assert_eq!(after.body.resources[0].name, "Level 3 slots");
+    assert_eq!(after.body.resources[0].max, Formula::Const(2));
+    assert_eq!(after.body.resources[0].current, 1);
+    assert_eq!(after.body.resources[0].recharge, Recharge::Long);
+    assert_eq!(upserted(&second).body.resources.len(), 1);
+    assert_eq!(upserted(&second).body.resources[0].current, 0);
+    assert_eq!(
+        first.feed_appends[0].payload,
+        FeedPayload::Hint {
+            text: "Aria casts Glyph with a level 3 slot".to_owned()
+        }
+    );
+    assert!(matches!(
+        cast_glyph(&caster, glyph, Some(ninth), None),
+        Err(EngineError::Malformed { .. })
+    ));
+}
+
+#[test]
+fn a_pact_slot_of_the_class_has_a_level_to_check() {
+    let mut caster = stocked_caster(SpellEntryId::new(), InventoryEntryId::new());
+    caster.body.levels[0].caster = Some(CasterProgression::Pact);
+    let pact = Some(CastSlot::Granted(ResourceKind::PactSlot));
+    let fits = spell_content("test:spell/glyph", "Glyph", 3, false);
+    let too_high = spell_content("test:spell/glyph", "Glyph", 4, false);
+
+    let cast = cast_glyph(&caster, fits, pact, None).expect("level 5 gives level 3 slots");
+
+    let slots = &upserted(&cast).body.resources[0];
+    assert_eq!((slots.name.as_str(), slots.current), ("Pact slots", 1));
+    assert_eq!(slots.recharge, Recharge::Short);
+    assert!(matches!(
+        cast_glyph(&caster, too_high, pact, None),
+        Err(EngineError::Malformed { .. })
+    ));
+}
+
+#[test]
+fn a_cantrip_or_ritual_is_cast_without_a_slot() {
+    let caster = stocked_caster(SpellEntryId::new(), InventoryEntryId::new());
+    for (level, text) in [
+        (0, "Aria casts Glyph"),
+        (1, "Aria casts Glyph without a slot"),
+    ] {
+        let glyph = spell_content("test:spell/glyph", "Glyph", level, false);
+
+        let cast = cast_glyph(&caster, glyph, None, None).expect("no slot is needed");
+
+        assert!(cast.warnings.is_empty());
+        assert!(upserted(&cast).body.resources.is_empty());
+        let text = text.to_owned();
+        assert_eq!(cast.feed_appends[0].payload, FeedPayload::Hint { text });
+    }
+}
+
+#[test]
+fn a_material_is_used_up_only_when_the_spell_says_so() {
+    let dust = InventoryEntryId::new();
+    let caster = stocked_caster(SpellEntryId::new(), dust);
+    let glyph = spell_content("test:spell/glyph", "Glyph", 1, false);
+    let consumed = with_material(glyph.clone(), Some(200), true);
+    let kept = with_material(glyph, Some(200), false);
+
+    let first = cast_glyph(&caster, consumed.clone(), None, Some(dust)).expect("it casts");
+    let last = cast_glyph(upserted(&first), consumed, None, Some(dust)).expect("it casts");
+    let again = cast_glyph(&caster, kept, None, Some(dust)).expect("it casts");
+
+    assert!(first.warnings.is_empty());
+    assert_eq!(upserted(&first).body.inventory[0].qty, 1);
+    assert_eq!(
+        first.feed_appends[0].payload,
+        FeedPayload::Hint {
+            text: "Aria casts Glyph without a slot, using up Dust".to_owned()
+        }
+    );
+    assert!(upserted(&last).body.inventory.is_empty());
+    assert_eq!(upserted(&again).body.inventory[0].qty, 2);
+    assert!(again.warnings.is_empty());
+}
+
+#[test]
+fn a_missing_material_warns_and_does_not_block() {
+    let dust = InventoryEntryId::new();
+    let mut caster = stocked_caster(SpellEntryId::new(), dust);
+    let glyph = spell_content("test:spell/glyph", "Glyph", 1, false);
+    let dear = with_material(glyph.clone(), Some(200), true);
+    let cheap = with_material(glyph, None, false);
+
+    let without = cast_glyph(&caster, dear.clone(), None, None).expect("it casts");
+    let bare_handed = cast_glyph(&caster, cheap.clone(), None, None).expect("it casts");
+    let unknown = cast_glyph(&caster, dear.clone(), None, Some(InventoryEntryId::new()));
+    caster.body.inventory[0].qty = 0;
+    let none_left = cast_glyph(&caster, dear, None, Some(dust)).expect("it casts");
+    let pouch = inventory_entry(InventoryEntryId::new(), "test:item/p", "Component Pouch");
+    caster.body.inventory.push(pouch);
+    let with_pouch = cast_glyph(&caster, cheap, None, None).expect("it casts");
+
+    for cast in [without, bare_handed, none_left] {
+        assert_eq!(cast.warnings.len(), 1);
+        assert_eq!(cast.warnings[0].code, WarningCode::MissingMaterial);
+        assert!(cast.warnings[0].message.contains("Diamond dust"));
+    }
+    assert!(with_pouch.warnings.is_empty());
+    assert!(matches!(
+        unknown,
+        Err(EngineError::NotFound {
+            element: Some(ElementRef::Item(_)),
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_condition_that_prevents_casting_warns() {
+    let mut caster = stocked_caster(SpellEntryId::new(), InventoryEntryId::new());
+    let mut stunned = named_concentration("Stunned");
+    stunned.kind = StatusKind::Condition;
+    caster.body.statuses.push(stunned);
+    let glyph = spell_content("test:spell/glyph", "Glyph", 1, false);
+
+    let cast = cast_glyph(&caster, glyph, None, None).expect("it warns and casts");
+
+    assert_eq!(cast.warnings.len(), 1);
+    assert_eq!(cast.warnings[0].code, WarningCode::CastHindered);
+    assert!(cast.warnings[0].message.contains("Stunned"));
+}
+
+#[test]
+fn an_upcast_without_a_slot_is_refused() {
+    let caster = stocked_caster(SpellEntryId::new(), InventoryEntryId::new());
+    let state = state_with(vec![AnyEntity::from(caster.clone())]);
+    let mut env = ContentEnv {
+        reference: map_reference(Vec::new()),
+    };
+    let command = Command::CastSpell {
+        entity: caster.id,
+        spell: caster.body.spellcasting[0].spells[0].id,
+        slot: None,
+        upcast_slots: Some(1),
+        material: None,
+        concentrate: false,
+        expected_rev: None,
+    };
+
+    let refused = apply_as(&state, &command, &mut env, Some(PlayerId::new()));
+
+    assert!(matches!(refused, Err(EngineError::Malformed { .. })));
 }
 
 /// An environment that mints a replayable ascending id sequence.

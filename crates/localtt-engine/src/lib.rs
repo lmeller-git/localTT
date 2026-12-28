@@ -9,6 +9,7 @@
 #![warn(unsafe_op_in_unsafe_fn)]
 
 pub mod authz;
+pub mod casting;
 pub mod clock;
 pub mod commands;
 pub mod content;

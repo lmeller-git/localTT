@@ -90,6 +90,10 @@ pub enum WarningCodeDto {
     UnmodeledClass,
     /// A cast asked for concentration on a spell that does not concentrate.
     ConcentrationUnsupported,
+    /// A spell was cast without a material component it needs.
+    MissingMaterial,
+    /// A spell was cast in spite of a condition that prevents it.
+    CastHindered,
     /// An engine warning kind this build does not know.
     #[serde(other)]
     Unknown,

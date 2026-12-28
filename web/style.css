@@ -1104,8 +1104,40 @@ small {
   margin-left: auto;
 }
 
-.spell-row .row-edit {
+.spell-row .row-edit,
+.spell-row .cast-form {
   flex-basis: 100%;
+}
+
+.spell-cast {
+  margin-left: auto;
+  padding: 0.1rem 0.6rem;
+}
+
+.spell-row .badge + .spell-cast {
+  margin-left: 0;
+}
+
+.cast-form {
+  min-width: 0;
+  padding: 0.45rem;
+  border: 1px solid var(--gold);
+  border-radius: 2px;
+}
+
+.cast-form p,
+.cast-form ul {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cast-form ul {
+  padding-left: 1.2rem;
+}
+
+.cast-form .problems {
+  color: var(--amber);
+  font-weight: 700;
 }
 
 .spell-link,

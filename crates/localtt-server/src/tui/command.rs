@@ -296,8 +296,9 @@ pub(super) fn parse(
             Ok(Command::CastSpell {
                 entity: target.id,
                 spell: target.spells[spell],
-                slot: target.resources[slot],
-                upcast_slots: upcast,
+                slot: Some(target.resources[slot].into()),
+                upcast_slots: Some(upcast),
+                material: None,
                 concentrate: false,
                 expected_rev: None,
             })
@@ -788,9 +789,9 @@ mod tests {
             Ok(Command::CastSpell {
                 spell,
                 slot,
-                upcast_slots: 2,
+                upcast_slots: Some(2),
                 ..
-            }) if spell == target.spells[0] && slot == target.resources[0]
+            }) if spell == target.spells[0] && slot == Some(target.resources[0].into())
         ));
         assert!(
             parse(

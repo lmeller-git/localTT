@@ -131,7 +131,7 @@ pub(super) fn apply_damage_command(
         Vec::new()
     };
     if !lost.is_empty() {
-        let ended = concentration_ends(state, entity, statblock.owner, now, clock_s, lost);
+        let ended = concentration_ends(state, &statblock, now, lost);
         (feed_appends, feed_keep_from) = cap_feed(state.campaign().settings.feed_capacity, ended);
     } else if concentrating {
         let entry = FeedEntry {

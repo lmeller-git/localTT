@@ -70,6 +70,7 @@ use localtt_engine::{
         RosterAdminEntry,
         RosterEntryView,
     },
+    casting::{CastPlan, CastSlot, SlotChoice},
     commands::{Command, Event, ItemMove, NewSpell, RollSpec, SpellPlacement, StatblockEdit},
     content::{
         ChoiceOption,
@@ -92,7 +93,9 @@ use localtt_engine::{
         Provenance,
         ScoreRequirement,
         SkillChoice,
+        SpellComponents,
         SpellData,
+        SpellMaterial,
         SubclassData,
         SubclassSpells,
         Training,
@@ -214,6 +217,68 @@ fn assert_command_json(dto: CommandDto, expected: serde_json::Value) {
     let decoded: CommandDto =
         serde_json::from_value(expected).expect("the golden JSON deserializes");
     Command::try_from(decoded).expect("every known command converts");
+}
+
+#[test]
+fn a_cast_plan_keeps_what_the_engine_says() {
+    let slot = |slot, level| SlotChoice {
+        slot,
+        pact: false,
+        level: Some(level),
+        left: 2,
+    };
+    let plan = CastPlan {
+        rev: 7,
+        level: Some(3),
+        ritual: false,
+        concentration: true,
+        ends: vec!["Bless".to_owned()],
+        slots: vec![
+            slot(CastSlot::Tracked(resource_id()), 3),
+            slot(CastSlot::Granted(ResourceKind::PactSlot), 4),
+        ],
+        components: Some(SpellComponents {
+            verbal: true,
+            somatic: false,
+            material: Some(SpellMaterial {
+                text: "A diamond".to_owned(),
+                price_gp: Some(300),
+                consumed: true,
+            }),
+        }),
+        focus: None,
+        material: Some(entry_id()),
+        hindered_by: Vec::new(),
+    };
+
+    let dto = CastPlanDto::from(plan);
+    let json = serde_json::to_value(&dto).expect("the DTO serializes");
+
+    assert_eq!(
+        json,
+        json!({
+            "rev": 7,
+            "level": 3,
+            "ritual": false,
+            "concentration": true,
+            "ends": ["Bless"],
+            "slots": [
+                {"slot": resource_id(), "pact": false, "level": 3, "left": 2},
+                {"slot": {"type": "pact_slot"}, "pact": false, "level": 4, "left": 2},
+            ],
+            "components": {
+                "verbal": true,
+                "somatic": false,
+                "material": {"text": "A diamond", "price_gp": 300, "consumed": true},
+            },
+            "material": entry_id(),
+            "hindered_by": [],
+        })
+    );
+    let decoded: CastPlanDto = serde_json::from_value(json).expect("the DTO deserializes");
+    assert_eq!(decoded, dto);
+    let material = dto.components.and_then(|it| it.material);
+    assert!(material.is_some_and(|material| material.needs_item()));
 }
 
 #[test]
@@ -715,8 +780,9 @@ fn command_golden_json_covers_every_variant() {
         CommandDto::CastSpell {
             entity,
             spell: spell_entry_id(),
-            slot: resource_id(),
-            upcast_slots: 1,
+            slot: Some(CastSlotDto::Tracked(resource_id())),
+            upcast_slots: Some(1),
+            material: Some(entry_id()),
             concentrate: true,
             expected_rev: Some(8),
         },
@@ -726,8 +792,27 @@ fn command_golden_json_covers_every_variant() {
             "spell": spell_entry_id(),
             "slot": resource_id(),
             "upcast_slots": 1,
+            "material": entry_id(),
             "concentrate": true,
             "expected_rev": 8
+        }),
+    );
+    assert_command_json(
+        CommandDto::CastSpell {
+            entity,
+            spell: spell_entry_id(),
+            slot: Some(CastSlotDto::Granted(ResourceKind::SpellSlot { level: 3 })),
+            upcast_slots: None,
+            material: None,
+            concentrate: false,
+            expected_rev: None,
+        },
+        json!({
+            "type": "cast_spell",
+            "entity": entity,
+            "spell": spell_entry_id(),
+            "slot": {"type": "spell_slot", "level": 3},
+            "concentrate": false
         }),
     );
     assert_command_json(
@@ -1434,16 +1519,18 @@ fn every_known_command_maps_to_its_engine_variant() {
         CommandDto::CastSpell {
             entity,
             spell: spell_entry_id(),
-            slot: resource_id(),
-            upcast_slots: 1,
+            slot: Some(CastSlotDto::Tracked(resource_id())),
+            upcast_slots: Some(1),
+            material: Some(entry_id()),
             concentrate: true,
             expected_rev: Some(8),
         },
         Command::CastSpell {
             entity,
             spell: spell_entry_id(),
-            slot: resource_id(),
-            upcast_slots: 1,
+            slot: Some(CastSlot::Tracked(resource_id())),
+            upcast_slots: Some(1),
+            material: Some(entry_id()),
             concentrate: true,
             expected_rev: Some(8),
         }
@@ -1758,6 +1845,8 @@ fn every_warning_code_has_a_stable_name() {
             WarningCode::ConcentrationUnsupported,
             "concentration_unsupported",
         ),
+        (WarningCode::MissingMaterial, "missing_material"),
+        (WarningCode::CastHindered, "cast_hindered"),
     ];
 
     for (code, expected) in cases {

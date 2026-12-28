@@ -18,6 +18,8 @@ use localtt_engine::{
 };
 use localtt_protocol::{
     CampaignViewDto,
+    CastDto,
+    CastPlanDto,
     CharacterDraftDto,
     CommandDto,
     CommandOutcomeDto,
@@ -141,6 +143,13 @@ impl Builder {
                 let choices = read::<NewCharacterDto>(body)?.into();
                 let draft = create(&choices, self.player, false, self.rules.as_ref());
                 json(&CharacterDraftDto::from(engine(draft)?))
+            }
+            ["entities", id, "cast", "plan"] => {
+                let spell = read::<CastDto>(body)?.spell;
+                let rules = self.rules.as_ref();
+                let id = entity_id(id)?;
+                let plan = services::cast_plan(self.state(), rules, id, spell, self.player);
+                json(&CastPlanDto::from(engine(plan)?))
             }
             ["entities", id, "level-up"] => {
                 let choices = read::<LevelUpDto>(body)?.into();

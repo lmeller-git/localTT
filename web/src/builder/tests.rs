@@ -3,10 +3,22 @@ use std::sync::{Mutex, OnceLock};
 use localtt_adapter::{character::ReadCharacter, pdf::PdfFile};
 use localtt_core::{
     builders::StatblockBuilder,
-    types::{Abilities, AnyEntity, CampaignId, EntityKind, FileId},
+    types::{
+        Abilities,
+        Ability,
+        AnyEntity,
+        CampaignId,
+        EntityKind,
+        FileId,
+        RefId,
+        RefOrText,
+        SpellEntryId,
+    },
 };
 use localtt_protocol::{
     CampaignViewDto,
+    CastDto,
+    CastPlanDto,
     CommandDto,
     CommandOutcomeDto,
     ContentEntryDto,
@@ -18,16 +30,21 @@ use localtt_protocol::{
     HealthDto,
     ImportedSheetDto,
     LeftOutDto,
+    NewSpellDto,
     SheetCheckDto,
     SheetViewDto,
     SourceInfoDto,
+    SpellPlacementDto,
     SpellSummaryDto,
     endpoint::{self, Endpoint, Method},
 };
 use serde::de::DeserializeOwned;
 
 use super::*;
-use crate::import::add_command;
+use crate::{
+    cast::{cast_command, components_text, usual_payment},
+    import::add_command,
+};
 
 /// A shelf that outlives the builder, and has room for so many bytes.
 #[derive(Clone)]
@@ -188,6 +205,48 @@ fn every_read_of_the_client_gets_the_type_of_its_route() {
     assert!(spells.len() > 300);
     assert_eq!(sources.len(), 1);
     assert_eq!((hits.len(), entry.name.as_str()), (1, "Fire Bolt"));
+}
+
+#[test]
+fn a_spell_is_planned_and_cast_without_a_server() {
+    let mut builder = builder();
+    let id = add(&mut builder);
+    let fireball = RefId::parse("srd2014:spell/fireball").expect("a literal reference");
+    let learn = CommandDto::AddSpell {
+        entity: id,
+        placement: SpellPlacementDto::New {
+            source: RefOrText::Text("Wizard".to_owned()),
+            ability: Ability::Intelligence,
+        },
+        spell: NewSpellDto {
+            name: "Fireball".to_owned(),
+            reference: Some(fireball),
+            level: Some(3),
+            prepared: true,
+        },
+        expected_rev: None,
+    };
+    send(&mut builder, &learn).expect("the owner may");
+    let sheet: EntityViewDto = get(&mut builder, &endpoint::EntityDetail::path(id));
+    let json = serde_json::to_value(&sheet).expect("the view serializes");
+    let spell = json["body"]["spellcasting"][0]["spells"][0]["id"].clone();
+    let spell: SpellEntryId = serde_json::from_value(spell).expect("the sheet has the spell");
+
+    let body = serde_json::to_vec(&CastDto { spell }).expect("the choice serializes");
+    let path = endpoint::EntityCastPlan::path(id);
+    let answer = builder.answer(Method::Post, &path, &body);
+    let plan: CastPlanDto = serde_json::from_slice(&answer.expect("the page answers"))
+        .expect("the answer has the type of the route");
+    let command = cast_command(id, spell, &plan, usual_payment(&plan), None, false);
+    let outcome = send(&mut builder, &command).expect("nothing blocks a cast");
+
+    assert_eq!(plan.level, Some(3));
+    let components = plan.components.expect("the reference knows them");
+    assert_eq!(
+        components_text(&components),
+        "V, S, M (A tiny ball of bat guano and sulfur)"
+    );
+    assert_eq!(outcome.executed.warnings.len(), 1, "there is no focus");
 }
 
 #[test]

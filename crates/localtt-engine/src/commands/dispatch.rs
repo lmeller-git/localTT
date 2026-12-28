@@ -388,15 +388,17 @@ pub(crate) fn apply_as(
             spell,
             slot,
             upcast_slots,
+            material,
             concentrate,
             expected_rev,
         } => casting::cast_spell_command(
             state,
             *entity,
-            *spell,
-            *slot,
-            casting::CastOptions {
+            casting::Cast {
+                spell: *spell,
+                slot: *slot,
                 upcast_slots: *upcast_slots,
+                material: *material,
                 concentrate: *concentrate,
             },
             *expected_rev,
