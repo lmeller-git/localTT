@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Build the headless server and the browser client, then ship only the runtime
-# pieces. The server is built without the TUI feature: a container has no
-# terminal, and this keeps crossterm/ratatui out of the image.
+# pieces.
 
 ARG RUST_VERSION=1.99
 ARG DEBIAN_RELEASE=bookworm
@@ -25,7 +24,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/app/target \
-    cargo build --locked --release -p localtt-server --bin localtt --no-default-features \
+    cargo build --locked --release -p localtt-server --bin localtt \
     && strip target/release/localtt \
     && cp target/release/localtt /usr/local/bin/localtt
 

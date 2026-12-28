@@ -880,7 +880,7 @@ impl AppHandle {
     /// Subscribes `viewer` to the projected event stream.
     ///
     /// The stream is not tied to a bearer token, so it is never revoked; this
-    /// is the trusted local path used by the TUI and embedders.
+    /// is the trusted local path for embedders.
     ///
     /// # Errors
     ///

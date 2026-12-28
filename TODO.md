@@ -4,7 +4,7 @@ What is worth building, in order, and what waits for a trigger. An item earns it
 place if a paper sheet would have it or its absence hurts at the table (RFC-0001
 section 1.2). Ideas considered and dropped are in
 [`docs/decisions.md`](docs/decisions.md) (`PROC-8`); check there before adding one
-back. The TUI is frozen (`ARCH-41`): new features are browser-only.
+back.
 
 ## Next, in order
 
@@ -25,4 +25,3 @@ back. The TUI is frozen (`ARCH-41`): new features are browser-only.
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |
 | QR codes for join links | players join on phones; links are enough on tablets and laptops |
 | History and undo: keep the old version of a document in a table when a command changes it. Needs a short RFC first: how long versions stay, who sees them, what deleting a document or a secret means, and what one undo takes back when a command changed several documents (`STORE-20`; kept whole, 2000 changes to a sheet are 17 MB) | somebody misses a change they cannot take back; a PDF update already keeps the sheet before it |
-| Remove the TUI | it gets in the way of a change (`ARCH-41`) |

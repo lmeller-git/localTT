@@ -1,7 +1,6 @@
 //! Pure command builders for the browser forms.
 //!
-//! These types mirror the small TUI forms but build transport DTOs directly.
-//! Keeping them native makes validation and wire-shape tests run without a
+//! They build transport DTOs directly. Keeping them native makes validation and wire-shape tests run without a
 //! browser.
 
 use localtt_core::{

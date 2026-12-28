@@ -2,7 +2,7 @@
 //!
 //! A bearer token resolves to one roster seat through the actor-owned
 //! [`crate::identity::Registry`]. Every API route is authenticated except an origin-checked CORS
-//! preflight; the TUI bypasses HTTP. Browser WebSocket clients may pass the
+//! preflight. Browser WebSocket clients may pass the
 //! token in `?token=` because the WebSocket API cannot set headers; all other
 //! requests use `Authorization: Bearer`.
 

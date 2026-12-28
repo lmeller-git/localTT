@@ -17,7 +17,7 @@
 │   ├── ui-style.md         # browser client look and interaction rules
 │   └── testing.md          # native, WASM, browser E2E and UI snapshot layers
 ├── TODO.md                 # ordered next steps and deferred work
-├── README.md               # usage: TUI, server, browser, Docker
+├── README.md               # usage: server, browser, Docker
 ├── justfile                # test/lint/check/bench recipes (invoke these, not cargo directly)
 ├── rustfmt.toml
 ├── .github/workflows/      # check, test, safety, scheduled CI
@@ -30,13 +30,11 @@
     ├── localtt-engine/     # application: executor, commands/, rules/, dice/, authz/, services; engine.md
     ├── localtt-protocol/   # transport DTOs, typed route table; shared by server and clients
     ├── localtt-adapter/    # driven adapters: sqlite store, reference data, load gate
-    ├── localtt-server/     # driving adapter: REST, WebSocket, TUI, static assets, join flow
+    ├── localtt-server/     # driving adapter: REST, WebSocket, static assets, join flow
     └── localtt-integration/# end-to-end scenario suite + API playground (leaf, dev-only); DESIGN.md
 ```
 
 Dependency direction: `server` -> `protocol`, `engine`, `adapter`, `core`; `web` -> `protocol`, `core` (and `engine`, `adapter`, only behind its `builder` feature); `protocol` -> `core` (and `engine`, only behind its `engine` feature, for the conversions); `adapter` -> `engine`, `core`; `engine` -> `core`. The engine owns its ports; `core` stays I/O-free. `localtt-integration` consumes `core` and, as dev-dependencies, `engine`/`adapter`.
-
-The TUI is frozen: keep it compiling, add no features (`ARCH-41`).
 
 ## Simple or Expanded
 

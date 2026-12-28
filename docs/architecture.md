@@ -25,7 +25,7 @@ errors).
                                  | REST / WS
                  +---------------v---------------+
                  | localtt-server  (driving)     |
-  TUI / HTTP --->| routing, join flow, static,   |
+  HTTP --------->| routing, join flow, static,   |
   WS clients     | event fan-out, composition    |
                  +---------------+---------------+
                                  | protocol DTOs
@@ -104,7 +104,7 @@ production, and the home of the end-to-end scenario suite.
 - **server**: `app` (actor and `AppHandle`), `compose` (`open_session`,
   `start_http`, `ServerEnv`, runtime content loading), `identity` (tokens, auth
   index and `Registry`, DM key, invites), `net` (LAN access), `http/` (router,
-  routes, WebSocket, auth, request ids), `error`, and `tui/`. `session`
+  routes, WebSocket, auth, request ids) and `error`. `session`
   (campaign bootstrap) and `config` (data root, lock) are private. The
   `src/bin/localtt.rs` binary is CLI parsing and printing.
 - **web**: `app` (session and UI state), `http` (typed helpers over
@@ -168,11 +168,8 @@ production, and the home of the end-to-end scenario suite.
   access, listener) return values rather than printing, so the binary, the
   integration harness and embedders share one wiring. Campaign bootstrap
   (`session`, which returns a roster-verified snapshot) and data root/lock policy
-  (`config`) are private to the crate, as are the TUI internals. The TUI
-  (`tui`: pure reducer, pure renderer, terminal task, new-character form) is an
-  in-process privileged client on engine types (ARCH-40). `src/bin/localtt.rs`
-  parses the CLI and prints; it can run the TUI, `tui --serve`, or headless
-  `serve`. Optional `--web-dir` serves built browser assets through
+  (`config`) are private to the crate. `src/bin/localtt.rs` parses the CLI, prints
+  and serves. Optional `--web-dir` serves built browser assets through
   `ServeDir` with an SPA fallback and security headers, while `/api` and `/ws`
   stay guarded. Roster identity, invites, the DM key, stream revocation and the
   browser roster panel are built. The HTTP surface is documented in section 6;
@@ -242,13 +239,8 @@ production, and the home of the end-to-end scenario suite.
   reads bypass the actor on the blocking pool, so search and entry reads never
   queue behind SQLite writes (ARCH-11). A derived-sheet read still runs on the
   actor, because it derives over the working set.
-- The TUI is split into a pure reducer (`TuiState::update -> Vec<Effect>`), a
-  pure renderer over `&TuiState`, and a terminal task. The task owns the input
-  thread and a `JoinSet` of effect futures; effect results come back as `TuiMsg`,
-  so a slow save never blocks rendering or input. The `/` browser searches and
-  reads reference entries through the handle. The composition root resolves the
-  data root, takes the campaign lock, opens the SQLite store (with the backup
-  policy), bootstraps the actor and mounts the TUI (ARCH-10).
+- The composition root resolves the data root, takes the campaign lock, opens the
+  SQLite store (with the backup policy) and bootstraps the actor.
 - The REST adapter (`http`) is a driving adapter over the same `AppHandle`: it
   binds loopback by default, requires a roster token on every `/api` and `/ws`
   route except an origin-checked CORS preflight, resolves it to a `Viewer`, checks
@@ -259,9 +251,7 @@ production, and the home of the end-to-end scenario suite.
   address; it adds detected interface origins and matching `ws://` CSP entries,
   while `--lan-host` pins the invite base and its origin. DM-only roster routes
   create seats, mint or revoke player invites, and remove seats; the raw invite
-  token is returned once as a `#token=` fragment and only its hash is stored. The
-  TUI and the API share the actor; `localtt serve` runs headless and
-  `localtt tui --serve` runs both. Sheet, health, view and content DTOs live
+  token is returned once as a `#token=` fragment and only its hash is stored. Sheet, health, view and content DTOs live
   in `protocol`, so the engine's `DerivedSheet` and views stay serde-free
   (ARCH-14, ARCH-31).
   `/ws` uses the same router and middleware, subscribes the viewer before the
@@ -357,7 +347,7 @@ unknown API paths never return HTML. Static responses carry no-store, `nosniff`,
 `DENY`, `no-referrer` and a generated CSP that permits the Trunk loader by its hash,
 WebAssembly and every enabled loopback/LAN `ws://` origin.
 
-`localtt` can run the TUI, `tui --serve`, or headless `serve`. The DM key is
+The DM key is
 stored owner-only in `<campaign file>.dm.key` (`0600` on Unix); a matching file
 is reused, a mismatch or a missing file with an existing seat hash fails closed,
 `--rotate-dm-key` replaces both, and `--no-dm-key-file` mints a throwaway key

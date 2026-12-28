@@ -1,9 +1,8 @@
 //! Values the actor produces after a commit or a read.
 //!
-//! These are the owned results the actor hands to its drivers (the REST
-//! adapter and the TUI). They are not transport shapes: the REST and WebSocket
-//! adapters convert them into the protocol's `*Dto` types at the edge, and the
-//! TUI reads them directly. [`StreamEvent`] carries ids so a subscriber
+//! These are the owned results the actor hands to its drivers. They are not
+//! transport shapes: the REST and WebSocket adapters convert them into the
+//! protocol's `*Dto` types at the edge. [`StreamEvent`] carries ids so a subscriber
 //! refetches through its own authorization; [`CommandOutcome`] and [`FeedPage`]
 //! come from the engine and carry views already projected for the acting or
 //! reading viewer.

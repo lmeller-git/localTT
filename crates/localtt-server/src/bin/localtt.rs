@@ -10,8 +10,6 @@ use std::{
 
 use clap::{Parser, Subcommand};
 use localtt_core::types::PlayerId;
-#[cfg(feature = "tui")]
-use localtt_server::tui::{TuiError, install_panic_hook, run as run_tui_screen};
 use localtt_server::{
     compose::{
         ComposeError,
@@ -31,11 +29,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 #[derive(Debug, Parser)]
-#[command(
-    name = "localtt",
-    version,
-    about = "Local table-top campaign server and TUI"
-)]
+#[command(name = "localtt", version, about = "Local table-top campaign server")]
 struct Cli {
     #[command(subcommand)]
     command: Option<Mode>,
@@ -60,8 +54,7 @@ struct Cli {
     /// Skip the startup backup.
     #[arg(long, global = true)]
     no_backup: bool,
-    /// HTTP bind address for `serve` or `tui --serve`; defaults to loopback, or
-    /// `0.0.0.0:8787` with `--lan`.
+    /// HTTP bind address; defaults to loopback, or `0.0.0.0:8787` with `--lan`.
     #[arg(long, global = true)]
     bind: Option<SocketAddr>,
     /// Bind a non-loopback address and allow detected LAN origins.
@@ -89,14 +82,7 @@ struct Cli {
 
 #[derive(Clone, Copy, Debug, Subcommand)]
 enum Mode {
-    /// Run the terminal frontend (the default when built with the TUI).
-    #[cfg(feature = "tui")]
-    Tui {
-        /// Also serve the HTTP API.
-        #[arg(long)]
-        serve: bool,
-    },
-    /// Run the headless HTTP API.
+    /// Serve the HTTP API, and the browser client with `--web-dir` (the default).
     Serve,
 }
 
@@ -106,9 +92,6 @@ enum CliError {
     Compose(#[from] ComposeError),
     #[error(transparent)]
     App(#[from] AppError),
-    #[cfg(feature = "tui")]
-    #[error(transparent)]
-    Tui(#[from] TuiError),
     #[error(transparent)]
     Io(#[from] io::Error),
     #[error("{0}")]
@@ -191,17 +174,9 @@ impl Cli {
 #[tokio::main]
 async fn main() {
     init_tracing();
-    #[cfg(feature = "tui")]
-    install_panic_hook();
     let cli = Cli::parse();
     let result = match cli.command {
-        #[cfg(feature = "tui")]
-        Some(Mode::Tui { serve }) => run_tui(cli, serve).await,
-        Some(Mode::Serve) => run_serve(cli).await,
-        #[cfg(feature = "tui")]
-        None => run_tui(cli, false).await,
-        #[cfg(not(feature = "tui"))]
-        None => run_serve(cli).await,
+        Some(Mode::Serve) | None => run_serve(cli).await,
     };
     if let Err(error) = result {
         eprintln!("localtt: {error}");
@@ -244,23 +219,6 @@ async fn serve_http(session: &Session, cli: &Cli) -> Result<HttpSession, CliErro
             Err(error)
         }
     }
-}
-
-#[cfg(feature = "tui")]
-async fn run_tui(cli: Cli, serve_http_too: bool) -> Result<(), CliError> {
-    let session = open(&cli)?;
-    let server = if serve_http_too {
-        Some(serve_http(&session, &cli).await?)
-    } else {
-        None
-    };
-
-    let result = run_tui_screen(session.app().clone(), session.actor()).await;
-    if let Some(http) = server {
-        http.server.stop();
-    }
-    result?;
-    Ok(())
 }
 
 async fn run_serve(cli: Cli) -> Result<(), CliError> {
@@ -449,11 +407,11 @@ mod tests {
         assert!(error.to_string().contains("--lan"));
     }
 
-    #[cfg(feature = "tui")]
     #[test]
-    fn tui_serve_is_an_explicit_mode_flag() {
-        let cli = Cli::try_parse_from(["localtt", "tui", "--serve"]).expect("the CLI parses");
-        assert!(matches!(cli.command, Some(Mode::Tui { serve: true })));
+    fn serving_is_the_default() {
+        let cli = Cli::try_parse_from(["localtt", "--create"]).expect("the CLI parses");
+        assert!(cli.command.is_none());
+        assert!(Cli::try_parse_from(["localtt", "tui"]).is_err());
     }
 
     #[test]
