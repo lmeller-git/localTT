@@ -182,9 +182,9 @@ Structural bases:
 - ability modifier = `floor((final score - 10) / 2)`;
 - save = ability modifier plus proficiency when the save is proficient;
 - skill = ability modifier plus proficiency, doubled with expertise;
-- passive = 10 plus the skill;
+- passive = 10 plus the skill, and 5 more or less with advantage or disadvantage on it;
 - initiative = dexterity modifier;
-- speed = `speed.walk_ft`;
+- speed = `speed.walk_ft`, less 10 in armor that is too heavy (section 3.5);
 - spell DC = 8 + proficiency + casting ability modifier;
 - spell attack = proficiency + casting ability modifier.
 
@@ -210,7 +210,8 @@ entry. Without body armor, AC starts from base 10 plus the dexterity modifier.
 The highest equipped shield bonus wins, ties keeping the earliest. More than one
 body armor warns `OverArmored` once; likewise more than one shield. Both warnings
 are element-less. An equipped body armor whose strength requirement exceeds the
-final Strength score warns `StrengthRequirement` but still applies.
+final Strength score warns `StrengthRequirement` and takes 10 feet of speed, unless the
+race is a dwarf, but still applies.
 
 Worn armor also changes rolls (`ENG-92`). The kind of an armor follows from its Dexterity
 cap: none is light, zero is heavy, anything else is medium. Armor or a shield that the

@@ -116,12 +116,15 @@ pub(super) fn StatblockPanel(
         write_edit(state, entity_id, edit);
     });
     let speed = move || {
-        stats.with(|stats| {
-            stats
-                .as_ref()
-                .and_then(|stats| stats.speed)
-                .map_or_else(|| "-".to_owned(), |speed| format!("{} ft", speed.walk_ft))
-        })
+        let stored = stats.with(|stats| stats.as_ref()?.speed);
+        let Some(stored) = stored else {
+            return "-".to_owned();
+        };
+        // The stored speed stands in until the derived one has arrived.
+        match derived("speed").as_str() {
+            "-" => format!("{} ft", stored.walk_ft),
+            feet => format!("{feet} ft"),
+        }
     };
     let inspired = Memo::new(move |_| {
         stats.with(|stats| stats.as_ref().is_some_and(|stats| stats.inspiration))
@@ -353,7 +356,7 @@ pub(super) fn StatblockPanel(
                             " "
                             {move || hint("initiative")}
                         </strong></div>
-                        <div class="stat"><span>"Speed"</span><strong>{speed}</strong></div>
+                        <div class="stat"><span>"Speed"</span><strong data-testid="speed-value">{speed}</strong></div>
                         <div class="stat"><span>"Proficiency"</span><strong data-testid="proficiency-value">{move || bonus("proficiency_bonus")}</strong></div>
                         <div class="stat"><span>"Passive perc."</span><strong data-testid="passive-value">{move || derived("passive.perception")}</strong></div>
                         <div class="stat"><span>"Inspiration"</span>

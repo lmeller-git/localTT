@@ -218,6 +218,11 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-94: passive scores and speed follow what is worn.** -- Disadvantage on a skill is
+  -5 on its passive score, and armor that is too heavy costs 10 feet, both as the book
+  says. A warning alone was not enough: the numbers are read out by the DM, who does not
+  see the player's warnings. Dwarves are known by the word in the name of the race, so a
+  homebrew subrace counts too. -- Accepted (2026-12-28).
 - **ENG-93: whether a hand is free is a guess from what is equipped.** -- Equipped weapons
   are the ones with an attack line, not the ones in hand, so a warning for every sword
   beside a bow would be ignored soon. A shield stays on the arm: with any weapon beside it
