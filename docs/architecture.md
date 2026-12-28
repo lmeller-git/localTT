@@ -223,8 +223,8 @@ production, and the home of the end-to-end scenario suite.
   scale this removes whole classes of races.
 - Ports (engine-owned) the engine needs from outside: `CampaignStore`
   (implemented by the adapter), `ReferenceSource` and `Rng`, plus the
-  `CommandEnv` the composition root implements (clock, content, dice, ids);
-  `SheetExporter`/`SheetImporter` are later. `StoreBackup` is an adapter
+  `CommandEnv` the composition root implements (clock, content, dice, ids).
+  `StoreBackup` is an adapter
   capability the composition root uses, not an engine port. The command and dice
   layers sit behind `Rng` and the id source for determinism. There is no
   `EventSink` port in v1 (`ENG-7`): commands return their events.
@@ -386,7 +386,8 @@ each start. `--lan` is the only way to bind a non-loopback address.
   holder of the file, with the id of that campaign. Reading takes only this data, at most
   4 MiB, and runs each document through the schema gate. It finds the data also in merged
   files; two different characters in one file are refused. A newer minor version is read
-  and reported, a newer major is refused.
+  and reported, a newer major is refused. Programs that write the pages anew, as some "print
+  to PDF" functions do, lose the data; such a file is read like any other PDF.
 - **A character that is there already can be updated** (`ARCH-52`). `POST /import/sheet`
   then names it in `update`, with the last version that both had. That is the first of:
   the last version an update merged, if the file was made from it; the one in the file; the

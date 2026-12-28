@@ -3,7 +3,7 @@
 ## Repository Layout
 
 - Cargo workspace; members come from `crates/*` (see root `Cargo.toml`).
-- The core data model, engine and adapter are implemented, and the server and browser client cover the core flows. The RFC-0002/0003 and REVIEW-0003 design docs have been folded into the `DESIGN.md` files below. `RFC-0001-localtt.md` remains the product/design source of truth; the as-built architecture, engine contract and decision log are in `docs/`.
+- The core data model, engine and adapter are implemented, and the server and browser client cover the core flows. Finished design docs are folded into `docs/` and the `DESIGN.md` files below, then removed. `RFC-0001-localtt.md` remains the product/design source of truth; the as-built architecture, engine contract and decision log are in `docs/`.
 
 ```
 .
@@ -220,7 +220,6 @@ The TUI is frozen: keep it compiling, add no features (`ARCH-41`).
 - Task-specific instruction files and skills may live in a repo-local directory (`.opencode/skills/`). Link them, don't repeat them.
 - Keep this file terse: only deltas, short imperative bullets, links instead of duplication.
 - Product intent and design invariants: [`RFC-0001-localtt.md`](RFC-0001-localtt.md).
-- Design in progress: [`RFC-0006-character-builder.md`](RFC-0006-character-builder.md).
 - As-built architecture: [`docs/architecture.md`](docs/architecture.md).
 - Engine contract (commands, rules, dice, authorization, reads): [`docs/engine.md`](docs/engine.md).
 - Decision rationale and history: [`docs/decisions.md`](docs/decisions.md).

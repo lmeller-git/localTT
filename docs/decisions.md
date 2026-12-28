@@ -7,7 +7,8 @@ architecture and data decisions made while building, plus the items deliberately
 deferred. Format: **decision -- why -- status** (Accepted unless noted).
 
 Entries are historical: where one says an item is deferred or "in `TODO.md`",
-PROC-8 has the current verdict.
+PROC-8 has the current verdict. RFCs with a higher number than 0001 are finished and
+removed; what they led to is in `docs/`.
 
 ## Architecture and boundaries
 
