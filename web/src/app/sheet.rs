@@ -11,7 +11,6 @@ use localtt_core::types::{
     InventoryEntry,
     InventoryEntryId,
     KnownStat,
-    ResourceKind,
     StatKey,
 };
 use localtt_protocol::{
@@ -40,6 +39,7 @@ use super::{
     spells::{SpellPanel, TrackerRows},
     state::AppState,
     text::entity_text,
+    uses::UsesPanel,
     vitals::{DeathSaveBoxes, LifeBadge, vitals},
     write::WriteBox,
 };
@@ -267,31 +267,6 @@ pub(super) fn StatblockPanel(
             roll_check(state, entity_id, StatKey::Known(KnownStat::Initiative));
         })
     });
-    let resource_lines = move || {
-        resources
-            .get()
-            .into_iter()
-            .filter(|resource| {
-                !matches!(
-                    resource.kind,
-                    ResourceKind::SpellSlot { .. }
-                        | ResourceKind::PactSlot
-                        | ResourceKind::HitDie { .. }
-                )
-            })
-            .map(|resource| {
-                let maximum = sheet
-                    .with(|sheet| trackers::resource_max(&resource, sheet.as_ref()))
-                    .map_or_else(|| "?".to_owned(), |maximum| maximum.to_string());
-                view! {
-                    <div class="line">
-                        <span class="written">{resource.name}</span>
-                        <small>{format!("{} / {maximum}", resource.current)}</small>
-                    </div>
-                }
-            })
-            .collect_view()
-    };
     let status_lines = move || {
         statuses
             .get()
@@ -427,7 +402,7 @@ pub(super) fn StatblockPanel(
                 <section data-testid="features"><h3>"Features"</h3><Features state entity_id writable features /></section>
                 <section data-testid="hit-dice"><h3>"Hit dice"</h3><TrackerRows state entity_id writable lines=hit_dice /></section>
                 <ExpandedOnly state>
-                    <section><h3>"Resources"</h3>{resource_lines}</section>
+                    <UsesPanel state entity_id writable resources sheet />
                 </ExpandedOnly>
                 <PaperLines state testid="story" lines=story prose=entity_id />
                 {move || {

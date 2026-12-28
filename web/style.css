@@ -1030,6 +1030,11 @@ small {
   justify-self: start;
 }
 
+.slot-edit .full-row,
+.slot-add .full-row {
+  grid-column: 1 / -1;
+}
+
 .spell-search,
 .item-search {
   display: grid;

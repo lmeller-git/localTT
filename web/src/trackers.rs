@@ -1,7 +1,8 @@
-//! Spell slots and hit dice as rows of boxes.
+//! Spell slots, hit dice and other uses as rows of boxes.
 //!
-//! The class tables say how many boxes a sheet has. A tracker is stored only
-//! once a box is spent; until then the row is simply full.
+//! The class tables say how many slots and hit dice a sheet has. A tracker is
+//! stored only once a box is spent; until then the row is simply full. Other
+//! uses are always stored.
 
 use localtt_core::types::{EntityId, Formula, Recharge, Resource, ResourceKind};
 use localtt_protocol::{CommandDto, SheetViewDto};
@@ -144,6 +145,17 @@ pub fn hit_die_lines(resources: &[Resource], sheet: Option<&SheetViewDto>) -> Ve
     })
 }
 
+/// Everything else with a number of uses, in the order it was added.
+#[must_use]
+pub fn use_lines(resources: &[Resource], sheet: Option<&SheetViewDto>) -> Vec<TrackerLine> {
+    lines(resources, sheet, &[], |kind| match kind {
+        ResourceKind::Feature | ResourceKind::Item | ResourceKind::Other => Some(0),
+        ResourceKind::SpellSlot { .. } | ResourceKind::PactSlot | ResourceKind::HitDie { .. } => {
+            None
+        }
+    })
+}
+
 /// The stored trackers `rank` accepts, plus a full row for every granted kind
 /// without one.
 fn lines(
@@ -197,6 +209,7 @@ pub fn resource_max(resource: &Resource, sheet: Option<&SheetViewDto>) -> Option
 #[cfg(test)]
 mod tests {
     use localtt_core::types::ResourceId;
+    use localtt_protocol::DerivedResourceDto;
 
     use super::*;
 
@@ -254,6 +267,31 @@ mod tests {
     fn two_trackers_of_one_level_keep_separate_keys() {
         let lines = slot_lines(&[slot(1, 4, 4), slot(1, 1, 1)], None);
         assert_eq!(lines.len(), 2);
+        assert_ne!(lines[0].key, lines[1].key);
+    }
+
+    #[test]
+    fn uses_are_rows_of_their_own_with_the_calculated_maximum() {
+        let uses = |name: &str| Resource {
+            name: name.to_owned(),
+            kind: ResourceKind::Feature,
+            max: Formula::proficiency_bonus(),
+            ..slot(1, 0, 1)
+        };
+        let stored = [uses("Ki"), slot(1, 4, 4), uses("Luck")];
+        let mut sheet = wizard();
+        let derived = DerivedResourceDto {
+            max: Some(3),
+            breakdown: Vec::new(),
+        };
+        sheet.sheet.resources.insert(stored[0].id, derived);
+
+        let lines = use_lines(&stored, Some(&sheet));
+
+        let labels: Vec<_> = lines.iter().map(TrackerLine::label).collect();
+        assert_eq!(labels, ["Ki", "Luck"]);
+        assert_eq!(lines[0].boxes(), [true, false, false]);
+        assert_eq!(lines[1].maximum, None, "nothing calculated it");
         assert_ne!(lines[0].key, lines[1].key);
     }
 

@@ -19,7 +19,6 @@ back.
 | A private pack with the rest of the base rulebook: its subclasses, feats, backgrounds and subraces, written by hand or imported. That text is not under an open licence, so it lives in `<data>/reference` of whoever owns the book and never in this repository. Open5e has more subclasses, feats and backgrounds under open licences, which the converter could read as further namespaces. | the new-character and level-up forms have been used; packs can describe all of these (`CONTENT-25`) |
 | Unpacking an equipment pack that is on a sheet into its contents; the reference knows them (`CONTENT-24`) | somebody buys one during play |
 | Homebrew item editor for weapon and armor properties | manual attack lines and overrides prove insufficient |
-| Trackers that calculate their maximum from the sheet (`CHA`, proficiency bonus, level) in the tracker form; the engine refills them (`ENG-85`) | adjusting a tracker after a level or a new score is forgotten |
 | Swapping an invocation or a prepared spell while leveling up; now by hand on the sheet | somebody misses it in the form |
 | Handwritten sheets: show each box as a picture, type the numbers by hand; no text recognition | there is an exported example with ink |
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |

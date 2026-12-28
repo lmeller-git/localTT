@@ -24,6 +24,7 @@ pub mod merge;
 pub mod party;
 pub mod trackers;
 pub mod url;
+pub mod uses;
 
 /// Whether this is the character builder, which works without a server.
 #[cfg(target_arch = "wasm32")]
