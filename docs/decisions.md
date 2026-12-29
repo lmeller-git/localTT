@@ -1747,6 +1747,15 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-28: item variants and the missing chapters come from the later revision too.** --
+  The pinned dataset has one `Belt of Giant Strength` and one `Weapon, +1, +2, or +3`, and 21
+  chapters of the rules are not in it, combat among them. The revision that has the gear
+  has them all, so they are read from there and everything else stays as it was. A variant
+  that names its weapon or armor gets the properties of that one, with the bonus its name or
+  text says, so a `Longsword (+1)` rolls at once. All are in the group `magic item`, so none
+  is offered as starting equipment. The groups keep their entries, because sheets may link
+  to them. The chapters come from `RuleSet.json`, not from `Section.json`, whose text has
+  lost spaces between words. -- Accepted (2026-12-29).
 - **CONTENT-27: what a spell rolls is read from its text.** -- Attack, saves, damage, healing
   and what a higher slot adds. A later revision of the source has fields for some of it, but
   they leave out the ability modifier and every roll but the first; they served as a check,

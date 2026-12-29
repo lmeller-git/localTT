@@ -11,8 +11,9 @@
 //! `--input` is the Open5e dataset directory (for the pinned checkout,
 //! `data/WOTC_5e_SRD_v5.1/`); `--output` is a data root whose `<namespace>/`
 //! directory is (re)written by `write_source`. `--gear` is the directory with
-//! `Item.json` and `ItemSet.json` of a later revision; without it the snapshot
-//! has no gear, tools and packs. The other four flags are required;
+//! `Item.json`, `ItemSet.json`, `MagicItem.json`, `RuleSet.json` and `Rule.json`
+//! of a later revision; without it the snapshot has no gear, tools, packs and
+//! variants of magic items, and lacks chapters of the rules. The other four flags are required;
 //! `--help` prints the usage and exits 0, an unknown or malformed flag prints
 //! the usage to stderr and exits 2, a successful conversion prints the
 //! per-kind counts and exits 0, and an import or write failure prints the
@@ -37,9 +38,11 @@ Usage: localtt-content-convert --input <dataset-dir> --output <data-root> \
   --output <data-root>       data root; <namespace>/ is (re)written under it
   --namespace <ns>           namespace to write, e.g. srd2014
   --source-revision <rev>    pinned upstream revision, recorded verbatim
-  --gear <gear-dir>          directory with Item.json and ItemSet.json of a
-                             later revision (data/v2/wizards-of-the-coast/
-                             srd-2014); adds gear, tools and packs
+  --gear <gear-dir>          directory with Item.json, ItemSet.json, MagicItem.json,
+                             RuleSet.json and Rule.json of a later revision
+                             (data/v2/wizards-of-the-coast/srd-2014); adds gear,
+                             tools, packs, variants of magic items and the
+                             missing chapters of the rules
   --help                     print this usage
 ";
 

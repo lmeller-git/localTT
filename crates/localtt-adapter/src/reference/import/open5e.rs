@@ -63,6 +63,7 @@ use crate::reference::{
         ImportError,
         ImportReport,
         Importer,
+        chapters::{self, missing_chapters},
         choices::{class_choices, spell_classes, subclass_choices, subclass_spells},
         gear::{Gear, packs, read_gear},
         monster_attacks,
@@ -78,6 +79,7 @@ use crate::reference::{
         },
         spell_effect,
         supplies::Names,
+        variants::{self, Variant, read_variants},
     },
     measures::{cost, digits, weight_oz},
     snapshot::SourceSnapshot,
@@ -105,7 +107,8 @@ pub struct Open5eImporter {
     namespace: Namespace,
     /// The pinned upstream revision, recorded verbatim.
     source_revision: String,
-    /// Where the gear is, which the dataset itself does not have.
+    /// Where the gear, the item variants and more chapters are, which the
+    /// dataset itself does not have.
     gear: Option<PathBuf>,
 }
 
@@ -121,8 +124,10 @@ impl Open5eImporter {
         }
     }
 
-    /// Also reads gear, tools and equipment packs, from the `Item.json` and
-    /// `ItemSet.json` that later revisions have for the same document.
+    /// Also reads gear, tools, equipment packs, the variants of magic items and
+    /// the chapters of the rules that the dataset leaves out. They are in the
+    /// `Item.json`, `ItemSet.json`, `MagicItem.json`, `RuleSet.json` and
+    /// `Rule.json` that later revisions have for the same document.
     #[must_use]
     #[inline]
     pub fn with_gear(mut self, dir: PathBuf) -> Self {
@@ -177,6 +182,12 @@ impl Importer for Open5eImporter {
             }
         }
         catalog.names = Names::new(&catalog.entries);
+        // Starting equipment never offers a magic weapon, so these come after.
+        if let Some(dir) = &self.gear {
+            for variant in read_variants(dir, &catalog.entries)? {
+                catalog.variant(variant)?;
+            }
+        }
 
         for record in &read_records(input, "classes")? {
             catalog.class("classes.json", record)?;
@@ -192,6 +203,11 @@ impl Importer for Open5eImporter {
         }
         for record in &sections {
             catalog.text("sections.json", ContentKind::Rule, record)?;
+        }
+        if let Some(dir) = &self.gear {
+            for record in &missing_chapters(dir, &sections)? {
+                catalog.text(chapters::FILE, ContentKind::Rule, record)?;
+            }
         }
 
         Ok(catalog.finish())
@@ -525,6 +541,28 @@ impl Catalog {
                 notes: Vec::new(),
             },
             &gear.source,
+        )
+    }
+
+    /// Adds a variant of a magic item.
+    fn variant(&mut self, variant: Variant) -> Result<(), ImportError> {
+        self.item(
+            variants::FILE,
+            &variant.name,
+            variant.description,
+            ItemParts {
+                kind: variant.kind,
+                requires_attunement: variant.requires_attunement,
+                weight_oz: variant.weight_oz,
+                value: None,
+                properties: variant.properties,
+                facts: ItemFacts {
+                    group: variants::GROUP.to_owned(),
+                    contents: Vec::new(),
+                },
+                notes: Vec::new(),
+            },
+            &variant.source,
         )
     }
 
@@ -1488,7 +1526,7 @@ fn magic_item_kind(item_type: &str) -> ItemKind {
 
 /// The slug rule: lowercase ASCII, runs outside `[a-z0-9]` become `-`,
 /// leading/trailing `-` trimmed.
-fn slugify(name: &str) -> String {
+pub(super) fn slugify(name: &str) -> String {
     let mut slug = String::with_capacity(name.len());
     let mut pending_dash = false;
     for character in name.chars() {
@@ -1580,7 +1618,7 @@ fn capitalize_first(text: &str) -> String {
 }
 
 /// Builds a `Corrupt` error for one dataset file.
-fn corrupt(file: &str, message: String) -> ImportError {
+pub(super) fn corrupt(file: &str, message: String) -> ImportError {
     ImportError::Corrupt {
         file: file.to_owned(),
         message,
@@ -2138,6 +2176,27 @@ mod tests {
                 json!([gear("a_backpack", "Backpack"), gear("a_torch", "Torch")]),
             ),
             ("ItemSet", json!([])),
+            (
+                "MagicItem",
+                json!([{ "pk": "a_torch-ever", "fields": {
+                    "name": "Torch of Ages",
+                    "category": "wondrous-item",
+                    "desc": "It never goes out.",
+                    "rarity": "rare",
+                    "requires_attunement": false,
+                }}]),
+            ),
+            (
+                "RuleSet",
+                json!([{ "pk": "a_walls", "fields": { "name": "Walls", "desc": "Walls help." }}]),
+            ),
+            (
+                "Rule",
+                json!([{ "pk": "a_half", "fields": {
+                    "name": "Half", "desc": "+2 AC.", "ruleset": "a_walls", "index": 1,
+                    "initialHeaderLevel": 2,
+                }}]),
+            ),
         ]);
 
         let snapshot = importer()
@@ -2145,7 +2204,11 @@ mod tests {
             .import(dir.path())
             .expect("the dataset converts");
 
-        assert_eq!(snapshot.report.counts[&ContentKind::Item], 6);
+        assert_eq!(snapshot.report.counts[&ContentKind::Item], 7);
+        let variant = entry_of(&snapshot.entries, "srd2014:item/torch-of-ages");
+        assert_eq!(variant.item.group, "magic item");
+        let chapter = entry_of(&snapshot.entries, "srd2014:rule/walls");
+        assert_eq!(chapter.description, "Walls help.\n\n## Half\n\n+2 AC.");
         let pack = entry_of(&snapshot.entries, "srd2014:item/explorer-s-pack");
         assert_eq!(pack.item.group, "equipment pack");
         let contents: Vec<_> = pack

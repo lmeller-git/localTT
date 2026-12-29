@@ -221,7 +221,11 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
     );
     assert_eq!(
         hits(&source, "ring of protection"),
-        ["pack.home:item/ring-of-protection"]
+        // The chapter mentions the ring; the ring of the rules is replaced.
+        [
+            "pack.home:item/ring-of-protection",
+            "srd2014:rule/magic-items"
+        ]
     );
 }
 

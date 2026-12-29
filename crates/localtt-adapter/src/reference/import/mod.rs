@@ -12,6 +12,7 @@ use thiserror::Error;
 
 use crate::reference::snapshot::SourceSnapshot;
 
+mod chapters;
 mod choices;
 mod gear;
 mod monster_attacks;
@@ -19,6 +20,7 @@ pub mod open5e;
 mod origins;
 mod spell_effect;
 mod supplies;
+mod variants;
 
 pub use open5e::Open5eImporter;
 

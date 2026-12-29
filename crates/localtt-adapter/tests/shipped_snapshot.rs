@@ -925,3 +925,52 @@ fn every_race_has_scores_languages_and_traits_with_a_text() {
         }
     }
 }
+
+#[test]
+fn a_magic_weapon_or_armor_can_do_what_its_base_can() {
+    let source = shipped();
+    let weapon = |id: &str| match item(&source, id).properties {
+        Some(ItemProperties::Weapon(weapon)) => weapon,
+        other => panic!("{id} is no weapon: {other:?}"),
+    };
+
+    let plain = weapon("srd2014:item/longsword");
+    for (id, bonus) in [
+        ("srd2014:item/longsword-1", 1),
+        ("srd2014:item/longsword-3", 3),
+        ("srd2014:item/holy-avenger-longsword", 3),
+        ("srd2014:item/vicious-weapon-longsword", 0),
+    ] {
+        let mut expected = plain.clone();
+        expected.bonus = bonus;
+        assert_eq!(weapon(id), expected, "{id}");
+    }
+
+    let Some(ItemProperties::Armor(mithral)) =
+        item(&source, "srd2014:item/mithral-armor-chain-mail").properties
+    else {
+        panic!("mithral armor is an armor");
+    };
+    assert_eq!(mithral.base_ac, 16);
+    assert!(!mithral.stealth_disadvantage);
+    assert_eq!(mithral.strength_requirement, None);
+}
+
+#[test]
+fn the_snapshot_has_every_chapter_of_the_rules() {
+    let source = shipped();
+    for chapter in [
+        "actions-in-combat",
+        "attacking",
+        "cover",
+        "damage-and-healing",
+        "movement-and-position",
+        "resting",
+        "underwater-combat",
+    ] {
+        let id = RefId::parse(&format!("srd2014:rule/{chapter}")).expect("a literal reference");
+        let entry = source.get(&id).expect("the source works");
+        let entry = entry.unwrap_or_else(|| panic!("{chapter} is missing"));
+        assert!(entry.description.len() > 500, "{chapter}");
+    }
+}
