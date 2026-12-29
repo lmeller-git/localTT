@@ -43,9 +43,9 @@ pub use selection::{KnownPack, PackSelection};
 pub use snapshot::{CURRENT_SNAPSHOT_VERSION, ImportReport, SourceSnapshot, write_source};
 pub use source::SnapshotReader;
 
-/// The committed data root in this checkout: `<crate>/data`.
+/// The data root in this checkout: `<crate>/data`.
 ///
-/// The converted `srd2014` namespace lives under it; this is the source the
-/// tests and the workspace default use. It is a build-time path; the server
+/// `just content` builds the `srd2014` namespace into it; this is the source
+/// the tests and the workspace default use. It is a build-time path; the server
 /// looks beside an installed binary first (CONTENT-9).
 pub const SHIPPED_DATA_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data");

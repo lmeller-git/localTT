@@ -26,6 +26,9 @@ use localtt_engine::content::{
     SpellSummary,
 };
 
+/// The namespace of the free rules, which nearly every form needs.
+const RULES: &str = "srd2014";
+
 /// A source that can be exchanged while others read from it.
 ///
 /// Each call sees one source as a whole. Two calls may see different ones, as
@@ -185,7 +188,11 @@ fn load(paths: &ShelfPaths, selection: &PackSelection) -> (Arc<dyn ReferenceSour
     let left_out = skipped
         .iter()
         .map(|skipped| format!("left out: {}: {}", skipped.path.display(), skipped.fault));
-    let notes = left_out.chain(notes).collect();
+    let no_rules = packs
+        .iter()
+        .all(|pack| pack.name != RULES)
+        .then(|| format!("the free rules are not here yet: run `localtt packs build {RULES}`"));
+    let notes = no_rules.into_iter().chain(left_out).chain(notes).collect();
     (Arc::new(source), Packs { packs, notes })
 }
 
@@ -276,6 +283,17 @@ mod tests {
     }
 
     #[test]
+    fn missing_rules_are_announced_with_the_command_that_builds_them() {
+        let (root, shelf) = shelf();
+        assert!(shelf.packs().notes[0].contains("localtt packs build srd2014"));
+
+        write_pack(&root.path().join("reference/srd2014"));
+        let packs = shelf.choose(off(RULES)).expect("the choice is kept");
+
+        assert!(packs.notes.is_empty(), "{:?}", packs.notes);
+    }
+
+    #[test]
     fn choosing_the_same_again_reads_the_packs_again() {
         let (root, shelf) = shelf();
         write_pack(&root.path().join("reference/pack.more"));
@@ -306,7 +324,7 @@ mod tests {
         assert!(finds(&*shelf.source(), "pack.far"));
         let wrong = packs.packs.iter().find(|pack| pack.problem.is_some());
         assert!(wrong.is_some_and(|pack| !pack.used && pack.folder.is_some()));
-        assert_eq!(packs.notes.len(), 1);
+        assert!(packs.notes.iter().any(|note| note.contains("nowhere")));
     }
 
     #[test]
@@ -353,11 +371,8 @@ mod tests {
         let packs = open(&root).packs();
 
         assert!(packs.packs[0].used);
-        assert!(
-            packs.notes[0].contains("using every pack"),
-            "{:?}",
-            packs.notes
-        );
+        let notes = packs.notes.join("\n");
+        assert!(notes.contains("using every pack"), "{notes}");
     }
 
     #[test]

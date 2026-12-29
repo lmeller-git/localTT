@@ -28,6 +28,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && strip target/release/localtt \
     && cp target/release/localtt /usr/local/bin/localtt
 
+# The free rules are not in the repository; this downloads and converts them.
+RUN localtt packs build srd2014 --data /tmp/content --out /usr/local/share/localtt/reference
+
 FROM debian:${DEBIAN_RELEASE}-slim AS runtime
 
 RUN apt-get update \
@@ -38,9 +41,9 @@ RUN apt-get update \
 
 COPY --from=builder /usr/local/bin/localtt /usr/local/bin/localtt
 
-# The server looks for the shipped SRD snapshot in ../share/localtt/reference
+# The server looks for the rules in ../share/localtt/reference
 # next to its own directory.
-COPY --from=builder /app/crates/localtt-adapter/data /usr/local/share/localtt/reference
+COPY --from=builder /usr/local/share/localtt/reference /usr/local/share/localtt/reference
 
 COPY --from=builder /app/web/dist /usr/local/share/localtt/web
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

@@ -13,12 +13,13 @@ adapter. The transport contract lives in
 ## Serve the API
 
 ```sh
+just content    # once: downloads and converts the free rules (SRD 5.1)
 cargo run -p localtt-server --bin localtt -- serve --create --name "My Campaign" --dm "DM"
 ```
 
 This creates `<data>/campaigns/default.sqlite` in the platform local data
 directory. Pass `--data DIR` or `--campaign FILE` to choose a location. Reopen
-the same campaign by omitting `--create`. Content is the shipped SRD snapshot plus
+the same campaign by omitting `--create`. Content is the free rules plus
 every namespace in `<data>/reference`. Write your own classes and items as a
 [homebrew pack](docs/packs.md), or build packs from open books:
 
@@ -111,7 +112,7 @@ See `web/README.md` for browser test prerequisites.
 
 ## Install without the checkout
 
-The binary finds its SRD data in `../share/localtt/reference` beside its own directory,
+The binary finds the web client in the place you name and its campaigns in the data directory,
 so a prefix such as `/usr/local` or `~/.local` holds everything:
 
 ```sh
@@ -119,16 +120,18 @@ prefix=~/.local
 just web-build
 cargo install --path crates/localtt-server --root "$prefix"
 mkdir -p "$prefix/share/localtt"
-cp -r crates/localtt-adapter/data "$prefix/share/localtt/reference"
 cp -r web/dist "$prefix/share/localtt/web"
+localtt packs build srd2014    # the free rules, into the data directory
 localtt serve --create --name "My Campaign" --dm "DM" --web-dir "$prefix/share/localtt/web"
 ```
 
-Remove both directories under `share/localtt` before copying a newer version over them.
+Remove `share/localtt/web` before copying a newer version over it. A newer version may also
+convert the rules better, so build them again then. For all users of a machine they can lie in
+`../share/localtt/reference` beside the directory of the binary: add `--out` with that path.
 
 ## Run in Docker
 
-The image builds the headless server and the browser client and serves both:
+The image builds the headless server, the browser client and the free rules, and serves them:
 
 ```sh
 docker build -t localtt .

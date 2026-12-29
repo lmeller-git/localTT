@@ -111,6 +111,9 @@ enum PacksAction {
         /// A file with more recipes.
         #[arg(long, value_name = "FILE")]
         from: Option<PathBuf>,
+        /// Write the packs into this directory instead.
+        #[arg(long, value_name = "DIR")]
+        out: Option<PathBuf>,
     },
 }
 
@@ -268,9 +271,14 @@ fn run_packs(action: Option<&PacksAction>, data: Option<&Path>) -> Result<(), Cl
         Some(PacksAction::List { from }) => {
             print!("{}", packs::list(&packs::recipes(from.as_deref())?));
         }
-        Some(PacksAction::Build { names, from, .. }) => {
+        Some(PacksAction::Build {
+            names,
+            from,
+            out,
+            all: _,
+        }) => {
             let recipes = packs::chosen(packs::recipes(from.as_deref())?, names)?;
-            packs::build(&recipes, data, |line| println!("{line}"))?;
+            packs::build(&recipes, data, out.as_deref(), |line| println!("{line}"))?;
         }
     }
     Ok(())
@@ -376,13 +384,19 @@ mod tests {
         assert!(matches!(parse(&[]), Ok(Some(Mode::Packs { action: None }))));
         let built = parse(&["build", "tob1", "heroes", "--data", "/tmp/localtt"]);
         let Ok(Some(Mode::Packs {
-            action: Some(PacksAction::Build { names, all, from }),
+            action:
+                Some(PacksAction::Build {
+                    names,
+                    all,
+                    from,
+                    out,
+                }),
         })) = built
         else {
             panic!("the arguments parse");
         };
         assert_eq!(names, ["tob1", "heroes"]);
-        assert!(!all && from.is_none());
+        assert!(!all && from.is_none() && out.is_none());
         assert!(parse(&["build", "--all"]).is_ok());
         assert!(parse(&["build"]).is_err());
         assert!(parse(&["build", "tob1", "--all"]).is_err());
@@ -396,6 +410,7 @@ mod tests {
             names: vec!["gone".to_owned()],
             all: false,
             from: None,
+            out: None,
         };
         let refused = run_packs(Some(&wrong), None).expect_err("there is no such pack");
         assert!(refused.to_string().contains("there is no pack gone"));
@@ -416,11 +431,13 @@ mod tests {
             names: vec!["mine".to_owned()],
             all: false,
             from: Some(from),
+            out: Some(dir.path().join("elsewhere")),
         };
 
         run_packs(Some(&build), Some(dir.path())).expect("the pack builds");
 
-        assert!(dir.path().join("reference/mine/index.json").is_file());
+        assert!(dir.path().join("elsewhere/mine/index.json").is_file());
+        assert!(!dir.path().join("reference").exists());
     }
 
     #[test]

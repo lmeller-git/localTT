@@ -11,6 +11,8 @@ The browser client has these test layers:
 | Builder E2E | `just e2e` | The character builder as one HTML file, opened from disk: keeps, saves, copies and opens characters without a server, and fits a phone. |
 | UI snapshots | `just ui-shot` | A representative browser journey captured at desktop and narrow viewports with a semantic report. |
 
+Tests read the free rules, which `just content` builds; the recipes call it when needed.
+
 `just test` runs the native and WASM layers. Browser tests are ignored by
 default so `just test` stays free of Firefox and geckodriver requirements.
 

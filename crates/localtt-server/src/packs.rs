@@ -105,7 +105,8 @@ pub fn list(recipes: &[Recipe]) -> String {
     text
 }
 
-/// Builds packs into the `reference` directory of the data root `data`.
+/// Builds packs into `out`, or else into the `reference` directory of the data
+/// root `data`. Downloads are kept in the data root.
 ///
 /// One that fails does not stop the others. `say` gets a line for each.
 ///
@@ -117,9 +118,13 @@ pub fn list(recipes: &[Recipe]) -> String {
 pub fn build(
     recipes: &[Recipe],
     data: Option<&Path>,
+    out: Option<&Path>,
     say: impl FnMut(&str),
 ) -> Result<(), PacksError> {
-    let paths = DataPaths::resolve(data).map_err(|_| PacksError::NoDataDir)?;
+    let mut paths = DataPaths::resolve(data).map_err(|_| PacksError::NoDataDir)?;
+    if let Some(out) = out {
+        out.clone_into(&mut paths.reference);
+    }
     build_with(&Web::new(), recipes, &paths, say)
 }
 
@@ -252,7 +257,10 @@ files = [{ name = "Feat", from = "feats.json" }]
         let own = chosen(own, &["stds".to_owned()]).expect("it is known");
 
         let mut said = Vec::new();
-        build(&own, Some(dir.path()), |line| said.push(line.to_owned())).expect("it builds");
+        build(&own, Some(dir.path()), None, |line| {
+            said.push(line.to_owned());
+        })
+        .expect("it builds");
 
         assert_eq!(said.len(), 2);
         assert!(said[1].contains("Look again"));

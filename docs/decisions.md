@@ -1747,6 +1747,15 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-31: the free rules are built and not committed.** --
+  The licence allows a copy in the repository, but 5 MB of generated records do not belong in
+  its history, and the recipe with its checksums says the same in a few lines. `just content`
+  builds them into the checkout byte for byte as before; tests, CI (with a cache) and the
+  container image do the same. A server without them starts, and says which command brings
+  them; it downloads nothing by itself. The price: the first build of a checkout needs the
+  network, and Open5e has to stay reachable for whoever has no copy. Older commits still
+  contain the files. Amends `CONTENT-1`, `CONTENT-9` and `CONTENT-18`.
+  -- Accepted (2026-12-29).
 - **CONTENT-30: the DM chooses the packs of a campaign while the server runs.** --
   With nine open books beside the rules, a search answers from books nobody plays with. The
   choice belongs to the campaign, so it lies beside it in `<campaign file>.packs.json` and not

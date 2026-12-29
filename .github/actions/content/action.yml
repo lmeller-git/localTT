@@ -1,0 +1,23 @@
+name: content
+description: >-
+  Puts the free rules into the checkout. They are not in the repository; the program downloads
+  and converts them. The cache holds them until a recipe or the converter changes.
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # tag=v6.1.0
+      with:
+        path: crates/localtt-adapter/data/srd2014
+        key: srd2014-${{ hashFiles('crates/localtt-adapter/src/reference/**') }}
+        enableCrossOsArchive: true
+    - name: Build the rules
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: >-
+        cargo run --locked -p localtt-server --bin localtt --
+        packs build srd2014 --data target/content --out crates/localtt-adapter/data
+    # The recipes in the justfile build the rules again when the converter is newer.
+    - name: Mark the rules as current
+      shell: bash
+      run: touch crates/localtt-adapter/data/srd2014/index.json

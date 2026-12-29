@@ -185,6 +185,7 @@ Dependency direction: `server` -> `protocol`, `engine`, `adapter`, `core`; `web`
 
 - Build one crate: `cargo build -p {crate-name}`. Whole workspace only when necessary.
 - Run an example: `cargo run --package {crate-name} --example {example-name}`.
+- The free rules (`crates/localtt-adapter/data/srd2014`) are built by `just content`, never committed. `just` recipes call it; before a direct `cargo` command in a fresh checkout, run it once.
 - Generated code: **MUST** regenerate via the repo's documented generator command. See [Restricted](#restricted).
 
 ## Testing

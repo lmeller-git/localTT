@@ -8,3 +8,4 @@ docs
 **/*.sqlite
 **/*.sqlite-*
 **/*.sqlite.dm.key
+crates/localtt-adapter/data/*/
