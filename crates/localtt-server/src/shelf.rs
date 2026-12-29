@@ -214,6 +214,9 @@ fn write_choice(path: &Path, selection: &PackSelection) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Debug;
+
+    use localtt_adapter::reference::FixtureSource;
     use tempfile::TempDir;
 
     use super::*;
@@ -253,6 +256,11 @@ mod tests {
             off: [name.to_owned()].into(),
             folders: Vec::new(),
         }
+    }
+
+    /// A fault has no equality, so the written form is compared.
+    fn same(left: &impl Debug, right: &impl Debug) {
+        assert_eq!(format!("{left:?}"), format!("{right:?}"));
     }
 
     #[test]
@@ -317,6 +325,42 @@ mod tests {
         let wrong = packs.packs.iter().find(|pack| pack.problem.is_some());
         assert!(wrong.is_some_and(|pack| !pack.used && pack.folder.is_some()));
         assert!(packs.notes.iter().any(|note| note.contains("nowhere")));
+    }
+
+    #[test]
+    fn every_read_reaches_the_source_that_counts_now() {
+        let (_root, shelf) = shelf();
+        let first = shelf.source();
+        let fixture = FixtureSource::new();
+        shelf.live.exchange(Arc::new(FixtureSource::new()));
+
+        let query = SearchQuery {
+            text: "a",
+            kinds: &[],
+            limit: 50,
+        };
+        same(&first.search(&query), &fixture.search(&query));
+        same(&first.autocomplete(&query), &fixture.autocomplete(&query));
+        same(&first.spells(), &fixture.spells());
+        same(&first.items(), &fixture.items());
+        same(&first.sources(), &fixture.sources());
+        same(&first.subclasses("fighter"), &fixture.subclasses("fighter"));
+        let kind = ContentKind::Item;
+        same(&first.list(kind), &fixture.list(kind));
+        assert!(!first.list(kind).expect("the fixture works").is_empty());
+        let id = &FixtureSource::catalog()[0].id;
+        same(&first.get(id), &fixture.get(id));
+        same(&first.is_dm_only(id), &fixture.is_dm_only(id));
+        same(&first.file_users("a/b.png"), &fixture.file_users("a/b.png"));
+        same(&first.read_file("a/b.png"), &fixture.read_file("a/b.png"));
+    }
+
+    #[test]
+    fn a_choice_that_cannot_be_read_uses_every_pack() {
+        let (root, _shelf) = shelf();
+        fs::create_dir_all(root.path().join("campaign.packs.json")).expect("the folder");
+
+        assert!(open(&root).packs().packs[0].used);
     }
 
     #[test]
