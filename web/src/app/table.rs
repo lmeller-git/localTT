@@ -151,6 +151,7 @@ pub(super) fn ClockForm(state: RwSignal<AppState>) -> impl IntoView {
                     }
                 >
                     <option value="seconds">"Seconds"</option>
+                    <option value="rounds">"Rounds"</option>
                     <option value="minutes">"Minutes"</option>
                     <option value="hours">"Hours"</option>
                     <option value="days">"Days"</option>

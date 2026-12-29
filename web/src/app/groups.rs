@@ -8,11 +8,12 @@ use localtt_protocol::{CommandDto, GroupViewDto};
 
 use super::{
     api::{execute_command, execute_command_then},
+    detail::ExpandedOnly,
     state::AppState,
 };
 use crate::{
     format,
-    groups::{self, Meeting},
+    groups::{self, BattleNews, Meeting},
     party,
 };
 
@@ -127,6 +128,72 @@ fn GroupLine(state: RwSignal<AppState>, line: Line) -> impl IntoView {
             <p class="muted">{members}</p>
             {paused}
         </div>
+    }
+}
+
+/// What the other groups of a split party mean for the battle: who can join,
+/// and whose round is next.
+#[component]
+pub(super) fn BattleNewsList(state: RwSignal<AppState>) -> impl IntoView {
+    let news = Memo::new(move |_| {
+        state.with(|state| {
+            let campaign = state.campaign.as_ref();
+            campaign.map(groups::battle_news).unwrap_or_default()
+        })
+    });
+    let busy = move || state.with(|state| state.busy);
+    move || {
+        let news = news.get();
+        (!news.is_empty()).then(|| {
+            let lines = news.into_iter().map(|news| {
+                let BattleNews {
+                    group,
+                    name,
+                    text,
+                    can_join,
+                    is_due,
+                } = news;
+                let play = StoredValue::new(format!("Play {name}"));
+                let join = StoredValue::new(format!("Join: {name}"));
+                view! {
+                    <li data-testid="battle-news" data-name=name.clone()>
+                        <span>{text}</span>
+                        <ExpandedOnly state>
+                            <button
+                                type="button"
+                                class:primary=is_due
+                                data-testid="battle-switch"
+                                disabled=busy
+                                on:click=move |_| execute_command(
+                                    state,
+                                    groups::switch_command(group),
+                                )
+                            >
+                                {play.get_value()}
+                            </button>
+                            {can_join
+                                .then(|| {
+                                    view! {
+                                        <button
+                                            type="button"
+                                            data-testid="battle-join"
+                                            aria-label=join.get_value()
+                                            disabled=busy
+                                            on:click=move |_| execute_command(
+                                                state,
+                                                groups::meet_command(group),
+                                            )
+                                        >
+                                            "Join"
+                                        </button>
+                                    }
+                                })}
+                        </ExpandedOnly>
+                    </li>
+                }
+            });
+            view! { <ul class="battle-news">{lines.collect_view()}</ul> }
+        })
     }
 }
 

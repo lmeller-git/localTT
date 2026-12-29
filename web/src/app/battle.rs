@@ -11,6 +11,7 @@ use super::{
     api::{Sender, Stop, execute_command, execute_command_then, run_task, select_entity},
     create::CreatureForm,
     detail::{ExpandedOnly, expanded},
+    groups::BattleNewsList,
     selection::{SelectBox, Selection},
     sheet::AttackPanel,
     state::{AppState, ConcentrationPrompt},
@@ -124,6 +125,7 @@ pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
                         })
                 }}
             </header>
+            <BattleNewsList state />
             {move || {
                 if active.get() {
                     view! {

@@ -951,6 +951,20 @@ small {
   opacity: 0.6;
 }
 
+.battle-news {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.battle-news li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 .group-line {
   display: grid;
   gap: 0.3rem;
