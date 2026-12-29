@@ -635,6 +635,19 @@ pub enum CommandDto {
         #[serde(default)]
         rations: bool,
     },
+    /// A leg of travel at the table: the clock moves once, and everyone named
+    /// saves against exhaustion for the hours past the eighth since their last
+    /// long rest; a DM command.
+    Travel {
+        /// Who travels under their own power; repeated ids count once.
+        entities: Vec<EntityId>,
+        /// How many hours, from 1 to 24.
+        hours: u32,
+        /// How many saves each makes instead, at most one per hour. With 0 the
+        /// hours do not count towards the eight either.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        saves: Option<u32>,
+    },
     /// Rolls dice; the actor comes from the authenticated request.
     Roll {
         /// The entity the roll is for; absent for a free expression.

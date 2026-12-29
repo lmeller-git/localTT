@@ -90,7 +90,7 @@ pub(super) struct ClockMove {
 pub(super) struct Note {
     pub(super) owner: PlayerId,
     pub(super) entity: EntityId,
-    pub(super) text: String,
+    pub(super) payload: FeedPayload,
 }
 
 /// One newly expired status, before feed ids are minted.
@@ -229,8 +229,12 @@ pub(super) fn finish(
         ));
     }
     for note in notes {
-        let payload = FeedPayload::Hint { text: note.text };
-        minted.push(mint(campaign.clock.now_s, note.owner, note.entity, payload));
+        minted.push(mint(
+            campaign.clock.now_s,
+            note.owner,
+            note.entity,
+            note.payload,
+        ));
     }
     let (feed_appends, feed_keep_from) = cap_feed(campaign.settings.feed_capacity, minted);
     let mut events = Vec::with_capacity(upserts.len() + 2);

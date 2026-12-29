@@ -3061,6 +3061,140 @@ fn a_long_rest_uses_up_rations_if_asked_to() {
     assert_eq!(rest(RestKind::Short, true), (Some(2), Vec::new()));
 }
 
+/// Someone after a leg of travel for which the dice show `rolls`.
+fn after_leg(
+    traveller: StatblockEntity,
+    (hours, saves): (u32, Option<u32>),
+    rolls: &[u32],
+) -> (StatblockEntity, Transition) {
+    let command = Command::Travel {
+        entities: vec![traveller.id, traveller.id],
+        hours,
+        saves,
+    };
+    let state = state_with(vec![traveller.into()]);
+    let mut env = RollingEnv {
+        rng: crate::dice::tests::ScriptedRng::new(rolls),
+    };
+    let transition = apply(&state, &command, &mut env).expect("the leg is travelled");
+    match &transition.upserts[0] {
+        AnyEntity::Statblock(traveller) => (traveller.clone(), transition),
+        other => panic!("expected a statblock, got {other:?}"),
+    }
+}
+
+/// The DCs and totals of the rolls that a transition adds to the feed.
+fn saves_of(transition: &Transition) -> Vec<(i32, i32)> {
+    let payloads = transition.feed_appends.iter().map(|entry| &entry.payload);
+    payloads
+        .filter_map(|payload| match payload {
+            FeedPayload::Roll { roll } => {
+                let context = roll.context.as_ref()?;
+                assert_eq!(context.kind, RollKind::Save);
+                Some((context.target_dc?, roll.result.total))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn eight_hours_of_travel_only_pass_the_time() {
+    let ada = plain(EntityKind::Pc, EntityId::new());
+
+    let (ada, transition) = after_leg(ada, (8, None), &[]);
+
+    let clock = transition.campaign.as_ref().expect("the clock moved").clock;
+    assert_eq!(clock.now_s, CampaignTime::from_seconds(28_800));
+    assert_eq!(ada.body.exhaustion, 0);
+    assert_eq!(ada.body.statuses[0].name, "Travelled: 8 hours");
+    assert!(transition.feed_appends.is_empty());
+}
+
+#[test]
+fn every_hour_past_the_eighth_takes_a_harder_save() {
+    let ada = plain(EntityKind::Pc, EntityId::new());
+
+    let (ada, first) = after_leg(ada, (6, None), &[]);
+    assert_eq!(saves_of(&first), []);
+    let (ada, second) = after_leg(ada, (4, None), &[11, 11]);
+
+    assert_eq!(saves_of(&second), [(11, 11), (12, 11)]);
+    assert_eq!(ada.body.exhaustion, 1);
+    assert_eq!(
+        hints(&second),
+        ["Ada is worn out by the march: exhaustion 1"]
+    );
+    let (ada, third) = after_leg(ada, (1, None), &[13]);
+    assert_eq!(saves_of(&third), [(13, 13)]);
+    assert_eq!(ada.body.statuses.len(), 1, "one status counts the hours");
+    assert_eq!(ada.body.statuses[0].name, "Travelled: 11 hours");
+
+    let (rested, _) = after_night(ada, false);
+    assert_eq!(rested.body.statuses, Vec::new());
+    assert_eq!(rested.body.exhaustion, 0);
+}
+
+#[test]
+fn exhaustion_on_the_way_counts_for_the_next_save_and_the_hit_points() {
+    let mut ada = plain(EntityKind::Pc, EntityId::new());
+    ada.body.exhaustion = 2;
+
+    // From the third level on, a save takes the lower of two dice.
+    let (ada, transition) = after_leg(ada, (10, None), &[1, 20, 5]);
+
+    assert_eq!(saves_of(&transition), [(11, 1), (12, 5)]);
+    assert_eq!(ada.body.exhaustion, 4);
+    assert_eq!(ada.body.hp.current, 4, "half of 8");
+}
+
+#[test]
+fn nobody_rolls_after_the_last_level_of_exhaustion() {
+    let mut ada = plain(EntityKind::Pc, EntityId::new());
+    ada.body.exhaustion = 5;
+
+    let (ada, transition) = after_leg(ada, (24, None), &[2, 3]);
+
+    assert_eq!(saves_of(&transition).len(), 1);
+    assert_eq!(ada.body.exhaustion, 6);
+}
+
+#[test]
+fn the_dm_decides_how_many_saves_a_leg_takes() {
+    let ada = plain(EntityKind::Pc, EntityId::new());
+
+    let (swum, swim) = after_leg(ada.clone(), (3, Some(1)), &[20]);
+    let (ridden, ride) = after_leg(ada, (12, Some(0)), &[]);
+
+    assert_eq!(saves_of(&swim), [(11, 20)]);
+    assert_eq!(swum.body.statuses[0].name, "Travelled: 3 hours");
+    assert!(ride.feed_appends.is_empty());
+    assert_eq!(ridden.body.statuses, Vec::new(), "nobody walked");
+}
+
+#[test]
+fn travel_refuses_hours_and_creatures_that_make_no_sense() {
+    let id = EntityId::new();
+    let state = state_with(vec![plain(EntityKind::Pc, id).into()]);
+    let travel = |entities, hours, saves| {
+        let command = Command::Travel {
+            entities,
+            hours,
+            saves,
+        };
+        apply(&state, &command, &mut FixedEnv)
+    };
+
+    for (hours, saves) in [(0, None), (25, None), (2, Some(3))] {
+        let refused = travel(vec![id], hours, saves);
+        assert!(matches!(refused, Err(EngineError::Malformed { .. })));
+    }
+    let unknown = travel(vec![id, EntityId::new()], 2, None);
+    assert!(matches!(unknown, Err(EngineError::NotFound { .. })));
+    let nobody = travel(Vec::new(), 2, None).expect("everyone may ride");
+    assert!(nobody.upserts.is_empty());
+}
+
 /// Someone after a night, which is either with rations or not counted.
 fn after_night(sleeper: StatblockEntity, rations: bool) -> (StatblockEntity, Vec<String>) {
     let command = Command::Rest {

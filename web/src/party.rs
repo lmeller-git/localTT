@@ -1,7 +1,10 @@
 //! Who sits at the table: creatures sorted by the player they belong to, and
-//! who takes part in a rest.
+//! who takes part in a rest or in travel.
 
-use localtt_core::types::{EntityId, EntityKind, PlayerId, Role};
+use localtt_core::{
+    tally::Tally,
+    types::{EntityId, EntityKind, PlayerId, Role},
+};
 use localtt_protocol::{CampaignViewDto, EntityViewBodyDto, EntityViewDto};
 
 use crate::format;
@@ -97,6 +100,8 @@ pub struct Rester {
     /// Whether it rests unless the DM says otherwise. Someone without hit
     /// points gets nothing from a rest, and a dead goblin should stay dead.
     pub able: bool,
+    /// Hours travelled since the last long rest.
+    pub travelled: u32,
 }
 
 /// Everyone who could rest, in the order of the overview.
@@ -116,6 +121,10 @@ pub fn resters(campaign: &CampaignViewDto, entities: &[EntityViewDto]) -> Vec<Re
                 id,
                 name: format::entity_name(entity),
                 able: stats.hp.is_some_and(|hp| hp.current > 0),
+                travelled: stats
+                    .statuses
+                    .as_deref()
+                    .map_or(0, |statuses| Tally::Travelled.of(statuses)),
             })
         })
         .collect()
@@ -236,5 +245,31 @@ mod tests {
             resters,
             [("Aria".to_owned(), true), ("Goblin".to_owned(), false)]
         );
+    }
+
+    #[test]
+    fn the_hours_travelled_come_from_the_sheet() {
+        let dm = PlayerId::new();
+        let campaign = campaign(&[(dm, "DM", "dm")]);
+        let mut walker = creature(dm, "pc", "Aria", 1);
+        let Some(EntityViewBodyDto::Statblock(stats)) = &mut walker.body else {
+            panic!("a character is a statblock");
+        };
+        stats.statuses = serde_json::from_value(serde_json::json!([{
+            "id": EntityId::new(),
+            "kind": "effect",
+            "name": Tally::Travelled.name(6),
+            "started_at": 0,
+            "duration": { "type": "until_rest", "rest": "long" },
+            "modifiers": [],
+        }]))
+        .expect("the status parses");
+
+        let entities = [walker, creature(dm, "pc", "Borin", 1)];
+        let hours = resters(&campaign, &entities).into_iter();
+        let mut hours: Vec<_> = hours.map(|rester| rester.travelled).collect();
+        hours.sort_unstable();
+
+        assert_eq!(hours, [0, 6]);
     }
 }

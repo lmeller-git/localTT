@@ -3,7 +3,10 @@
 use std::collections::BTreeMap;
 
 use leptos::prelude::*;
-use localtt_core::types::{EntityId, RestKind};
+use localtt_core::{
+    tally::Tally,
+    types::{EntityId, RestKind},
+};
 
 use super::{api::execute_command_then, rolling, state::AppState};
 use crate::{
@@ -166,7 +169,7 @@ pub(super) fn ClockForm(state: RwSignal<AppState>) -> impl IntoView {
     }
 }
 
-/// A rest: time passes and everyone who rests recovers.
+/// Time passes: everyone who rests recovers, everyone who travels gets tired.
 #[component]
 fn RestForm(state: RwSignal<AppState>) -> impl IntoView {
     let resters = Memo::new(move |_| {
@@ -192,11 +195,34 @@ fn RestForm(state: RwSignal<AppState>) -> impl IntoView {
     let summary = move || {
         let (resting, all) = (resting.with(Vec::len), resters.with(Vec::len));
         if resting == all {
-            "Everyone rests".to_owned()
+            "Everyone takes part".to_owned()
         } else {
-            format!("{resting} of {all} rest")
+            format!("{resting} of {all} take part")
         }
     };
+    let travelled = Signal::derive(move || {
+        let resting = resting.get();
+        let taking_part = resters.get().into_iter();
+        taking_part
+            .filter(|rester| resting.contains(&rester.id))
+            .map(|rester| rester.travelled)
+            .max()
+            .unwrap_or_default()
+    });
+    let travel =
+        Callback::new(
+            move |(hours, saves): (String, Option<String>)| match commands::travel_command(
+                &hours,
+                resting.get_untracked(),
+                saves.as_deref(),
+            ) {
+                Ok(command) => execute_command_then(state, command, move || {
+                    picked.set(BTreeMap::new());
+                    state.update(|state| state.popover = None);
+                }),
+                Err(message) => state.update(|state| state.fail(message)),
+            },
+        );
     let rest = Callback::new(move |(kind, hours): (RestKind, String)| {
         let rations = rations.get_untracked();
         match commands::rest_command(kind, &hours, resting.get_untracked(), rations) {
@@ -209,7 +235,7 @@ fn RestForm(state: RwSignal<AppState>) -> impl IntoView {
     });
     view! {
         <section class="rest-form" data-testid="rest-form">
-            <h3>"Rest"</h3>
+            <h3>"Rest and travel"</h3>
             <RestButton state kind=RestKind::Short hours="1" testid="short-rest" on_rest=rest />
             <RestButton state kind=RestKind::Long hours="8" testid="long-rest" on_rest=rest />
             <label class="check">
@@ -221,6 +247,7 @@ fn RestForm(state: RwSignal<AppState>) -> impl IntoView {
                 />
                 <span>"A long rest uses up a ration each"</span>
             </label>
+            <TravelLine state travelled on_travel=travel />
             <details data-testid="rest-who">
                 <summary>{summary}</summary>
                 <div class="check-list">
@@ -250,6 +277,66 @@ fn RestForm(state: RwSignal<AppState>) -> impl IntoView {
                 </div>
             </details>
         </section>
+    }
+}
+
+/// Travel with its hours, and the saves that they ask for unless the DM knows
+/// better.
+#[component]
+fn TravelLine(
+    state: RwSignal<AppState>,
+    /// The most hours that anyone who takes part has travelled today.
+    travelled: Signal<u32>,
+    on_travel: Callback<(String, Option<String>)>,
+) -> impl IntoView {
+    let hours = RwSignal::new("8".to_owned());
+    let written = RwSignal::new(None::<String>);
+    let saves = move || {
+        written.get().unwrap_or_else(|| {
+            let hours = hours.with(|hours| commands::travel_hours(hours));
+            let forced = hours.map(|hours| Tally::forced_hours(travelled.get(), hours));
+            forced.unwrap_or_default().to_string()
+        })
+    };
+    view! {
+        <form
+            class="rest-line"
+            on:submit=move |event| {
+                event.prevent_default();
+                on_travel.run((hours.get_untracked(), written.get_untracked()));
+            }
+        >
+            <button
+                type="submit"
+                data-testid="travel-button"
+                disabled=move || state.with(|state| state.busy)
+            >
+                "Travel"
+            </button>
+            <input
+                type="number"
+                min="1"
+                max="24"
+                data-testid="travel-hours"
+                aria-label="Travel in hours"
+                prop:value=move || hours.get()
+                on:input=move |event| {
+                    hours.set(event_target_value(&event));
+                    written.set(None);
+                }
+            />
+            <span>"hours"</span>
+            <span class="muted">"Past 8 a day"</span>
+            <input
+                type="number"
+                min="0"
+                data-testid="travel-saves"
+                aria-label="Constitution saves against exhaustion"
+                prop:value=saves
+                on:input=move |event| written.set(Some(event_target_value(&event)))
+            />
+            <span>"CON saves each"</span>
+        </form>
     }
 }
 

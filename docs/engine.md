@@ -425,6 +425,21 @@ The levels of exhaustion add up (`ENG-99`):
 
 A roll that has disadvantage from armor does not get it twice.
 
+### 3.13 Travel
+
+`Travel` is time passing for the table, like `Rest` (`ENG-102`): a DM command with the
+creatures that go under their own power, 1 to 24 hours, and optionally the number of saves.
+The clock moves once, with expiries and dawn recharges. One unknown creature refuses it.
+
+Each creature has a status `Travelled: 6 hours` until its next long rest
+(`localtt_core::tally`). For every hour past the eighth it makes a `save.con` against
+`10 + 1` per hour past the eighth, and a failure is a level of exhaustion. The saves are
+rolled in order, so a level counts for the next one, and stop at the sixth. They are
+ordinary rolls in the feed for the owner and the DM; a `Hint` names the new level.
+
+`saves` replaces the number that the hours ask for: more for hours of swimming, 0 for a
+cart, whose hours are then not counted. Distance, pace, terrain and mounts are not modelled.
+
 ## 4. Dice
 
 ### 4.1 Grammar

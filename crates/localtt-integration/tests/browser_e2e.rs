@@ -696,7 +696,7 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
     browser.wait_idle().await?;
     browser.click("[data-testid='clock']").await?;
     browser
-        .wait_text("[data-testid='rest-who']", "1 of 2 rest")
+        .wait_text("[data-testid='rest-who']", "1 of 2 take part")
         .await
         .context("the one who is down sits the rest out")?;
     browser
@@ -744,6 +744,28 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
         .await?;
     theme("candlelight").await.context("the sun has set")?;
 
+    // Six hours on the road are easy. Four more are two too many.
+    browser.click("[data-testid='clock']").await?;
+    browser.fill("[data-testid='travel-hours']", "6").await?;
+    ensure!(browser.input_value("[data-testid='travel-saves']").await? == "0");
+    browser.click("[data-testid='travel-button']").await?;
+    browser
+        .wait_text("[data-testid='statuses']", "Travelled: 6 hours")
+        .await
+        .context("the sheet counts the hours")?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='clock']").await?;
+    browser.fill("[data-testid='travel-hours']", "4").await?;
+    ensure!(
+        browser.input_value("[data-testid='travel-saves']").await? == "2",
+        "the form knows what was travelled before"
+    );
+    browser.click("[data-testid='travel-button']").await?;
+    browser
+        .wait_text("[data-testid='statuses']", "Travelled: 10 hours")
+        .await
+        .context("both legs are one day")?;
+
     // One ration is left for two nights.
     let sleep = async || -> anyhow::Result<()> {
         browser.wait_idle().await?;
@@ -755,6 +777,11 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_count("[data-testid='inventory-row']", 0)
         .await
         .context("the last ration is eaten")?;
+    let statuses = browser.text("[data-testid='statuses']").await?;
+    ensure!(
+        !statuses.contains("Travelled"),
+        "a night ends the day's march: {statuses}"
+    );
     sleep().await?;
     browser
         .wait_text("[data-testid='statuses']", "Without food: 1 day")

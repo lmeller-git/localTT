@@ -1088,6 +1088,42 @@ pub fn rest_command(
     })
 }
 
+/// Builds a leg of travel for everyone in `entities`. `saves` is what the DM
+/// wrote instead of the saves that the hours ask for.
+///
+/// # Errors
+///
+/// A display message when the hours are not a whole number from 1 to 24, or the
+/// saves not one from 0 to the hours.
+pub fn travel_command(
+    hours: &str,
+    entities: Vec<EntityId>,
+    saves: Option<&str>,
+) -> Result<CommandDto, String> {
+    let hours = travel_hours(hours)
+        .ok_or_else(|| "a leg of travel takes 1 to 24 whole hours".to_owned())?;
+    let saves = saves
+        .map(|saves| {
+            let count = saves.trim().parse::<u32>().ok();
+            count
+                .filter(|count| *count <= hours)
+                .ok_or_else(|| format!("{hours} hours take 0 to {hours} saves"))
+        })
+        .transpose()?;
+    Ok(CommandDto::Travel {
+        entities,
+        hours,
+        saves,
+    })
+}
+
+/// The hours of a leg as entered; `None` when they make no sense.
+#[must_use]
+pub fn travel_hours(entered: &str) -> Option<u32> {
+    let hours = entered.trim().parse::<u32>().ok()?;
+    (1..=24).contains(&hours).then_some(hours)
+}
+
 /// Builds a dice-roll command; no audience means the campaign default.
 ///
 /// # Errors
@@ -1628,6 +1664,32 @@ mod tests {
             "Scale Mail",
         ] {
             assert!(!is_consumable(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_leg_takes_a_day_at_most_and_one_save_per_hour() {
+        let aria = EntityId::new();
+        let leg = |hours, saves| travel_command(hours, vec![aria], saves);
+        let expected = |saves| {
+            Ok(CommandDto::Travel {
+                entities: vec![aria],
+                hours: 10,
+                saves,
+            })
+        };
+
+        assert_eq!(leg(" 10 ", None), expected(None));
+        assert_eq!(leg("10", Some(" 0 ")), expected(Some(0)));
+        for (hours, saves) in [
+            ("0", None),
+            ("25", None),
+            ("1.5", None),
+            ("", None),
+            ("10", Some("11")),
+            ("10", Some("")),
+        ] {
+            assert!(leg(hours, saves).is_err(), "{hours} hours, {saves:?} saves");
         }
     }
 
