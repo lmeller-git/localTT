@@ -32,6 +32,12 @@ This downloads the sources and takes a few seconds. The DM then finds them under
 packs" in the menu (expanded view) with "Look again", chooses there what this campaign uses, or
 adds a pack from another folder by its path. What may be used and why is in [`docs/content-sources.md`](docs/content-sources.md).
 
+Homebrew that you have as a JSON file in the format of 5etools becomes a pack too:
+
+```sh
+localtt packs convert "My Subclass.json"    # several files may belong together; see --help
+```
+
 The server binds `127.0.0.1:8787` by default and prints the DM bearer token.
 Use `Authorization: Bearer <token>` on `GET /api/v1/health`, `GET /api/v1/campaign`,
 `GET /api/v1/entities`, `POST /api/v1/commands`, the reference routes and the rest

@@ -48,8 +48,12 @@ pub(super) fn attacks(name: &str, text: &str) -> Vec<MonsterAttack> {
     lines
 }
 
-/// The bonus in `"Melee Weapon Attack: +4 to hit"`.
+/// The bonus in `"Melee Weapon Attack: +4 to hit"`, or `"Melee Attack Roll: +4,"`
+/// as the later rules write it.
 fn to_hit(text: &str) -> Option<i32> {
+    if let Some((_, rest)) = text.split_once(" Attack Roll: ") {
+        return rest.split([',', ' ']).next()?.parse().ok();
+    }
     let (before, _) = text.split_once(" to hit")?;
     let (kind, bonus) = before.rsplit_once(' ')?;
     let kind = kind.trim_end_matches([':', '*', '_', ' ']);
@@ -102,8 +106,11 @@ fn part(text: &str) -> Option<(String, &str)> {
     };
     let (kind, rest) = rest.split_once("damage")?;
     let kind = kind.trim();
-    let is_type = !kind.is_empty() && kind.chars().all(|c| c.is_ascii_lowercase() || c == ' ');
-    is_type.then(|| (format!("{} {kind}", amount.trim()), rest))
+    let is_type = !kind.is_empty() && kind.chars().all(|c| c.is_ascii_alphabetic() || c == ' ');
+    is_type.then(|| {
+        let kind = kind.to_ascii_lowercase();
+        (format!("{} {kind}", amount.trim()), rest)
+    })
 }
 
 #[cfg(test)]
@@ -145,6 +152,15 @@ mod tests {
                 format!("Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: {hit}");
             assert_eq!(read(&text), [line("Strike", 4, damage)], "{hit}");
         }
+    }
+
+    #[test]
+    fn the_attack_rolls_of_the_later_rules_read_too() {
+        assert_eq!(
+            read("Melee Attack Roll: +6, reach 5 ft. Hit: 8 (1d8 + 4) Bludgeoning damage. More."),
+            [line("Strike", 6, "1d8 + 4 bludgeoning")]
+        );
+        assert_eq!(read("Melee Attack Roll: yours, reach 5 ft."), []);
     }
 
     #[test]

@@ -7,7 +7,8 @@ in the menu (expanded view) and press "Look again". There the DM also switches p
 for this campaign, and adds a pack that lies in another folder by its path.
 
 [`examples/pack.home`](examples/pack.home) is a working pack to copy. Open books need none of
-this: `localtt packs` builds them ([`content-sources.md`](content-sources.md)).
+this: `localtt packs` builds them, and it converts homebrew in the format of 5etools
+([`content-sources.md`](content-sources.md)).
 
 ```
 pack.home/

@@ -3,7 +3,7 @@
 use localtt_engine::content::{ClassFeature, ClassFeatureKind};
 
 /// Ability score increases go by this name in every 2014 class table.
-const ABILITY_SCORES: &str = "ability score improvement";
+pub(crate) const ABILITY_SCORES: &str = "ability score improvement";
 
 /// The highest level of a class.
 pub(crate) const MAX_LEVEL: u8 = 20;

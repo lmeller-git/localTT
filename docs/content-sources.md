@@ -69,6 +69,27 @@ others are not under an open licence beyond what the SRD has. No recipe can fetc
 What you type in from a book you own is a [pack of your own](packs.md). Keep it on your
 machine.
 
+## Homebrew files
+
+`localtt packs convert FILE...` turns files in the JSON format of 5etools into the pack
+`brew.<name>` (`CONTENT-32`). Much homebrew is passed around in it. The converter downloads
+nothing, and no recipe has such files, because they rarely say what may be done with them:
+
+- The [collection](https://github.com/TheGiddyLimit/homebrew) most of them come from has no
+  licence, and some of its files are products that are sold.
+- The command prints the source and the authors that a file names, and the `LICENSE.txt` of
+  the pack repeats them. Ask the authors before you pass a pack on.
+
+Which files you convert is up to you. What it reads and leaves out:
+
+- Classes, subclasses, races, backgrounds, feats, spells, creatures, items, class options,
+  conditions and rules. Books, adventures, vehicles, gods and pictures are left out, and the
+  command says what.
+- An entry can be a changed copy of another one. If that is in another file, give both files
+  in one command. Copies of an entry that is in none of the files are left out.
+- What was not understood stays in the text, and the entry has a note. `report.json` in the
+  pack lists them all.
+
 ## Your own sources
 
 `localtt packs build <name> --from recipes.toml` reads more recipes. They have the form of the
