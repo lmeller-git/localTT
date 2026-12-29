@@ -2176,9 +2176,27 @@ mod tests {
                 json!([gear("a_backpack", "Backpack"), gear("a_torch", "Torch")]),
             ),
             ("ItemSet", json!([])),
-            ("MagicItem", json!([])),
-            ("RuleSet", json!([])),
-            ("Rule", json!([])),
+            (
+                "MagicItem",
+                json!([{ "pk": "a_torch-ever", "fields": {
+                    "name": "Torch of Ages",
+                    "category": "wondrous-item",
+                    "desc": "It never goes out.",
+                    "rarity": "rare",
+                    "requires_attunement": false,
+                }}]),
+            ),
+            (
+                "RuleSet",
+                json!([{ "pk": "a_walls", "fields": { "name": "Walls", "desc": "Walls help." }}]),
+            ),
+            (
+                "Rule",
+                json!([{ "pk": "a_half", "fields": {
+                    "name": "Half", "desc": "+2 AC.", "ruleset": "a_walls", "index": 1,
+                    "initialHeaderLevel": 2,
+                }}]),
+            ),
         ]);
 
         let snapshot = importer()
@@ -2186,7 +2204,11 @@ mod tests {
             .import(dir.path())
             .expect("the dataset converts");
 
-        assert_eq!(snapshot.report.counts[&ContentKind::Item], 6);
+        assert_eq!(snapshot.report.counts[&ContentKind::Item], 7);
+        let variant = entry_of(&snapshot.entries, "srd2014:item/torch-of-ages");
+        assert_eq!(variant.item.group, "magic item");
+        let chapter = entry_of(&snapshot.entries, "srd2014:rule/walls");
+        assert_eq!(chapter.description, "Walls help.\n\n## Half\n\n+2 AC.");
         let pack = entry_of(&snapshot.entries, "srd2014:item/explorer-s-pack");
         assert_eq!(pack.item.group, "equipment pack");
         let contents: Vec<_> = pack
