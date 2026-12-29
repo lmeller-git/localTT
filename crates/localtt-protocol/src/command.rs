@@ -25,6 +25,7 @@ use localtt_core::types::{
     FeatureEntry,
     FileId,
     Formula,
+    GroupId,
     Identity,
     InventoryEntryId,
     InventoryItem,
@@ -647,6 +648,26 @@ pub enum CommandDto {
         /// hours do not count towards the eight either.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         saves: Option<u32>,
+    },
+    /// Splits some creatures off from the group that is played. They wait at the
+    /// time it is now, out of its battle; a DM command.
+    SplitParty {
+        /// What the new group is called.
+        name: String,
+        /// Who leaves.
+        members: Vec<EntityId>,
+    },
+    /// Plays a paused group: its clock and its battle become the campaign's, and
+    /// the group that was played waits; a DM command.
+    SwitchGroup {
+        /// The paused group.
+        group: GroupId,
+    },
+    /// Lets a paused group join the one that is played. The one that is behind
+    /// catches up, unless it is in a battle; a DM command.
+    MeetGroup {
+        /// The paused group.
+        group: GroupId,
     },
     /// Rolls dice; the actor comes from the authenticated request.
     Roll {

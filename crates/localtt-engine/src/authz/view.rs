@@ -16,6 +16,7 @@ use localtt_core::types::{
     CampaignTime,
     ChallengeRating,
     ClassLevel,
+    Clock,
     Coins,
     DeathSaves,
     EntityId,
@@ -24,9 +25,11 @@ use localtt_core::types::{
     FeatureEntry,
     FeedEntryId,
     FeedPayload,
+    GroupId,
     HandoutContent,
     Hp,
     Identity,
+    Initiative,
     InitiativeEntry,
     InlineItem,
     InventoryEntry,
@@ -34,6 +37,8 @@ use localtt_core::types::{
     ItemKind,
     ItemLook,
     OverrideValue,
+    PausedGroup,
+    PlayGroup,
     PlayerId,
     Profile,
     Resource,
@@ -321,8 +326,39 @@ pub struct CampaignView {
     pub settings: CampaignSettingsView,
     /// The shared initiative order.
     pub initiative: InitiativeView,
+    /// The viewer's group of a split party, which `clock` and `initiative` are
+    /// of: the DM's is the one that is played.
+    pub group: Option<GroupId>,
+    /// The groups of a split party that the viewer knows of.
+    pub groups: Vec<GroupView>,
     /// The roster in stored order; no join-token material.
     pub roster: Vec<RosterEntryView>,
+}
+
+/// One group of a split party.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroupView {
+    /// Group id.
+    pub id: GroupId,
+    /// Display name.
+    pub name: String,
+    /// Who belongs to it, as far as the viewer knows them.
+    pub members: Vec<EntityId>,
+    /// The time it is for them.
+    pub clock: CampaignTime,
+    /// Whether it is the group that is played.
+    pub playing: bool,
+    /// The battle of a paused group; only for the DM.
+    pub initiative: Option<InitiativeView>,
+}
+
+/// Which creatures of a split party a viewer owns, and which they know of.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Acquaintance {
+    /// The creatures that decide which group is the viewer's.
+    pub owned: BTreeSet<EntityId>,
+    /// The creatures that the viewer can see.
+    pub known: BTreeSet<EntityId>,
 }
 
 /// The viewer's campaign mirror; a non-member is unauthorized.
@@ -333,6 +369,7 @@ pub struct CampaignView {
 pub(super) fn view_of_campaign(
     campaign: &Campaign,
     viewer: PlayerId,
+    knows: &Acquaintance,
 ) -> Result<CampaignView, EngineError> {
     if !access::member(campaign, viewer) {
         return Err(EngineError::Unauthorized {
@@ -340,18 +377,25 @@ pub(super) fn view_of_campaign(
             entity: None,
         });
     }
+    let own = own_group(campaign, viewer, knows);
+    let (clock, initiative) = own.map_or((campaign.clock, &campaign.initiative), |paused| {
+        (paused.clock, &paused.initiative)
+    });
+    let playing = campaign.split.as_ref().map(|split| split.playing.id);
     Ok(CampaignView {
         viewer,
         id: campaign.id,
         name: campaign.name.clone(),
         default_ruleset: campaign.default_ruleset.clone(),
-        clock: campaign.clock.now_s,
+        clock: clock.now_s,
         settings: CampaignSettingsView {
             player_roll_audience_default: campaign.settings.player_roll_audience_default,
             feed_capacity: campaign.settings.feed_capacity,
             dawn_hour: campaign.settings.dawn_hour,
         },
-        initiative: initiative_of(campaign, viewer),
+        initiative: initiative_of(campaign, initiative, viewer),
+        group: own.map(|paused| paused.group.id).or(playing),
+        groups: groups_of(campaign, viewer, own, knows),
         roster: campaign
             .players
             .iter()
@@ -364,13 +408,62 @@ pub(super) fn view_of_campaign(
     })
 }
 
+/// The paused group that `viewer` waits with: one with a character of theirs,
+/// when they have none in the group that is played. The DM plays every group.
+fn own_group<'a>(
+    campaign: &'a Campaign,
+    viewer: PlayerId,
+    knows: &Acquaintance,
+) -> Option<&'a PausedGroup> {
+    let split = campaign.split.as_ref()?;
+    let theirs = |group: &PlayGroup| !group.members.is_disjoint(&knows.owned);
+    if access::dm(campaign, viewer) || theirs(&split.playing) {
+        return None;
+    }
+    split.paused.iter().find(|paused| theirs(&paused.group))
+}
+
+/// The groups of a split party. A player learns of a group only through
+/// somebody in it that they can see, and nothing of another battle.
+fn groups_of(
+    campaign: &Campaign,
+    viewer: PlayerId,
+    own: Option<&PausedGroup>,
+    knows: &Acquaintance,
+) -> Vec<GroupView> {
+    let Some(split) = &campaign.split else {
+        return Vec::new();
+    };
+    let is_dm = access::dm(campaign, viewer);
+    let view = |group: &PlayGroup, clock: Clock, battle: Option<&Initiative>| {
+        let is_own = own.is_some_and(|own| own.group.id == group.id);
+        let sees = |id: &&EntityId| is_dm || knows.known.contains(*id);
+        let members: Vec<_> = group.members.iter().filter(sees).copied().collect();
+        (is_dm || is_own || !members.is_empty()).then(|| GroupView {
+            id: group.id,
+            name: group.name.clone(),
+            members,
+            clock: clock.now_s,
+            playing: group.id == split.playing.id,
+            initiative: battle
+                .filter(|_| is_dm)
+                .map(|battle| initiative_of(campaign, battle, viewer)),
+        })
+    };
+    let playing = view(&split.playing, campaign.clock, None);
+    let paused = split
+        .paused
+        .iter()
+        .filter_map(|it| view(&it.group, it.clock, Some(&it.initiative)));
+    playing.into_iter().chain(paused).collect()
+}
+
 /// The initiative order without the entries hidden from `viewer`.
 ///
 /// A turn marker on nobody, or a round that ticks before anyone visible acts,
 /// would announce a hidden creature. So the turn stays with the last entry the
 /// viewer can see, in the round that entry acted in.
-fn initiative_of(campaign: &Campaign, viewer: PlayerId) -> InitiativeView {
-    let initiative = &campaign.initiative;
+fn initiative_of(campaign: &Campaign, initiative: &Initiative, viewer: PlayerId) -> InitiativeView {
     let is_dm = access::dm(campaign, viewer);
     let shown = |entry: &InitiativeEntry| is_dm || !entry.hidden || entry.owner == viewer;
     let turn = initiative.current.and_then(|current| {
@@ -453,7 +546,7 @@ pub(super) fn view_of(campaign: &Campaign, entity: &AnyEntity, viewer: PlayerId)
             entity,
             &visible,
             access::dm(campaign, viewer),
-            campaign.clock.now_s,
+            campaign.time_of(entity.id()),
         ),
     }
 }
@@ -982,7 +1075,8 @@ mod tests {
         campaign.players[0].token_hash = Some(TokenHash::parse("deadbeef").expect("lowercase hex"));
         campaign.players[0].last_seen = Some(UnixTime::from_seconds(1));
 
-        let view = view_of_campaign(&campaign, player).expect("a member reads the campaign");
+        let view = view_of_campaign(&campaign, player, &Acquaintance::default())
+            .expect("a member reads the campaign");
         assert_eq!(view.viewer, player);
         assert_eq!(view.id, campaign.id);
         assert_eq!(view.name, "Curse of the Vault");
@@ -1012,13 +1106,14 @@ mod tests {
             }
         );
 
-        let dm_view = view_of_campaign(&campaign, dm).expect("the DM is a member");
+        let dm_view =
+            view_of_campaign(&campaign, dm, &Acquaintance::default()).expect("the DM is a member");
         assert_eq!(dm_view.viewer, dm);
         assert_eq!(dm_view.roster, view.roster);
 
         let outsider = PlayerId::new();
         assert!(matches!(
-            view_of_campaign(&campaign, outsider),
+            view_of_campaign(&campaign, outsider, &Acquaintance::default()),
             Err(EngineError::Unauthorized {
                 actor,
                 entity: None
@@ -1054,7 +1149,7 @@ mod tests {
             .map(|entry| entry.entity)
             .collect::<Vec<_>>();
         let seen = |campaign: &Campaign, viewer| {
-            view_of_campaign(campaign, viewer)
+            view_of_campaign(campaign, viewer, &Acquaintance::default())
                 .expect("a member reads the campaign")
                 .initiative
         };

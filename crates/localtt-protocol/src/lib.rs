@@ -164,6 +164,7 @@ pub use self::{
         EntityViewBodyDto,
         EntityViewDto,
         FeedEntryViewDto,
+        GroupViewDto,
         HandoutViewDto,
         InitiativeEntryViewDto,
         InitiativeViewDto,

@@ -336,7 +336,10 @@ fn classify(command: &Command) -> Requirement {
         Command::AdvanceClock { .. }
         | Command::SetClock { .. }
         | Command::Rest { .. }
-        | Command::Travel { .. } => Requirement::Dm,
+        | Command::Travel { .. }
+        | Command::SplitParty { .. }
+        | Command::SwitchGroup { .. }
+        | Command::MeetGroup { .. } => Requirement::Dm,
         Command::AdvanceInitiative
         | Command::ClearInitiative
         | Command::RemoveInitiative { .. }
@@ -462,6 +465,7 @@ mod tests {
             FeedEntry,
             FileId,
             Formula,
+            GroupId,
             InlineItem,
             InventoryEntryId,
             InventoryItem,
@@ -1160,6 +1164,25 @@ mod tests {
                 Requirement::Dm,
             ),
             (
+                Command::SplitParty {
+                    name: "Scouts".to_owned(),
+                    members: vec![id],
+                },
+                Requirement::Dm,
+            ),
+            (
+                Command::SwitchGroup {
+                    group: GroupId::new(),
+                },
+                Requirement::Dm,
+            ),
+            (
+                Command::MeetGroup {
+                    group: GroupId::new(),
+                },
+                Requirement::Dm,
+            ),
+            (
                 Command::SetClock {
                     to: CampaignTime::from_seconds(0),
                 },
@@ -1615,7 +1638,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            57,
+            60,
             "one case per variant, plus the other spellings of Roll and AddInventoryItem"
         );
 

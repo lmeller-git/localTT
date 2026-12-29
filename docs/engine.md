@@ -91,7 +91,7 @@ they create from `new_uuid` through `<dyn CommandEnv>::new_id`, so a command is
 replayable over a deterministic environment. The production environment returns
 UUID v7, so ids keep their time order.
 
-Clock, roster, handout and initiative-order commands are DM-only, except
+Clock, group, roster, handout and initiative-order commands are DM-only, except
 `SetInitiative`: the DM may add or update any statblock, while a player may only
 update a queued row whose statblock they already own. Its optional `hidden` is for the
 DM alone; without it a row keeps its state. Advancing the initiative
@@ -440,6 +440,28 @@ ordinary rolls in the feed for the owner and the DM; a `Hint` names the new leve
 `saves` replaces the number that the hours ask for: more for hours of swimming, 0 for a
 cart, whose hours are then not counted. Distance, pace, terrain and mounts are not modelled.
 
+### 3.14 Split party
+
+`Campaign.clock` and `Campaign.initiative` belong to the group that is played. Every other
+group is in `Campaign.split` with its members, its own clock and its own battle, and stands
+still (`ENG-103`). Whoever is in no group, such as a monster, belongs to the paused battle
+that lists it, else to the group that is played. `Campaign::time_of` is the time for one
+creature; statuses, sheets and rolls use it.
+
+- `SplitParty` takes a name and the creatures that leave. The first split makes the group
+  `Party` of all characters and what the players own. Whoever leaves is out of the running
+  battle. Someone has to stay, and nobody can leave a group that is paused.
+- `SwitchGroup` swaps clock and battle. No time passes for anyone.
+- `MeetGroup` lets a paused group join the one that is played. Whoever is behind catches up:
+  their statuses run out and their dawns happen now. It is refused while the group that is
+  behind is in a battle, because its rounds have to be played first. Two battles become one,
+  sorted by initiative, in the turn and round of the one that is played. After the last
+  meeting `split` is gone.
+
+`Rest`, `Travel`, `SetInitiative` and a rest of one creature that takes time are refused for
+someone who is paused. Everything else works on them. The feed keeps the order in which
+things were played, so its in-game times can jump back.
+
 ## 4. Dice
 
 ### 4.1 Grammar
@@ -765,6 +787,11 @@ such turn the battle reads as not started. Only the campaign clock, which moves 
 the round wraps, runs ahead. Every member sees the same roster (id, display name, role). The join-token hash and last-seen
 stamp never enter the view.
 
+While the party is split, the clock and the order are those of the group that holds a
+creature of the viewer, and `group` names it. `groups` lists what the viewer may know: the
+DM sees every group and its battle, a player those with a creature they can read, without
+the battle.
+
 ### 5.3 Deny and serialization
 
 The deny stub has `hidden == ALL`, no `name`/`ext`/`body`, `writable: false`,
@@ -806,7 +833,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 
 | Command | Requirement | Denial payload |
 |---|---|---|
-| `AdvanceClock`, `SetClock`, roster commands, `GiveHandout`, `IdentifyItem`, `AddInventoryItem` with a look | `Dm` | `entity: None` |
+| `AdvanceClock`, `SetClock`, `SplitParty`, `SwitchGroup`, `MeetGroup`, roster commands, `GiveHandout`, `IdentifyItem`, `AddInventoryItem` with a look | `Dm` | `entity: None` |
 | `RemoveInitiative`, `ClearInitiative`, `AdvanceInitiative`, `SetInitiativeTurn` | `Dm` | `entity: None` |
 | `SetInitiative` | `Owner(entity)` | `entity: Some(id)` |
 | `CreateEntity`, `ImportCharacter` | `Member` | `entity: None` |

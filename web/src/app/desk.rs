@@ -209,12 +209,14 @@ fn DeskCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
     let down =
         move || vitals.with(|vitals| vitals.as_ref().is_some_and(super::vitals::Vitals::is_down));
     let selected = move || state.with(AppState::sheet_id) == Some(id);
+    let away = Memo::new(move |_| state.with(|state| state.group_of_paused(id)));
     let name = Signal::derive(move || title.get().map(|(name, _)| name));
     view! {
         <div
             class="desk-card"
             class:selected=selected
             class:down=down
+            class:away=move || away.with(Option::is_some)
             data-testid="desk-card"
             data-entity-id=id.to_string()
         >
@@ -234,7 +236,9 @@ fn DeskCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
             </span>
             <span class="entity-kind">{move || title.get().map(|(_, kind)| kind)}</span>
             <HpBar vitals />
-            <span class="chips"><LifeBadge vitals /><StatusChips state id vitals editable=false /></span>
+            <span class="chips">
+                {move || away.get().map(|group| view! { <span class="badge" data-testid="paused-with">{group}": paused"</span> })}
+                <LifeBadge vitals /><StatusChips state id vitals editable=false /></span>
         </button>
             <HpEntry state id testid="card-hp" />
         </div>

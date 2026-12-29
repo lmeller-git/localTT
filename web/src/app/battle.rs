@@ -649,7 +649,7 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
             let mut rows = state
                 .entities
                 .iter()
-                .filter(|entity| !queued.contains(&entity.id))
+                .filter(|entity| !queued.contains(&entity.id) && !state.is_paused(entity.id))
                 .filter_map(|entity| {
                     let stats = state.statblock(entity.id)?;
                     let party = entity.kind == EntityKind::Pc;

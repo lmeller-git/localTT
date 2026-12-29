@@ -12,6 +12,7 @@ mod entity;
 mod error;
 mod features;
 mod feed;
+mod groups;
 mod ids;
 mod items;
 mod modifiers;
@@ -63,6 +64,7 @@ pub use self::{
     },
     features::{AttackEntry, FeatureCategory, FeatureEntry, SpellEntry, SpellcastingBlock},
     feed::{Audience, FeedEntry, FeedPayload},
+    groups::{PausedGroup, PlayGroup, Split},
     ids::{
         AttackEntryId,
         CampaignId,
@@ -71,6 +73,7 @@ pub use self::{
         FeatureEntryId,
         FeedEntryId,
         FileId,
+        GroupId,
         Id,
         InventoryEntryId,
         PlayerId,

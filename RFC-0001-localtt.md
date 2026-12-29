@@ -77,7 +77,7 @@ These came out of the discussion and should guide every trade-off.
 7. **Permissions are enforced at exactly one egress point.** A single function, `view_of(entity, viewer)`, decides what any viewer sees. Every REST response and every WebSocket event passes through it.
 8. **The DM host is the single source of truth.** No distributed state, no player-side copies to reconcile. Players can export their own sheet as a backup.
 9. **Server-authoritative rolls and commands, intent-based writes.** Clients send intents (`spend_slot`, `apply_damage`), not whole documents, so simultaneous edits (DM damages a PC while the player spends a slot) do not clobber each other.
-10. **Time is a DM-controlled clock.** Status durations are absolute expiry times on one campaign clock. Rounds are just 6 seconds. There is no turn engine.
+10. **Time is a DM-controlled clock.** Status durations are absolute expiry times on the campaign clock; only a split party has more than one (`ENG-103`). Rounds are just 6 seconds. There is no turn engine.
 11. **Secret rolls are social, not cryptographic.** The DM hosts the file and can read it. "Secret" means hidden from other players.
 12. **Hexagonal architecture.** Domain and engine are pure and testable without I/O. Storage, reference data, PDF and the network are adapters.
 13. **Extensibility without a redesign.** Data types are versioned, serializable and namespaced for extension, so plugins, new frontends and new rulesets can be added later.
@@ -117,6 +117,7 @@ Campaign (singleton per file)
   id, name, schema_version
   default_ruleset: RulesetId            // e.g. "5e-2014"
   clock: Clock { now_s: i64 }           // seconds since campaign epoch
+  split: { playing, paused: [{ group, clock, initiative }] }?  // while the party is split
   settings: { player_roll_audience_default, feed_capacity, ... }
   ext: Map<Namespace, Json>
 
@@ -326,7 +327,7 @@ Commands never fail for rules reasons. They fail only for authorization, malform
 
 **Rough edges**
 - Turn-relative effects ("until the end of the target's next turn") depend on initiative position, not elapsed time. The initiative queue tracks position, but without a turn engine the effect still expires by elapsed rounds; treat as "1 round" and leave exact timing to the table.
-- The clock is global. A split party shares one clock.
+- A split party has a clock and a battle for each group. One group is played, the others stand still until they meet again (`ENG-103`). The log keeps the order of play.
 
 **Implemented:** soft expiry (`L2`): an expired status stays on the sheet and stops contributing. A rest at the table always takes time (`ENG-77`).
 

@@ -247,6 +247,7 @@ impl CampaignBuilder {
                     dawn_hour: 6,
                 },
                 initiative: Initiative::default(),
+                split: None,
                 players: Vec::new(),
                 ext: Ext::new(),
             },

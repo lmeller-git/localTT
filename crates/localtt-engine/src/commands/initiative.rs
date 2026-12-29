@@ -18,7 +18,7 @@ use localtt_core::types::{
     SECONDS_PER_ROUND,
 };
 
-use super::{CommandEnv, Transition, campaign_change};
+use super::{CommandEnv, Transition, campaign_change, groups};
 use crate::{error::EngineError, state::WorkingSet};
 
 /// Adds a participant or replaces its value; a player may only update a queued
@@ -52,6 +52,7 @@ pub(super) fn set_initiative_command(
             entity: Some(entity),
         });
     }
+    groups::require_playing(campaign, entity)?;
     let mut campaign = campaign.clone();
     let position = campaign
         .initiative
@@ -226,7 +227,7 @@ fn takes_turns(state: &dyn WorkingSet, entity: EntityId) -> Result<bool, EngineE
 
 /// Descending value; the stable sort keeps tied entries in their old relative
 /// order, so the DM controls ties by the order participants were added.
-fn sort_entries(entries: &mut [InitiativeEntry]) {
+pub(super) fn sort_entries(entries: &mut [InitiativeEntry]) {
     entries.sort_by_key(|entry| Reverse(entry.value));
 }
 

@@ -8,6 +8,7 @@ use crate::{
     combat,
     commands::{self},
     format,
+    groups,
     url::Screen,
 };
 
@@ -24,15 +25,17 @@ pub(super) fn TurnLine(state: RwSignal<AppState>) -> impl IntoView {
             let shows =
                 !order.entries.is_empty() && !(state.is_dm() && state.screen == Screen::Home);
             let me = (!state.is_dm()).then_some(campaign.viewer);
-            shows.then(|| (order.round, combat::turn_line(order, me)))
+            let paused = groups::waiting(campaign).is_some();
+            shows.then(|| (order.round, combat::turn_line(order, me), paused))
         })
     });
     let shown = Memo::new(move |_| line.with(Option::is_some));
     let text = move || {
-        line.get().map(|(round, line)| {
+        line.get().map(|(round, line, paused)| {
             view! {
                 {(round > 0).then(|| view! { <span class="muted">{format!("Round {round}")}</span> })}
                 <strong data-testid="turn-text">{line}</strong>
+                {paused.then(|| view! { <span class="badge" data-testid="turn-paused">"paused"</span> })}
             }
         })
     };
@@ -62,7 +65,7 @@ pub(super) fn TurnLine(state: RwSignal<AppState>) -> impl IntoView {
                         )
                     >
                         {move || {
-                            if line.with(|line| line.as_ref().is_some_and(|(round, _)| *round > 0)) {
+                            if line.with(|line| line.as_ref().is_some_and(|(round, ..)| *round > 0)) {
                                 "Next turn"
                             } else {
                                 "Start battle"

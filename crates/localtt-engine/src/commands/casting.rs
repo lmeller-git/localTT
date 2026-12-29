@@ -64,7 +64,7 @@ pub(super) fn cast_spell_command(
     let mut statblock = load_statblock(state, entity, expected_rev)?;
     let known = casting::known_spell(&statblock, cast.spell)?.clone();
     let data = casting::spell_data(&known, env.reference())?;
-    let clock_s = state.campaign().clock.now_s;
+    let clock_s = state.campaign().time_of(entity);
     let warn = |code, message| Warning {
         code,
         message,
@@ -356,7 +356,7 @@ pub(super) fn begin_concentration_command(
     }
     let mut statblock = load_statblock(state, entity, expected_rev)?;
     let now = env.now();
-    let clock_s = state.campaign().clock.now_s;
+    let clock_s = state.campaign().time_of(entity);
     let removed = take_concentration(&mut statblock);
     statblock.body.statuses.push(Status {
         id: env.new_id(),

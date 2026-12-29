@@ -172,11 +172,13 @@ pub(super) fn SelectionBar(state: RwSignal<AppState>) -> impl IntoView {
     };
     let add_status = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
-        let now = state.with_untracked(AppState::now);
         let draft = status.get_untracked();
         let commands = selection.0.with_untracked(|rows| {
             rows.keys()
-                .map(|id| draft.command(*id, now).map(|command| (*id, command)))
+                .map(|id| {
+                    let now = state.with_untracked(|state| state.time_of(*id));
+                    draft.command(*id, now).map(|command| (*id, command))
+                })
                 .collect::<Result<Vec<_>, _>>()
         });
         match commands {

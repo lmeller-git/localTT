@@ -176,7 +176,8 @@ pub(crate) fn remove_player_command(
         });
     }
     campaign.players.retain(|seat| seat.id != player);
-    for entry in &mut campaign.initiative.entries {
+    let battles = campaign.battles_mut();
+    for entry in battles.flat_map(|battle| &mut battle.entries) {
         if entry.owner == player {
             entry.owner = reassign_to;
         }

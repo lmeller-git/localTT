@@ -20,6 +20,7 @@ use localtt_core::types::{
     FeedEntryId,
     FeedPayload,
     NoteBody,
+    PausedGroup,
     PlayerId,
     ResourceId,
     RestKind,
@@ -188,6 +189,11 @@ enum Op {
         long: bool,
         advance: u32,
     },
+    Split {
+        entity: u8,
+    },
+    Switch,
+    Meet,
 }
 
 fn op_strategy() -> impl Strategy<Value = Op> {
@@ -243,6 +249,9 @@ fn op_strategy() -> impl Strategy<Value = Op> {
                 advance,
             }
         }),
+        any::<u8>().prop_map(|entity| Op::Split { entity }),
+        Just(Op::Switch),
+        Just(Op::Meet),
     ]
 }
 
@@ -293,6 +302,11 @@ impl World {
     /// `NotFound` probe. A case can never turn vacuous by skipping every op.
     fn command(&self, snapshot: &CampaignSnapshot, op: &Op) -> Command {
         let entity = |slot: u8| self.entity(slot);
+        let waiting = || {
+            let split = snapshot.campaign.split.as_ref();
+            let first = split.and_then(|split| split.paused.first());
+            first.map(|paused| paused.group.id).unwrap_or_default()
+        };
         match *op {
             Op::Damage {
                 entity: slot,
@@ -387,6 +401,12 @@ impl World {
                 amount: i32::from(amount),
                 expected_rev: None,
             },
+            Op::Split { entity: slot } => Command::SplitParty {
+                name: "Scouts".to_owned(),
+                members: vec![entity(slot)],
+            },
+            Op::Switch => Command::SwitchGroup { group: waiting() },
+            Op::Meet => Command::MeetGroup { group: waiting() },
             Op::Advance { by } => Command::AdvanceClock {
                 by_seconds: i64::from(by),
             },
@@ -430,6 +450,12 @@ impl World {
             }
         }
     }
+}
+
+/// The clocks and battles that stand still.
+fn waiting_groups(snapshot: &CampaignSnapshot) -> &[PausedGroup] {
+    let split = snapshot.campaign.split.as_ref();
+    split.map_or(&[], |split| &split.paused)
 }
 
 fn nth_status(snapshot: &CampaignSnapshot, entity: EntityId, pick: u8) -> Option<StatusId> {
@@ -565,6 +591,13 @@ proptest! {
             drop(executor);
 
             let stored = store.load().expect("the store stays readable");
+            if !matches!(op, Op::Split { .. } | Op::Switch | Op::Meet) {
+                assert_eq!(
+                    waiting_groups(&stored),
+                    waiting_groups(&snapshot),
+                    "op {op:?} let time pass for a group that waits"
+                );
+            }
             assert_eq!(
                 snapshot_documents(&stored),
                 working,

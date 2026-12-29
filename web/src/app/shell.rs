@@ -24,7 +24,7 @@ use super::{
     table::FeedPanel,
     theme::Theme,
 };
-use crate::{BUILDER, format, url::Screen};
+use crate::{BUILDER, groups, url::Screen};
 
 #[component]
 pub(super) fn Shell(
@@ -315,9 +315,9 @@ fn Clock(state: RwSignal<AppState>, dm: Memo<bool>) -> impl IntoView {
     let clock = move || {
         state.with(|state| {
             state
-                .health
+                .campaign
                 .as_ref()
-                .map(|health| format::clock(health.clock))
+                .map(groups::clock_label)
                 .unwrap_or_default()
         })
     };

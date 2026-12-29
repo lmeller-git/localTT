@@ -8,7 +8,7 @@ use localtt_core::{
     types::{EntityId, RestKind},
 };
 
-use super::{api::execute_command_then, rolling, state::AppState};
+use super::{api::execute_command_then, groups::GroupsForm, rolling, state::AppState};
 use crate::{
     commands::{self, ClockUnit},
     format,
@@ -166,6 +166,7 @@ pub(super) fn ClockForm(state: RwSignal<AppState>) -> impl IntoView {
             </div>
         </form>
         <RestForm state />
+        <GroupsForm state />
     }
 }
 

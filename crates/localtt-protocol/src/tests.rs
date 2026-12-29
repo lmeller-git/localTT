@@ -27,6 +27,7 @@ use localtt_core::{
         FeedPayload,
         FileId,
         Formula,
+        GroupId,
         Id,
         InlineItem,
         InventoryEntryId,
@@ -830,6 +831,22 @@ fn command_golden_json_covers_every_variant() {
         },
         json!({"type": "rest", "rest": "long", "entities": [entity], "advance_seconds": 28800, "rations": true}),
     );
+    let group = GroupId::new();
+    assert_command_json(
+        CommandDto::SplitParty {
+            name: "Scouts".to_owned(),
+            members: vec![entity],
+        },
+        json!({"type": "split_party", "name": "Scouts", "members": [entity]}),
+    );
+    assert_command_json(
+        CommandDto::SwitchGroup { group },
+        json!({"type": "switch_group", "group": group}),
+    );
+    assert_command_json(
+        CommandDto::MeetGroup { group },
+        json!({"type": "meet_group", "group": group}),
+    );
     for (saves, json) in [
         (
             None,
@@ -1614,6 +1631,25 @@ fn every_known_command_maps_to_its_engine_variant() {
             advance_seconds: 3600,
             rations: false,
         }
+    );
+    let group = GroupId::new();
+    maps!(
+        CommandDto::SplitParty {
+            name: "Scouts".to_owned(),
+            members: vec![entity],
+        },
+        Command::SplitParty {
+            name: "Scouts".to_owned(),
+            members: vec![entity],
+        }
+    );
+    maps!(
+        CommandDto::SwitchGroup { group },
+        Command::SwitchGroup { group }
+    );
+    maps!(
+        CommandDto::MeetGroup { group },
+        Command::MeetGroup { group }
     );
     maps!(
         CommandDto::Travel {
@@ -2539,6 +2575,8 @@ fn view_golden_json_is_per_viewer() {
             current: Some(entity_id()),
             round: 2,
         },
+        group: None,
+        groups: Vec::new(),
         roster: vec![RosterEntryView {
             id: player_id(),
             display_name: "Dungeon Master".to_owned(),
@@ -2908,6 +2946,8 @@ fn health_names_the_campaign_and_clock() {
             dawn_hour: 6,
         },
         initiative: InitiativeView::default(),
+        group: None,
+        groups: Vec::new(),
         roster: Vec::new(),
     };
 
@@ -2934,6 +2974,8 @@ fn diagnostics_pin_the_gated_telemetry_shape() {
             dawn_hour: 6,
         },
         initiative: InitiativeView::default(),
+        group: None,
+        groups: Vec::new(),
         roster: Vec::new(),
     };
     let actor = ActorStatsDto {

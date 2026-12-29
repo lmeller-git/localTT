@@ -9,11 +9,13 @@ mod view;
 use localtt_core::types::{AnyEntity, Campaign, FeedEntry, InventoryEntry, PlayerId};
 
 pub use self::view::{
+    Acquaintance,
     CampaignSettingsView,
     CampaignView,
     EntityView,
     EntityViewBody,
     FeedEntryView,
+    GroupView,
     HandoutView,
     InitiativeEntryView,
     InitiativeView,
@@ -87,7 +89,24 @@ pub fn view_of_campaign(
     campaign: &Campaign,
     viewer: PlayerId,
 ) -> Result<CampaignView, EngineError> {
-    view::view_of_campaign(campaign, viewer)
+    view::view_of_campaign(campaign, viewer, &Acquaintance::default())
+}
+
+/// The campaign as a roster member sees it while the party is split: with the
+/// clock and the battle of the group that `knows.owned` is in.
+///
+/// [`view_of_campaign`] is the same for someone who knows nobody.
+///
+/// # Errors
+///
+/// As [`view_of_campaign`].
+#[inline]
+pub fn view_of_split_campaign(
+    campaign: &Campaign,
+    viewer: PlayerId,
+    knows: &Acquaintance,
+) -> Result<CampaignView, EngineError> {
+    view::view_of_campaign(campaign, viewer, knows)
 }
 
 /// The roster as the DM sees it for administration; a non-DM is unauthorized.

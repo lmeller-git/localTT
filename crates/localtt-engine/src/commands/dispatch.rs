@@ -14,6 +14,7 @@ use crate::{
         dice_cmd,
         editing,
         files,
+        groups,
         hp,
         initiative,
         inventory,
@@ -56,13 +57,13 @@ pub(crate) fn apply_as(
     actor: Option<PlayerId>,
 ) -> Result<Transition, EngineError> {
     let mut transition = transition_of(state, command, env, actor)?;
-    let old = state.campaign().clock.now_s;
-    let campaign = transition.campaign.as_ref();
-    let now = campaign.map_or(old, |campaign| campaign.clock.now_s);
+    let before_it = state.campaign();
+    let after_it = transition.campaign.as_ref().unwrap_or(before_it);
     for document in &mut transition.upserts {
         if let AnyEntity::Statblock(entity) = document
             && let Some(AnyEntity::Statblock(before)) = state.entity(entity.id)?
         {
+            let (old, now) = (before_it.time_of(entity.id), after_it.time_of(entity.id));
             hp::follow_maximum(&before, old, entity, now);
         }
     }
@@ -432,6 +433,9 @@ fn transition_of(
             };
             travel::travel_command(state, leg, env)
         }
+        Command::SplitParty { name, members } => groups::split_command(state, name, members, env),
+        Command::SwitchGroup { group } => groups::switch_command(state, *group),
+        Command::MeetGroup { group } => groups::meet_command(state, *group, env),
         Command::Roll {
             entity,
             spec,

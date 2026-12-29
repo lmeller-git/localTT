@@ -40,7 +40,7 @@ impl Vitals {
             passive: value("passive.perception"),
             statuses: combat::status_marks(
                 stats.statuses.as_deref().unwrap_or_default(),
-                state.now(),
+                state.time_of(id),
             ),
             death_saves: stats.death_saves,
         })

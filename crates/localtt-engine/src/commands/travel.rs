@@ -29,6 +29,7 @@ use super::{
     CommandEnv,
     Transition,
     clock::{self, Note},
+    groups,
     hunger::DEADLY,
     load_statblock,
 };
@@ -84,7 +85,10 @@ pub(super) fn travel_command(
         .copied()
         .collect::<BTreeSet<_>>()
         .into_iter()
-        .map(|entity| Ok((entity, load_statblock(state, entity, None)?)))
+        .map(|entity| {
+            groups::require_playing(state.campaign(), entity)?;
+            Ok((entity, load_statblock(state, entity, None)?))
+        })
         .collect::<Result<Vec<_>, EngineError>>()?;
     let old = state.campaign().clock.now_s;
     let to = hours_before(old, -i64::from(hours))?;

@@ -66,7 +66,7 @@ ones, if one of them is needed earlier.
 
 - `SchemaVersion::accepts` takes every older major today. It has to refuse 1.x, and
   `VER-2` changes with it.
-- The fixtures `v1.2` to `v1.13`; the first new one is `v2.0`. The rules in
+- The fixtures of every `1.x`; the first new one is `v2.0`. The rules in
   [`fixtures/campaigns/README.md`](../fixtures/campaigns/README.md) stay.
 - Defaults that exist only for older documents, and the version notes in comments. The
   notes "Empty as of v1.2" in `store/doc_migrations.rs` are out of date already.
@@ -76,9 +76,9 @@ ones, if one of them is needed earlier.
 ## What stops loading
 
 Campaign files and their backups, export bundles, character PDFs and the characters in the
-builder's browser storage. Whoever has some to keep needs a conversion from `1.13` to
-`2.0`: one document migration for changes 1 to 4, tested against the `v1.13` fixture. With
-it, the older fixtures can stay too, because they load as `1.13`.
+builder's browser storage. Whoever has some to keep needs a conversion from the last `1.x` to
+`2.0`: one document migration for changes 1 to 4, tested against its fixture. With
+it, the older fixtures can stay too, because they load as that version.
 
 Homebrew packs and the reference snapshot have a version of their own, but share types with
 the sheet. Check [`packs.md`](packs.md) and `examples/` if an item type changes.

@@ -25,6 +25,7 @@ use super::{
     StatblockEdit,
     Transition,
     files,
+    groups,
     initiative,
     load_statblock,
     load_target,
@@ -99,12 +100,11 @@ fn rename_in_order(
     name: &str,
 ) {
     let mut campaign = state.campaign().clone();
-    if let Some(entry) = campaign
-        .initiative
-        .entries
-        .iter_mut()
-        .find(|entry| entry.entity == entity)
-    {
+    let queued = campaign
+        .battles_mut()
+        .flat_map(|battle| &mut battle.entries)
+        .find(|entry| entry.entity == entity);
+    if let Some(entry) = queued {
         name.clone_into(&mut entry.name);
         transition.campaign = Some(campaign);
         transition.events.push(Event::CampaignChanged);
@@ -155,7 +155,7 @@ pub(super) fn edit_statblock_command(
     validate_creature_fields(statblock.body.profile, edit)?;
     let before = statblock.clone();
     apply_edit(&mut statblock.body, edit);
-    let now = state.campaign().clock.now_s;
+    let now = state.campaign().time_of(entity);
     let max = rules::hp_maximum(&statblock, now);
     match edit.hp_current {
         Some(current) if current > max => {
@@ -201,7 +201,7 @@ pub(super) fn level_up_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let statblock = load_statblock(state, entity, expected_rev)?;
-    let now = state.campaign().clock.now_s;
+    let now = state.campaign().time_of(entity);
     let (after, _) = level_up::apply(&statblock, choices, now, env)?;
     let mut document = AnyEntity::from(after);
     stamp(&mut document, env.now());
@@ -224,7 +224,7 @@ pub(super) fn update_character_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let before = load_statblock(state, entity, Some(start.rev))?;
-    let now = state.campaign().clock.now_s;
+    let now = state.campaign().time_of(entity);
     let (mut after, _) = merge::apply(&before, update, now, env.reference())?;
     after.name = validate_name(&after.name)?.to_owned();
     if after == before {
@@ -529,7 +529,11 @@ pub(super) fn delete_entity_command(
     transition.events.push(Event::EntityRemoved { id: entity });
 
     let mut campaign = state.campaign().clone();
-    if initiative::remove_entry(&mut campaign.initiative, entity) {
+    let mut fought = false;
+    for battle in campaign.battles_mut() {
+        fought |= initiative::remove_entry(battle, entity);
+    }
+    if groups::forget(&mut campaign, entity) || fought {
         transition.campaign = Some(campaign);
         transition.events.push(Event::CampaignChanged);
     }

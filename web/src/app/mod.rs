@@ -18,6 +18,7 @@ mod entries;
 mod export;
 mod files;
 mod giving;
+mod groups;
 mod import;
 mod initiative;
 mod inventory;
@@ -212,6 +213,8 @@ mod tests {
                 dawn_hour: 6,
             },
             initiative: InitiativeViewDto::default(),
+            group: None,
+            groups: Vec::new(),
             roster: vec![RosterEntryViewDto {
                 id: viewer,
                 display_name: "Viewer".to_owned(),

@@ -90,7 +90,7 @@ pub(super) fn roll_command(
             let statblock = load_statblock(state, id, None)?;
             let content = materialize_content(&statblock, env.reference())?;
             let ctx = RulesContext {
-                now: state.campaign().clock.now_s,
+                now: state.campaign().time_of(id),
                 content: &content,
             };
             let parts = match bonus {
@@ -136,7 +136,9 @@ pub(super) fn roll_command(
     let entry = FeedEntry {
         id: FeedEntryId::new(state.next_feed_id()),
         ts: now,
-        clock_s: state.campaign().clock.now_s,
+        clock_s: entity.map_or(state.campaign().clock.now_s, |id| {
+            state.campaign().time_of(id)
+        }),
         actor: Some(actor),
         entity,
         audience,
