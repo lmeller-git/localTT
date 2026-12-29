@@ -400,10 +400,11 @@ each start. `--lan` is the only way to bind a non-loopback address.
 ## 8. Content pipeline
 
 Content is runtime data, not embedded in the server. Only a browser page without a server
-has the shipped snapshot inside (`IndexedSources::built_in`, feature `srd`, `ARCH-49`). At
-startup the server layers the namespaces in `<data>/reference` over the shipped snapshot in
-`crates/localtt-adapter/data/srd2014/` (`CONTENT-18`). An installed binary has that
-directory in `../share/localtt/reference` beside its own (`CONTENT-9`):
+has the free rules inside (`IndexedSources::built_in`, feature `srd`, `ARCH-49`). They are
+not in the repository (`CONTENT-31`): `localtt packs build srd2014` puts them into
+`<data>/reference`, and `just content` into `crates/localtt-adapter/data/` of a checkout. At
+startup the server layers the namespaces in `<data>/reference` over that directory, or over
+`../share/localtt/reference` beside an installed binary (`CONTENT-9`, `CONTENT-18`):
 
 - Namespaces sit side by side. One in `<data>/reference` named like a shipped one takes
   its place as a whole; the two are not merged.

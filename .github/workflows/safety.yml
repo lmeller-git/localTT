@@ -26,6 +26,7 @@ jobs:
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # branch=master
         with:
           toolchain: nightly
+      - uses: ./.github/actions/content
       - run: |
             # to get the symbolizer for debug symbol resolution
             sudo apt-get update && sudo apt-get install -y llvm
@@ -105,6 +106,7 @@ jobs:
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # branch=master
         with:
           toolchain: stable
+      - uses: ./.github/actions/content
       - name: cargo test shuttle
         run: cargo test --lib --all-features
         env:

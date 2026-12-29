@@ -23,6 +23,7 @@ jobs:
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # tag=v2.90.11
         with:
           tool: just,trunk@0.22.0,wasm-bindgen-cli@0.2.129
+      - uses: ./.github/actions/content
       - name: Build the page and its tarball
         run: just builder-build
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # tag=v5.0.1
