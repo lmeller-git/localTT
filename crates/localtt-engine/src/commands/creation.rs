@@ -225,8 +225,10 @@ mod tests {
             EntityId,
             EntityKind,
             FileId,
+            InventoryEntryId,
             PlayerId,
             RefOrText,
+            RestKind,
             SchemaVersion,
             StatblockEntity,
             UnixTime,
@@ -236,7 +238,7 @@ mod tests {
 
     use super::{create_entity_command, import_character_command};
     use crate::{
-        commands::{CommandEnv, Event},
+        commands::{Command, CommandEnv, Event, apply},
         content::{ReferenceSource, test_classes::TestClasses},
         dice::RollPlan,
         error::EngineError,
@@ -525,30 +527,87 @@ mod tests {
         ));
     }
 
+    fn chest(owner: PlayerId) -> AnyEntity {
+        let mut body = StatblockBuilder::character();
+        body.abilities(Abilities::all(10)).hp(1, 1);
+        AnyEntity::from(
+            body.entity_builder(EntityKind::Chest, EntityId::new(), "Party chest", owner)
+                .expect("abilities and hp are set")
+                .build()
+                .expect("a chest has a statblock body"),
+        )
+    }
+
     #[test]
     fn a_party_has_one_chest_and_the_dm_holds_it() {
         let mut builder = CampaignBuilder::new("Chest");
         let dm = builder.dm("DM");
         let player = builder.player("Aria");
         let campaign = builder.build();
-        let chest = || {
-            let mut body = StatblockBuilder::character();
-            body.abilities(Abilities::all(10)).hp(1, 1);
-            AnyEntity::from(
-                body.entity_builder(EntityKind::Chest, EntityId::new(), "Party chest", player)
-                    .expect("abilities and hp are set")
-                    .build()
-                    .expect("a chest has a statblock body"),
-            )
-        };
         let state = state_with(campaign.clone(), Vec::new());
 
-        let made = create_entity_command(&state, chest(), Some(player), &mut FixedEnv)
+        let made = create_entity_command(&state, chest(player), Some(player), &mut FixedEnv)
             .expect("a player makes the chest");
         let state = state_with(campaign, made.upserts.clone());
-        let second = create_entity_command(&state, chest(), Some(dm), &mut FixedEnv);
+        let second = create_entity_command(&state, chest(dm), Some(dm), &mut FixedEnv);
 
         assert_eq!(made.upserts[0].owner(), dm);
         assert!(matches!(second, Err(EngineError::Malformed { .. })));
+    }
+
+    #[test]
+    fn a_chest_is_no_creature() {
+        let mut builder = CampaignBuilder::new("Chest");
+        let dm = builder.dm("DM");
+        let chest = chest(dm);
+        let id = chest.id();
+        let state = state_with(builder.build(), vec![chest]);
+
+        for command in [
+            Command::SetInitiative {
+                entity: id,
+                value: 12,
+                hidden: None,
+            },
+            Command::ApplyDamage {
+                entity: id,
+                amount: 1,
+                expected_rev: None,
+            },
+            Command::UseItem {
+                entity: id,
+                entry: InventoryEntryId::new(),
+                expected_rev: None,
+            },
+            Command::Rest {
+                rest: RestKind::Long,
+                entities: vec![id],
+                advance_seconds: 28_800,
+                rations: true,
+            },
+            Command::Travel {
+                entities: vec![id],
+                hours: 4,
+                saves: None,
+            },
+        ] {
+            let refused = apply(&state, &command, &mut FixedEnv);
+            assert!(
+                matches!(refused, Err(EngineError::Malformed { .. })),
+                "{command:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_chest_needs_a_dm_to_hold_it() {
+        let mut builder = CampaignBuilder::new("Chest");
+        let player = builder.player("Aria");
+        let state = state_with(builder.build(), Vec::new());
+
+        assert!(matches!(
+            create_entity_command(&state, chest(player), Some(player), &mut FixedEnv),
+            Err(EngineError::Malformed { .. })
+        ));
     }
 }

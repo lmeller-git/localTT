@@ -1013,19 +1013,7 @@ fn parse_feed_entry_id(raw: &str) -> Result<FeedEntryId, ErrorResponse> {
 }
 
 fn parse_entity_kind(raw: &str) -> Result<EntityKind, ErrorResponse> {
-    let kind = match raw {
-        "pc" => EntityKind::Pc,
-        "companion" => EntityKind::Companion,
-        "summon" => EntityKind::Summon,
-        "familiar" => EntityKind::Familiar,
-        "npc" => EntityKind::Npc,
-        "monster" => EntityKind::Monster,
-        "chest" => EntityKind::Chest,
-        "note" => EntityKind::Note,
-        "handout" => EntityKind::Handout,
-        _ => return Err(ProtocolErrorResponse::malformed().into()),
-    };
-    Ok(kind)
+    serde_json::from_value(raw.into()).map_err(|_| ProtocolErrorResponse::malformed().into())
 }
 
 fn parse_content_kinds(raw: Option<&str>) -> Result<Vec<ContentKind>, ErrorResponse> {
