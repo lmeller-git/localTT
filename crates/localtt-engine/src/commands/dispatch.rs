@@ -24,6 +24,7 @@ use crate::{
         spells,
         statuses,
         trading,
+        travel,
     },
     error::EngineError,
     state::WorkingSet,
@@ -418,6 +419,18 @@ fn transition_of(
                 rations: *rations,
             };
             rests::table_rest_command(state, &table, env)
+        }
+        Command::Travel {
+            entities,
+            hours,
+            saves,
+        } => {
+            let leg = travel::Leg {
+                entities,
+                hours: *hours,
+                saves: *saves,
+            };
+            travel::travel_command(state, leg, env)
         }
         Command::Roll {
             entity,

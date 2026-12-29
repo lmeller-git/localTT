@@ -830,6 +830,26 @@ fn command_golden_json_covers_every_variant() {
         },
         json!({"type": "rest", "rest": "long", "entities": [entity], "advance_seconds": 28800, "rations": true}),
     );
+    for (saves, json) in [
+        (
+            None,
+            json!({"type": "travel", "entities": [entity], "hours": 10}),
+        ),
+        (
+            Some(1),
+            json!({"type": "travel", "entities": [entity], "hours": 10, "saves": 1}),
+        ),
+    ] {
+        let entities = vec![entity];
+        assert_command_json(
+            CommandDto::Travel {
+                entities,
+                hours: 10,
+                saves,
+            },
+            json,
+        );
+    }
     assert_command_json(
         CommandDto::Roll {
             entity: Some(entity),
@@ -1593,6 +1613,18 @@ fn every_known_command_maps_to_its_engine_variant() {
             entities: vec![entity],
             advance_seconds: 3600,
             rations: false,
+        }
+    );
+    maps!(
+        CommandDto::Travel {
+            entities: vec![entity],
+            hours: 9,
+            saves: Some(2),
+        },
+        Command::Travel {
+            entities: vec![entity],
+            hours: 9,
+            saves: Some(2),
         }
     );
     maps!(

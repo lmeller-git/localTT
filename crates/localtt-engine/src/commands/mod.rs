@@ -38,6 +38,7 @@ mod statuses;
 mod support;
 mod trading;
 mod transition;
+mod travel;
 
 #[cfg(test)]
 mod tests;

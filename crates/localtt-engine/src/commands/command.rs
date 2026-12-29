@@ -556,6 +556,18 @@ pub enum Command {
         /// Whether each character eats a ration; only on a long rest.
         rations: bool,
     },
+    /// A leg of travel at the table: the clock moves once, and everyone named
+    /// saves against exhaustion for the hours past the eighth since their last
+    /// long rest; a DM command.
+    Travel {
+        /// Who travels under their own power; repeated ids count once.
+        entities: Vec<EntityId>,
+        /// How many hours, from 1 to 24.
+        hours: u32,
+        /// How many saves each makes instead, at most one per hour. With 0 the
+        /// hours do not count towards the eight either.
+        saves: Option<u32>,
+    },
     /// Rolls dice; the actor comes from [`Executor::execute_as`].
     ///
     /// [`Executor::execute_as`]: crate::executor::Executor::execute_as

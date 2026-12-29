@@ -486,6 +486,15 @@ impl TryFrom<CommandDto> for Command {
                 advance_seconds,
                 rations,
             }),
+            CommandDto::Travel {
+                entities,
+                hours,
+                saves,
+            } => Ok(Self::Travel {
+                entities,
+                hours,
+                saves,
+            }),
             CommandDto::Roll {
                 entity,
                 spec,

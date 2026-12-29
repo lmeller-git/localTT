@@ -11,6 +11,7 @@ use localtt_core::types::{
     CampaignTime,
     DeathSaves,
     EntityId,
+    FeedPayload,
     Recharge,
     ResourceKind,
     RestKind,
@@ -126,7 +127,7 @@ pub(super) fn table_rest_command(
             moved.notes.extend(text.map(|text| Note {
                 owner: document.owner,
                 entity,
-                text,
+                payload: FeedPayload::Hint { text },
             }));
         }
         let resting = Resting {

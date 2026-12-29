@@ -233,6 +233,14 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-102: travel is hours and saves, not a map.** -- Mounts, terrain, climbing, flying and
+  Natural Explorer mostly change how far a party gets, which no sheet holds and the DM decides
+  with the map. What travel does to a character is small: time, food and the saves of a
+  forced march. So the DM gives hours and who walks, the engine does the rest, and the number
+  of saves can be written over for what the rules do not cover. The hours count up in a status
+  that a long rest ends, as in ENG-101, so splitting a day does not avoid a save. A scripting
+  language for such rules was considered and rejected: it would need the same facts typed in,
+  and the RFC asks for a second ruleset first. -- Accepted (2026-12-29).
 - **ENG-101: days without food are a status that counts.** -- The book allows three days and the
   Constitution modifier, then each day is a level of exhaustion. The count is the name of an
   ordinary status: everyone sees why, the DM ends it like any other, and the schema does not

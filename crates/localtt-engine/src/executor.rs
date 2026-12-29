@@ -333,9 +333,10 @@ enum Requirement {
 /// choose a requirement here.
 fn classify(command: &Command) -> Requirement {
     match command {
-        Command::AdvanceClock { .. } | Command::SetClock { .. } | Command::Rest { .. } => {
-            Requirement::Dm
-        }
+        Command::AdvanceClock { .. }
+        | Command::SetClock { .. }
+        | Command::Rest { .. }
+        | Command::Travel { .. } => Requirement::Dm,
         Command::AdvanceInitiative
         | Command::ClearInitiative
         | Command::RemoveInitiative { .. }
@@ -1151,6 +1152,14 @@ mod tests {
                 Requirement::Dm,
             ),
             (
+                Command::Travel {
+                    entities: vec![id],
+                    hours: 8,
+                    saves: None,
+                },
+                Requirement::Dm,
+            ),
+            (
                 Command::SetClock {
                     to: CampaignTime::from_seconds(0),
                 },
@@ -1606,7 +1615,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            56,
+            57,
             "one case per variant, plus the other spellings of Roll and AddInventoryItem"
         );
 
