@@ -29,6 +29,7 @@ use crate::reference::{
     files::{LinkedFile, LinkedFiles},
     pack::{PACK_FILE, read_pack},
     replace::settle,
+    selection::{KnownPack, PackSelection, provenance_of, split},
     source::{DirSnapshot, SnapshotReader},
 };
 
@@ -78,6 +79,109 @@ pub struct LayeredSources {
     /// What loaded but probably does not do what its author meant, such as two
     /// packs that replace the same entry.
     pub notes: Vec<String>,
+    /// Every pack that is there, also those that are not used, by name.
+    pub packs: Vec<KnownPack>,
+}
+
+/// The sources of a user on their way into an [`IndexedSources`].
+struct Loading<'a> {
+    selection: &'a PackSelection,
+    own: Vec<LoadedSource>,
+    packs: Vec<KnownPack>,
+    skipped: Vec<SkippedSource>,
+    rules: PackRules,
+}
+
+impl<'a> Loading<'a> {
+    fn new(selection: &'a PackSelection) -> Self {
+        Self {
+            selection,
+            own: Vec::new(),
+            packs: Vec::new(),
+            skipped: Vec::new(),
+            rules: PackRules::default(),
+        }
+    }
+
+    /// Whether a source of the user has this name and loaded.
+    fn has(&self, name: &str) -> bool {
+        self.own
+            .iter()
+            .any(|source| source.provenance.namespace.as_str() == name)
+    }
+
+    /// Loads `root/name`, unless it is switched off.
+    fn add(&mut self, root: &Path, name: &str, folder: Option<&Path>) {
+        let dir = root.join(name);
+        if self.selection.off.contains(name) {
+            self.note_unused(&dir, name, folder);
+            return;
+        }
+        let loaded = if self.has(name) {
+            Namespace::parse(name)
+                .map_err(|_| ContentFault::Corrupt {
+                    message: format!("{name:?} is not a namespace"),
+                })
+                .and_then(|namespace| Err(ContentFault::NamespaceConflict { namespace }))
+        } else {
+            load_checked(root, name, &mut self.rules, &mut self.skipped)
+        };
+        match loaded {
+            Ok(source) => {
+                self.note_used(&source, folder);
+                self.own.push(source);
+            }
+            Err(fault) => {
+                self.note(name, provenance_of(&dir, name), folder);
+                if let Some(pack) = self.packs.last_mut() {
+                    pack.problem = Some(fault.to_string());
+                }
+                self.skipped.push(SkippedSource { path: dir, fault });
+            }
+        }
+    }
+
+    /// Keeps a folder that has no pack in the list, with the reason.
+    fn refuse(&mut self, folder: &Path, fault: ContentFault) {
+        self.packs.push(KnownPack {
+            name: folder.display().to_string(),
+            provenance: None,
+            folder: Some(folder.to_owned()),
+            used: false,
+            problem: Some(fault.to_string()),
+        });
+        self.skipped.push(SkippedSource {
+            path: folder.to_owned(),
+            fault,
+        });
+    }
+
+    fn note_used(&mut self, source: &LoadedSource, folder: Option<&Path>) {
+        let provenance = source.provenance.clone();
+        let name = provenance.namespace.as_str().to_owned();
+        self.note(&name, Some(provenance), folder);
+        if let Some(pack) = self.packs.last_mut() {
+            pack.used = true;
+        }
+    }
+
+    /// A shipped pack may be switched off together with the own one that has its
+    /// name; one line stands for both.
+    fn note_unused(&mut self, dir: &Path, name: &str, folder: Option<&Path>) {
+        if folder.is_some() || self.packs.iter().all(|pack| pack.name != name) {
+            self.note(name, provenance_of(dir, name), folder);
+        }
+    }
+
+    fn note(&mut self, name: &str, provenance: Option<Provenance>, folder: Option<&Path>) {
+        self.packs.push(KnownPack {
+            name: name.to_owned(),
+            provenance,
+            folder: folder.map(Path::to_owned),
+            used: false,
+            problem: None,
+        });
+    }
 }
 
 /// The file in the user's directory that ranks the packs.
@@ -180,41 +284,56 @@ impl IndexedSources {
     #[must_use]
     #[inline]
     pub fn layered(shipped: &Path, user: &Path) -> LayeredSources {
-        let mut skipped = Vec::new();
-        let mut rules = PackRules::default();
-        let mut own = Vec::new();
-        for name in names_or_skip(user, &mut skipped) {
-            if is_backup(&name) || name.starts_with('.') {
-                continue;
+        Self::selected(shipped, user, &PackSelection::default())
+    }
+
+    /// Like [`Self::layered`], with only the packs of a selection and with those
+    /// that lie elsewhere.
+    #[must_use]
+    #[inline]
+    pub fn selected(shipped: &Path, user: &Path, selection: &PackSelection) -> LayeredSources {
+        let mut loading = Loading::new(selection);
+        for name in names_or_skip(user, &mut loading.skipped) {
+            if !is_backup(&name) && !name.starts_with('.') {
+                loading.add(user, &name, None);
             }
-            match load_checked(user, &name, &mut rules, &mut skipped) {
-                Ok(source) => own.push(source),
-                Err(fault) => skipped.push(SkippedSource {
-                    path: user.join(name),
-                    fault,
-                }),
+        }
+        for folder in &selection.folders {
+            match split(folder) {
+                Ok((root, name)) => loading.add(root, name, Some(folder)),
+                Err(fault) => loading.refuse(folder, fault),
             }
         }
 
         let mut sources = Vec::new();
-        for name in names_or_skip(shipped, &mut skipped) {
-            let replaced = own
-                .iter()
-                .any(|source| source.provenance.namespace.as_str() == name);
-            if replaced || !is_load_candidate(&name) {
+        for name in names_or_skip(shipped, &mut loading.skipped) {
+            if loading.has(&name) || !is_load_candidate(&name) {
+                continue;
+            }
+            let dir = shipped.join(&name);
+            if selection.off.contains(&name) {
+                loading.note_unused(&dir, &name, None);
                 continue;
             }
             let opened = open_namespace(shipped, &name)
                 .and_then(|snapshot| LoadedSource::index(Box::new(snapshot)));
             match opened {
-                Ok(source) => sources.push(source),
-                Err(fault) => skipped.push(SkippedSource {
-                    path: shipped.join(name),
-                    fault,
-                }),
+                Ok(source) => {
+                    loading.note_used(&source, None);
+                    sources.push(source);
+                }
+                Err(fault) => loading.skipped.push(SkippedSource { path: dir, fault }),
             }
         }
+        let Loading {
+            mut own,
+            mut packs,
+            mut skipped,
+            rules,
+            ..
+        } = loading;
         sources.append(&mut own);
+        packs.sort_by(|left, right| left.name.cmp(&right.name));
         let mut source = Self {
             sources,
             replaced: BTreeMap::new(),
@@ -236,6 +355,7 @@ impl IndexedSources {
             source,
             skipped,
             notes,
+            packs,
         }
     }
 

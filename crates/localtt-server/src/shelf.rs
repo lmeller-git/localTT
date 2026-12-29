@@ -1,0 +1,329 @@
+//! The packs a campaign uses: the choice, the file it is kept in and the source
+//! that is made of it.
+//!
+//! The choice belongs to the campaign and not to the data root, because another
+//! campaign may be played with other books. It is no part of the campaign itself:
+//! what a sheet links to stays linked, and is found again with the pack.
+
+use std::{
+    fs,
+    io,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock},
+};
+
+use localtt_adapter::reference::{IndexedSources, KnownPack, LayeredSources, PackSelection};
+use localtt_core::types::RefId;
+use localtt_engine::content::{
+    ContentEntry,
+    ContentFault,
+    ContentKind,
+    ContentSummary,
+    ItemSummary,
+    Provenance,
+    ReferenceSource,
+    SearchQuery,
+    SpellSummary,
+};
+
+/// A source that can be exchanged while others read from it.
+///
+/// Each call sees one source as a whole. Two calls may see different ones, as
+/// if a pack had been added between them.
+pub(crate) struct LiveSource(RwLock<Arc<dyn ReferenceSource>>);
+
+impl LiveSource {
+    fn new(source: Arc<dyn ReferenceSource>) -> Self {
+        Self(RwLock::new(source))
+    }
+
+    fn now(&self) -> Arc<dyn ReferenceSource> {
+        Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn exchange(&self, source: Arc<dyn ReferenceSource>) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = source;
+    }
+}
+
+impl ReferenceSource for LiveSource {
+    fn get(&self, id: &RefId) -> Result<Option<ContentEntry>, ContentFault> {
+        self.now().get(id)
+    }
+
+    fn is_dm_only(&self, id: &RefId) -> bool {
+        self.now().is_dm_only(id)
+    }
+
+    fn file_users(&self, path: &str) -> Vec<RefId> {
+        self.now().file_users(path)
+    }
+
+    fn read_file(&self, path: &str) -> Result<Option<Vec<u8>>, ContentFault> {
+        self.now().read_file(path)
+    }
+
+    fn search(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
+        self.now().search(query)
+    }
+
+    fn autocomplete(&self, query: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
+        self.now().autocomplete(query)
+    }
+
+    fn subclasses(&self, class: &str) -> Result<Vec<ContentSummary>, ContentFault> {
+        self.now().subclasses(class)
+    }
+
+    fn list(&self, kind: ContentKind) -> Result<Vec<ContentSummary>, ContentFault> {
+        self.now().list(kind)
+    }
+
+    fn spells(&self) -> Result<Vec<SpellSummary>, ContentFault> {
+        self.now().spells()
+    }
+
+    fn items(&self) -> Result<Vec<ItemSummary>, ContentFault> {
+        self.now().items()
+    }
+
+    fn sources(&self) -> Vec<Provenance> {
+        self.now().sources()
+    }
+}
+
+/// The packs that are there and which of them are used.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Packs {
+    /// Every pack, by name.
+    pub packs: Vec<KnownPack>,
+    /// What does not work as somebody meant it, one line each.
+    pub notes: Vec<String>,
+}
+
+/// Where a shelf finds its packs and keeps the choice.
+pub(crate) struct ShelfPaths {
+    /// The packs that come with the program.
+    pub(crate) shipped: PathBuf,
+    /// The packs of the data root.
+    pub(crate) reference: PathBuf,
+    /// The file with the choice.
+    pub(crate) choice: PathBuf,
+}
+
+/// The packs of one campaign.
+pub(crate) struct Shelf {
+    paths: ShelfPaths,
+    live: Arc<LiveSource>,
+    state: Mutex<State>,
+}
+
+struct State {
+    selection: PackSelection,
+    packs: Packs,
+}
+
+impl Shelf {
+    /// Loads the packs that were chosen before, or all.
+    pub(crate) fn open(paths: ShelfPaths) -> Self {
+        let (selection, problem) = match read_choice(&paths.choice) {
+            Ok(selection) => (selection, None),
+            Err(error) => (
+                PackSelection::default(),
+                Some(format!(
+                    "{}: {error}; using every pack",
+                    paths.choice.display()
+                )),
+            ),
+        };
+        let (source, mut packs) = load(&paths, &selection);
+        packs.notes.extend(problem);
+        Self {
+            paths,
+            live: Arc::new(LiveSource::new(source)),
+            state: Mutex::new(State { selection, packs }),
+        }
+    }
+
+    /// The source, which follows every later choice.
+    pub(crate) fn source(&self) -> Arc<dyn ReferenceSource> {
+        Arc::clone(&self.live) as Arc<dyn ReferenceSource>
+    }
+
+    /// What is on the shelf.
+    pub(crate) fn packs(&self) -> Packs {
+        self.state().packs.clone()
+    }
+
+    /// Uses another selection from now on and keeps it.
+    ///
+    /// The packs are read again, so this also finds new and changed ones. When
+    /// the choice cannot be written, nothing changes.
+    pub(crate) fn choose(&self, selection: PackSelection) -> io::Result<Packs> {
+        let mut state = self.state();
+        if selection != state.selection {
+            write_choice(&self.paths.choice, &selection)?;
+        }
+        let (source, packs) = load(&self.paths, &selection);
+        self.live.exchange(source);
+        *state = State { selection, packs };
+        Ok(state.packs.clone())
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn load(paths: &ShelfPaths, selection: &PackSelection) -> (Arc<dyn ReferenceSource>, Packs) {
+    let LayeredSources {
+        source,
+        skipped,
+        notes,
+        packs,
+    } = IndexedSources::selected(&paths.shipped, &paths.reference, selection);
+    let left_out = skipped
+        .iter()
+        .map(|skipped| format!("left out: {}: {}", skipped.path.display(), skipped.fault));
+    let notes = left_out.chain(notes).collect();
+    (Arc::new(source), Packs { packs, notes })
+}
+
+fn read_choice(path: &Path) -> io::Result<PackSelection> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(PackSelection::default()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Writes the file beside the old one and puts it in its place.
+fn write_choice(path: &Path, selection: &PackSelection) -> io::Result<()> {
+    let mut fresh = path.as_os_str().to_owned();
+    fresh.push(".tmp");
+    fs::write(&fresh, serde_json::to_vec_pretty(selection)?)?;
+    fs::rename(&fresh, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::TempDir;
+
+    use super::*;
+
+    const PACK: &str = "name = \"Home\"\nauthor = \"Me\"\n";
+    const ITEM: &str = "+++\nname = \"Odd Hat\"\n+++\nIt is odd.\n";
+
+    fn write_pack(dir: &Path) {
+        fs::create_dir_all(dir.join("items")).expect("the folder");
+        fs::write(dir.join("pack.toml"), PACK).expect("the manifest");
+        fs::write(dir.join("items/odd-hat.md"), ITEM).expect("the item");
+    }
+
+    fn open(root: &TempDir) -> Shelf {
+        Shelf::open(ShelfPaths {
+            shipped: root.path().join("shipped"),
+            reference: root.path().join("reference"),
+            choice: root.path().join("campaign.packs.json"),
+        })
+    }
+
+    fn shelf() -> (TempDir, Shelf) {
+        let root = TempDir::new().expect("a temporary directory");
+        fs::create_dir_all(root.path().join("shipped")).expect("the folder");
+        write_pack(&root.path().join("reference/pack.home"));
+        let shelf = open(&root);
+        (root, shelf)
+    }
+
+    fn finds(source: &dyn ReferenceSource, pack: &str) -> bool {
+        let id = RefId::parse(&format!("{pack}:item/odd-hat")).expect("a literal reference");
+        source.get(&id).expect("the source works").is_some()
+    }
+
+    fn off(name: &str) -> PackSelection {
+        PackSelection {
+            off: [name.to_owned()].into(),
+            folders: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_choice_counts_at_once_and_after_a_restart() {
+        let (root, shelf) = shelf();
+        let source = shelf.source();
+        assert!(finds(&*source, "pack.home"));
+        assert_eq!(source.sources().len(), 1);
+
+        let packs = shelf.choose(off("pack.home")).expect("the choice is kept");
+
+        assert!(!packs.packs[0].used);
+        assert!(!finds(&*source, "pack.home"));
+        assert!(!open(&root).packs().packs[0].used);
+
+        shelf
+            .choose(PackSelection::default())
+            .expect("the choice is kept");
+        assert!(finds(&*source, "pack.home"));
+    }
+
+    #[test]
+    fn choosing_the_same_again_reads_the_packs_again() {
+        let (root, shelf) = shelf();
+        write_pack(&root.path().join("reference/pack.more"));
+        assert_eq!(shelf.packs().packs.len(), 1);
+
+        let packs = shelf
+            .choose(PackSelection::default())
+            .expect("nothing to write");
+
+        assert_eq!(packs.packs.len(), 2);
+        assert!(!root.path().join("campaign.packs.json").exists());
+    }
+
+    #[test]
+    fn a_folder_without_a_pack_stays_in_the_list_with_the_reason() {
+        let (root, shelf) = shelf();
+        write_pack(&root.path().join("elsewhere/pack.far"));
+        let selection = PackSelection {
+            folders: vec![
+                root.path().join("elsewhere/pack.far"),
+                root.path().join("nowhere"),
+            ],
+            ..PackSelection::default()
+        };
+
+        let packs = shelf.choose(selection).expect("the choice is kept");
+
+        assert!(finds(&*shelf.source(), "pack.far"));
+        let wrong = packs.packs.iter().find(|pack| pack.problem.is_some());
+        assert!(wrong.is_some_and(|pack| !pack.used && pack.folder.is_some()));
+        assert_eq!(packs.notes.len(), 1);
+    }
+
+    #[test]
+    fn a_damaged_choice_uses_every_pack_and_says_so() {
+        let (root, _shelf) = shelf();
+        fs::write(root.path().join("campaign.packs.json"), "{").expect("the file");
+
+        let packs = open(&root).packs();
+
+        assert!(packs.packs[0].used);
+        assert!(
+            packs.notes[0].contains("using every pack"),
+            "{:?}",
+            packs.notes
+        );
+    }
+
+    #[test]
+    fn a_choice_that_cannot_be_kept_changes_nothing() {
+        let (root, shelf) = shelf();
+        fs::create_dir_all(root.path().join("campaign.packs.json.tmp")).expect("the folder");
+
+        assert!(shelf.choose(off("pack.home")).is_err());
+
+        assert!(shelf.packs().packs[0].used);
+        assert!(finds(&*shelf.source(), "pack.home"));
+    }
+}

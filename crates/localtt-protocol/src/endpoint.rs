@@ -38,6 +38,8 @@ use crate::{
     LevelUpPlanDto,
     MergePlanDto,
     NewCharacterDto,
+    PackChoiceDto,
+    PacksDto,
     RosterAdminEntryDto,
     SheetCheckDto,
     SheetViewDto,
@@ -221,6 +223,14 @@ endpoint!(
 endpoint!(
     /// `GET /api/v1/reference/sources`: the loaded content sources.
     ReferenceSources, Get, "/api/v1/reference/sources", () => Vec<SourceInfoDto>
+);
+endpoint!(
+    /// `GET /api/v1/packs`: every pack that is there, for the DM.
+    Packs, Get, "/api/v1/packs", () => PacksDto
+);
+endpoint!(
+    /// `POST /api/v1/packs`: use other packs from now on, and read them all again.
+    ChoosePacks, Post, "/api/v1/packs", PackChoiceDto => PacksDto
 );
 endpoint!(
     /// `GET /api/v1/reference/{*id}`: one reference entry; the id contains `/`.

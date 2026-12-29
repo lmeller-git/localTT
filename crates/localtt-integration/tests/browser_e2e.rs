@@ -119,6 +119,16 @@ async fn browser_shows_formatted_text_and_pictures() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_chooses_the_packs() {
+    let mut journey = Journey::start_with_pack("browser-packs", "Browser Packs")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = chooses_packs(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_picks_and_writes_a_class() {
     let mut journey = Journey::start("browser-class", "Browser Class")
         .await
@@ -539,6 +549,10 @@ async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
     browser.wait_idle().await?;
     check("a new level").await?;
     browser.click("[data-testid='level-up-cancel']").await?;
+    browser.click_menu("menu-packs-button").await?;
+    browser.wait_for("[data-testid='pack']").await?;
+    check("the books and packs").await?;
+    browser.click("[data-testid='popover-close']").await?;
     browser.show_detail("simple").await?;
     check("a sheet in the simple view").await?;
     add_spell(browser, "Revivify").await?;
@@ -1493,6 +1507,74 @@ async fn initiative_queue(journey: &mut Journey) -> anyhow::Result<()> {
 
 /// The selector of a control inside one tracker row.
 /// Two halves of a party in two battles, which meet again in one.
+/// The DM switches a pack off and on, and adds one that lies elsewhere.
+async fn chooses_packs(journey: &mut Journey) -> anyhow::Result<()> {
+    let elsewhere = tempfile::TempDir::new()?;
+    let far = elsewhere.path().join("pack.far");
+    std::fs::create_dir_all(far.join("items"))?;
+    std::fs::write(far.join("pack.toml"), "name = \"Far Lands\"\n")?;
+    let hat = "+++\nname = \"Odd Hat\"\n+++\nIt is very odd.\n";
+    std::fs::write(far.join("items/odd-hat.md"), hat)?;
+
+    let dm = journey.browser();
+    dm.enter_campaign(journey.server().token()).await?;
+    let text = "[data-testid='reference-text']";
+    let row = |pack: &str, part: &str| format!("[data-pack='{pack}'] [data-testid='{part}']");
+    let look_up = async |words: &str, name: &str| {
+        dm.fill("[data-testid='reference-search']", words).await?;
+        dm.click("[data-testid='reference-search-button']").await?;
+        dm.click_text("[data-testid='reference-hit']", name).await
+    };
+    let change = async |press: &str| {
+        dm.click(press).await?;
+        dm.wait_attr("[data-testid='packs-form']", "aria-busy", "false")
+            .await
+    };
+
+    flows::show_screen(dm, "reference").await?;
+    look_up("ring of protection", "Ring of Protection").await?;
+    dm.wait_attr("[data-testid='pack-picture']", "alt", "A gold ring")
+        .await
+        .context("the ring of the pack stands in for the one of the rules")?;
+
+    dm.click_menu("menu-packs-button").await?;
+    dm.wait_for(&row("srd2014", "pack-used")).await?;
+    dm.wait_js("return document.querySelector(\"[data-pack='pack.home'] input\").checked;")
+        .await?;
+    change(&row("pack.home", "pack-used")).await?;
+    dm.wait_js("return !document.querySelector(\"[data-pack='pack.home'] input\").checked;")
+        .await
+        .context("a pack that is off stays in the list")?;
+
+    // A folder without a pack says so and can be taken out again.
+    let nowhere = elsewhere.path().display().to_string();
+    dm.fill("[data-testid='pack-folder']", &nowhere).await?;
+    change("[data-testid='pack-add']").await?;
+    dm.wait_text("[data-testid='pack-problem']", "there is no pack")
+        .await?;
+    change(&row(&nowhere, "pack-remove")).await?;
+    dm.wait_count("[data-testid='pack-problem']", 0).await?;
+
+    dm.fill("[data-testid='pack-folder']", &far.display().to_string())
+        .await?;
+    change("[data-testid='pack-add']").await?;
+    dm.wait_for(&row("pack.far", "pack-remove")).await?;
+    let problems = dm.audit().await?;
+    ensure!(problems.is_empty(), "the form is usable: {problems:?}");
+
+    dm.click("[data-testid='popover-close']").await?;
+    look_up("odd hat", "Odd Hat").await?;
+    dm.wait_text(text, "It is very odd.").await?;
+    look_up("ring of protection", "Ring of Protection").await?;
+    dm.wait_text(text, "while wearing this ring")
+        .await
+        .context("the rules have their own ring again")?;
+    dm.wait_count("[data-testid='pack-picture']", 0).await?;
+    dm.wait_attr("[data-testid='shell']", "data-error", "false")
+        .await?;
+    Ok(())
+}
+
 async fn split_party(journey: &mut Journey) -> anyhow::Result<()> {
     let dm = journey.browser();
     dm.enter_campaign(journey.server().token()).await?;
@@ -2698,6 +2780,7 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         "give-form",
         "turn-card",
         "clock-form",
+        "packs-form",
     ] {
         ensure!(
             browser.count(&format!("[data-testid='{hidden}']")).await? == 0,

@@ -325,6 +325,7 @@ auth failures and unknown API paths.
 | `GET /api/v1/reference/files/{*path}` | the bytes of a file that a pack entry links to, for viewers who may read such an entry; pictures inline, the rest as a download |
 | `GET /api/v1/reference/spells` | every spell with its level, school and classes, by name; without the `dm_only` ones for a player |
 | `GET /api/v1/reference/sources` | `SourceInfoDto` list |
+| `GET`, `POST /api/v1/packs` | DM only: `PacksDto`, every pack that is there; the POST takes a `PackChoiceDto`, reads the packs again and uses them at once |
 | `GET /ws` | per-viewer `StreamEventDto` text frames |
 | `GET /` and static paths | built browser assets when `--web-dir` is set; public, with SPA fallback and security headers |
 
@@ -370,7 +371,8 @@ each start. `--lan` is the only way to bind a non-loopback address.
   take 1 GiB. Every start deletes the ones no document has used for 30 days, so a
   startup backup that names one keeps working. An export bundle lists files but does
   not contain them.
-- Reference data (SRD and packs) lives outside the campaign file. Export/import to
+- Reference data (SRD and packs) lives outside the campaign file, and which packs a campaign
+  uses in `<campaign file>.packs.json` beside it. Export/import to
   plain JSON is the escape hatch.
 - **One character travels as a PDF** (`adapter::character`, `STORE-19`). The PDF has an
   attached file `localtt-character.json` with a `CharacterFile`: format and version, the
@@ -454,8 +456,9 @@ it.
   slot progression, read from the class table's columns (`CONTENT-17`).
 - Spells map into `SpellData`. Attack, saves, dice and what a higher slot adds are read from
   the text (`CONTENT-27`).
-- Sources are immutable per process; swapping or re-pinning data requires a
-  restart. Direct async REST backends and remote search are deferred; the local
+- The DM chooses which packs a campaign uses and can add one by its path (`CONTENT-30`). The
+  choice lies in `<campaign file>.packs.json`; `shelf` reads the packs again on every change
+  and exchanges the source as a whole, so no restart is needed. Direct async REST backends and remote search are deferred; the local
   `ReferenceSource` stays blocking.
 
 ## 9. Testing

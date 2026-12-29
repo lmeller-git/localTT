@@ -7,7 +7,8 @@
 //! `fixture` is the in-memory test source (feature `testing`),
 //! `aliases` owns one-hop resolution, `pack` reads the packs people write by hand
 //! and `files` finds what they link to,
-//! `replace` settles which entry stands in for another, and `import` holds the one-time
+//! `replace` settles which entry stands in for another, `selection` says which packs are
+//! used, and `import` holds the one-time
 //! converters and `build` fetches what they read (feature `convert`).
 //!
 //! The snapshot format stores the engine's content enums (`ContentKind`,
@@ -29,6 +30,7 @@ mod index;
 mod measures;
 mod pack;
 mod replace;
+mod selection;
 mod snapshot;
 mod source;
 #[cfg(feature = "srd")]
@@ -37,6 +39,7 @@ mod srd;
 #[cfg(feature = "testing")]
 pub use fixture::FixtureSource;
 pub use index::{IndexedSources, LayeredSources, SkippedSource};
+pub use selection::{KnownPack, PackSelection};
 pub use snapshot::{CURRENT_SNAPSHOT_VERSION, ImportReport, SourceSnapshot, write_source};
 pub use source::SnapshotReader;
 

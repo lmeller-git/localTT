@@ -29,6 +29,7 @@ mod health;
 mod level_up;
 mod merge;
 mod outcome;
+mod packs;
 mod roster;
 mod sheet;
 mod view;
@@ -134,6 +135,7 @@ pub use self::{
         UpdateOfferDto,
     },
     outcome::{CommandOutcomeDto, ExecutedDto, FeedPageDto, StreamEventDto},
+    packs::{PackChoiceDto, PackDto, PacksDto},
     roster::{CreateRosterEntryRequest, InviteDto},
     sheet::{
         AmmunitionDto,

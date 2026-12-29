@@ -120,6 +120,7 @@ use crate::{
         attach_file_path,
         entity_pdf_path,
     },
+    shelf::{Shelf, ShelfPaths},
 };
 
 const TOKEN: &str = "test-token-0123456789abcdef";
@@ -502,6 +503,61 @@ async fn origin_and_rate_limits_are_enforced() {
 }
 
 #[tokio::test]
+async fn the_dm_sees_and_chooses_the_packs() {
+    let fixture = fixture();
+    let root = tempfile::tempdir().expect("a temporary directory");
+    let pack = root.path().join("reference/pack.home");
+    fs::create_dir_all(&pack).expect("the folder");
+    fs::write(
+        pack.join("pack.toml"),
+        "name = \"Home\"\nlicense = \"mine\"",
+    )
+    .expect("the pack");
+    let shelf = Shelf::open(ShelfPaths {
+        shipped: root.path().join("shipped"),
+        reference: root.path().join("reference"),
+        choice: root.path().join("packs.json"),
+    });
+    let router = routes::router(state_for(
+        fixture.app.clone().with_shelf(shelf),
+        OriginPolicy::new([ALLOWED_ORIGIN.to_owned()]),
+        false,
+        test_bound(),
+    ));
+
+    let (status, body) = send(&router, auth_request(Method::GET, "/api/v1/packs")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["packs"][0],
+        json!({ "name": "pack.home", "title": "Home", "license": "mine", "used": true })
+    );
+
+    let nowhere = root.path().display().to_string();
+    let choice = json!({ "off": ["pack.home"], "folders": [nowhere] });
+    let request = |body: String| {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/packs")
+            .header(AUTHORIZATION, format!("Bearer {TOKEN}"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body))
+            .expect("the request builds")
+    };
+    let (status, body) = send(&router, request(choice.to_string())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let packs = body["packs"].as_array().expect("a list");
+    assert_eq!(packs.len(), 2);
+    let home = packs.iter().find(|pack| pack["name"] == "pack.home");
+    assert_eq!(home.map(|pack| &pack["used"]), Some(&json!(false)));
+    let folder = packs.iter().find(|pack| pack["folder"] == json!(nowhere));
+    assert!(folder.is_some_and(|pack| pack["problem"].is_string()));
+
+    let (status, _) = send(&router, request("[]".to_owned())).await;
+    assert!(status.is_client_error());
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
 async fn a_valid_player_token_is_forbidden_on_dm_routes() {
     let fixture = fixture();
     let state = state_for(
@@ -532,6 +588,11 @@ async fn a_valid_player_token_is_forbidden_on_dm_routes() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["code"], "unauthorized");
     assert_eq!(fixture.syncs.load(Ordering::SeqCst), 0);
+
+    for method in [Method::GET, Method::POST] {
+        let (status, body) = send(&router, player_request(method, "/api/v1/packs")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    }
 
     let (status, body) = send(&router, player_request(Method::GET, "/api/v1/diagnostics")).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
@@ -2691,6 +2752,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
     use crate::protocol::endpoint::{
         Campaign,
         CharacterDraft,
+        ChoosePacks,
         Commands,
         Diagnostics,
         Endpoint,
@@ -2704,6 +2766,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         Feed,
         Health,
         Method as EndpointMethod,
+        Packs,
         ReferenceEntry,
         ReferenceSearch,
         ReferenceSources,
@@ -2785,6 +2848,8 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
             ReferenceSources::ROUTE.to_owned(),
             true,
         ),
+        (Packs::METHOD, Packs::ROUTE.to_owned(), true),
+        (ChoosePacks::METHOD, ChoosePacks::ROUTE.to_owned(), true),
         (
             ReferenceSpells::METHOD,
             ReferenceSpells::ROUTE.to_owned(),

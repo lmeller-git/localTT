@@ -93,6 +93,13 @@ pub(crate) fn dm_key_path(campaign: &Path) -> PathBuf {
     beside(campaign, ".dm.key")
 }
 
+/// `<campaign>.packs.json`, which of the packs the campaign uses.
+#[must_use]
+#[inline]
+pub(crate) fn packs_path(campaign: &Path) -> PathBuf {
+    beside(campaign, ".packs.json")
+}
+
 /// `<campaign>.files`, the directory of the files attached to documents.
 #[must_use]
 #[inline]

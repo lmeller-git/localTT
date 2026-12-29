@@ -18,6 +18,7 @@ use std::{
 use localtt_adapter::{
     character::{CharacterFile, ReadCharacter},
     pdf::PdfFile,
+    reference::PackSelection,
     store::{FileFault, FileStore, StoreBackup},
 };
 use localtt_core::types::{
@@ -69,6 +70,7 @@ use crate::{
     compose::wall_clock,
     error::AppError,
     identity::{AuthIndex, Registry, VerifiedSnapshot},
+    shelf::{Packs, Shelf},
 };
 
 /// How many unread requests the actor channel buffers.
@@ -181,6 +183,7 @@ fn links_of(entity: &EntityView) -> Vec<RefId> {
 pub struct AppHandle {
     inner: Arc<Inner>,
     files: Option<Arc<FileStore>>,
+    shelf: Option<Arc<Shelf>>,
 }
 
 struct Inner {
@@ -241,6 +244,7 @@ impl AppHandle {
                 started,
             }),
             files: None,
+            shelf: None,
         })
     }
 
@@ -249,6 +253,14 @@ impl AppHandle {
     #[inline]
     pub fn with_files(mut self, files: FileStore) -> Self {
         self.files = Some(Arc::new(files));
+        self
+    }
+
+    /// Lets the DM choose the packs of `shelf`, whose source the actor has to
+    /// serve.
+    #[must_use]
+    pub(crate) fn with_shelf(mut self, shelf: Shelf) -> Self {
+        self.shelf = Some(Arc::new(shelf));
         self
     }
 
@@ -877,6 +889,36 @@ impl AppHandle {
             .map_err(|_| AppError::ContentTask)
     }
 
+    /// The packs that are there and which of them are used; none when the
+    /// session was started with a source of its own.
+    #[must_use]
+    #[inline]
+    pub fn packs(&self) -> Packs {
+        self.shelf
+            .as_ref()
+            .map(|shelf| shelf.packs())
+            .unwrap_or_default()
+    }
+
+    /// Uses other packs from now on. Every open stream is told to load all it
+    /// shows again.
+    ///
+    /// # Errors
+    ///
+    /// [`AppError::NoPacks`] without packs to choose from, [`AppError::Choice`]
+    /// when the choice cannot be written, and as [`Self::content_sources`].
+    #[inline]
+    pub async fn choose_packs(&self, selection: PackSelection) -> Result<Packs, AppError> {
+        let shelf = Arc::clone(self.shelf.as_ref().ok_or(AppError::NoPacks)?);
+        let packs = tokio::task::spawn_blocking(move || shelf.choose(selection))
+            .await
+            .map_err(|_| AppError::ContentTask)?
+            .map_err(AppError::Choice)?;
+        self.request(|reply| Request::ContentChanged { reply })
+            .await?;
+        Ok(packs)
+    }
+
     /// Subscribes `viewer` to the projected event stream.
     ///
     /// The stream is not tied to a bearer token, so it is never revoked; this
@@ -1157,6 +1199,9 @@ enum Request {
     Save {
         reply: oneshot::Sender<Result<(), AppError>>,
     },
+    ContentChanged {
+        reply: oneshot::Sender<Result<(), AppError>>,
+    },
     Stats {
         reply: oneshot::Sender<Result<ActorStats, AppError>>,
     },
@@ -1172,6 +1217,7 @@ enum RequestKind {
     Read,
     Subscribe,
     Save,
+    ContentChanged,
     Stats,
     Shutdown,
 }
@@ -1183,6 +1229,7 @@ impl RequestKind {
             Self::Read => "read",
             Self::Subscribe => "subscribe",
             Self::Save => "save",
+            Self::ContentChanged => "content",
             Self::Stats => "stats",
             Self::Shutdown => "shutdown",
         }
@@ -1207,6 +1254,7 @@ impl Request {
             | Self::LevelUpPlan { .. } => RequestKind::Read,
             Self::Subscribe { .. } => RequestKind::Subscribe,
             Self::Save { .. } => RequestKind::Save,
+            Self::ContentChanged { .. } => RequestKind::ContentChanged,
             Self::Stats { .. } => RequestKind::Stats,
             Self::Shutdown { .. } => RequestKind::Shutdown,
         }
@@ -1264,7 +1312,10 @@ where
             RequestKind::Execute => self.stats.commands = self.stats.commands.saturating_add(1),
             RequestKind::Read => self.stats.reads = self.stats.reads.saturating_add(1),
             RequestKind::Save => self.stats.saves = self.stats.saves.saturating_add(1),
-            RequestKind::Subscribe | RequestKind::Stats | RequestKind::Shutdown => {}
+            RequestKind::Subscribe
+            | RequestKind::ContentChanged
+            | RequestKind::Stats
+            | RequestKind::Shutdown => {}
         }
         let (stop, failed) = self
             .handle_request(request)
@@ -1435,6 +1486,13 @@ where
                 let failed = result.is_err();
                 let _ = reply.send(result);
                 (false, failed)
+            }
+            Request::ContentChanged { reply } => {
+                for subscriber in &self.subscribers {
+                    let _ = subscriber.sender.send(StreamEvent::Lagged);
+                }
+                let _ = reply.send(Ok(()));
+                (false, false)
             }
             Request::Stats { reply } => {
                 self.retain_live_subscribers();

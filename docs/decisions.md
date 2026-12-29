@@ -1747,6 +1747,17 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-30: the DM chooses the packs of a campaign while the server runs.** --
+  With nine open books beside the rules, a search answers from books nobody plays with. The
+  choice belongs to the campaign, so it lies beside it in `<campaign file>.packs.json` and not
+  in the shared data root; it names what is off, so a new pack is on without a question, and
+  the folders of packs that lie elsewhere. The campaign document stays free of paths on one
+  machine. `compose` puts a source in front of the engine that is exchanged as a whole, which
+  replaces "immutable per process": each read sees one state, and every client is told to load
+  everything again. Sheets keep what was copied from a pack; a link into one that is off leads
+  nowhere until it is on again. A path is read on the server and only for the DM. It is
+  bookkeeping, so the menu entry is in the expanded view. Not done: downloading from the
+  browser, because it would let a web page fill the disk of the host. -- Accepted (2026-12-29).
 - **CONTENT-29: `localtt packs` builds packs from pinned sources on the machine of the user.** --
   More open books exist than a repository of ours should copy, and the Open Game License asks
   for its text and notices with every copy. So the program brings recipes and not content: an

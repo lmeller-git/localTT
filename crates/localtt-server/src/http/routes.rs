@@ -38,6 +38,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{any, delete, get, post},
 };
+use localtt_adapter::reference::PackSelection;
 use localtt_core::types::{EntityId, EntityKind, FeedEntryId, FileId, PlayerId, RefId, Role};
 use localtt_engine::{commands::Command, content::ContentKind};
 use serde::Deserialize;
@@ -83,6 +84,9 @@ use crate::{
         LevelUpPlanDto,
         MergePlanDto,
         NewCharacterDto,
+        PackChoiceDto,
+        PackDto,
+        PacksDto,
         RosterAdminEntryDto,
         SheetCheckDto,
         SheetViewDto,
@@ -112,6 +116,7 @@ use crate::{
             Health,
             IMPORT_SHEET_ROUTE,
             MAX_FILE_BYTES,
+            Packs as PacksEndpoint,
             REFERENCE_FILE_ROUTE,
             ReferenceEntry,
             ReferenceSearch,
@@ -124,6 +129,7 @@ use crate::{
             WS_ROUTE,
         },
     },
+    shelf::Packs,
 };
 
 /// The largest update from a file, in bytes. It holds two versions of a
@@ -243,6 +249,10 @@ fn api_router(state: ApiState) -> Router {
             ReferenceSources::ROUTE,
             get(reference_sources).options(preflight),
         )
+        .route(
+            PacksEndpoint::ROUTE,
+            get(packs).post(choose_packs).options(preflight),
+        )
         .route(REFERENCE_FILE_ROUTE, get(reference_file).options(preflight))
         .route(
             ReferenceEntry::ROUTE,
@@ -256,6 +266,54 @@ fn api_router(state: ApiState) -> Router {
         .layer(cors)
         .layer(middleware::from_fn(correlate))
         .with_state(state)
+}
+
+async fn packs(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+) -> Result<Json<PacksDto>, ErrorResponse> {
+    require_dm(viewer)?;
+    Ok(Json(packs_dto(state.app.packs())))
+}
+
+async fn choose_packs(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    payload: Result<Json<PackChoiceDto>, JsonRejection>,
+) -> Result<Json<PacksDto>, ErrorResponse> {
+    require_dm(viewer)?;
+    let Json(choice) = payload.map_err(json_rejection)?;
+    let selection = PackSelection {
+        off: choice.off,
+        folders: choice.folders.into_iter().map(PathBuf::from).collect(),
+    };
+    let packs = state
+        .app
+        .choose_packs(selection)
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(packs_dto(packs)))
+}
+
+fn packs_dto(Packs { packs, notes }: Packs) -> PacksDto {
+    let packs = packs.into_iter().map(|pack| {
+        let (title, license) = pack
+            .provenance
+            .map(|provenance| (provenance.source, provenance.license))
+            .unwrap_or_default();
+        PackDto {
+            name: pack.name,
+            title,
+            license,
+            folder: pack.folder.map(|folder| folder.display().to_string()),
+            used: pack.used,
+            problem: pack.problem,
+        }
+    });
+    PacksDto {
+        packs: packs.collect(),
+        notes,
+    }
 }
 
 async fn api_not_found() -> ErrorResponse {

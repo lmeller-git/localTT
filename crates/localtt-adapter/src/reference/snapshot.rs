@@ -26,6 +26,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::reference::aliases::AliasTable;
 
+/// The file that says what a snapshot is and where its entries are.
+pub(crate) const INDEX_FILE: &str = "index.json";
+
 /// The current on-disk snapshot version; a newer file is refused at load.
 pub const CURRENT_SNAPSHOT_VERSION: u32 = 2;
 
@@ -164,7 +167,7 @@ pub fn write_source(root: &Path, snapshot: &SourceSnapshot) -> Result<(), Conten
         provenance: snapshot.provenance.clone(),
         rows,
     };
-    write_json(&namespace_dir.join("index.json"), &index)?;
+    write_json(&namespace_dir.join(INDEX_FILE), &index)?;
     Ok(())
 }
 
@@ -322,7 +325,7 @@ pub(crate) struct AliasRow {
 /// Reads and gates `<dir>/index.json`: missing -> `Unavailable`, malformed ->
 /// `Corrupt`, unknown version -> `SnapshotVersionRefused`, rows validated.
 pub(crate) fn read_index(dir: &Path) -> Result<IndexFile, ContentFault> {
-    let path = dir.join("index.json");
+    let path = dir.join(INDEX_FILE);
     let bytes = fs::read(&path).map_err(|error| io_fault(&path, &error))?;
     parse_index(&path, &bytes)
 }

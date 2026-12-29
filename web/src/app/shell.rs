@@ -207,6 +207,17 @@ pub(super) fn Shell(
                                         >
                                             "Roster"
                                         </button>
+                                        <ExpandedOnly state>
+                                            <button
+                                                type="button"
+                                                data-testid="menu-packs-button"
+                                                on:click=move |_| {
+                                                    state.update(|state| state.popover = Some(Popover::Packs));
+                                                }
+                                            >
+                                                "Books and packs..."
+                                            </button>
+                                        </ExpandedOnly>
                                         <button
                                             type="button"
                                             data-testid="debug-button"

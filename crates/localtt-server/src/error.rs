@@ -34,6 +34,12 @@ pub enum AppError {
     /// This session has no place to keep files.
     #[error("this session keeps no files")]
     NoFiles,
+    /// This session was started with a content source of its own.
+    #[error("this session has no packs to choose from")]
+    NoPacks,
+    /// The choice of packs could not be written.
+    #[error("the choice of packs was not kept: {0}")]
+    Choice(#[source] std::io::Error),
     /// The actor thread is gone; the session is over.
     #[error("the server actor is gone")]
     ActorGone,
@@ -62,7 +68,7 @@ impl From<&AppError> for ErrorResponse {
             AppError::File(FileFault::Full { .. }) => {
                 Self::new(HttpStatus::PayloadTooLarge, ErrorCode::FilesFull)
             }
-            AppError::File(_) | AppError::NoFiles => {
+            AppError::File(_) | AppError::NoFiles | AppError::NoPacks | AppError::Choice(_) => {
                 Self::new(HttpStatus::ServiceUnavailable, ErrorCode::StoreUnavailable)
             }
             AppError::Character(CharacterFault::TooNew) => {
@@ -79,6 +85,8 @@ impl From<&AppError> for ErrorResponse {
 
 #[cfg(test)]
 mod tests {
+    use std::io;
+
     use super::{AppError, CharacterFault, FileFault};
     use crate::protocol::{ErrorCode, ErrorResponse, HttpStatus};
 
@@ -103,6 +111,15 @@ mod tests {
             let refused = ErrorResponse::from(&AppError::Character(fault));
             assert_eq!(refused.status, HttpStatus::BadRequest);
             assert_eq!(refused.body.code, code);
+        }
+
+        for error in [
+            AppError::NoPacks,
+            AppError::Choice(io::Error::other("full")),
+        ] {
+            let refused = ErrorResponse::from(&error);
+            assert_eq!(refused.body.code, ErrorCode::StoreUnavailable);
+            assert!(!format!("{:?}", refused.body).contains("full"));
         }
 
         let stale = ErrorResponse::from(&AppError::Unauthorized);

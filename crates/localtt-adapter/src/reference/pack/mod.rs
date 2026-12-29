@@ -358,7 +358,7 @@ pub(crate) fn read_pack(
     namespace: &Namespace,
     skipped: &mut Vec<SkippedSource>,
 ) -> Result<Pack, ContentFault> {
-    let provenance = provenance(&dir.join(PACK_FILE), namespace)?;
+    let provenance = pack_provenance(&dir.join(PACK_FILE), namespace)?;
     let mut pack = Pack {
         provenance,
         entries: Vec::new(),
@@ -530,7 +530,11 @@ struct Extra {
     unidentified: Option<ItemLook>,
 }
 
-fn provenance(path: &Path, namespace: &Namespace) -> Result<Provenance, ContentFault> {
+/// Reads who made a pack from its `pack.toml`.
+pub(super) fn pack_provenance(
+    path: &Path,
+    namespace: &Namespace,
+) -> Result<Provenance, ContentFault> {
     let text = fs::read_to_string(path).map_err(|error| ContentFault::Unavailable {
         message: format!("{}: {error}", path.display()),
     })?;
