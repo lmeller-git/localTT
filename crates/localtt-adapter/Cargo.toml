@@ -25,6 +25,7 @@ rusqlite = { version = "0.40.2", features = ["backup", "bundled"], optional = tr
 rustybuzz = "0.20"
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true, optional = true }
 thiserror = { workspace = true }
 toml = "1.2.3"
 
@@ -38,8 +39,8 @@ default = ["sqlite"]
 sqlite = ["dep:rusqlite"]
 # The free rules inside the program, for a page that has no folder to read.
 srd = []
-# The offline Open5e converter and its `localtt-content-convert` binary.
-convert = []
+# The Open5e converters, the pack builder and the `localtt-content-convert` binary.
+convert = ["dep:sha2"]
 # In-memory test doubles (`MemoryStore`, `FixtureSource`) and sample character
 # sheets for the suites of other crates.
 testing = []

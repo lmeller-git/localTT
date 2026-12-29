@@ -1747,6 +1747,16 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-29: `localtt packs` builds packs from pinned sources on the machine of the user.** --
+  More open books exist than a repository of ours should copy, and the Open Game License asks
+  for its text and notices with every copy. So the program brings recipes and not content: an
+  address and a SHA-256 for each file, the licence, the pages that show it, and the names the
+  licence does not cover. The records of all books are renamed into the form of the pinned
+  rules dataset, so one mapping reads all of them. What nobody could confirm to be open is left
+  out ([`content-sources.md`](content-sources.md)). The adapter gets a `Fetch` port and stays
+  without a network client; the server brings `ureq`, which is small and blocking, and links
+  the converter for it (amends `ARCH-39`). Not done: a build while the server runs, since
+  sources are read at its start. -- Accepted (2026-12-29).
 - **CONTENT-28: item variants and the missing chapters come from the later revision too.** --
   The pinned dataset has one `Belt of Giant Strength` and one `Weapon, +1, +2, or +3`, and 21
   chapters of the rules are not in it, combat among them. The revision that has the gear

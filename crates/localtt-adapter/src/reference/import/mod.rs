@@ -12,9 +12,11 @@ use thiserror::Error;
 
 use crate::reference::snapshot::SourceSnapshot;
 
+mod books;
 mod chapters;
 mod choices;
 mod gear;
+mod html;
 mod monster_attacks;
 pub mod open5e;
 mod origins;
@@ -22,6 +24,8 @@ mod spell_effect;
 mod supplies;
 mod variants;
 
+pub use books::BookImporter;
+pub(crate) use books::FILES as BOOK_FILES;
 pub use open5e::Open5eImporter;
 
 pub use crate::reference::ImportReport;

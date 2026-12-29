@@ -1,0 +1,428 @@
+# Where the content of the packs comes from, for `localtt packs`.
+#
+# Each file is pinned by its SHA-256. What `leave_out` names is not in the pack: the
+# licence of the book does not cover it, or nobody could confirm that it does. The reasons
+# are in `docs/content-sources.md`.
+
+[[pack]]
+namespace = "srd2014"
+title = "System Reference Document 5.1"
+about = "The free rules of 2014: 12 classes, 319 spells, 322 creatures, 745 items, 47 chapters"
+format = "open5e-rules"
+revision = "b22294a4ebd8f5652135ad784eaa20070c4e62ff, gear 3aebcd089acbcd4811c6f5a3cbc483a8d151c8b7"
+license = "CC-BY-4.0"
+attribution = """
+This work includes material taken from the System Reference Document 5.1 (\"SRD 5.1\") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode."""
+url = "https://dnd.wizards.com/resources/systems-reference-document"
+evidence = [
+    "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf",
+    "https://www.dndbeyond.com/posts/1439-ogl-1-0a-creative-commons",
+]
+files = [
+    { name = "rules/armor", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/armor.json", sha256 = "c68bfd8d9f087d7932493bd6563b9bf4ce719fb589a200914cd9603bcc742f50" },
+    { name = "rules/backgrounds", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/backgrounds.json", sha256 = "569becfddb401eacfed1d33a28d832b940d6649bf07a37dad6baaa663ff335b1" },
+    { name = "rules/classes", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/classes.json", sha256 = "e342b94ac9daecb52faf9b62b4f263b525525f5f75f7608981f92fad2fe6a02c" },
+    { name = "rules/conditions", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/conditions.json", sha256 = "7c25dfb01e3617e77b22f6eae01964494321a759e221f37fb8ab76d759c3d65c" },
+    { name = "rules/feats", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/feats.json", sha256 = "fc8dcfc184574fb7516c2ec36afde4a7c2160b06324b8c2d38df665d37ec9130" },
+    { name = "rules/magicitems", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/magicitems.json", sha256 = "0934994cf2b8042628ad9702176422988de7ebfb7fe3f11f235c5f887d30ddda" },
+    { name = "rules/monsters", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/monsters.json", sha256 = "0dc759234c49fd044b6184af88d9bce0a49c4de9104d1f2682ef651a0aa015d3" },
+    { name = "rules/races", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/races.json", sha256 = "8e33b6ea4637772dfa22017c148b6bcd55ddaedeb0d7434638ace35d3bb48edc" },
+    { name = "rules/sections", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/sections.json", sha256 = "4082daa0b144de89ac5e77ae43a4d6c71ef96d9228384785699f2f024edbdd85" },
+    { name = "rules/spells", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/spells.json", sha256 = "faaab0195fecd42a2497df576fbf4830e8a84251ddfd50c3d2e19a3d1364de23" },
+    { name = "rules/weapons", from = "https://raw.githubusercontent.com/open5e/open5e-api/b22294a4ebd8f5652135ad784eaa20070c4e62ff/data/WOTC_5e_SRD_v5.1/weapons.json", sha256 = "f5725533df09d481b227668e4ba684124e71f7cc9844cf613530ea6836035015" },
+    { name = "gear/Item", from = "https://raw.githubusercontent.com/open5e/open5e-api/3aebcd089acbcd4811c6f5a3cbc483a8d151c8b7/data/v2/wizards-of-the-coast/srd-2014/Item.json", sha256 = "c7f11222ad3f9b53ae71be72f94dae8577767925ad901fe8455dc8795fa5624f" },
+    { name = "gear/ItemSet", from = "https://raw.githubusercontent.com/open5e/open5e-api/3aebcd089acbcd4811c6f5a3cbc483a8d151c8b7/data/v2/wizards-of-the-coast/srd-2014/ItemSet.json", sha256 = "60950f0a3f4772bfa94e637fafa8be962ca29e9290a0437f082fc854f0435b6f" },
+    { name = "gear/MagicItem", from = "https://raw.githubusercontent.com/open5e/open5e-api/3aebcd089acbcd4811c6f5a3cbc483a8d151c8b7/data/v2/wizards-of-the-coast/srd-2014/MagicItem.json", sha256 = "2de7e2e2fcc2ccd9516f267e4babcfc1591412f7f6f4735ece5f4061e0b7c9e9" },
+    { name = "gear/Rule", from = "https://raw.githubusercontent.com/open5e/open5e-api/3aebcd089acbcd4811c6f5a3cbc483a8d151c8b7/data/v2/wizards-of-the-coast/srd-2014/Rule.json", sha256 = "d5f56f8a8edd233af997a8cc3468a1b6d6b4cbd7027d4bf0828461a5cfd547b9" },
+    { name = "gear/RuleSet", from = "https://raw.githubusercontent.com/open5e/open5e-api/3aebcd089acbcd4811c6f5a3cbc483a8d151c8b7/data/v2/wizards-of-the-coast/srd-2014/RuleSet.json", sha256 = "8297b4972223d94749b6bbb92bd4915025ad6c0eb86f02d9f6bf906891e7ddf9" },
+]
+
+[[pack]]
+namespace = "tob1"
+title = "Tome of Beasts"
+about = "333 creatures by Kobold Press"
+format = "open5e-book"
+revision = "50dbe59810ddfeed79b74ee8b434f57202f09ef5"
+license = "OGL-1.0a"
+attribution = """
+Open Game License v 1.0a Copyright 2000, Wizards of the Coast, Inc.
+System Reference Document 5.0 Copyright 2016, Wizards of the Coast, Inc.; Authors Mike Mearls, Jeremy Crawford, Chris Perkins, Rodney Thompson, Peter Lee, James Wyatt, Robert J. Schwalb, Bruce R. Cordell, Chris Sims, and Steve Townshend, based on original material by E. Gary Gygax and Dave Arneson.
+Tome of Beasts. Copyright 2016, Open Design; Authors Chris Harris, Dan Dillon, Rodrigo Garcia Carmona, and Wolfgang Baur."""
+url = "https://koboldpress.com"
+evidence = [
+    "https://koboldpress.com/open-game-license-version-1-0a/",
+    "https://kpogl.wikidot.com/publication:tome-of-beasts",
+]
+leave_out = [
+    "Aboleth, Nihilith",
+    "Alseid Grovekeeper",
+    "Apau Perape",
+    "Arbeyach",
+    "Arboreal Grappler",
+    "Aridni",
+    "Asanbosam",
+    "Baba Yaga's Horsemen, Black Night",
+    "Baba Yaga's Horsemen, Bright Day",
+    "Baba Yaga's Horsemen, Red Sun",
+    "Bandit Lord",
+    "Berstuc",
+    "Black Knight Commander",
+    "City Watch Captain",
+    "Deep One Hybrid Priest",
+    "Dwarven Ringmage",
+    "Eater Of Dust (Yakat-Shi)",
+    "Elvish Veteran Archer",
+    "Emerald Order Cult Leader",
+    "Erina Scrounger",
+    "Fear Smith",
+    "Gbahali (Postosuchus)",
+    "Ghost Knight",
+    "Gilded Devil",
+    "Gypsosphinx",
+    "Hraesvelgr The Corpse Swallower",
+    "Ia'affrat",
+    "Koralk (Harvester Devil)",
+    "Koschei",
+    "Lemurfolk",
+    "Malakbel",
+    "Manabane Scarab Swarm",
+    "Mbielu",
+    "Ngobou",
+    "Nichny",
+    "Nkosi War Ostrich",
+    "Ogre Chieftain, Corrupted",
+    "Prismatic Beetle Swarm",
+    "Roachling Skirmisher",
+    "Rubezahl",
+    "Scorpion Cultist",
+    "Shadow Fey Duelist",
+    "Shadow Fey Enchantress",
+    "Shadow Fey Forest Hunter",
+    "Shadow Fey Guardian",
+    "Spawn Of Arbeyach",
+    "Spinosaurus",
+    "Swamp Adder",
+    "Urochar (Strangling Watcher)",
+    "Vaettir",
+    "Vampire Warlock - Variant",
+    "Vile Barber",
+    "Vine Lord's Tendril Puppet",
+    "Weaving Spider",
+    "Wolf Reaver Dwarf",
+    "Wolf Spirit Swarm",
+    "Young Spinosaurus",
+    "Zanskaran Viper",
+]
+files = [
+    { name = "Monster", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/tob/Monster.json", sha256 = "1807c0e5af8b2488488dd873fa948c3d1107351ef302702e1e4df9b7ae61a0a5" },
+]
+
+[[pack]]
+namespace = "tob2"
+title = "Tome of Beasts 2"
+about = "356 creatures by Kobold Press"
+format = "open5e-book"
+revision = "50dbe59810ddfeed79b74ee8b434f57202f09ef5"
+license = "OGL-1.0a"
+attribution = """
+Open Game License v 1.0a Copyright 2000, Wizards of the Coast, Inc.
+System Reference Document 5.0 Copyright 2016, Wizards of the Coast, Inc.; Authors Mike Mearls, Jeremy Crawford, Chris Perkins, Rodney Thompson, Peter Lee, James Wyatt, Robert J. Schwalb, Bruce R. Cordell, Chris Sims, and Steve Townshend, based on original material by E. Gary Gygax and Dave Arneson.
+Tome of Beasts 2. Copyright 2020 Open Design LLC; Authors Wolfgang Baur, Celeste Conowitch, Darrin Drader, James Introcaso, Philip Larwood, Jeff Lee, Kelly Pawlik, Brian Suskind, Mike Welham."""
+url = "https://koboldpress.com"
+evidence = [
+    "https://koboldpress.com/open-game-license-version-1-0a/",
+    "https://kpogl.wikidot.com/publication:tome-of-beasts-2",
+]
+leave_out = [
+    "Angelic Enforcer",
+    "Arachnocrat",
+    "Blood Imp",
+    "Boomer",
+    "Compsognathus",
+    "Culicoid",
+    "Darakhul Captain",
+    "Darakhul Spy",
+    "Destroyer",
+    "Edjet Initiate",
+    "Gorao-Ka",
+    "Hebi-Doku",
+    "Mead Archon",
+    "Mystic",
+    "Naizu-Ha",
+    "Pixie’s Umbrella",
+    "Rum Lord",
+    "Sasori Fukurowashi",
+    "Shiftshroom",
+    "Spawn of Alquam",
+    "Sulsha",
+    "Transcendent Lunarchida",
+    "Tricenatorus",
+    "Tzepharion",
+    "Uridimmu",
+    "Wereowl",
+    "Wereshark",
+]
+files = [
+    { name = "Monster", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/tob2/Monster.json", sha256 = "f46395225469d6fb5a4d819ec8b673a6f69873050a028d1817f70617b208e193" },
+]
+
+[[pack]]
+namespace = "tob3"
+title = "Tome of Beasts 3"
+about = "356 creatures by Kobold Press"
+format = "open5e-book"
+revision = "50dbe59810ddfeed79b74ee8b434f57202f09ef5"
+license = "OGL-1.0a"
+attribution = """
+Open Game License v 1.0a Copyright 2000, Wizards of the Coast, Inc.
+System Reference Document 5.0 Copyright 2016, Wizards of the Coast, Inc.; Authors Mike Mearls, Jeremy Crawford, Chris Perkins, Rodney Thompson, Peter Lee, James Wyatt, Robert J. Schwalb, Bruce R. Cordell, Chris Sims, and Steve Townshend, based on original material by E. Gary Gygax and Dave Arneson.
+Creature Codex ©2018 Open Design LLC; Authors: Wolfgang Baur, Dan Dillon, Richard Green, James Haeck, Chris Harris, Jeremy Hochhalter, James Introcaso, Chris Lockey, Shawn Merwin, and Jon Sawatsky.
+Tome of Beasts ©2020 Open Design LLC; Authors: Wolfgang Baur, Celeste Conowitch, Darrin Drader, James Introcaso, Phillip Larwood, Jeff Lee, Kelly Pawlik, Brian Suskind, and Mike Welham.
+Tome of Beasts 3. ©2022 Open Design LLC. All rights reserved."""
+url = "https://koboldpress.com"
+evidence = [
+    "https://koboldpress.com/open-game-license-version-1-0a/",
+    "https://koboldpress.s3.us-east-2.amazonaws.com/tob3-preview.pdf",
+    "https://kpogl.wikidot.com/publication:tome-of-beasts-3",
+]
+leave_out = [
+    "Angel, Haladron",
+    "Animal Lord, Mammoth Queen",
+    "Animated Instrument, Quartet",
+    "Animated Instrument, Symphony",
+    "Derro, Abysswalker",
+    "Derro, Hellforged",
+    "Derro, Voidwarped",
+    "Dinosaur, Guardian Archaeopteryx",
+    "Dinosaur, Jeholopterus",
+    "Dinosaur, Razorfeather Raptor",
+    "Dinosaur, Therizinosaurus",
+    "Dinosaur, Thundercall Hadrosaur",
+    "Fungi, Void Fungus",
+    "Imperator, Penguin Swarm",
+    "Kobold, Drake Rider",
+    "Kobold, Ghost Hunter",
+    "Kobold, Leviathan Hunter",
+    "Kobold, Planes Hunter",
+    "Kobold, Sapper",
+    "Meerkats, Swarm",
+    "Npc: Apostle",
+    "Npc: Atavist",
+    "Npc: Breathstealer",
+    "Npc: Cultist Psychophant",
+    "Npc: Field Commander",
+    "Npc: First Servant",
+    "Npc: Fixer",
+    "Npc: Frost-Afflicted",
+    "Npc: Infested Duelist",
+    "Npc: Infiltrator",
+    "Npc: Merchant Captain",
+    "Npc: Warlock Of The Genie Lord",
+    "Npc: Wind Acolyte",
+    "Sinstar Thrall",
+    "Swarm, Biting Gnat",
+    "Swarm, Gryllus",
+    "Swarm, Ice Borers",
+    "Swarm, Swamp Slirghs",
+    "Swarm, Vampire Blossom",
+    "Trollkin Fire Shaman",
+    "Trollkin Ironmonger",
+]
+files = [
+    { name = "Monster", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/tob3/Monster.json", sha256 = "17faf49b7c3d7c2c0e22cd937e18c80109accd79ff86492e9a8efebecec91305" },
+]
+
+[[pack]]
+namespace = "codex"
+title = "Creature Codex"
+about = "291 creatures by Kobold Press"
+format = "open5e-book"
+revision = "50dbe59810ddfeed79b74ee8b434f57202f09ef5"
+license = "OGL-1.0a"
+attribution = """
+Open Game License v 1.0a Copyright 2000, Wizards of the Coast, Inc.
+System Reference Document 5.0 Copyright 2016, Wizards of the Coast, Inc.; Authors Mike Mearls, Jeremy Crawford, Chris Perkins, Rodney Thompson, Peter Lee, James Wyatt, Robert J. Schwalb, Bruce R. Cordell, Chris Sims, and Steve Townshend, based on original material by E. Gary Gygax and Dave Arneson.
+Creature Codex. © 2018 Open Design LLC; Authors Wolfgang Baur, Dan Dillon, Richard Green, James Haeck, Chris Harris, Jeremy Hochhalter, James Introcaso, Chris Lockey, Shawn Merwin, and Jon Sawatsky."""
+url = "https://koboldpress.com"
+evidence = [
+    "https://koboldpress.com/open-game-license-version-1-0a/",
+    "https://kpogl.wikidot.com/publication:creature-codex",
+]
+leave_out = [
+    "Alchemical Apprentice",
+    "Alchemist Archer",
+    "Alnaar",
+    "Alpha Yek",
+    "Archaeopteryx",
+    "Black Sun Priestess",
+    "Cipactli",
+    "Darakhul High Priestess",
+    "Darakhul Shadowmancer",
+    "Echo",
+    "Edjet",
+    "Elementalist",
+    "Enchanter",
+    "Eye of the Gods",
+    "Fang of the Great Wolf",
+    "Fire Imp",
+    "Fulad-Zereh",
+    "Gaki",
+    "Giant Shark Bowl",
+    "Glass Golem",
+    "Hair Golem",
+    "Heavy Cavalry",
+    "Infernal Knight",
+    "Ink Guardian",
+    "Junk Shaman",
+    "Kapi",
+    "Kinnara",
+    "Knight of the Road",
+    "Labyrinth Keeper",
+    "Light Cavalry",
+    "Lystrosaurus",
+    "Monkey King",
+    "Mud Golem",
+    "Necrophage Ghast",
+    "Neophron",
+    "Nodosaurus",
+    "Ophanim",
+    "Ouroban",
+    "Pattern Dancer",
+    "Pishacha",
+    "Plaresh",
+    "Preta",
+    "Rattok",
+    "Rimewing",
+    "Sammael",
+    "Servant of the Vine",
+    "Shadow Fey Ambassador",
+    "Shadow Fey Poisoner",
+    "Shockwing",
+    "Simhamukha",
+    "Sootwing",
+    "Speaker to the Darkness",
+    "Spree",
+    "Storm Lord",
+    "Swolbold",
+    "Trollking Grunt",
+    "Vanara",
+    "Vellso",
+    "Werebat",
+    "Werehyena",
+    "Wind's Harp",
+    "Witch Queen",
+    "Wood Golem",
+    "Yek",
+    "Zoryas",
+]
+files = [
+    { name = "Monster", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/cc/Monster.json", sha256 = "c8cfa1c2404e25aa96edb9815a2f36c6117ba356b16ceab50ef5f6fdf6405967" },
+]
+
+[[pack]]
+namespace = "vault"
+title = "Vault of Magic"
+about = "790 magic items by Kobold Press"
+format = "open5e-book"
+revision = "50dbe59810ddfeed79b74ee8b434f57202f09ef5"
+license = "OGL-1.0a"
+attribution = """
+Open Game License v 1.0a Copyright 2000, Wizards of the Coast, Inc.
+System Reference Document 5.0 Copyright 2016, Wizards of the Coast, Inc.; Authors Mike Mearls, Jeremy Crawford, Chris Perkins, Rodney Thompson, Peter Lee, James Wyatt, Robert J. Schwalb, Bruce R. Cordell, Chris Sims, and Steve Townshend, based on original material by E. Gary Gygax and Dave Arneson.
+Vault of Magic. Copyright 2021 Open Design LLC; Authors Phillip Larwood, Jeff Lee, and Christopher Lockey."""
+url = "https://koboldpress.com"
+evidence = [
+    "https://koboldpress.com/open-game-license-version-1-0a/",
+    "https://kpogl.wikidot.com/publication:vault-of-magic",
+]
+leave_out = [
+    "Angry Hornet",
+    "Band of Restraint",
+    "Companion's Broth",
+    "Greater Potion of Troll Blood",
+    "Grim Escutcheon",
+    "Honey of the Warped Wildflowers",
+    "Maiden's Tears",
+    "Manual of Vine Golem",
+    "Molten Hellfire Armor",
+    "Sanguine Lance",
+    "Silver String",
+    "Superior Potion of Troll Blood",
+    "Supreme Potion of Troll Blood",
+    "Sword of Volsung",
+    "Talisman of the Snow Queen",
+]
+files = [
+    { name = "MagicItem", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/vom/MagicItem.json", sha256 = "cf5065243dd36bc7e12cf3c15955a21e6a8422ca16fc136d6a952e2aea88938d" },
+]
+
+[[pack]]
+namespace = "heroes"
+title = "Tome of Heroes"
+about = "72 subclasses, 10 races, 91 spells, 29 magic items and 13 feats by Kobold Press"
+format = "open5e-book"
+revision = "50dbe59810ddfeed79b74ee8b434f57202f09ef5"
+license = "OGL-1.0a"
+attribution = """
+Open Game License v 1.0a Copyright 2000, Wizards of the Coast, Inc.
+System Reference Document 5.0 Copyright 2016, Wizards of the Coast, Inc.; Authors Mike Mearls, Jeremy Crawford, Chris Perkins, Rodney Thompson, Peter Lee, James Wyatt, Robert J. Schwalb, Bruce R. Cordell, Chris Sims, and Steve Townshend, based on original material by E. Gary Gygax and Dave Arneson.
+Tome of Heroes. Copyright 2022, Open Design; Authors Kelly Pawlik, Ben Mcfarland, and Brian Suskind."""
+url = "https://koboldpress.com"
+evidence = [
+    "https://koboldpress.com/open-game-license-version-1-0a/",
+    "https://kpogl.wikidot.com/publication:tome-of-heroes",
+]
+leave_out = [
+    "Minotaur",
+    "Gravebinding",
+    "Haunted Warden",
+    "Resonant Body",
+    "Wastelander",
+]
+files = [
+    { name = "Spell", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/toh/Spell.json", sha256 = "f7e0218089c942ffd8bb8b956c5fc9c197bcc5e34deb74a54b4857e371c0a375" },
+    { name = "MagicItem", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/toh/MagicItem.json", sha256 = "802baf724677478d1fe9c712537df5257bac8177203c4f9385ff7b31a7c0e036" },
+    { name = "Race", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/toh/Race.json", sha256 = "1058c910c00447872742b5959ae58c4ff6e986c294b63dcac4c5dd793824cca1" },
+    { name = "Subrace", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/toh/Subrace.json", sha256 = "1087d3808a14ababb00e3ea1de4312c5838f87a7b5fe2909de6cb95bde31dc54" },
+    { name = "Archetype", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/toh/Archetype.json", sha256 = "c9ffd4dd57bb29ab7d3c38912e90cf66b2edd35484698aba576716c104e00007" },
+    { name = "Feat", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/toh/Feat.json", sha256 = "e57ad180ac926031e7104c9af2166292351b4de9987e03d58a6fdb795c59ba18" },
+]
+
+[[pack]]
+namespace = "a5e"
+title = "Level Up: Advanced 5th Edition"
+about = "371 spells, 586 creatures, 546 magic items, 59 feats and 16 backgrounds by EN Publishing, for its own version of the rules"
+format = "open5e-book"
+revision = "50dbe59810ddfeed79b74ee8b434f57202f09ef5"
+license = "CC-BY-4.0"
+attribution = """
+This work includes material taken from the A5E System Reference Document (A5ESRD) by EN Publishing and available at A5ESRD.com, based on Level Up: Advanced 5th Edition, available at www.levelup5e.com. The A5ESRD is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode."""
+url = "https://a5esrd.com/a5esrd"
+evidence = [
+    "https://a5esrd.com/a5esrd",
+]
+files = [
+    { name = "Spell", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/a5e/Spell.json", sha256 = "04cbdb2fc8b50ee371b0a01b3bfc21c1376a5a4637b5d70185bb107283a1b1b7" },
+    { name = "MagicItem", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/a5e/MagicItem.json", sha256 = "ef00800432e4e305573cc988b7526572c28ad13541bc83f76936be9c2234a64d" },
+    { name = "Background", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/a5e/Background.json", sha256 = "972f7db556ad526074affabf707d1c0d77777cc62b5fbef55616280845cd2158" },
+    { name = "Feat", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/a5e/Feat.json", sha256 = "75b9d7cb4fde930d0ff6889afa1f08fd99b11e9a61a86da501670b2f021dce61" },
+    { name = "Monster", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v1/menagerie/Monster.json", sha256 = "a7876ee51b8de0064e97b6b71eadf958cd688bf28b4cb9a7188e45a1f19fd7ce" },
+]
+
+[[pack]]
+namespace = "stds"
+title = "Spells That Don't Suck"
+about = "180 spells that replace weak or strong ones, by somanyrobots, Omega Ankh and KibblesTasty"
+format = "open5e-book"
+revision = "50dbe59810ddfeed79b74ee8b434f57202f09ef5"
+license = "CC-BY-4.0"
+attribution = """
+This work includes material taken from Spells That Don't Suck by Omega Ankh and somanyrobots, available at https://www.somanyrobots.com/s/Spells-That-Dont-Suck-compressed.pdf, and from Kibbles' Casting Compendium 2.0 by KibblesTasty Homebrew LLC, available at https://www.kthomebrew.com/krd. Both are licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode."""
+url = "https://www.somanyrobots.com"
+evidence = [
+    "https://www.somanyrobots.com/s/Spells-That-Dont-Suck-compressed.pdf",
+    "https://www.kthomebrew.com/krd",
+]
+files = [
+    { name = "Spell", from = "https://raw.githubusercontent.com/open5e/open5e-api/50dbe59810ddfeed79b74ee8b434f57202f09ef5/data/v2/somanyrobots/spells-that-dont-suck/Spell.json", sha256 = "1fdda0eb3d45b51b5399260dfdfbafa2a22a54d33b0f2962caa57ad43c4a29b6" },
+]

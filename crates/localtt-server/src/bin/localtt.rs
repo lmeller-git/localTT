@@ -5,7 +5,7 @@ use std::{
     env,
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use clap::{Parser, Subcommand};
@@ -24,6 +24,7 @@ use localtt_server::{
         start_http,
     },
     error::AppError,
+    packs::{self, PacksError},
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -80,10 +81,37 @@ struct Cli {
     rotate_dm_key: bool,
 }
 
-#[derive(Clone, Copy, Debug, Subcommand)]
+#[derive(Clone, Debug, Subcommand)]
 enum Mode {
     /// Serve the HTTP API, and the browser client with `--web-dir` (the default).
     Serve,
+    /// Build content packs from their sources, or list the known ones.
+    Packs {
+        #[command(subcommand)]
+        action: Option<PacksAction>,
+    },
+}
+
+#[derive(Clone, Debug, Subcommand)]
+enum PacksAction {
+    /// List the packs that can be built (the default).
+    List {
+        /// A file with more recipes.
+        #[arg(long, value_name = "FILE")]
+        from: Option<PathBuf>,
+    },
+    /// Download the sources of some packs and build them into `<data>/reference`.
+    Build {
+        /// The packs, by the names in the list.
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        names: Vec<String>,
+        /// Build every pack of the list.
+        #[arg(long)]
+        all: bool,
+        /// A file with more recipes.
+        #[arg(long, value_name = "FILE")]
+        from: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Error)]
@@ -92,6 +120,8 @@ enum CliError {
     Compose(#[from] ComposeError),
     #[error(transparent)]
     App(#[from] AppError),
+    #[error(transparent)]
+    Packs(#[from] PacksError),
     #[error(transparent)]
     Io(#[from] io::Error),
     #[error("{0}")]
@@ -175,8 +205,9 @@ impl Cli {
 async fn main() {
     init_tracing();
     let cli = Cli::parse();
-    let result = match cli.command {
+    let result = match &cli.command {
         Some(Mode::Serve) | None => run_serve(cli).await,
+        Some(Mode::Packs { action }) => run_packs(action.as_ref(), cli.data.as_deref()),
     };
     if let Err(error) = result {
         eprintln!("localtt: {error}");
@@ -228,6 +259,20 @@ async fn run_serve(cli: Cli) -> Result<(), CliError> {
     tokio::signal::ctrl_c().await?;
     http.server.stop();
     session.app().shutdown().await?;
+    Ok(())
+}
+
+fn run_packs(action: Option<&PacksAction>, data: Option<&Path>) -> Result<(), CliError> {
+    match action {
+        None => print!("{}", packs::list(&packs::recipes(None)?)),
+        Some(PacksAction::List { from }) => {
+            print!("{}", packs::list(&packs::recipes(from.as_deref())?));
+        }
+        Some(PacksAction::Build { names, from, .. }) => {
+            let recipes = packs::chosen(packs::recipes(from.as_deref())?, names)?;
+            packs::build(&recipes, data, |line| println!("{line}"))?;
+        }
+    }
     Ok(())
 }
 
@@ -320,6 +365,62 @@ mod tests {
         assert_eq!(cli.web_dir, Some(PathBuf::from("web/dist")));
         assert!(cli.no_dm_key_file);
         assert!(!cli.rotate_dm_key);
+    }
+
+    #[test]
+    fn packs_are_built_by_name_or_all_of_them() {
+        let parse = |arguments: &[&str]| {
+            let line = ["localtt", "packs"].iter().chain(arguments);
+            Cli::try_parse_from(line).map(|cli| cli.command)
+        };
+        assert!(matches!(parse(&[]), Ok(Some(Mode::Packs { action: None }))));
+        let built = parse(&["build", "tob1", "heroes", "--data", "/tmp/localtt"]);
+        let Ok(Some(Mode::Packs {
+            action: Some(PacksAction::Build { names, all, from }),
+        })) = built
+        else {
+            panic!("the arguments parse");
+        };
+        assert_eq!(names, ["tob1", "heroes"]);
+        assert!(!all && from.is_none());
+        assert!(parse(&["build", "--all"]).is_ok());
+        assert!(parse(&["build"]).is_err());
+        assert!(parse(&["build", "tob1", "--all"]).is_err());
+    }
+
+    #[test]
+    fn listing_packs_needs_no_data_and_a_wrong_name_is_refused() {
+        run_packs(None, None).expect("the list prints");
+        run_packs(Some(&PacksAction::List { from: None }), None).expect("the list prints");
+        let wrong = PacksAction::Build {
+            names: vec!["gone".to_owned()],
+            all: false,
+            from: None,
+        };
+        let refused = run_packs(Some(&wrong), None).expect_err("there is no such pack");
+        assert!(refused.to_string().contains("there is no pack gone"));
+    }
+
+    #[test]
+    fn a_recipe_of_ones_own_is_built_into_the_data_root() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let from = dir.path().join("recipes.toml");
+        let recipe = "[[pack]]\nnamespace = \"mine\"\ntitle = \"Mine\"\nabout = \"one feat\"\n\
+                      format = \"open5e-book\"\nrevision = \"1\"\nlicense = \"CC-BY-4.0\"\n\
+                      attribution = \"By me.\"\n\
+                      files = [{ name = \"Feat\", from = \"feats.json\" }]\n";
+        std::fs::write(&from, recipe).expect("the recipe");
+        let feat = r#"[{ "pk": "a", "fields": { "name": "Fast", "desc": "You are quick." } }]"#;
+        std::fs::write(dir.path().join("feats.json"), feat).expect("the feat");
+        let build = PacksAction::Build {
+            names: vec!["mine".to_owned()],
+            all: false,
+            from: Some(from),
+        };
+
+        run_packs(Some(&build), Some(dir.path())).expect("the pack builds");
+
+        assert!(dir.path().join("reference/mine/index.json").is_file());
     }
 
     #[test]

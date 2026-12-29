@@ -444,6 +444,9 @@ it.
   Strength requirement. A damage value of `"1"` becomes a constant one, `"0"`
   becomes no damage, and a malformed or unknown shape keeps a review note rather
   than failing the import.
+- `localtt packs` builds packs from pinned sources: `reference::build` has the recipes, checks
+  the files and writes the licence beside the entries, and the server brings the download
+  (`CONTENT-29`, [`content-sources.md`](content-sources.md)). It can build `srd2014` too.
 - Variants of magic items and the chapters that the pinned dataset leaves out come from
   the later revision that has the gear (`CONTENT-28`).
 - Classes map into `ClassData`: hit die, saves, the skill choice, what each level brings,
