@@ -32,6 +32,7 @@ use localtt_engine::content::{
     ContentEntry,
     ReferenceSource,
     SearchQuery,
+    SpellAttack,
     TrainingKind,
 };
 use tempfile::TempDir;
@@ -532,7 +533,7 @@ fn files_outside_the_known_folders_and_without_facts_are_reported() {
         ("pack.home/pack.toml", "name = \"Home\""),
         ("pack.home/README.md", "About this pack."),
         ("pack.home/items/ring.png", "a picture"),
-        ("pack.home/spells/zap.md", "+++\nname = \"Zap\"\n+++\n"),
+        ("pack.home/vehicles/zap.md", "+++\nname = \"Zap\"\n+++\n"),
         ("pack.home/items/plain.md", "Just text."),
         ("pack.home/items/Big Ring.md", "+++\nname = \"Big\"\n+++\n"),
         ("pack.home/items/open.md", "+++\nname = \"Open\"\n"),
@@ -777,6 +778,158 @@ fn a_file_link_on_disk_cannot_lead_out_of_the_pack() {
             .expect("a lookup")
             .is_none()
     );
+}
+
+#[test]
+fn a_spell_reads_like_one_of_the_rules() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples");
+
+    let entry = get(&load(&examples).source, "pack.home:spell/ember-lash").expect("the spell");
+
+    let ContentData::Spell(spell) = entry.data else {
+        panic!("a spell with data");
+    };
+    assert_eq!((spell.level, spell.school.as_str()), (1, "Evocation"));
+    assert!(spell.concentration && !spell.ritual);
+    assert_eq!(spell.duration.as_deref(), Some("Up to 1 minute"));
+    assert_eq!(spell.classes, ["Sorcerer", "Wizard"]);
+    let material = spell.components.and_then(|parts| parts.material);
+    assert_eq!(
+        material.expect("a material").text,
+        "a scorched leather cord"
+    );
+    let higher = spell.higher_levels.expect("more with a higher slot");
+    assert!(higher.starts_with("When you cast this spell"), "{higher}");
+    let effect = spell.effect.expect("something to roll");
+    assert_eq!(effect.attack, Some(SpellAttack::Melee));
+    assert!(effect.rolls[0].growth.is_some());
+    assert!(
+        entry.description.starts_with(
+            "*1st-level Evocation*\n\n**Casting Time:** 1 action  \n**Range:** 30 feet  \n"
+        ),
+        "{}",
+        entry.description
+    );
+    assert!(
+        entry
+            .description
+            .contains("**Duration:** Concentration, up to 1 minute\n\nA cord")
+    );
+    assert!(entry.description.contains("**At Higher Levels.** When"));
+}
+
+#[test]
+fn a_creature_has_its_numbers_and_the_attacks_of_its_text() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples");
+
+    let entry = get(&load(&examples).source, "pack.home:monster/ash-hound").expect("the hound");
+
+    let ContentData::Monster(hound) = entry.data else {
+        panic!("a creature with data");
+    };
+    assert_eq!((hound.armor_class, hound.hit_points), (13, 22));
+    assert_eq!(hound.challenge_rating.to_string(), "1/2");
+    assert_eq!(hound.abilities.dexterity, 15);
+    let attacks: Vec<_> = hound
+        .attacks
+        .iter()
+        .map(|attack| (attack.name.as_str(), attack.bonus, attack.damage.as_str()))
+        .collect();
+    assert_eq!(attacks, [("Bite", 4, "1d8 + 2 piercing plus 1d6 fire")]);
+}
+
+#[test]
+fn spells_and_creatures_can_be_only_a_text_and_say_what_is_wrong() {
+    let scores = "abilities = { str = 1, dex = 1, con = 1, int = 1, wis = 1, cha = 1 }";
+    let whole = format!("name = \"B\"\nac = 9\nhp = 1\ncr = 2\n{scores}");
+    let plain = format!("name = \"C\"\nac = 9\nhp = 1\n{scores}");
+    let bad_rating = format!("name = \"D\"\nac = 9\nhp = 1\ncr = \"1/3\"\n{scores}");
+    let files = [
+        ("spells/a.md", "name = \"A\"", None),
+        ("monsters/a.md", "name = \"A\"", None),
+        ("monsters/b.md", &*whole, None),
+        ("monsters/c.md", &*plain, None),
+        (
+            "spells/b.md",
+            "name = \"B\"\nlevel = 0\ncomponents = \"V\"\nduration = \"1 day\"",
+            None,
+        ),
+        (
+            "spells/c.md",
+            "name = \"C\"\nschool = \"Evocation\"",
+            Some("needs a level"),
+        ),
+        ("spells/d.md", "name = \"D\"\nlevel = 10", Some("over 9")),
+        (
+            "spells/e.md",
+            "name = \"E\"\nlevel = 1\ncomponents = \"verbal\"",
+            Some("V, S, M"),
+        ),
+        (
+            "spells/f.md",
+            "name = \"F\"\nlevel = \"one\"",
+            Some("level"),
+        ),
+        ("monsters/d.md", &*bad_rating, Some("1/3")),
+        (
+            "monsters/e.md",
+            "name = \"E\"\nac = 9",
+            Some("needs ac, hp and abilities"),
+        ),
+        (
+            "monsters/f.md",
+            "name = \"F\"\ncr = []",
+            Some("a challenge rating is"),
+        ),
+    ];
+    let texts: Vec<(String, String)> = files
+        .iter()
+        .map(|(path, facts, _)| {
+            (
+                format!("pack.home/{path}"),
+                format!("+++\n{facts}\n+++\nIt is.\n"),
+            )
+        })
+        .chain([(
+            "pack.home/pack.toml".to_owned(),
+            "name = \"Home\"".to_owned(),
+        )])
+        .collect();
+    let texts: Vec<(&str, &str)> = texts
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .collect();
+    let root = user_root(&texts);
+
+    let loaded = load(root.path());
+
+    for (path, facts, wrong) in files {
+        let fault = loaded.skipped.iter().find(|one| one.path.ends_with(path));
+        let fault = fault.map(|one| one.fault.to_string());
+        match wrong {
+            Some(said) => assert!(fault.expect(facts).contains(said), "{facts}"),
+            None => assert_eq!(fault, None, "{facts}"),
+        }
+    }
+    let text = get(&loaded.source, "pack.home:spell/a").expect("the text");
+    assert_eq!(
+        (text.data, &*text.description),
+        (ContentData::Text, "It is.")
+    );
+    let ContentData::Spell(cantrip) = get(&loaded.source, "pack.home:spell/b").expect("it").data
+    else {
+        panic!("a spell with data");
+    };
+    assert!(!cantrip.concentration && cantrip.effect.is_none());
+    assert_eq!(cantrip.duration.as_deref(), Some("1 day"));
+    let ratings = ["b", "c"].map(|slug| {
+        let id = format!("pack.home:monster/{slug}");
+        match get(&loaded.source, &id).expect("the creature").data {
+            ContentData::Monster(data) => data.challenge_rating.to_string(),
+            other => panic!("{other:?} is no creature"),
+        }
+    });
+    assert_eq!(ratings, ["2", "0"]);
 }
 
 #[test]

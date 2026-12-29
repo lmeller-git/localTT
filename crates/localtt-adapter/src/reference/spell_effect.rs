@@ -45,7 +45,7 @@ const DAMAGE_TYPES: [(&str, DamageType); 13] = [
 
 /// The attack, saves and amounts in the text of a spell, and how `higher`, the
 /// text about higher slots, lets them grow. `None` when there is nothing.
-pub(super) fn effect(name: &str, text: &str, higher: Option<&str>) -> Option<SpellEffect> {
+pub(crate) fn effect(name: &str, text: &str, higher: Option<&str>) -> Option<SpellEffect> {
     let words = words(text);
     let mut rolls = if ONLY_MISHAPS.contains(&name) {
         Vec::new()

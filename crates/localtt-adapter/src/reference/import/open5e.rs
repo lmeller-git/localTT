@@ -47,9 +47,7 @@ use localtt_engine::{
         Provenance,
         ScoreRequirement,
         SkillChoice,
-        SpellComponents,
         SpellData,
-        SpellMaterial,
         SubclassData,
         singular,
     },
@@ -66,7 +64,6 @@ use crate::reference::{
         chapters::{self, missing_chapters},
         choices::{class_choices, spell_classes, subclass_choices, subclass_spells},
         gear::{Gear, packs, read_gear},
-        monster_attacks,
         origins::{
             background_data,
             background_text,
@@ -77,12 +74,14 @@ use crate::reference::{
             subclass_hit_points,
             subclass_training,
         },
-        spell_effect,
         supplies::Names,
         variants::{self, Variant, read_variants},
     },
     measures::{cost, digits, weight_oz},
+    monster_attacks,
     snapshot::SourceSnapshot,
+    spell_effect,
+    spell_text::{ordinal_suffix, spell_components, spell_head},
 };
 
 /// The provenance `source` field pinned for the dataset.
@@ -881,23 +880,22 @@ pub(super) fn mapped_spell(file: &str, record: &Value) -> Result<Mapped, ImportE
         .map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty());
 
-    let mut description = format!("*{} {school}*\n\n", level_label(level));
-    description.push_str(&format!("**Casting Time:** {casting_time}\n"));
-    description.push_str(&format!("**Range:** {range}\n"));
-    match &material {
-        Some(material) => {
-            description.push_str(&format!("**Components:** {components} ({material})\n"));
-        }
-        None => description.push_str(&format!("**Components:** {components}\n")),
-    }
-    let lasting = if concentration {
-        format!("Concentration, {}", lowercase_first(&duration))
-    } else {
-        duration.clone()
+    let data = SpellData {
+        level,
+        school,
+        concentration,
+        ritual,
+        classes,
+        components: Some(spell_components(&components, material)),
+        casting_time: Some(casting_time),
+        range: Some(range),
+        duration: Some(duration),
+        effect: spell_effect::effect(&name, &desc, higher_levels.as_deref()),
+        higher_levels,
     };
-    description.push_str(&format!("**Duration:** {lasting}\n\n"));
+    let mut description = spell_head(&data, "\n");
     description.push_str(desc.trim_end());
-    if let Some(higher_levels) = &higher_levels {
+    if let Some(higher_levels) = &data.higher_levels {
         description.push_str("\n\n**At Higher Levels.** ");
         description.push_str(higher_levels);
     }
@@ -905,19 +903,7 @@ pub(super) fn mapped_spell(file: &str, record: &Value) -> Result<Mapped, ImportE
     Ok(Mapped {
         kind: ContentKind::Spell,
         description,
-        data: ContentData::Spell(SpellData {
-            level,
-            school,
-            concentration,
-            ritual,
-            classes,
-            components: Some(spell_components(&components, material)),
-            casting_time: Some(casting_time),
-            range: Some(range),
-            duration: Some(duration),
-            effect: spell_effect::effect(&name, &desc, higher_levels.as_deref()),
-            higher_levels,
-        }),
+        data: ContentData::Spell(data),
         name,
         item: ItemFacts::default(),
         notes: Vec::new(),
@@ -1578,67 +1564,6 @@ pub(super) fn slugify(name: &str) -> String {
     slug
 }
 
-/// Reads `V, S, M` and the text of the material.
-fn spell_components(letters: &str, material: Option<String>) -> SpellComponents {
-    let has = |letter| letters.split(',').any(|part| part.trim() == letter);
-    SpellComponents {
-        verbal: has("V"),
-        somatic: has("S"),
-        material: has("M").then(|| {
-            let text = material.unwrap_or_default();
-            SpellMaterial {
-                price_gp: gold_price(&text),
-                consumed: text.contains("consume"),
-                text,
-            }
-        }),
-    }
-}
-
-/// The first price in a text, such as 1000 in `worth at least 1,000gp`.
-fn gold_price(text: &str) -> Option<u32> {
-    let text = text.replace(',', "");
-    text.match_indices("gp").find_map(|(end, _)| {
-        let before = text[..end].trim_end();
-        let digits = before.rfind(|c: char| !c.is_ascii_digit());
-        before[digits.map_or(0, |at| at + 1)..].parse().ok()
-    })
-}
-
-/// The spell stat line prefix: `Cantrip` or `3rd-level`.
-fn level_label(level: u8) -> String {
-    match level {
-        0 => "Cantrip".to_owned(),
-        other => format!("{other}{}-level", ordinal_suffix(other)),
-    }
-}
-
-/// The English ordinal suffix: `1st`, `2nd`, `3rd`, `4th`, `11th`, `21st`.
-fn ordinal_suffix(number: u8) -> &'static str {
-    match number % 100 {
-        11..=13 => "th",
-        _ => match number % 10 {
-            1 => "st",
-            2 => "nd",
-            3 => "rd",
-            _ => "th",
-        },
-    }
-}
-
-/// Lowercases the first character, for the `Concentration, up to ...` line.
-fn lowercase_first(text: &str) -> String {
-    let mut characters = text.chars();
-    match characters.next() {
-        Some(first) => {
-            let mut lowered: String = first.to_lowercase().collect();
-            lowered.push_str(characters.as_str());
-            lowered
-        }
-        None => String::new(),
-    }
-}
-
 /// Uppercases the first character, for the attunement qualifier.
 fn capitalize_first(text: &str) -> String {
     let mut characters = text.chars();
@@ -1792,13 +1717,11 @@ mod tests {
         class_skills,
         damage_type,
         item_group,
-        level_label,
         multiclass,
         optional_i32,
         parse_measures,
         parse_range,
         required_i32,
-        spell_components,
         split_tag,
         weapon_damage,
         weapon_damage_type,
@@ -2253,46 +2176,6 @@ mod tests {
             .map(|supply| (supply.name.as_str(), supply.count))
             .collect();
         assert_eq!(contents, [("Backpack", 1), ("Torch", 10)]);
-    }
-
-    #[test]
-    fn a_material_tells_its_price_and_whether_it_is_used_up() {
-        for (text, price_gp, consumed) in [
-            ("A bit of fleece.", None, false),
-            (
-                "Gold dust worth at least 25gp, which the spell consumes.",
-                Some(25),
-                true,
-            ),
-            (
-                "A diamond worth at least 1,000 gp and a vessel worth 2,000 gp.",
-                Some(1000),
-                false,
-            ),
-            (
-                "One 150 gp black onyx stone for each corpse.",
-                Some(150),
-                false,
-            ),
-            (
-                "10 gp worth of charcoal that must be consumed by fire",
-                Some(10),
-                true,
-            ),
-            ("Holy water, which the spell consumes.", None, true),
-        ] {
-            let read = spell_components("S, M", Some(text.to_owned()));
-            assert!(!read.verbal && read.somatic);
-            let material = read.material.expect("it has one");
-            assert_eq!(
-                (material.price_gp, material.consumed),
-                (price_gp, consumed),
-                "{text}"
-            );
-            assert_eq!(material.needs_item(), price_gp.is_some() || consumed);
-        }
-        let spoken = spell_components("V", None);
-        assert!(spoken.verbal && !spoken.somatic && spoken.material.is_none());
     }
 
     #[test]
@@ -3249,17 +3132,5 @@ mod tests {
         assert!(measures.weight_oz.is_none());
         assert!(measures.value.is_none());
         assert_eq!(measures.notes.len(), 2);
-    }
-
-    #[test]
-    fn level_labels_use_english_ordinals() {
-        assert_eq!(level_label(0), "Cantrip");
-        assert_eq!(level_label(1), "1st-level");
-        assert_eq!(level_label(3), "3rd-level");
-        assert_eq!(level_label(4), "4th-level");
-        assert_eq!(level_label(9), "9th-level");
-        assert_eq!(level_label(11), "11th-level");
-        assert_eq!(level_label(21), "21st-level");
-        assert_eq!(level_label(23), "23rd-level");
     }
 }
