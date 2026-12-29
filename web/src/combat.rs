@@ -386,7 +386,7 @@ pub fn first_roll(feed: &[FeedEntryViewDto]) -> Option<&Roll> {
     })
 }
 
-fn stat_key(raw: &str) -> Result<StatKey, String> {
+pub(crate) fn stat_key(raw: &str) -> Result<StatKey, String> {
     StatKey::parse(raw).map_err(|error| format!("invalid stat {raw}: {error}"))
 }
 
@@ -592,45 +592,6 @@ pub struct Seat<'a> {
     pub actor: PlayerId,
     /// The campaign's default ruleset.
     pub ruleset: &'a RulesetId,
-}
-
-/// The quick form for a player who keeps their sheet on paper.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct QuickPlayerDraft {
-    /// Character name.
-    pub name: String,
-    /// Armor class as entered.
-    pub ac: String,
-    /// Maximum hit points as entered.
-    pub max_hp: String,
-    /// Passive Perception as entered; may stay empty.
-    pub passive: String,
-}
-
-impl QuickPlayerDraft {
-    /// Builds the creation command.
-    ///
-    /// # Errors
-    ///
-    /// A display message when a field is missing or out of range.
-    pub fn command(&self, seat: Seat<'_>) -> Result<CommandDto, String> {
-        let hp = number(&self.max_hp, "max hp", 1, 100_000)?;
-        let mut builder = StatblockBuilder::character();
-        builder.abilities(Abilities::all(10)).hp(hp, hp);
-        builder.override_stat(
-            stat_key("ac")?,
-            OverrideValue::Int(number(&self.ac, "AC", 0, 99)?),
-        );
-        if !self.passive.trim().is_empty() {
-            builder.override_stat(
-                stat_key("passive.perception")?,
-                OverrideValue::Int(number(&self.passive, "passive Perception", 0, 99)?),
-            );
-        }
-        let name = document_name(&self.name)?;
-        let body = build(builder)?;
-        create(body, EntityKind::Pc, name, seat, EntityId::new())
-    }
 }
 
 /// The creature form, filled by hand or from a reference entry.
@@ -1222,38 +1183,6 @@ mod tests {
         assert_eq!(copy_names("Goblin", 1, &[]), ["Goblin"]);
         assert_eq!(copy_names("Goblin", 1, &taken), ["Goblin 1"]);
         assert_eq!(copy_names("Goblin", 2, &taken), ["Goblin 1", "Goblin 3"]);
-    }
-
-    #[test]
-    fn a_quick_player_carries_the_paper_values() {
-        let draft = QuickPlayerDraft {
-            name: "Borin".to_owned(),
-            ac: "18".to_owned(),
-            max_hp: "31".to_owned(),
-            passive: "13".to_owned(),
-        };
-        let ruleset = ruleset();
-        let actor = PlayerId::new();
-
-        let command = draft
-            .command(Seat {
-                actor,
-                ruleset: &ruleset,
-            })
-            .expect("the draft is valid");
-
-        let entity = created(&command);
-        assert_eq!(entity.kind(), EntityKind::Pc);
-        assert_eq!(entity.owner, actor);
-        assert_eq!(entity.body.hp.current, 31);
-        let value = |key| {
-            entity
-                .body
-                .overrides
-                .get(&stat_key(key).expect("the key parses"))
-        };
-        assert_eq!(value("ac"), Some(&OverrideValue::Int(18)));
-        assert_eq!(value("passive.perception"), Some(&OverrideValue::Int(13)));
     }
 
     #[test]
