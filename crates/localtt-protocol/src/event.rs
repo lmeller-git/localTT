@@ -84,6 +84,8 @@ pub enum WarningCodeDto {
     StrengthRequirement,
     /// Armor or a shield is worn that the sheet has no proficiency for.
     ArmorProficiency,
+    /// The rules let the creature die.
+    Deadly,
     /// An equipped item needs attunement and has none.
     NotAttuned,
     /// An inventory entry with non-positive quantity was skipped.

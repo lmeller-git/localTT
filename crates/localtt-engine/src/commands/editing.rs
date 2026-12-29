@@ -153,16 +153,25 @@ pub(super) fn edit_statblock_command(
     let mut statblock = load_statblock(state, entity, expected_rev)?;
     validate_edit(edit)?;
     validate_creature_fields(statblock.body.profile, edit)?;
-    let max = edit.hp_max.unwrap_or(statblock.body.hp.max);
-    if let Some(current) = edit.hp_current
-        && current > max
-    {
-        return Err(malformed(format!(
-            "{current} hit points are more than the maximum of {max}"
-        )));
-    }
     let before = statblock.clone();
     apply_edit(&mut statblock.body, edit);
+    let now = state.campaign().clock.now_s;
+    let max = rules::hp_maximum(&statblock, now);
+    match edit.hp_current {
+        Some(current) if current > max => {
+            return Err(malformed(format!(
+                "{current} hit points are more than the maximum of {max}"
+            )));
+        }
+        None if edit.hp_max.is_some() => {
+            // An unhurt creature stays unhurt; a wounded one keeps its hit
+            // points up to the new maximum.
+            let unhurt = before.body.hp.current >= rules::hp_maximum(&before, now);
+            let hp = &mut statblock.body.hp;
+            hp.current = if unhurt { max } else { hp.current.min(max) };
+        }
+        Some(_) | None => {}
+    }
     if edit.levels.is_some() {
         let content_before = materialize_content(&before, env.reference())?;
         let content_after = materialize_content(&statblock, env.reference())?;
@@ -358,13 +367,6 @@ fn apply_edit(body: &mut StatblockBody, edit: &StatblockEdit) {
         body.abilities = abilities;
     }
     if let Some(max) = edit.hp_max {
-        // An unhurt creature stays unhurt; a wounded one keeps its hit points
-        // up to the new maximum.
-        body.hp.current = if body.hp.current >= body.hp.max {
-            max
-        } else {
-            body.hp.current.min(max)
-        };
         body.hp.max = max;
     }
     if let Some(current) = edit.hp_current {

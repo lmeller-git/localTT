@@ -125,7 +125,7 @@ fn PlayerGroup(
                     .iter()
                     .filter_map(|id| {
                         let name = format::entity_name(state.entity(*id)?);
-                        let hp = state.statblock(*id).and_then(|stats| stats.hp);
+                        let hp = state.statblock(*id).and_then(format::hit_points);
                         Some(hp.map_or_else(
                             || name.clone(),
                             |hp| format!("{name} {}/{}", hp.current, hp.max),

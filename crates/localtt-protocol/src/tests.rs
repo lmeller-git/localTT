@@ -1941,6 +1941,7 @@ fn every_warning_code_has_a_stable_name() {
         (WarningCode::OverAttunement, "over_attunement"),
         (WarningCode::StrengthRequirement, "strength_requirement"),
         (WarningCode::ArmorProficiency, "armor_proficiency"),
+        (WarningCode::Deadly, "deadly"),
         (WarningCode::NotAttuned, "not_attuned"),
         (WarningCode::ZeroQuantity, "zero_quantity"),
         (WarningCode::UnmodeledCondition, "unmodeled_condition"),

@@ -77,6 +77,7 @@ impl From<StatblockView> for StatblockViewDto {
             abilities: view.abilities,
             proficiencies: view.proficiencies.map(ProficienciesViewDto::from),
             hp: view.hp,
+            hp_maximum: view.hp_maximum,
             speed: view.speed,
             death_saves: view.death_saves,
             coins: view.coins,

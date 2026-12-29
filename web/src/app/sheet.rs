@@ -44,7 +44,7 @@ use super::{
     write::WriteBox,
 };
 use crate::{
-    combat,
+    combat::{self, HpChange},
     commands::{self},
     editing::{self, ABILITIES},
     format,
@@ -88,13 +88,20 @@ pub(super) fn StatblockPanel(
         let hint = sheet.with(|sheet| format::stat_hint(sheet.as_ref()?, key))?;
         Some(view! { <small class="hint" title=hint.reason>{hint.text}</small> })
     };
-    let hp = Memo::new(move |_| stats.with(|stats| stats.as_ref().and_then(|stats| stats.hp)));
+    let hp = Memo::new(move |_| stats.with(|stats| stats.as_ref().and_then(format::hit_points)));
     let hp_text = Signal::derive(move || {
         hp.get().map_or_else(
             || "hidden".to_owned(),
             |hp| format!("{}/{}", hp.current, hp.max),
         )
     });
+    let changed_maximum = move || {
+        let text = stats.with(|stats| {
+            let stats = stats.as_ref()?;
+            sheet.with(|sheet| format::changed_maximum(stats, sheet.as_ref()))
+        });
+        text.map(|text| view! { <p class="condition" data-testid="hp-changed">{text}"."</p> })
+    };
     let hp_now = Signal::derive(move || hp.get().map_or(0, |hp| hp.current).to_string());
     let temp_hp = Signal::derive(move || hp.get().map_or(0, |hp| hp.temp).to_string());
     let write_hp = Callback::new(move |raw: String| {
@@ -140,6 +147,11 @@ pub(super) fn StatblockPanel(
     let exhaustion =
         Memo::new(move |_| stats.with(|stats| stats.as_ref().map_or(0, |stats| stats.exhaustion)));
     let exhaustion_text = Signal::derive(move || exhaustion.get().to_string());
+    let exhausted = move || {
+        format::exhaustion_text(exhaustion.get()).map(|text| {
+            view! { <p class="condition" data-testid="exhaustion-text">"Exhaustion: "{text}"."</p> }
+        })
+    };
     let write_exhaustion = Callback::new(move |raw: String| {
         let edit = editing::written(&raw, exhaustion.get_untracked().into(), "Exhaustion", 6).map(
             |level| StatblockEditDto {
@@ -271,7 +283,26 @@ pub(super) fn StatblockPanel(
         statuses
             .get()
             .into_iter()
-            .map(|status| view! { <div class="line written">{status.name}</div> })
+            .map(|status| {
+                let end = writable.then(|| {
+                    let ended = CommandDto::RemoveStatus {
+                        entity: entity_id,
+                        status: status.id,
+                        expected_rev: None,
+                    };
+                    view! {
+                        <ExpandedOnly state>
+                            <EndButton state command=ended.clone() />
+                        </ExpandedOnly>
+                    }
+                });
+                view! {
+                    <div class="line">
+                        <span class="written">{status.name}</span>
+                        {end}
+                    </div>
+                }
+            })
             .collect_view()
     };
     let hit_dice = Memo::new(move |_| {
@@ -357,6 +388,8 @@ pub(super) fn StatblockPanel(
                             <WriteBox state label="Exhaustion" testid="exhaustion-value" text=exhaustion_text value=exhaustion_text writable on_write=write_exhaustion />
                         </div>
                     </div>
+                    {changed_maximum}
+                    {exhausted}
 
                     {is_character
                         .then(|| {
@@ -754,17 +787,26 @@ pub(super) fn ValueRow(
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum HpAction {
-    Damage,
-    Heal,
-    Temp,
+/// Ends one status by hand.
+#[component]
+fn EndButton(state: RwSignal<AppState>, command: CommandDto) -> impl IntoView {
+    view! {
+        <button
+            type="button"
+            data-testid="sheet-status-end"
+            disabled=move || state.with(|state| state.busy)
+            on:click=move |_| execute_command(state, command.clone())
+        >
+            "End"
+        </button>
+    }
 }
 
+/// The amount and what it does to the hit points.
 #[component]
 pub(super) fn ActionPanel(state: RwSignal<AppState>, entity_id: EntityId) -> impl IntoView {
     let amount = RwSignal::new("1".to_owned());
-    let apply = Callback::new(move |action: HpAction| {
+    let apply = Callback::new(move |action: HpChange| {
         let value = match commands::parse_amount(&amount.get()) {
             Ok(value) => value,
             Err(message) => {
@@ -772,24 +814,9 @@ pub(super) fn ActionPanel(state: RwSignal<AppState>, entity_id: EntityId) -> imp
                 return;
             }
         };
-        let command = match action {
-            HpAction::Damage => CommandDto::ApplyDamage {
-                entity: entity_id,
-                amount: value,
-                expected_rev: None,
-            },
-            HpAction::Heal => CommandDto::Heal {
-                entity: entity_id,
-                amount: value,
-                expected_rev: None,
-            },
-            HpAction::Temp => CommandDto::SetTempHp {
-                entity: entity_id,
-                amount: value,
-                expected_rev: None,
-            },
-        };
-        execute_command(state, command);
+        if let Some(command) = action.command(entity_id, value, false) {
+            execute_command(state, command);
+        }
     });
 
     view! {
@@ -809,7 +836,7 @@ pub(super) fn ActionPanel(state: RwSignal<AppState>, entity_id: EntityId) -> imp
                 type="button"
                 data-testid="damage-button"
                 disabled=move || state.with(|state| state.busy)
-                on:click=move |_| apply.run(HpAction::Damage)
+                on:click=move |_| apply.run(HpChange::Damage)
             >
                 "Damage"
             </button>
@@ -817,7 +844,7 @@ pub(super) fn ActionPanel(state: RwSignal<AppState>, entity_id: EntityId) -> imp
                 type="button"
                 data-testid="heal-button"
                 disabled=move || state.with(|state| state.busy)
-                on:click=move |_| apply.run(HpAction::Heal)
+                on:click=move |_| apply.run(HpChange::Heal)
             >
                 "Heal"
             </button>
@@ -825,10 +852,21 @@ pub(super) fn ActionPanel(state: RwSignal<AppState>, entity_id: EntityId) -> imp
                 type="button"
                 data-testid="temp-hp-button"
                 disabled=move || state.with(|state| state.busy)
-                on:click=move |_| apply.run(HpAction::Temp)
+                on:click=move |_| apply.run(HpChange::Temp)
             >
                 "Temp HP"
             </button>
+            <ExpandedOnly state>
+                <button
+                    type="button"
+                    data-testid="lower-max-button"
+                    title="Lowers the maximum until a long rest"
+                    disabled=move || state.with(|state| state.busy)
+                    on:click=move |_| apply.run(HpChange::LowerMaximum)
+                >
+                    "Lower max"
+                </button>
+            </ExpandedOnly>
         </div>
     }
 }

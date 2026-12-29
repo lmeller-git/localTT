@@ -233,6 +233,20 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-100: the hit point maximum of the moment is calculated, and the written one stays.** --
+  Exhaustion halves it, a wight takes some of it until a long rest, Aid adds some. Writing
+  the new number into the sheet would need somebody to remember the old one. So a reduction
+  is a status with a modifier on `hp.max`, which was a valid custom key before and is a known
+  one now: it has a duration, a name and an end, and the schema does not change. Items are
+  left out because views have no reference, and a second number there would be worse than
+  none; a feature can do the same. One rule after every command lets the current hit points
+  follow, instead of one in each command. -- Accepted (2026-12-28).
+- **ENG-99: the levels of exhaustion count.** -- They were a number that nobody looked up. The
+  effects go through the pipeline that armor uses, so rolls, passive scores and breakdowns
+  need nothing new. Going without food on a long rest keeps the level, as the book says, but
+  only when the DM counts food (ENG-96). The sixth level warns and does not kill: a wrong
+  number in a small box must not end a character. The rules are those of 2014. -- Accepted
+  (2026-12-28).
 - **ENG-98: a cast shows what there is to roll, and nobody is picked for it.** -- The dice,
   the DC and the text for a higher slot were a look into the book for every cast. The plan
   has them for each slot, so the browser calculates nothing. The rolls are ordinary rolls and

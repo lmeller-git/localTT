@@ -83,10 +83,11 @@ pub fn apply_damage(entity: &mut StatblockEntity, amount: i32) {
 }
 
 /// Heals `amount` on a bare statblock; temp HP is not restored and the result
-/// clamps to `max`.
+/// clamps to the written `max`.
 #[inline]
 pub fn heal(entity: &mut StatblockEntity, amount: i32) {
-    crate::commands::heal(entity, amount);
+    let maximum = entity.body.hp.max;
+    crate::commands::heal(entity, amount, maximum);
 }
 
 /// Sets temp HP on a bare statblock; non-stacking (keeps the higher value).

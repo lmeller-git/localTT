@@ -69,6 +69,7 @@ use super::{
     NewSpell,
     RollSpec,
     SpellPlacement,
+    StatblockEdit,
     StatusSpec,
     Transition,
     apply,
@@ -2615,6 +2616,215 @@ fn a_long_rest_recovers_hp_death_saves_and_exhaustion() {
         }
         other => panic!("the wizard is a statblock, got {other:?}"),
     }
+}
+
+/// A status that changes the hit point maximum by `value`.
+fn changed_maximum(value: i32, duration: StatusDuration) -> Status {
+    let key = stat("hp.max").expect("a literal key");
+    Status {
+        duration,
+        modifiers: vec![Modifier::add(key, Formula::Const(value))],
+        ..until_rest_status("Life drain", RestKind::Long)
+    }
+}
+
+/// Runs `command` on `state` and gives the statblock it changes.
+fn changed_by(state: &LoadedCampaign, command: &Command) -> StatblockEntity {
+    let mut transition = apply(state, command, &mut FixedEnv).expect("the command is valid");
+    match transition.upserts.remove(0) {
+        AnyEntity::Statblock(statblock) => statblock,
+        other => panic!("expected a statblock, got {other:?}"),
+    }
+}
+
+/// A wizard with a maximum of 32, `current` hit points left and `statuses`.
+fn hurt_wizard(id: EntityId, current: i32, statuses: Vec<Status>) -> StatblockEntity {
+    let AnyEntity::Statblock(mut wizard) = wizard_with_statuses(id, statuses) else {
+        panic!("the wizard is a statblock");
+    };
+    wizard.body.hp.current = current;
+    wizard
+}
+
+#[test]
+fn a_lowered_maximum_takes_the_hit_points_with_it_until_a_long_rest() {
+    let id = EntityId::new();
+    let until_rest = StatusDuration::UntilRest {
+        rest: RestKind::Long,
+    };
+    let drain = changed_maximum(-12, until_rest);
+    let state = state_with(vec![wizard_with_statuses(id, Vec::new())]);
+    let drained = changed_by(
+        &state,
+        &Command::AddStatus {
+            entity: id,
+            status: StatusSpec {
+                kind: drain.kind,
+                name: drain.name.clone(),
+                reference: None,
+                text: None,
+                duration: drain.duration.clone(),
+                source: None,
+                modifiers: drain.modifiers.clone(),
+            },
+            expected_rev: None,
+        },
+    );
+    assert_eq!((drained.body.hp.max, drained.body.hp.current), (32, 20));
+
+    let state = state_with(vec![AnyEntity::from(hurt_wizard(id, 15, vec![drain]))]);
+    let healed = changed_by(
+        &state,
+        &Command::Heal {
+            entity: id,
+            amount: 30,
+            expected_rev: None,
+        },
+    );
+    let rested = changed_by(
+        &state,
+        &Command::LongRest {
+            entity: id,
+            advance_seconds: None,
+            expected_rev: None,
+        },
+    );
+    assert_eq!(healed.body.hp.current, 20, "no healing above it");
+    assert_eq!(rested.body.hp.current, 32, "the rest ends it first");
+    assert_eq!(rested.body.statuses, Vec::new());
+}
+
+#[test]
+fn an_overflow_of_the_lowered_maximum_kills() {
+    let id = EntityId::new();
+    let drain = changed_maximum(-12, StatusDuration::Indefinite);
+    let state = state_with(vec![AnyEntity::from(hurt_wizard(id, 5, vec![drain]))]);
+
+    let struck = changed_by(
+        &state,
+        &Command::ApplyDamage {
+            entity: id,
+            amount: 25,
+            expected_rev: None,
+        },
+    );
+
+    assert_eq!(struck.body.death_saves.failures, 3);
+}
+
+#[test]
+fn the_hit_points_follow_when_a_status_runs_out() {
+    let timed = |seconds| StatusDuration::Timed {
+        expires_at: CampaignTime::from_seconds(seconds),
+    };
+    let (aided, drained) = (EntityId::new(), EntityId::new());
+    let state = state_with(vec![
+        AnyEntity::from(hurt_wizard(aided, 37, vec![changed_maximum(5, timed(60))])),
+        AnyEntity::from(hurt_wizard(
+            drained,
+            20,
+            vec![changed_maximum(-12, timed(60))],
+        )),
+    ]);
+
+    let transition = apply(
+        &state,
+        &Command::AdvanceClock { by_seconds: 60 },
+        &mut FixedEnv,
+    )
+    .expect("the clock moves");
+
+    let current: BTreeMap<_, _> = transition
+        .upserts
+        .iter()
+        .map(|document| match document {
+            AnyEntity::Statblock(statblock) => (statblock.id, statblock.body.hp.current),
+            other => panic!("expected a statblock, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(current, BTreeMap::from([(aided, 32), (drained, 20)]));
+}
+
+#[test]
+fn exhaustion_halves_the_maximum_and_gives_it_back() {
+    let id = EntityId::new();
+    let state_of = |statblock: StatblockEntity| state_with(vec![AnyEntity::from(statblock)]);
+    let edit = |edit: StatblockEdit| Command::EditStatblock {
+        entity: id,
+        edit: Box::new(edit),
+        expected_rev: None,
+    };
+    let level = |level| {
+        edit(StatblockEdit {
+            exhaustion: Some(level),
+            ..StatblockEdit::default()
+        })
+    };
+
+    let tired = changed_by(&state_of(hurt_wizard(id, 30, Vec::new())), &level(4));
+    assert_eq!((tired.body.hp.max, tired.body.hp.current), (32, 16));
+
+    let state = state_of(tired.clone());
+    let better = changed_by(&state, &level(3));
+    assert_eq!(better.body.hp.current, 16, "nobody is healed by it");
+
+    let too_many = edit(StatblockEdit {
+        hp_current: Some(17),
+        ..StatblockEdit::default()
+    });
+    let refused = apply(&state, &too_many, &mut FixedEnv);
+    assert!(matches!(refused, Err(EngineError::Malformed { .. })));
+
+    let tougher = edit(StatblockEdit {
+        hp_max: Some(40),
+        ..StatblockEdit::default()
+    });
+    let tougher = changed_by(&state, &tougher);
+    assert_eq!(tougher.body.hp.current, 20, "an unhurt one stays unhurt");
+}
+
+#[test]
+fn hit_points_above_the_maximum_stay_where_somebody_wrote_them() {
+    let id = EntityId::new();
+    let state = state_with(vec![AnyEntity::from(hurt_wizard(id, 40, Vec::new()))]);
+
+    let renamed = changed_by(
+        &state,
+        &Command::RenameEntity {
+            entity: id,
+            name: "Aria the Tall".to_owned(),
+            expected_rev: None,
+        },
+    );
+
+    assert_eq!(renamed.body.hp.current, 40);
+}
+
+#[test]
+fn going_without_food_keeps_the_exhaustion() {
+    let id = EntityId::new();
+    let mut tired = hurt_wizard(id, 32, Vec::new());
+    tired.body.exhaustion = 2;
+    let state = state_with(vec![AnyEntity::from(tired)]);
+    let night = |rations| Command::Rest {
+        rest: RestKind::Long,
+        entities: vec![id],
+        advance_seconds: 28_800,
+        rations,
+    };
+
+    let hungry = apply(&state, &night(true), &mut FixedEnv).expect("the night passes");
+    let ignored = changed_by(&state, &night(false));
+
+    assert_eq!(
+        hints(&hungry),
+        ["Aria has no rations to eat and stays exhausted"]
+    );
+    let AnyEntity::Statblock(hungry) = &hungry.upserts[0] else {
+        panic!("the wizard is a statblock");
+    };
+    assert_eq!(hungry.body.exhaustion, 2);
+    assert_eq!(ignored.body.exhaustion, 1, "the DM lets food be");
 }
 
 #[test]

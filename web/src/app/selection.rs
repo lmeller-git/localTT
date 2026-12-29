@@ -154,7 +154,9 @@ pub(super) fn SelectionBar(state: RwSignal<AppState>) -> impl IntoView {
         let rows = selection.0.get_untracked();
         run_task(state, move |sender| async move {
             for (id, saved) in &rows {
-                sender.send(&change.command(*id, value, *saved)).await?;
+                if let Some(command) = change.command(*id, value, *saved) {
+                    sender.send(&command).await?;
+                }
                 // A refusal later in the loop leaves only untouched rows
                 // selected, so a retry cannot hit a creature twice.
                 selection.0.update(|selected| {
@@ -239,6 +241,7 @@ pub(super) fn SelectionBar(state: RwSignal<AppState>) -> impl IntoView {
                         {hp_button(HpChange::Damage, "Damage", "selection-damage")}
                         {hp_button(HpChange::Heal, "Heal", "selection-heal")}
                         {hp_button(HpChange::Temp, "Temp HP", "selection-temp")}
+                        {hp_button(HpChange::LowerMaximum, "Lower max", "selection-lower")}
                         <button
                             type="button"
                             data-testid="selection-give"
@@ -286,6 +289,19 @@ pub(super) fn SelectionBar(state: RwSignal<AppState>) -> impl IntoView {
                                 prop:value=move || status.get().rounds
                                 on:input=move |event| {
                                     status.update(|draft| draft.rounds = event_target_value(&event));
+                                }
+                            />
+                        </label>
+                        <label class="amount">
+                            <span>"Max HP"</span>
+                            <input
+                                type="number"
+                                name="status_maximum"
+                                data-testid="status-maximum"
+                                placeholder="-10"
+                                prop:value=move || status.get().maximum
+                                on:input=move |event| {
+                                    status.update(|draft| draft.maximum = event_target_value(&event));
                                 }
                             />
                         </label>

@@ -135,6 +135,10 @@ pub struct StatblockViewDto {
     /// Hit points; gated by `ViewField::Hp`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hp: Option<Hp>,
+    /// The hit point maximum at the moment, where something raised or lowered
+    /// the one in `hp`; gated by `ViewField::Hp`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hp_maximum: Option<i32>,
     /// Movement speeds; gated by `ViewField::Speed`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speed: Option<Speed>,

@@ -37,6 +37,7 @@ impl From<WarningCode> for WarningCodeDto {
             WarningCode::OverAttunement => Self::OverAttunement,
             WarningCode::StrengthRequirement => Self::StrengthRequirement,
             WarningCode::ArmorProficiency => Self::ArmorProficiency,
+            WarningCode::Deadly => Self::Deadly,
             WarningCode::NotAttuned => Self::NotAttuned,
             WarningCode::ZeroQuantity => Self::ZeroQuantity,
             WarningCode::UnmodeledCondition => Self::UnmodeledCondition,

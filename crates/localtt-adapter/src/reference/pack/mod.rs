@@ -24,6 +24,7 @@ use localtt_core::{
         ItemKind,
         ItemLook,
         ItemProperties,
+        KnownStat,
         Modifier,
         ModifierOp,
         Namespace,
@@ -940,6 +941,9 @@ fn roll(field: &str, raw: Option<String>) -> Result<Option<DiceExpr>, String> {
 fn bonus(facts: BonusFacts) -> Result<Modifier, String> {
     // A custom key parses but changes nothing, so here it can only be a typo.
     let target = match StatKey::parse(&facts.to) {
+        Ok(StatKey::Known(KnownStat::HpMax)) => {
+            return Err(format!("to: {:?} cannot be changed by an item", facts.to));
+        }
         Ok(known @ StatKey::Known(_)) => known,
         Ok(StatKey::Custom(_)) | Err(_) => {
             return Err(format!("to: {:?} is not a number on the sheet", facts.to));

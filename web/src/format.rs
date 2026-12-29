@@ -12,6 +12,7 @@ use localtt_core::types::{
     EntityKind,
     FeatureCategory,
     FeedPayload,
+    Hp,
     InventoryEntryId,
     InventoryItem,
     ItemState,
@@ -170,6 +171,60 @@ pub fn stat_hint(sheet: &SheetViewDto, key: &str) -> Option<StatHint> {
     StatHint::of(sheet.sheet.values.get(&key)?)
 }
 
+/// The hit points of a creature with the maximum that counts at the moment.
+#[must_use]
+pub fn hit_points(stats: &StatblockViewDto) -> Option<Hp> {
+    let hp = stats.hp?;
+    Some(Hp {
+        max: stats.hp_maximum.unwrap_or(hp.max),
+        ..hp
+    })
+}
+
+/// Why another hit point maximum counts than the written one, such as
+/// `Maximum 14 instead of 28: Exhaustion`.
+#[must_use]
+pub fn changed_maximum(stats: &StatblockViewDto, sheet: Option<&SheetViewDto>) -> Option<String> {
+    let maximum = stats.hp_maximum?;
+    let written = stats.hp?.max;
+    let text = format!("Maximum {maximum} instead of {written}");
+    let value = sheet.and_then(|sheet| {
+        let values = &sheet.sheet.values;
+        values.get(&StatKey::Known(KnownStat::HpMax))
+    });
+    let reasons = value.map_or_else(Vec::new, |value| {
+        if value.override_value.is_some() {
+            return vec!["set by hand".to_owned()];
+        }
+        let parts = value.breakdown.iter();
+        parts
+            .filter(|part| part.op != ContributionOpDto::Set || part.value != Some(written))
+            .map(|part| part.label.clone())
+            .collect()
+    });
+    Some(if reasons.is_empty() {
+        text
+    } else {
+        format!("{text}: {}", reasons.join(", "))
+    })
+}
+
+/// What a level of exhaustion does; `None` without one.
+#[must_use]
+pub fn exhaustion_text(level: u8) -> Option<&'static str> {
+    Some(match level {
+        0 => return None,
+        1 => "Disadvantage on checks",
+        2 => "Disadvantage on checks, half the speed",
+        3 => "Disadvantage on checks, attacks and saves, half the speed",
+        4 => {
+            "Disadvantage on checks, attacks and saves, half the speed, half the hit point maximum"
+        }
+        5 => "Disadvantage on checks, attacks and saves, no speed, half the hit point maximum",
+        6.. => "The sixth level is death",
+    })
+}
+
 /// The display text of a reference or free text.
 #[must_use]
 #[inline]
@@ -205,6 +260,7 @@ pub fn stat_label(stat: &StatKey) -> String {
             AttackKind::Ranged => "ranged attack".to_owned(),
             AttackKind::Spell => "spell attack".to_owned(),
         },
+        KnownStat::HpMax => "hit point maximum".to_owned(),
         KnownStat::Ac
         | KnownStat::Initiative
         | KnownStat::Speed
@@ -1061,6 +1117,59 @@ mod tests {
             dice_expr(&add(sub(constant(4), constant(2)), constant(1))),
             "4-2+1"
         );
+    }
+
+    #[test]
+    fn a_changed_maximum_counts_and_says_why() {
+        let mut stats: StatblockViewDto = serde_json::from_value(serde_json::json!({
+            "hp": { "max": 28, "current": 10, "temp": 0 },
+            "exhaustion": 4,
+            "inspiration": false,
+        }))
+        .expect("the view parses");
+        assert_eq!(hit_points(&stats).map(|hp| hp.max), Some(28));
+        assert_eq!(changed_maximum(&stats, None), None);
+
+        stats.hp_maximum = Some(14);
+        let sheet: SheetViewDto = serde_json::from_value(serde_json::json!({
+            "entity": EntityId::new(),
+            "rev": 1,
+            "sheet": {
+                "values": { "hp.max": {
+                    "computed": 14,
+                    "effective": 14,
+                    "breakdown": [
+                        { "source": { "type": "base" }, "label": "Base", "op": "set", "value": 28 },
+                        { "source": { "type": "base" }, "label": "Exhaustion", "op": "add", "value": -14 },
+                    ],
+                } },
+                "resources": {},
+                "slots": { "spell": {} },
+                "hit_dice": {},
+                "warnings": [],
+                "attacks": [],
+            },
+        }))
+        .expect("the sheet parses");
+
+        assert_eq!(hit_points(&stats).map(|hp| hp.max), Some(14));
+        assert_eq!(
+            changed_maximum(&stats, Some(&sheet)).as_deref(),
+            Some("Maximum 14 instead of 28: Exhaustion")
+        );
+        assert_eq!(
+            changed_maximum(&stats, None).as_deref(),
+            Some("Maximum 14 instead of 28")
+        );
+    }
+
+    #[test]
+    fn every_level_of_exhaustion_says_what_it_does() {
+        assert_eq!(exhaustion_text(0), None);
+        assert_eq!(exhaustion_text(1), Some("Disadvantage on checks"));
+        let texts: Vec<_> = (1..=6).filter_map(exhaustion_text).collect();
+        assert!(texts.windows(2).all(|pair| pair[0] != pair[1]));
+        assert_eq!(texts.len(), 6);
     }
 
     #[test]

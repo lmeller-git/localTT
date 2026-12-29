@@ -460,6 +460,10 @@ fn a_mistake_leaves_out_one_file_and_says_what_is_wrong() {
         ("armor = { ac = 12 }\nshield = { ac = 2 }", "not several"),
         ("weapon = { damage = \"lots\" }", "damage"),
         ("[[bonus]]\nto = \"acc\"\nadd = 1", "acc"),
+        (
+            "[[bonus]]\nto = \"hp.max\"\nadd = 5",
+            "cannot be changed by an item",
+        ),
         ("contents = [\"0 torches\"]", "contents"),
         ("contents = [\"any \"]", "contents"),
         ("[[bonus]]\nto = \"ac\"\nadd = 1\nwhen = \"worn\"", "worn"),

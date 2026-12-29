@@ -173,8 +173,12 @@ pub enum WarningCode {
     NotAttuned,
     /// An inventory entry with non-positive quantity was skipped.
     ZeroQuantity,
-    /// A `Condition::Custom` was not modeled and contributed nothing.
+    /// A modifier contributed nothing: its `Condition::Custom` is not modeled,
+    /// or its source cannot change that stat.
     UnmodeledCondition,
+    /// The rules let the creature die, such as by the sixth level of
+    /// exhaustion; nothing on the sheet changes by itself.
+    Deadly,
     /// A class level named a class the static tables do not model.
     UnmodeledClass,
     /// A cast asked for concentration on a resolved spell that does not

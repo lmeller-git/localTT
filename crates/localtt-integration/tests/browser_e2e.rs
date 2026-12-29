@@ -665,6 +665,22 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
         .context("the torch burns as a status")?;
     browser.wait_idle().await?;
 
+    // Something drains the maximum, and the hit points with it.
+    browser.fill("[data-testid='hp-amount']", "6").await?;
+    browser.click("[data-testid='lower-max-button']").await?;
+    browser
+        .wait_text("[data-testid='hp-value']", "15/15")
+        .await
+        .context("a lowered maximum takes the hit points with it")?;
+    browser
+        .wait_text(
+            "[data-testid='hp-changed']",
+            "Maximum 15 instead of 21: Max HP -6",
+        )
+        .await
+        .context("the sheet says why")?;
+    browser.wait_idle().await?;
+
     // A rest is time passing: whoever sleeps through it recovers, and someone
     // without hit points does not.
     flows::add_paper_player(browser, "Fallen", "10", "9", "10").await?;
@@ -701,7 +717,11 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
     browser
         .wait_text("[data-testid='hp-value']", "21/21")
         .await
-        .context("a long rest restores hit points to the maximum")?;
+        .context("a long rest restores hit points to the written maximum")?;
+    browser
+        .wait_count("[data-testid='hp-changed']", 0)
+        .await
+        .context("the rest ends what lowered it")?;
     browser
         .wait_text("[data-testid='inventory-row']", "x1 / carried")
         .await
@@ -2271,6 +2291,35 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
             .await
             .with_context(|| format!("{written} in {place} gives {shown}"))?;
     }
+    // The fourth level of exhaustion counts, and is gone without a trace.
+    flows::write_box(browser, "exhaustion-value", "4").await?;
+    browser
+        .wait_text("[data-testid='hp-value']", "19/19")
+        .await
+        .context("it halves the maximum")?;
+    browser
+        .wait_text(
+            "[data-testid='exhaustion-text']",
+            "half the hit point maximum",
+        )
+        .await
+        .context("the sheet says what the level does")?;
+    browser
+        .wait_text("[data-testid='stat-row'] .hint", "DIS.")
+        .await
+        .context("initiative is a check")?;
+    flows::write_box(browser, "exhaustion-value", "0").await?;
+    browser
+        .wait_text("[data-testid='hp-value']", "19/38")
+        .await
+        .context("the maximum is back and nobody is healed by it")?;
+    browser
+        .wait_count("[data-testid='exhaustion-text']", 0)
+        .await?;
+    ensure!(
+        browser.count("[data-testid='lower-max-button']").await? == 0,
+        "keeping track of a lowered maximum is for the expanded view"
+    );
     // Inspiration is given with Edit and used up on the sheet.
     browser.click("[data-testid='edit-button']").await?;
     browser.click("[data-testid='edit-inspiration']").await?;
@@ -2643,6 +2692,22 @@ async fn dm_battle(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text(&row(&second, "overview-hp"), "5/7")
         .await
         .context("a successful save takes half, rounded down")?;
+
+    // The same bite drains whoever failed the save.
+    browser.click(&row(&second, "initiative-saved")).await?;
+    browser
+        .fill("[data-testid='selection-amount']", "2")
+        .await?;
+    browser.click("[data-testid='selection-lower']").await?;
+    browser
+        .wait_text(&row(&first, "overview-hp"), "1/5")
+        .await
+        .context("a failed save lowers the maximum")?;
+    browser.wait_idle().await?;
+    browser
+        .wait_text(&row(&second, "overview-hp"), "5/7")
+        .await
+        .context("a successful save prevents it")?;
 
     browser.fill("[data-testid='status-name']", "Prone").await?;
     browser.fill("[data-testid='status-rounds']", "1").await?;

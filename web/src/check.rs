@@ -137,6 +137,7 @@ pub fn stat_name(stat: &StatKey) -> String {
         KnownStat::Save(ability) => format!("{} save", ability_name(*ability)),
         KnownStat::Skill(skill) => skill_name(*skill).to_owned(),
         KnownStat::PassiveScore(skill) => format!("Passive {}", skill_name(*skill)),
+        KnownStat::HpMax => "Hit point maximum".to_owned(),
         KnownStat::Ac => "Armor class".to_owned(),
         KnownStat::Initiative => "Initiative".to_owned(),
         KnownStat::Speed => "Speed".to_owned(),
@@ -158,6 +159,7 @@ pub(crate) fn stat_number(stat: &StatKey, value: i32) -> String {
         StatKey::Known(
             KnownStat::AbilityScore(_)
             | KnownStat::PassiveScore(_)
+            | KnownStat::HpMax
             | KnownStat::Ac
             | KnownStat::Speed
             | KnownStat::SpellDc,

@@ -153,6 +153,8 @@ pub enum KnownStat {
     Initiative,
     /// Walking speed.
     Speed,
+    /// Hit point maximum (`"hp.max"`).
+    HpMax,
     /// Proficiency bonus.
     ProficiencyBonus,
     /// Ability score (e.g. `"ability.str"`).
@@ -277,6 +279,7 @@ fn known_stat(raw: &str) -> Option<KnownStat> {
         "ac" => KnownStat::Ac,
         "initiative" => KnownStat::Initiative,
         "speed" => KnownStat::Speed,
+        "hp.max" => KnownStat::HpMax,
         "proficiency_bonus" => KnownStat::ProficiencyBonus,
         "spell.dc" => KnownStat::SpellDc,
         "check" => KnownStat::Group(StatGroup::Check),
@@ -308,6 +311,7 @@ fn known_key(known: &KnownStat) -> String {
         KnownStat::Ac => "ac".to_owned(),
         KnownStat::Initiative => "initiative".to_owned(),
         KnownStat::Speed => "speed".to_owned(),
+        KnownStat::HpMax => "hp.max".to_owned(),
         KnownStat::ProficiencyBonus => "proficiency_bonus".to_owned(),
         KnownStat::AbilityScore(ability) => format!("ability.{ability}"),
         KnownStat::AbilityModifier(ability) => format!("ability_mod.{ability}"),

@@ -947,6 +947,12 @@ small {
   color: var(--paper);
 }
 
+.condition {
+  margin: 0.35rem 0 0;
+  color: var(--amber);
+  font-size: 0.88rem;
+}
+
 .hint,
 .attack-hint {
   color: var(--ink);

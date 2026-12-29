@@ -45,7 +45,7 @@ use localtt_core::types::{
     Speed,
     SpellcastingBlock,
     StatKey,
-    StatblockBody,
+    StatblockEntity,
     Status,
     UnixTime,
     ViewField,
@@ -54,6 +54,7 @@ use localtt_core::types::{
 use crate::{
     authz::access::{self, ALL},
     error::EngineError,
+    rules::hp_maximum,
 };
 
 /// An engine-owned mirror of one entity.
@@ -130,6 +131,9 @@ pub struct StatblockView {
     pub proficiencies: Option<ProficienciesView>,
     /// Hit points; gated by `ViewField::Hp`.
     pub hp: Option<Hp>,
+    /// The hit point maximum at the moment, where something raised or lowered
+    /// the one in `hp`; gated by `ViewField::Hp`.
+    pub hp_maximum: Option<i32>,
     /// Movement speeds; gated by `ViewField::Speed`.
     pub speed: Option<Speed>,
     /// Death saves; gated by `ViewField::DeathSaves`.
@@ -445,7 +449,12 @@ pub(super) fn view_of(campaign: &Campaign, entity: &AnyEntity, viewer: PlayerId)
         files: visible
             .contains(&ViewField::Notes)
             .then(|| entity.files().to_vec()),
-        body: body_of(entity, &visible, access::dm(campaign, viewer)),
+        body: body_of(
+            entity,
+            &visible,
+            access::dm(campaign, viewer),
+            campaign.clock.now_s,
+        ),
     }
 }
 
@@ -474,12 +483,17 @@ const STATBLOCK_CARRIERS: [ViewField; 17] = [
 /// The body gate (5.3): a statblock body appears with its first visible
 /// carrier; a note or handout body rides `Notes` alone. Only the DM's body
 /// says what an unidentified item is.
-fn body_of(entity: &AnyEntity, visible: &BTreeSet<ViewField>, dm: bool) -> Option<EntityViewBody> {
+fn body_of(
+    entity: &AnyEntity,
+    visible: &BTreeSet<ViewField>,
+    dm: bool,
+    now: CampaignTime,
+) -> Option<EntityViewBody> {
     match entity {
         AnyEntity::Statblock(document) => STATBLOCK_CARRIERS
             .iter()
             .any(|field| visible.contains(field))
-            .then(|| EntityViewBody::Statblock(statblock_view(&document.body, visible, dm))),
+            .then(|| EntityViewBody::Statblock(statblock_view(document, visible, dm, now))),
         AnyEntity::Note(document) => visible.contains(&ViewField::Notes).then(|| {
             EntityViewBody::Note(NoteView {
                 text: document.body.text.clone(),
@@ -543,7 +557,13 @@ fn look_item(look: ItemLook) -> InventoryItem {
 /// One statblock body per the section map (5.3): each carrier appears iff
 /// its `ViewField` is visible, and `cr`/`creature_type` mirror the core
 /// `Option` behind the `Identity` gate.
-fn statblock_view(body: &StatblockBody, visible: &BTreeSet<ViewField>, dm: bool) -> StatblockView {
+fn statblock_view(
+    entity: &StatblockEntity,
+    visible: &BTreeSet<ViewField>,
+    dm: bool,
+    now: CampaignTime,
+) -> StatblockView {
+    let body = &entity.body;
     let identity = visible.contains(&ViewField::Identity);
     let saves = visible.contains(&ViewField::Saves);
     let skills = visible.contains(&ViewField::Skills);
@@ -572,6 +592,10 @@ fn statblock_view(body: &StatblockBody, visible: &BTreeSet<ViewField>, dm: bool)
             languages: proficiencies.then(|| body.proficiencies.languages.clone()),
         }),
         hp: visible.contains(&ViewField::Hp).then_some(body.hp),
+        hp_maximum: visible
+            .contains(&ViewField::Hp)
+            .then(|| hp_maximum(entity, now))
+            .filter(|maximum| *maximum != body.hp.max),
         speed: visible.contains(&ViewField::Speed).then_some(body.speed),
         death_saves: visible
             .contains(&ViewField::DeathSaves)
@@ -740,6 +764,25 @@ mod tests {
         assert!(body.proficiencies.is_none());
         assert_eq!(body.exhaustion, 2, "the riders are not masked");
         assert!(body.inspiration, "the riders are not masked");
+    }
+
+    #[test]
+    fn the_maximum_of_the_moment_comes_with_the_hit_points() {
+        let (campaign, owner, other) = campaign();
+        let fields = [ViewField::Hp, ViewField::Notes];
+        let maximum = |field, exhaustion| {
+            let mut entity = wizard(owner, vec![read(other, &[field])]);
+            if let AnyEntity::Statblock(statblock) = &mut entity {
+                statblock.body.exhaustion = exhaustion;
+            }
+            match view_of(&campaign, &entity, other).body {
+                Some(EntityViewBody::Statblock(body)) => body.hp_maximum,
+                _ => panic!("{field:?} opens the body"),
+            }
+        };
+
+        assert_eq!(fields.map(|field| maximum(field, 4)), [Some(16), None]);
+        assert_eq!(maximum(ViewField::Hp, 3), None, "it is the written one");
     }
 
     #[test]
