@@ -1125,7 +1125,7 @@ fn score_requirement(text: &str) -> Option<ScoreRequirement> {
 
 /// The skills a new character may choose from, written as `Choose two from
 /// Arcana, History, and Religion` or `Choose any three`.
-fn class_skills(features: &Value, notes: &mut Vec<String>) -> Option<SkillChoice> {
+pub(super) fn class_skills(features: &Value, notes: &mut Vec<String>) -> Option<SkillChoice> {
     let raw = optional_text(features, "prof-skills").filter(|raw| !raw.trim().is_empty())?;
     // One record splits "Animal Handling" with a comma, so commas mean nothing.
     let lower = raw.to_lowercase().replace(',', " ");
@@ -1547,7 +1547,7 @@ fn magic_item_kind(item_type: &str) -> ItemKind {
 
 /// The slug rule: lowercase ASCII, runs outside `[a-z0-9]` become `-`,
 /// leading/trailing `-` trimmed.
-pub(super) fn slugify(name: &str) -> String {
+pub(crate) fn slugify(name: &str) -> String {
     let mut slug = String::with_capacity(name.len());
     let mut pending_dash = false;
     for character in name.chars() {

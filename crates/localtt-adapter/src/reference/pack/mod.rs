@@ -73,8 +73,12 @@ use crate::reference::{
 mod monsters;
 mod origins;
 mod spells;
+#[cfg(feature = "convert")]
+mod write;
 
 use origins::{TrainingFacts, equipment};
+#[cfg(feature = "convert")]
+pub use write::{EntryError, HandPack};
 
 /// The file that makes a directory a pack.
 pub(crate) const PACK_FILE: &str = "pack.toml";
@@ -383,6 +387,51 @@ pub(crate) fn read_pack(
     Ok(pack)
 }
 
+/// An entry as its file says it.
+struct Parsed {
+    common: Common,
+    data: ContentData,
+    description: String,
+}
+
+impl Parsed {
+    #[cfg(feature = "convert")]
+    fn name(self) -> String {
+        self.common.name
+    }
+}
+
+/// Reads the text of a file as the entry `id`.
+fn parse(id: &RefId, kind: ContentKind, text: &str) -> Result<Parsed, String> {
+    let (facts, mut description) = split(text)?;
+    let (common, data) = match kind {
+        ContentKind::Class => class(facts, &description)?,
+        ContentKind::Subclass => subclass(facts)?,
+        ContentKind::Race => origins::race(facts)?,
+        ContentKind::Background => origins::background(facts)?,
+        ContentKind::Feat => origins::feat(facts)?,
+        ContentKind::Spell => spells::spell(facts, &mut description)?,
+        ContentKind::Monster => monsters::monster(facts, &description)?,
+        _ => item(facts, &description)?,
+    };
+    if let Some(target) = &common.replaces {
+        if target == id {
+            return Err("an entry cannot replace itself".to_owned());
+        }
+        if target.kind() != kind.as_str() {
+            return Err(format!(
+                "replaces: {target} is not of kind {}",
+                kind.as_str()
+            ));
+        }
+    }
+    Ok(Parsed {
+        common,
+        data,
+        description,
+    })
+}
+
 impl SnapshotReader for Pack {
     #[inline]
     fn provenance(&self) -> &Provenance {
@@ -429,27 +478,12 @@ impl Pack {
         ))
         .map_err(|_| "the file name must be lower-case letters, digits and dashes".to_owned())?;
         let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
-        let (facts, mut description) = split(&text)?;
-        let (common, data) = match kind {
-            ContentKind::Class => class(facts, &description)?,
-            ContentKind::Subclass => subclass(facts)?,
-            ContentKind::Race => origins::race(facts)?,
-            ContentKind::Background => origins::background(facts)?,
-            ContentKind::Feat => origins::feat(facts)?,
-            ContentKind::Spell => spells::spell(facts, &mut description)?,
-            ContentKind::Monster => monsters::monster(facts, &description)?,
-            _ => item(facts, &description)?,
-        };
+        let Parsed {
+            common,
+            data,
+            description,
+        } = parse(&id, kind, &text)?;
         if let Some(target) = common.replaces {
-            if target == id {
-                return Err("an entry cannot replace itself".to_owned());
-            }
-            if target.kind() != kind.as_str() {
-                return Err(format!(
-                    "replaces: {target} is not of kind {}",
-                    kind.as_str()
-                ));
-            }
             self.replaces.entry(target).or_default().push(id.clone());
         }
         if common.dm_only {

@@ -15,6 +15,7 @@ mod detail;
 mod edit;
 mod entities;
 mod entries;
+mod entry_form;
 mod export;
 mod files;
 mod giving;

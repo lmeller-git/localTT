@@ -32,6 +32,8 @@ pub struct KnownPack {
     pub name: String,
     /// The title and the licence, when they can be read.
     pub provenance: Option<Provenance>,
+    /// Whether it is used and written by hand, so that entries can be added to it.
+    pub by_hand: bool,
     /// The folder, when it was added by its path.
     pub folder: Option<PathBuf>,
     /// Whether its entries are found.

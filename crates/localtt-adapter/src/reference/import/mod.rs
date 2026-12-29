@@ -15,6 +15,7 @@ use crate::reference::snapshot::SourceSnapshot;
 mod books;
 mod chapters;
 mod choices;
+mod draft;
 mod fivetools;
 mod gear;
 mod html;
@@ -25,6 +26,7 @@ mod variants;
 
 pub use books::BookImporter;
 pub(crate) use books::FILES as BOOK_FILES;
+pub use draft::draft;
 pub use fivetools::{Converted, convert};
 pub use open5e::Open5eImporter;
 

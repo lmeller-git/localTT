@@ -135,7 +135,15 @@ pub use self::{
         UpdateOfferDto,
     },
     outcome::{CommandOutcomeDto, ExecutedDto, FeedPageDto, StreamEventDto},
-    packs::{PackChoiceDto, PackDto, PacksDto},
+    packs::{
+        DraftRequestDto,
+        EntryFileDto,
+        KeepEntryDto,
+        KeptEntryDto,
+        PackChoiceDto,
+        PackDto,
+        PacksDto,
+    },
     roster::{CreateRosterEntryRequest, InviteDto},
     sheet::{
         AmmunitionDto,

@@ -632,6 +632,16 @@ pub fn hit_label(name: &str, id: &RefId) -> String {
     }
 }
 
+/// Where an entry comes from, with whom to thank or the licence when that is known.
+#[must_use]
+pub fn credit(source: &str, thanks: &str) -> String {
+    if thanks.is_empty() {
+        source.to_owned()
+    } else {
+        format!("{source} / {thanks}")
+    }
+}
+
 /// What is written about an item that has no page of its own.
 #[must_use]
 pub fn item_text(item: &InventoryItem) -> Option<String> {
@@ -1471,6 +1481,12 @@ mod tests {
         );
         assert_eq!(item_problems(&sheet, ring), ["not attuned"]);
         assert!(item_problems(&sheet, InventoryEntryId::new()).is_empty());
+    }
+
+    #[test]
+    fn a_credit_leaves_out_what_is_not_known() {
+        assert_eq!(credit("House rules", ""), "House rules");
+        assert_eq!(credit("SRD", "CC-BY-4.0"), "SRD / CC-BY-4.0");
     }
 
     #[test]

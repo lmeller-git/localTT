@@ -6,6 +6,12 @@ creatures beside the SRD, or puts them in its place. It is a folder of text file
 in the menu (expanded view) and press "Look again". There the DM also switches packs off and on
 for this campaign, and adds a pack that lies in another folder by its path.
 
+You need not write the files by hand. In the expanded view the DM presses "New...", "Entry for
+the reference", and pastes or types what the book says. The app sorts it into the format below,
+the DM corrects it, and "Save" puts the file into the pack, or into a new `pack.home`, and uses
+it at once. "Edit" on an entry in Reference opens its file again. A fact that was not found is
+an example behind a `#`. The text stays on your server.
+
 [`examples/pack.home`](examples/pack.home) is a working pack to copy. Open books need none of
 this: `localtt packs` builds them, and it converts homebrew in the format of 5etools
 ([`content-sources.md`](content-sources.md)).

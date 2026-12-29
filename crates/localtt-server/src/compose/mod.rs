@@ -635,6 +635,10 @@ mod tests {
         let refused = session.app().choose_packs(PackSelection::default()).await;
 
         assert!(matches!(refused, Err(AppError::NoPacks)));
+        let id =
+            localtt_core::types::RefId::parse("pack.home:item/hat").expect("a literal reference");
+        let file = session.app().entry_file(id).await;
+        assert!(matches!(file, Err(AppError::NoPacks)));
         assert_eq!(session.app().packs(), Packs::default());
         session.app().shutdown().await.expect("the actor stops");
     }

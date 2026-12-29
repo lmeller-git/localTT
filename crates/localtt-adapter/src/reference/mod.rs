@@ -44,6 +44,8 @@ mod srd;
 #[cfg(feature = "testing")]
 pub use fixture::FixtureSource;
 pub use index::{IndexedSources, LayeredSources, SkippedSource};
+#[cfg(feature = "convert")]
+pub use pack::{EntryError, HandPack};
 pub use selection::{KnownPack, PackSelection};
 pub use snapshot::{CURRENT_SNAPSHOT_VERSION, ImportReport, SourceSnapshot, write_source};
 pub use source::SnapshotReader;

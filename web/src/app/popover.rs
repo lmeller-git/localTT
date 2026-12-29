@@ -9,6 +9,7 @@ use web_sys::{HtmlElement, window};
 use super::{
     create::{CharacterForm, CreatureForm, ItemForm, PageForm, QuickPlayerForm},
     detail::ExpandedOnly,
+    entry_form::{EditEntryForm, NewEntryForm},
     packs::PacksForm,
     selection::GiveForm,
     state::AppState,
@@ -30,6 +31,8 @@ pub(super) enum NewForm {
     PaperPlayer,
     /// Monsters and NPCs.
     Creature,
+    /// An entry for the rules that are looked up.
+    Entry,
 }
 
 /// The one thing open on top of the screen.
@@ -42,6 +45,8 @@ pub(super) enum Popover {
     Give,
     /// Which books the campaign is played with.
     Packs,
+    /// The open entry of the reference, to be changed.
+    EditEntry,
 }
 
 /// Opens the list of things to make.
@@ -84,6 +89,9 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
                             <Choice state form=NewForm::Item testid="new-item" name="Item" about="Treasure to give or share, from the rules or your own." />
                             <Choice state form=NewForm::PaperPlayer testid="new-player" name="Player with a paper sheet" about="A name, armour class and hit points." />
                             <Choice state form=NewForm::Creature testid="new-creature" name="Monster or NPC" about="From the rules, or your own numbers." />
+                            <ExpandedOnly state>
+                                <Choice state form=NewForm::Entry testid="new-entry" name="Entry for the reference" about="A spell, creature, item, class and so on from a book of yours." />
+                            </ExpandedOnly>
                         }
                     })
             }}
@@ -110,6 +118,12 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
                             <CreatureForm state />
                         </Frame>
                         <ExpandedOnly state>
+                            <Frame state which=Popover::New(NewForm::Entry) title="New entry for the reference">
+                                <NewEntryForm state />
+                            </Frame>
+                            <Frame state which=Popover::EditEntry title="Change the entry">
+                                <EditEntryForm state />
+                            </Frame>
                             <Frame state which=Popover::Clock title="Time">
                                 <ClockForm state />
                             </Frame>
@@ -167,7 +181,7 @@ fn Frame(
         request_animation_frame(move || {
             let first = frame.get_untracked().and_then(|frame| {
                 frame
-                    .query_selector(".choice, form input:not([type=checkbox]), form button")
+                    .query_selector(".choice, form:not([hidden]) :is(input:not([type=checkbox]), select, textarea, button)")
                     .ok()
                     .flatten()
             });

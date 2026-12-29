@@ -3085,6 +3085,30 @@ button.pip:disabled {
   margin-top: 1rem;
 }
 
+/* The file of a pack entry has long lines. */
+.popover:has(.entry-form) {
+  width: min(48rem, calc(100vw - 2rem));
+}
+
+.entry-form[hidden] {
+  display: none;
+}
+
+.entry-form .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.edit-entry {
+  margin-left: 0.5rem;
+}
+
+.entry-file {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
 /* A new character: one page of choices beside the sheet they make. */
 .popover:has(.character-guide) {
   width: min(66rem, calc(100vw - 2rem));

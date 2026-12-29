@@ -130,6 +130,7 @@ fn PackRow(
         folder,
         used,
         problem,
+        by_hand: _,
     } = pack;
     let shown = if title.is_empty() {
         name.clone()
