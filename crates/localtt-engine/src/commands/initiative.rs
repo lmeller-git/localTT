@@ -43,6 +43,11 @@ pub(super) fn set_initiative_command(
             reason: format!("entity {entity} is not a statblock"),
         });
     };
+    if !statblock.kind().is_creature() {
+        return Err(EngineError::Malformed {
+            reason: format!("`{}` cannot fight", statblock.name),
+        });
+    }
     if let Some(actor) = actor
         && !is_dm
         && (actor != statblock.owner || hidden.is_some())

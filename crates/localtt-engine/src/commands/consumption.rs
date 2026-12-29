@@ -22,6 +22,7 @@ use super::{
     Transition,
     cap_feed,
     hunger,
+    load_creature,
     load_statblock,
     notes_of,
     stamped_with_feed,
@@ -43,7 +44,7 @@ pub(super) fn use_item_command(
     expected_rev: Option<u64>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
-    let mut statblock = load_statblock(state, entity, expected_rev)?;
+    let mut statblock = load_creature(state, entity, expected_rev)?;
     let inventory = &statblock.body.inventory;
     let Some(index) = inventory.iter().position(|stored| stored.id == entry) else {
         return Err(EngineError::NotFound {

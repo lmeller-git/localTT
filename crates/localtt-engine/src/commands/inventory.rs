@@ -16,11 +16,22 @@ use localtt_core::types::{
     StatblockEntity,
 };
 
-use super::{CommandEnv, Transition, load_statblock, load_target, one_upsert, stamp};
+use super::{
+    CommandEnv,
+    Transition,
+    editing::delete_entity_command,
+    files,
+    load_statblock,
+    load_target,
+    one_upsert,
+    stamp,
+    two_upserts,
+};
 use crate::{error::EngineError, state::WorkingSet};
 
-/// Gives a handout: a [`HandoutContent::Item`] or [`HandoutContent::Loot`]
-/// becomes a fresh entry owned by the recipient, and its id is returned.
+/// Puts what a handout holds into an inventory: a [`HandoutContent::Item`] or
+/// [`HandoutContent::Loot`] becomes an entry owned by the recipient, whose id is
+/// returned. The handout has to go afterwards, because the item exists once.
 ///
 /// A [`HandoutContent::Text`] handout has no inventory effect (the client just
 /// shows the text), so it returns `None`.
@@ -50,7 +61,7 @@ fn give_handout_as(
             unidentified,
         } => (item.clone(), *qty, unidentified.clone()),
     };
-    recipient.body.inventory.push(InventoryEntry {
+    let entry = InventoryEntry {
         id,
         item,
         qty,
@@ -59,8 +70,37 @@ fn give_handout_as(
         notes: String::new(),
         unidentified,
         shot: 0,
+    };
+    Some(receive(&mut recipient.body.inventory, entry))
+}
+
+/// Puts an item with the others: more of the same go on the line that is there.
+/// Returns the id of the line.
+///
+/// What players cannot tell apart yet stays on its own line, and so does anything
+/// in use.
+pub(super) fn receive(
+    inventory: &mut Vec<InventoryEntry>,
+    entry: InventoryEntry,
+) -> InventoryEntryId {
+    let same = inventory.iter_mut().find(|known| {
+        known.item == entry.item
+            && known.notes == entry.notes
+            && known.state == entry.state
+            && known.attuned == entry.attuned
+            && known.shot == entry.shot
+            && known.unidentified.is_none()
+            && entry.unidentified.is_none()
     });
-    Some(id)
+    if let Some(known) = same
+        && let Some(qty) = known.qty.checked_add(entry.qty)
+    {
+        known.qty = qty;
+        return known.id;
+    }
+    let id = entry.id;
+    inventory.push(entry);
+    id
 }
 
 /// Checks the treasure of a new handout, so that giving it cannot fail later.
@@ -242,31 +282,78 @@ pub(super) fn remove_inventory_item_command(
     Ok(one_upsert(document, Vec::new()))
 }
 
-/// The `GiveHandout` command: copies a handout item into a recipient and
-/// stamps the recipient; the handout document is not modified.
+/// The `GiveHandout` command: moves a handout's item into a recipient. With the
+/// last one the handout goes, and its files go along.
 pub(super) fn give_handout_command(
     state: &dyn WorkingSet,
-    handout: EntityId,
-    recipient: EntityId,
-    expected_rev: Option<u64>,
+    gift: &Gift,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
-    let handout_document = load_target(state, handout, None)?;
-    let AnyEntity::Handout(handout_entity) = &handout_document else {
+    let document = load_target(state, gift.handout, None)?;
+    let AnyEntity::Handout(mut handout) = document else {
         return Err(EngineError::Malformed {
-            reason: format!("entity {handout} is not a handout"),
+            reason: format!("entity {} is not a handout", gift.handout),
         });
     };
-    let mut statblock = load_statblock(state, recipient, expected_rev)?;
-    let entry_id = env.new_id();
-    if give_handout_as(handout_entity, &mut statblock, entry_id).is_none() {
+    let mut statblock = load_statblock(state, gift.recipient, gift.expected_rev)?;
+    let left = take_from(&mut handout, gift.qty)?;
+    if give_handout_as(&handout, &mut statblock, env.new_id()).is_none() {
         return Err(EngineError::Malformed {
-            reason: format!("handout {handout} has no item to give"),
+            reason: format!("handout {} has no item to give", gift.handout),
         });
     }
-    let mut document = AnyEntity::from(statblock);
-    stamp(&mut document, env.now());
-    Ok(one_upsert(document, Vec::new()))
+    let now = env.now();
+    let Some(left) = left else {
+        for file in &handout.files {
+            files::attach(&mut statblock.files, file)?;
+        }
+        statblock.parent = statblock.parent.filter(|parent| *parent != gift.handout);
+        let mut gone = delete_entity_command(state, gift.handout, None, env)?;
+        let mut recipient = AnyEntity::from(statblock);
+        stamp(&mut recipient, now);
+        let given = one_upsert(recipient, Vec::new());
+        gone.upserts.retain(|child| child.id() != gift.recipient);
+        gone.upserts.extend(given.upserts);
+        gone.upserts.sort_by_key(AnyEntity::id);
+        gone.events.splice(0..0, given.events);
+        return Ok(gone);
+    };
+    if let HandoutContent::Loot { qty, .. } = &mut handout.body.content {
+        *qty = left;
+    }
+    Ok(two_upserts(
+        AnyEntity::from(handout),
+        AnyEntity::from(statblock),
+        now,
+        Vec::new(),
+    ))
+}
+
+/// The fields of one [`super::Command::GiveHandout`].
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Gift {
+    pub(super) handout: EntityId,
+    pub(super) recipient: EntityId,
+    pub(super) qty: Option<i32>,
+    pub(super) expected_rev: Option<u64>,
+}
+
+/// Leaves only what is given in the handout, and says how many stay behind.
+fn take_from(handout: &mut HandoutEntity, wanted: Option<i32>) -> Result<Option<i32>, EngineError> {
+    let mut single = 1;
+    let there = match &mut handout.body.content {
+        HandoutContent::Loot { qty, .. } => qty,
+        HandoutContent::Item { .. } | HandoutContent::Text { .. } => &mut single,
+    };
+    let given = wanted.unwrap_or(*there);
+    if given < 1 || given > *there {
+        return Err(EngineError::Malformed {
+            reason: format!("there are {there} to give, not {given}"),
+        });
+    }
+    let left = *there - given;
+    *there = given;
+    Ok((left > 0).then_some(left))
 }
 
 fn validate_item(item: &InventoryItem) -> Result<(), EngineError> {
@@ -327,12 +414,14 @@ mod tests {
         builders::{CampaignBuilder, StatblockBuilder},
         types::{
             Abilities,
+            AttachedFile,
             Campaign,
             ContentRef,
             DiceResult,
             Entity,
             EntityKind,
             Ext,
+            FileId,
             HandoutBody,
             InlineItem,
             ItemKind,
@@ -737,7 +826,7 @@ mod tests {
         let loot_id = loot.id();
         let state = state_with(campaign, vec![recipient, loot]);
 
-        let transition = give_handout_command(&state, loot_id, recipient_id, None, &mut FixedEnv)
+        let transition = give_handout_command(&state, &all(loot_id, recipient_id), &mut FixedEnv)
             .expect("the DM gives the loot");
 
         let AnyEntity::Statblock(statblock) = &transition.upserts[0] else {
@@ -746,6 +835,135 @@ mod tests {
         let entry = &statblock.body.inventory[0];
         assert_eq!((&entry.item, entry.qty), (&linked, 3));
         assert_eq!(entry.unidentified, Some(look));
+    }
+
+    fn all(handout: EntityId, recipient: EntityId) -> Gift {
+        Gift {
+            handout,
+            recipient,
+            qty: None,
+            expected_rev: None,
+        }
+    }
+
+    #[test]
+    fn a_part_of_the_loot_can_be_given_and_the_rest_stays() {
+        let (campaign, dm, player) = campaign();
+        let recipient = character(player);
+        let recipient_id = recipient.id();
+        let loot = handout(
+            dm,
+            HandoutContent::Loot {
+                item: item("Potion of Healing"),
+                qty: 5,
+                unidentified: None,
+            },
+        );
+        let loot_id = loot.id();
+        let state = state_with(campaign, vec![recipient, loot]);
+        let gift = |qty| Gift {
+            qty: Some(qty),
+            ..all(loot_id, recipient_id)
+        };
+
+        for wrong in [0, -1, 6] {
+            assert!(matches!(
+                give_handout_command(&state, &gift(wrong), &mut FixedEnv),
+                Err(EngineError::Malformed { .. })
+            ));
+        }
+        let some =
+            give_handout_command(&state, &gift(2), &mut FixedEnv).expect("two of five are given");
+        let state = state_with(state.campaign().clone(), some.upserts.clone());
+        let rest =
+            give_handout_command(&state, &gift(3), &mut FixedEnv).expect("the rest is given");
+
+        assert!(some.removals.is_empty());
+        assert_eq!(some.upserts.len(), 2);
+        assert_eq!(rest.removals, [loot_id]);
+        let [AnyEntity::Statblock(statblock)] = rest.upserts.as_slice() else {
+            panic!("only the recipient is left");
+        };
+        assert_eq!(statblock.body.inventory.len(), 1, "one line for all five");
+        assert_eq!(statblock.body.inventory[0].qty, 5);
+    }
+
+    #[test]
+    fn the_files_of_the_last_one_go_along() {
+        let (campaign, dm, player) = campaign();
+        let mut recipient = character(player);
+        let recipient_id = recipient.id();
+        let mut loot = handout(
+            dm,
+            HandoutContent::Loot {
+                item: item("Map case"),
+                qty: 1,
+                unidentified: None,
+            },
+        );
+        let file = AttachedFile {
+            id: FileId::new(),
+            name: "map.png".to_owned(),
+            size: 7,
+        };
+        let AnyEntity::Handout(document) = &mut loot else {
+            panic!("loot is a handout");
+        };
+        document.files.push(file.clone());
+        let loot_id = loot.id();
+        let AnyEntity::Statblock(sheet) = &mut recipient else {
+            panic!("the recipient is a statblock");
+        };
+        sheet.parent = Some(loot_id);
+        let state = state_with(campaign, vec![recipient, loot]);
+
+        let given = give_handout_command(&state, &all(loot_id, recipient_id), &mut FixedEnv)
+            .expect("the DM gives the loot");
+
+        assert_eq!(given.upserts.len(), 1);
+        assert_eq!(given.upserts[0].files(), [file]);
+        assert_eq!(given.upserts[0].parent(), None);
+    }
+
+    #[test]
+    fn only_the_same_thing_goes_on_one_line() {
+        let entry = |name: &str, qty| InventoryEntry {
+            id: InventoryEntryId::new(),
+            item: item(name),
+            qty,
+            state: ItemState::Carried,
+            attuned: false,
+            notes: String::new(),
+            unidentified: None,
+            shot: 0,
+        };
+        let known = entry("Torch", 2);
+        let known_id = known.id;
+        let mut inventory = vec![known];
+
+        assert_eq!(receive(&mut inventory, entry("Torch", 3)), known_id);
+        let mut noted = entry("Torch", 1);
+        noted.notes = "from Mira".to_owned();
+        let mut unknown = entry("Torch", 1);
+        unknown.unidentified = Some(ItemLook {
+            name: "Stick".to_owned(),
+            text: String::new(),
+        });
+        let mut held = entry("Torch", 1);
+        held.state = ItemState::Equipped;
+        for other in [
+            entry("Rope", 1),
+            noted,
+            unknown,
+            held,
+            entry("Torch", i32::MAX),
+        ] {
+            let id = other.id;
+            assert_eq!(receive(&mut inventory, other), id);
+        }
+
+        assert_eq!(inventory[0].qty, 5);
+        assert_eq!(inventory.len(), 6);
     }
 
     #[test]
@@ -780,7 +998,7 @@ mod tests {
     }
 
     #[test]
-    fn giving_a_handout_copies_the_item_and_leaves_the_handout_alone() {
+    fn giving_a_handout_moves_the_item_and_the_handout_goes() {
         let (campaign, dm, player) = campaign();
         let recipient = character(player);
         let recipient_id = recipient.id();
@@ -794,10 +1012,10 @@ mod tests {
             },
         );
         let handout_id = handout_item.id();
-        let state = state_with(campaign, vec![recipient, handout_item.clone()]);
+        let state = state_with(campaign, vec![recipient, handout_item]);
 
         let transition =
-            give_handout_command(&state, handout_id, recipient_id, None, &mut FixedEnv)
+            give_handout_command(&state, &all(handout_id, recipient_id), &mut FixedEnv)
                 .expect("the DM gives the item");
         let AnyEntity::Statblock(statblock) = &transition.upserts[0] else {
             panic!("the recipient is a statblock");
@@ -805,10 +1023,8 @@ mod tests {
         assert_eq!(statblock.body.inventory.len(), 1);
         assert_eq!(statblock.body.inventory[0].qty, 1);
         assert_eq!(statblock.body.inventory[0].item, item("Potion of Healing"));
-        assert_eq!(
-            state.entity(handout_id).expect("loaded").expect("present"),
-            handout_item
-        );
+        assert_eq!(transition.removals, [handout_id]);
+        assert_eq!(transition.upserts.len(), 1);
 
         let text_handout = handout(
             dm,
@@ -824,11 +1040,11 @@ mod tests {
             vec![other_recipient, text_handout],
         );
         assert!(matches!(
-            give_handout_command(&state, text_id, other_id, None, &mut FixedEnv),
+            give_handout_command(&state, &all(text_id, other_id), &mut FixedEnv),
             Err(EngineError::Malformed { .. })
         ));
         assert!(matches!(
-            give_handout_command(&state, other_id, other_id, None, &mut FixedEnv),
+            give_handout_command(&state, &all(other_id, other_id), &mut FixedEnv),
             Err(EngineError::Malformed { .. })
         ));
     }

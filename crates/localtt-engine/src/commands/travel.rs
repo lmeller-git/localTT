@@ -31,7 +31,7 @@ use super::{
     clock::{self, Note},
     groups,
     hunger::DEADLY,
-    load_statblock,
+    load_creature,
 };
 use crate::{
     content::materialize_content,
@@ -87,7 +87,7 @@ pub(super) fn travel_command(
         .into_iter()
         .map(|entity| {
             groups::require_playing(state.campaign(), entity)?;
-            Ok((entity, load_statblock(state, entity, None)?))
+            Ok((entity, load_creature(state, entity, None)?))
         })
         .collect::<Result<Vec<_>, EngineError>>()?;
     let old = state.campaign().clock.now_s;

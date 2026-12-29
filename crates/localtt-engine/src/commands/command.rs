@@ -321,15 +321,18 @@ pub enum Command {
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
     },
-    /// Copies a handout's item into a recipient's inventory; a DM command.
+    /// Moves a handout's item into a recipient's inventory; a DM command.
     ///
-    /// The handout document is left untouched, so every call adds another
-    /// copy. A text handout has no inventory effect and is `Malformed`.
+    /// The item is a thing and exists once: with the last one the handout is gone,
+    /// and its files go along to the recipient. A text handout has no inventory
+    /// effect and is `Malformed`.
     GiveHandout {
         /// The handout to give.
         handout: EntityId,
-        /// The statblock receiving the copy.
+        /// The statblock receiving the item.
         recipient: EntityId,
+        /// How many to give; all of them without a number.
+        qty: Option<i32>,
         /// Optional compare-and-swap on the recipient's revision.
         expected_rev: Option<u64>,
     },
@@ -338,7 +341,8 @@ pub enum Command {
     /// The actor must be able to write `source`. A non-DM may address only a
     /// `Role::Player` recipient and may not set a destination. A DM may set a
     /// destination statblock owned by the recipient; otherwise the recipient's
-    /// primary character receives the items. The whole batch is one atomic
+    /// primary character receives the items. The party chest is a destination for
+    /// everyone; its recipient is the owner it names. The whole batch is one atomic
     /// transition.
     TransferItems {
         /// The statblock the items leave.
@@ -359,7 +363,8 @@ pub enum Command {
     /// The actor must be able to write `source`. A non-DM may address only a
     /// `Role::Player` recipient and may not set a destination. A DM may set a
     /// destination statblock owned by the recipient; otherwise the recipient's
-    /// primary character receives the coins. Every amount field is
+    /// primary character receives the coins. The party chest is a destination for
+    /// everyone. Every amount field is
     /// non-negative and at least one is positive. The transfer is one atomic
     /// transition and moves the exact denominations named.
     TransferCoins {

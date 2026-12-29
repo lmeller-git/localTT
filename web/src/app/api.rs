@@ -23,7 +23,7 @@ use wasm_bindgen_futures::spawn_local;
 
 use super::{
     session::{active, handle_error},
-    state::{AppState, DebugLevel, is_paper},
+    state::{AppState, DebugLevel, is_thing},
 };
 use crate::{
     http::{self, WebError},
@@ -343,7 +343,8 @@ pub(super) async fn load_detail(state: RwSignal<AppState>, token: String, id: En
     if !active(state, &token) || !state.with(|state| state.is_open(id)) {
         return;
     }
-    let is_statblock = matches!(view.body, Some(EntityViewBodyDto::Statblock(_)));
+    let is_statblock =
+        view.kind.is_creature() && matches!(view.body, Some(EntityViewBodyDto::Statblock(_)));
     state.update(|state| {
         state.upsert_entity(view);
     });
@@ -506,7 +507,7 @@ pub(super) fn visit(state: RwSignal<AppState>, place: &Place) {
         state.with_untracked(|state| {
             state
                 .entity(id)
-                .is_some_and(|entity| is_paper(entity.kind) == papers)
+                .is_some_and(|entity| is_thing(entity.kind) == papers)
                 .then_some(id)
         })
     };

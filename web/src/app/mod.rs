@@ -6,6 +6,7 @@ mod api;
 mod battle;
 mod cast;
 mod check;
+mod chest;
 mod create;
 mod creation;
 mod creation_pages;

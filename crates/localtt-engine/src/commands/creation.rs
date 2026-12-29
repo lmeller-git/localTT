@@ -6,8 +6,10 @@
 
 use localtt_core::types::{
     AnyEntity,
+    EntityKind,
     FeatureEntryId,
     PlayerId,
+    Role,
     SchemaVersion,
     StatblockEntity,
     UnixTime,
@@ -31,7 +33,8 @@ use crate::{
 };
 
 /// Creates one entity from a draft document. A new sheet gets what its class
-/// lines decide and the draft leaves open.
+/// lines decide and the draft leaves open. A chest belongs to the DM, whoever makes
+/// it, and there is only one.
 ///
 /// # Errors
 ///
@@ -46,7 +49,12 @@ pub(super) fn create_entity_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     check_draft_header(state, &entity, actor)?;
-    if let AnyEntity::Statblock(sheet) = &mut entity {
+    if let AnyEntity::Statblock(sheet) = &mut entity
+        && sheet.kind() == EntityKind::Chest
+    {
+        // It belongs to nobody in particular, so its owner is who runs the game.
+        sheet.owner = only_chest(state)?;
+    } else if let AnyEntity::Statblock(sheet) = &mut entity {
         let content = materialize_content(sheet, env.reference())?;
         rules::fill_from_classes(&mut sheet.body, &content, &mut || {
             FeatureEntryId::from_uuid(env.new_uuid())
@@ -54,6 +62,21 @@ pub(super) fn create_entity_command(
     }
     stamp_create(&mut entity, env.now());
     Ok(one_upsert(entity, Vec::new()))
+}
+
+/// Refuses a second chest, and gives the DM who holds the first.
+fn only_chest(state: &dyn WorkingSet) -> Result<PlayerId, EngineError> {
+    let mut headers = state.headers().into_iter();
+    if let Some(chest) = headers.find(|header| header.kind == EntityKind::Chest) {
+        return Err(EngineError::Malformed {
+            reason: format!("the party has a chest already: `{}`", chest.name),
+        });
+    }
+    let mut players = state.campaign().players.iter();
+    let dm = players.find(|player| player.role == Role::Dm);
+    dm.map(|dm| dm.id).ok_or_else(|| EngineError::Malformed {
+        reason: "the campaign has no DM".to_owned(),
+    })
 }
 
 /// Adds a character from a file as it is, without what belongs to another
@@ -500,5 +523,32 @@ mod tests {
             create_entity_command(&state, draft(player), None, &mut FixedEnv),
             Err(EngineError::Malformed { .. })
         ));
+    }
+
+    #[test]
+    fn a_party_has_one_chest_and_the_dm_holds_it() {
+        let mut builder = CampaignBuilder::new("Chest");
+        let dm = builder.dm("DM");
+        let player = builder.player("Aria");
+        let campaign = builder.build();
+        let chest = || {
+            let mut body = StatblockBuilder::character();
+            body.abilities(Abilities::all(10)).hp(1, 1);
+            AnyEntity::from(
+                body.entity_builder(EntityKind::Chest, EntityId::new(), "Party chest", player)
+                    .expect("abilities and hp are set")
+                    .build()
+                    .expect("a chest has a statblock body"),
+            )
+        };
+        let state = state_with(campaign.clone(), Vec::new());
+
+        let made = create_entity_command(&state, chest(), Some(player), &mut FixedEnv)
+            .expect("a player makes the chest");
+        let state = state_with(campaign, made.upserts.clone());
+        let second = create_entity_command(&state, chest(), Some(dm), &mut FixedEnv);
+
+        assert_eq!(made.upserts[0].owner(), dm);
+        assert!(matches!(second, Err(EngineError::Malformed { .. })));
     }
 }

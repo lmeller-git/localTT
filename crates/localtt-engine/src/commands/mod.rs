@@ -49,6 +49,7 @@ pub(crate) use self::hp::{apply_damage, set_temp_hp};
 use self::support::{
     campaign_change,
     cap_feed,
+    load_creature,
     load_statblock,
     load_target,
     notes_of,

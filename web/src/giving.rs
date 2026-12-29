@@ -9,7 +9,7 @@ use localtt_protocol::{
     ItemMoveDto,
 };
 
-use crate::{commands::parse_quantity, editing, format};
+use crate::{commands::parse_quantity, editing, format, holdings};
 
 /// Someone who can receive what a sheet gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,7 +33,8 @@ impl Recipient {
 }
 
 /// Who can receive something from `source`: every other sheet for the DM,
-/// characters first, and the players other than its owner for anyone else.
+/// characters and the party chest first, and for anyone else the players other than
+/// its owner, and the chest.
 #[must_use]
 pub fn recipients(
     campaign: &CampaignViewDto,
@@ -52,7 +53,12 @@ pub fn recipients(
                 entity.id != source && matches!(entity.body, Some(EntityViewBodyDto::Statblock(_)))
             })
             .collect::<Vec<_>>();
-        sheets.sort_by_key(|entity| entity.kind != EntityKind::Pc);
+        sheets.sort_by_key(|entity| {
+            (
+                entity.kind != EntityKind::Pc,
+                entity.kind != EntityKind::Chest,
+            )
+        });
         return sheets
             .into_iter()
             .map(|entity| Recipient {
@@ -79,7 +85,47 @@ pub fn recipients(
                 seat.display_name.clone()
             },
         })
+        .chain(
+            holdings::chest(entities)
+                .filter(|chest| chest.id != source)
+                .map(|chest| Recipient {
+                    player: chest.owner,
+                    sheet: Some(chest.id),
+                    name: format::entity_name(chest),
+                }),
+        )
         .collect()
+}
+
+/// Who is picked before anyone chooses: a player takes things out of the chest for
+/// themselves. Empty when there is nobody to assume.
+#[must_use]
+pub fn assumed(recipients: &[Recipient], viewer: PlayerId) -> String {
+    recipients
+        .iter()
+        .find(|recipient| recipient.sheet.is_none() && recipient.player == viewer)
+        .map(Recipient::key)
+        .unwrap_or_default()
+}
+
+/// Builds the command that hands out a prepared item, all of it or `qty`.
+///
+/// # Errors
+///
+/// A display message when the quantity is not a positive whole number, or the
+/// recipient is not a sheet.
+pub fn give_loot(handout: EntityId, qty: &str, to: &Recipient) -> Result<CommandDto, String> {
+    let qty = parse_quantity(qty)?;
+    if qty == 0 {
+        return Err("give at least one".to_owned());
+    }
+    let recipient = to.sheet.ok_or_else(|| "pick who receives it".to_owned())?;
+    Ok(CommandDto::GiveHandout {
+        handout,
+        recipient,
+        qty: Some(qty),
+        expected_rev: None,
+    })
 }
 
 /// The recipient chosen by `key`; the only one needs no choice.
@@ -226,6 +272,31 @@ mod tests {
     }
 
     #[test]
+    fn everyone_can_use_the_party_chest() {
+        let (dm, bea, cas) = (PlayerId::new(), PlayerId::new(), PlayerId::new());
+        let seats = [
+            (dm, "DM", "dm"),
+            (bea, "Bea", "player"),
+            (cas, "Cas", "player"),
+        ];
+        let chest = sheet(dm, "chest", "Party chest");
+        let aria = sheet(bea, "pc", "Aria");
+        let entities = [sheet(dm, "npc", "Smith"), chest.clone(), aria.clone()];
+        let as_bea = campaign(bea, &seats);
+
+        let into = recipients(&as_bea, &entities, aria.id);
+        let out = recipients(&as_bea, &entities, chest.id);
+        let from_dm = recipients(&campaign(dm, &seats), &entities, EntityId::new());
+
+        assert_eq!(names(&into), ["Cas", "Party chest"]);
+        assert_eq!((into[1].player, into[1].sheet), (dm, Some(chest.id)));
+        assert_eq!(assumed(&into, bea), "");
+        assert_eq!(names(&out), ["Bea (you)", "Cas"]);
+        assert_eq!(assumed(&out, bea), bea.to_string());
+        assert_eq!(names(&from_dm), ["Aria", "Party chest", "Smith"]);
+    }
+
+    #[test]
     fn a_choice_is_needed_only_between_several() {
         let to = |name: &str| Recipient {
             player: PlayerId::new(),
@@ -255,6 +326,17 @@ mod tests {
             Ok(CommandDto::TransferItems { moves, destination, .. })
                 if moves == [ItemMoveDto { entry, qty: 2 }] && destination == to.sheet
         ));
+
+        assert!(give_loot(source, "0", &to).is_err());
+        assert!(matches!(
+            give_loot(source, "3", &to),
+            Ok(CommandDto::GiveHandout { recipient, qty: Some(3), .. }) if Some(recipient) == to.sheet
+        ));
+        let nobody = Recipient {
+            sheet: None,
+            ..to.clone()
+        };
+        assert!(give_loot(source, "1", &nobody).is_err());
 
         let mut coins = <[String; 5]>::default();
         assert!(give_coins(source, &coins, &to).is_err());

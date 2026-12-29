@@ -1,7 +1,7 @@
 //! Inventory rows and the add form.
 
 use leptos::prelude::*;
-use localtt_core::types::{EntityId, InventoryEntry, InventoryItem, RefId};
+use localtt_core::types::{EntityId, EntityKind, InventoryEntry, InventoryItem, RefId};
 use localtt_protocol::{ContentKindDto, ContentSummaryDto};
 
 use super::{
@@ -33,7 +33,7 @@ pub(super) fn InventoryAddForm(state: RwSignal<AppState>, entity_id: EntityId) -
     view! {
         <form class="command-form inventory-add" data-testid="inventory-add-form" on:submit=submit>
             <ItemFields state draft />
-            <label>
+            <label hidden=in_chest(state, entity_id)>
                 <span>"State"</span>
                 <select
                     name="state"
@@ -203,6 +203,14 @@ pub(super) fn ItemName(state: RwSignal<AppState>, item: InventoryItem) -> impl I
     }
 }
 
+fn in_chest(state: RwSignal<AppState>, id: EntityId) -> bool {
+    state.with_untracked(|state| {
+        state
+            .entity(id)
+            .is_some_and(|entity| entity.kind == EntityKind::Chest)
+    })
+}
+
 #[component]
 pub(super) fn InventoryRow(
     state: RwSignal<AppState>,
@@ -250,7 +258,13 @@ pub(super) fn InventoryRow(
         })
     };
     let qty = entry.qty;
-    let state_label = format::item_state_label(entry.state);
+    // Nobody wears or uses what lies in the chest.
+    let chest = in_chest(state, entity_id);
+    let amount = if chest {
+        format!("x{qty}")
+    } else {
+        format!("x{qty} / {}", format::item_state_label(entry.state))
+    };
     let notes = entry.notes.clone();
     if !writable {
         return view! {
@@ -260,7 +274,7 @@ pub(super) fn InventoryRow(
                 data-entry-id=entry_id.to_string()
             >
                 {name_view}
-                <small>{format!("x{qty} / {state_label}")}</small>
+                <small>{amount}</small>
                 {problems}
                 {text}
             </div>
@@ -301,8 +315,8 @@ pub(super) fn InventoryRow(
     });
     // Whatever looks like it is used up can be used without opening the form.
     let consumable = commands::is_consumable(entry.known_name());
-    let use_now = (qty > 0 && consumable).then(|| use_button("Use"));
-    let use_one = (qty > 0 && !consumable).then(|| use_button("Use one up"));
+    let use_now = (qty > 0 && consumable && !chest).then(|| use_button("Use"));
+    let use_one = (qty > 0 && !consumable && !chest).then(|| use_button("Use one up"));
     let qty_input = RwSignal::new(qty.to_string());
     let item_state = RwSignal::new(entry.state);
     let attuned = RwSignal::new(entry.attuned);
@@ -341,7 +355,7 @@ pub(super) fn InventoryRow(
                 {name_view}
                 {collect}
                 {use_now}
-                <small>{format!("x{qty} / {state_label}")}</small>
+                <small>{amount}</small>
             </div>
             {problems}
             {text}
@@ -364,7 +378,7 @@ pub(super) fn InventoryRow(
                             on:input=move |event| qty_input.set(event_target_value(&event))
                         />
                     </label>
-                    <label>
+                    <label hidden=chest>
                         <span>"State"</span>
                         <select
                             name="state"
@@ -382,7 +396,7 @@ pub(super) fn InventoryRow(
                             <option value="stowed">"Stowed"</option>
                         </select>
                     </label>
-                    <label class="check">
+                    <label class="check" hidden=chest>
                         <input
                             type="checkbox"
                             name="attuned"

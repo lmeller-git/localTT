@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 
 use localtt_core::types::{
-    BodyKind,
     CampaignId,
     CampaignTime,
     EntityId,
@@ -65,7 +64,7 @@ pub fn export_character(
     let campaign = state.campaign();
     let mut companions = Vec::new();
     for header in state.headers() {
-        let creature = header.kind.body_kind() == BodyKind::Statblock;
+        let creature = header.kind.is_creature();
         if creature
             && header.parent == Some(id)
             && let Some(entity) = state.entity(header.id)?
@@ -103,6 +102,7 @@ pub(crate) fn require_character(sheet: &StatblockEntity) -> Result<(), EngineErr
         | EntityKind::Familiar
         | EntityKind::Npc
         | EntityKind::Monster
+        | EntityKind::Chest
         | EntityKind::Note
         | EntityKind::Handout => Err(EngineError::Malformed {
             reason: "only a player character travels in a file".to_owned(),

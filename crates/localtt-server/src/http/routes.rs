@@ -1020,6 +1020,7 @@ fn parse_entity_kind(raw: &str) -> Result<EntityKind, ErrorResponse> {
         "familiar" => EntityKind::Familiar,
         "npc" => EntityKind::Npc,
         "monster" => EntityKind::Monster,
+        "chest" => EntityKind::Chest,
         "note" => EntityKind::Note,
         "handout" => EntityKind::Handout,
         _ => return Err(ProtocolErrorResponse::malformed().into()),

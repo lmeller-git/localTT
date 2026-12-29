@@ -59,6 +59,21 @@ pub(super) fn load_statblock(
     }
 }
 
+/// Loads what can fight, rest and be hurt, which the party chest cannot.
+pub(super) fn load_creature(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    expected_rev: Option<u64>,
+) -> Result<StatblockEntity, EngineError> {
+    let statblock = load_statblock(state, entity, expected_rev)?;
+    if statblock.kind().is_creature() {
+        return Ok(statblock);
+    }
+    Err(EngineError::Malformed {
+        reason: format!("`{}` is not a character or a creature", statblock.name),
+    })
+}
+
 /// Stamps a touched copy: `rev = old.rev + 1`, `updated_at = now` (5.5).
 ///
 /// The revision saturates at `u64::MAX`; a document at the ceiling has no next

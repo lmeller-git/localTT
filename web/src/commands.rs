@@ -313,6 +313,23 @@ impl Paper<'_> {
     }
 }
 
+/// Builds the command that starts the party chest.
+///
+/// # Errors
+///
+/// A display message when the document cannot be built.
+pub fn chest_command(actor: PlayerId, ruleset: &RulesetId) -> Result<CommandDto, String> {
+    let mut builder = StatblockBuilder::character();
+    builder.abilities(Abilities::all(10)).hp(1, 1);
+    let mut entity = builder
+        .build_entity(EntityKind::Chest, EntityId::new(), "Party chest", actor)
+        .map_err(|error| format!("could not build the chest: {error}"))?;
+    entity.ruleset = ruleset.clone();
+    Ok(CommandDto::CreateEntity {
+        entity: Box::new(AnyEntity::from(entity)),
+    })
+}
+
 /// The inventory add form.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemDraft {
@@ -1348,6 +1365,24 @@ mod tests {
         assert_eq!(raised.len(), 2);
         assert_eq!(shared_level(&withdrawn, alex), Some(AclLevel::Write));
         assert_eq!(shared_level(&withdrawn, bea), None);
+    }
+
+    #[test]
+    fn the_chest_starts_empty() {
+        let (actor, ruleset) = ids();
+        let CommandDto::CreateEntity { entity } =
+            chest_command(actor, &ruleset).expect("the chest builds")
+        else {
+            panic!("a chest is a create command");
+        };
+        assert_eq!(
+            (entity.kind(), entity.ruleset()),
+            (EntityKind::Chest, &ruleset)
+        );
+        let AnyEntity::Statblock(block) = entity.as_ref() else {
+            panic!("a chest has a statblock body");
+        };
+        assert!(block.body.inventory.is_empty());
     }
 
     #[test]

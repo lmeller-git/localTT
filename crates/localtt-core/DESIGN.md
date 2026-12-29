@@ -135,8 +135,9 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
 
 ### 3.4 Entities, bodies, ACL
 
-- `EntityKind`: Pc, Companion, Summon, Familiar, Npc, Monster, Note, Handout.
-  `BodyKind`: Statblock, Note, Handout. Six kinds share the statblock body.
+- `EntityKind`: Pc, Companion, Summon, Familiar, Npc, Monster, Chest (schema
+  `1.15`), Note, Handout. `BodyKind`: Statblock, Note, Handout. Seven kinds share the
+  statblock body; `is_creature` tells the six that can fight and rest from the chest.
 - `Entity<B: Body>` is type-stated: the header (`kind`, `id`, `ruleset`, `name`,
   `owner`, `parent`, `acl`, `rev`, `schema_version`, `ext`, `created_at`,
   `updated_at`, since schema `1.9` `files: Vec<AttachedFile>`, and since `1.11`

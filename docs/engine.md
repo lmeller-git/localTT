@@ -609,6 +609,16 @@ arrow are one transition. The entry stays at zero with the number shot in `shot`
 none left the roll is made all the same. `CollectAmmunition` puts half of `shot`, rounded
 down, back into the amount and forgets the rest.
 
+An item is in one place (`ENG-104`). `GiveHandout` moves `qty` of a prepared item, or all
+of it, into an inventory. With the last one the handout is removed and its files go along.
+More of the same thing joins the line that is there, unless it is unidentified, in use or
+has other notes. `TransferItems` follows the same rule.
+
+A `Chest` (`ENG-105`) is what the party carries together: at most one, created by anyone,
+owned by the DM and writable for every member. Anyone may name it as the destination of a
+transfer. It cannot fight, rest, travel, be hurt or use an item; those commands are
+`Malformed`.
+
 ### 4.6 Document editing
 
 `RenameEntity` works on every kind and also updates the name in the initiative
@@ -839,7 +849,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 | `CreateEntity`, `ImportCharacter` | `Member` | `entity: None` |
 | `Roll { entity: None, .. }` | `Member` | `entity: None` |
 | `Roll { entity: Some(id), .. }` | `Read(id)`, with `ammunition` `Write(id)` | `entity: Some(id)` |
-| `TransferItems`, `TransferCoins` | `Write(source)` | `entity: Some(source)` |
+| `TransferItems`, `TransferCoins` | `Write(source)`, which every member has on the party chest | `entity: Some(source)` |
 | `TransferEntity`, `SetAcl`, `DeleteEntity` | `Owner(id)` | `entity: Some(id)` |
 | every other entity command | `Write(entity)` | `entity: Some(id)` |
 

@@ -29,7 +29,7 @@ pub struct Table {
     pub cast: Vec<EntityId>,
 }
 
-/// Where a kind stands in its group; `None` for papers.
+/// Where a kind stands in its group; `None` for what is no creature.
 const fn rank(kind: EntityKind) -> Option<u8> {
     match kind {
         EntityKind::Pc => Some(0),
@@ -38,7 +38,7 @@ const fn rank(kind: EntityKind) -> Option<u8> {
         EntityKind::Summon => Some(3),
         EntityKind::Npc => Some(4),
         EntityKind::Monster => Some(5),
-        EntityKind::Note | EntityKind::Handout => None,
+        EntityKind::Chest | EntityKind::Note | EntityKind::Handout => None,
     }
 }
 

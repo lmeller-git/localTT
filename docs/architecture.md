@@ -180,8 +180,8 @@ production, and the home of the end-to-end scenario suite.
 ## 4. The domain model at a glance
 
 - **One entity model, many kinds.** PCs, companions, summons, familiars, NPCs,
-  monsters, notes and handouts are all `Entity<B>` with an owner and an ACL. Six
-  kinds share one statblock body; the body family is checked at build and parse
+  monsters, the party chest, notes and handouts are all `Entity<B>` with an owner and an
+  ACL. Seven kinds share one statblock body; the body family is checked at build and parse
   time.
 - **Store base data, derive the rest.** Derived values are never persisted; a
   displayed value is `override ?? computed`, and the engine always returns both

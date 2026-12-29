@@ -7,6 +7,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, window};
 
 use super::{
+    chest::start_chest,
     create::{CharacterForm, CreatureForm, ItemForm, PageForm},
     detail::ExpandedOnly,
     entry_form::{EditEntryForm, NewEntryForm},
@@ -15,6 +16,7 @@ use super::{
     state::AppState,
     table::{ClockForm, DiceForm},
 };
+use crate::{BUILDER, holdings};
 
 /// What can be made from the "New..." list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +70,9 @@ pub(super) fn NewButton(state: RwSignal<AppState>) -> impl IntoView {
 pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
     let open = Memo::new(move |_| state.with(|state| state.popover));
     let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
+    let chestless = Memo::new(move |_| {
+        !BUILDER && state.with(|state| holdings::chest(&state.entities).is_none())
+    });
     return_focus(open);
     view! {
         <Show when=move || open.get().is_some()>
@@ -93,6 +98,17 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
                     })
             }}
             <Choice state form=NewForm::Character testid="new-character" name="Character" about="Step by step, from a PDF, or a few numbers by hand." />
+            <Show when=move || chestless.get()>
+                <button
+                    type="button"
+                    class="choice"
+                    data-testid="new-chest"
+                    on:click=move |_| start_chest(state)
+                >
+                    <span>"Party chest"</span>
+                    <small>"For what the party carries together. Everyone can use it."</small>
+                </button>
+            </Show>
         </Frame>
         <Frame state which=Popover::New(NewForm::Page) title="New page">
             <PageForm state />

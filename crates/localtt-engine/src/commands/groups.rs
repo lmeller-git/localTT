@@ -23,7 +23,7 @@ use super::{
     clock::{self, ClockMove, Passed},
     editing::validate_name,
     initiative,
-    load_statblock,
+    load_creature,
 };
 use crate::{error::EngineError, state::WorkingSet};
 
@@ -61,7 +61,7 @@ pub(super) fn split_command(
         return Err(malformed("somebody has to leave".to_owned()));
     }
     for &member in &members {
-        load_statblock(state, member, None)?;
+        load_creature(state, member, None)?;
         require_playing(state.campaign(), member)?;
     }
     let mut campaign = state.campaign().clone();

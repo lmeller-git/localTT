@@ -146,9 +146,12 @@ pub(super) struct AppState {
     pub(super) detail: Detail,
 }
 
-/// Whether documents of this kind live on the papers screen.
-pub(super) const fn is_paper(kind: EntityKind) -> bool {
-    matches!(kind, EntityKind::Note | EntityKind::Handout)
+/// Whether documents of this kind open on the "Things" screen instead of as a sheet.
+pub(super) const fn is_thing(kind: EntityKind) -> bool {
+    matches!(
+        kind,
+        EntityKind::Note | EntityKind::Handout | EntityKind::Chest
+    )
 }
 
 impl AppState {
@@ -208,7 +211,7 @@ impl AppState {
 
     /// Opens a document on the screen it belongs to.
     pub(super) fn open(&mut self, id: EntityId) {
-        let paper = self.entity(id).is_some_and(|entity| is_paper(entity.kind));
+        let paper = self.entity(id).is_some_and(|entity| is_thing(entity.kind));
         self.go(if paper { Screen::Papers } else { Screen::Home });
         self.selected = Some(id);
     }
@@ -242,7 +245,7 @@ impl AppState {
 
     /// The sheet a player starts on: their own, else one they may read.
     pub(super) fn first_sheet(&self) -> Option<EntityId> {
-        let sheets = || self.entities.iter().filter(|entity| !is_paper(entity.kind));
+        let sheets = || self.entities.iter().filter(|entity| !is_thing(entity.kind));
         sheets()
             .find(|entity| entity.writable)
             .or_else(|| sheets().next())
@@ -263,7 +266,7 @@ impl AppState {
 
     /// Whether someone else's paper reached this player and is still unread.
     pub(super) fn is_unread(&self, entity: &EntityViewDto) -> bool {
-        is_paper(entity.kind)
+        matches!(entity.kind, EntityKind::Note | EntityKind::Handout)
             && !self.is_dm()
             && !self.seen.contains(&entity.id)
             && self
@@ -352,7 +355,10 @@ impl AppState {
     pub(super) fn next_stale_sheet(&self) -> Option<EntityId> {
         self.entities
             .iter()
-            .filter(|entity| matches!(entity.body, Some(EntityViewBodyDto::Statblock(_))))
+            .filter(|entity| {
+                entity.kind.is_creature()
+                    && matches!(entity.body, Some(EntityViewBodyDto::Statblock(_)))
+            })
             .find(|entity| {
                 self.stale_sheets.contains(&entity.id)
                     || self

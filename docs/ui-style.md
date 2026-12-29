@@ -41,12 +41,13 @@ An override is written beside its struck-through pencilled value. Never show an 
 
 ## The two views
 
-- **One screen at a time.** The top bar (at the bottom on phones) switches between home, Reference, Papers and Log. Never add a standing side panel; a new area is a screen or part of one.
+- **One screen at a time.** The top bar (at the bottom on phones) switches between home, Reference, Things and Log. Never add a standing side panel; a new area is a screen or part of one.
 - **DM home (`/dm`):** an overview built for a laptop: a running battle, the party and the cast. One open sheet sits *beside* it on wide screens, so hit points stay visible, and covers it below 1100px.
 - **Player home (`/play`):** the sheet, and nothing else. Tabs above it appear only when there is more than one.
 - **Every screen has an address**, down to the open document or entry, and Back returns. The address is written from the state (`app/screens.rs`), so a new screen needs a `Screen` variant in `url.rs` and no code of its own for history.
 - **Home and Reference stay mounted** while hidden, so half-typed text survives a look at the rules.
 - **Popovers** (`app/popover.rs`) hold what is needed rarely or from everywhere: "New...", dice, the clock and the packs. One at a time; Escape or a press outside closes it and keeps what was typed. A form closes itself when the server accepts it.
+- **"Things" says who has what**, in both views: items under their holder (not handed out yet, the party chest, each player, what the DM runs), then papers with their owner and readers. An item shows in one place only; a card leads to the sheet that holds it. A reader sees who a paper is from, not who else reads it.
 - Making things starts at "New...". Do not put another create form on a screen.
 - **An entry for the reference is written as its file** (`app/entry_form.rs`, `CONTENT-33`): paste, "Next", correct, "Save". "Edit" on an entry of an own pack opens the same page. It is expanded; reading the entry is in both views.
 - A battle shows on every other screen as the turn line. A player opens it for the whole order.

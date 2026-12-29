@@ -2378,6 +2378,7 @@ mod tests {
         let command = Command::GiveHandout {
             handout: fixture.entity_id,
             recipient: fixture.entity_id,
+            qty: None,
             expected_rev: None,
         };
 
