@@ -435,6 +435,49 @@ mod tests {
     }
 
     #[test]
+    fn what_a_player_owns_is_part_of_the_party() {
+        let mut builder = CampaignBuilder::new("The Vault");
+        let dm = builder.dm("Dungeon Master");
+        let player = builder.player("Bea");
+        let cast = [
+            (EntityKind::Pc, player),
+            (EntityKind::Pc, player),
+            (EntityKind::Familiar, player),
+            (EntityKind::Npc, dm),
+        ];
+        let cast = cast.map(|(kind, owner)| {
+            let mut creature = creature(kind, "Somebody", 60);
+            creature.owner = owner;
+            creature
+        });
+        let [ada, bo, owl, _] = cast.each_ref().map(|creature| creature.id);
+        let state = LoadedCampaign::from_snapshot(CampaignSnapshot {
+            campaign: builder.build(),
+            entities: cast.into_iter().map(AnyEntity::from).collect(),
+            feed: Vec::new(),
+        });
+
+        let transition = split_command(&state, "Scouts", &[bo], &mut Env).expect("Bo may leave");
+
+        let split = transition.campaign.and_then(|campaign| campaign.split);
+        let members = split.map(|split| split.playing.members);
+        assert_eq!(members, Some(BTreeSet::from([ada, owl])));
+    }
+
+    #[test]
+    fn a_deleted_creature_is_in_no_group() {
+        let mut together = CampaignBuilder::new("The Vault").build();
+        assert!(!forget(&mut together, EntityId::new()));
+
+        let mut table = Table::new();
+        let [ada, bo, _, goblin] = table.ids;
+        table.split_off_bo();
+        let mut campaign = table.state.campaign().clone();
+        assert!(forget(&mut campaign, ada) && forget(&mut campaign, bo));
+        assert!(!forget(&mut campaign, goblin));
+    }
+
+    #[test]
     fn switching_swaps_the_clocks_and_the_battles() {
         let mut table = Table::new();
         let [ada, bo, _, goblin] = table.ids;

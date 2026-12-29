@@ -20,6 +20,7 @@ use localtt_core::{
         DamageType,
         DeathSaves,
         DiceExpr,
+        EntityId,
         EntityKind,
         FeatureCategory,
         FeatureEntryId,
@@ -66,6 +67,7 @@ use localtt_engine::{
         CampaignView,
         EntityView,
         FeedEntryView,
+        GroupView,
         InitiativeEntryView,
         InitiativeView,
         RosterAdminEntry,
@@ -131,7 +133,7 @@ fn id<T>(value: u128) -> Id<T> {
     Id::from_uuid(Uuid::from_u128(value))
 }
 
-fn entity_id() -> localtt_core::types::EntityId {
+fn entity_id() -> EntityId {
     id(1)
 }
 
@@ -167,7 +169,7 @@ fn campaign_id() -> CampaignId {
     id(8)
 }
 
-fn recipient_id() -> localtt_core::types::EntityId {
+fn recipient_id() -> EntityId {
     id(15)
 }
 
@@ -2958,6 +2960,51 @@ fn health_names_the_campaign_and_clock() {
     assert_eq!(health.campaign_id, campaign_id());
     assert_eq!(health.campaign_name, "The Vault");
     assert_eq!(health.clock, CampaignTime::from_seconds(300));
+}
+
+#[test]
+fn a_group_of_a_split_party_shows_its_battle_only_when_it_has_one() {
+    let [scout, goblin] = [(); 2].map(|()| EntityId::new());
+    let group = GroupView {
+        id: GroupId::new(),
+        name: "Scouts".to_owned(),
+        members: vec![scout],
+        clock: CampaignTime::from_seconds(40),
+        playing: false,
+        initiative: Some(InitiativeView {
+            entries: vec![InitiativeEntryView {
+                entity: goblin,
+                name: "Goblin".to_owned(),
+                owner: player_id(),
+                value: 9,
+                hidden: false,
+            }],
+            current: Some(goblin),
+            round: 2,
+        }),
+    };
+    let id = group.id;
+
+    let mut dto = GroupViewDto::from(group);
+    assert!(dto.holds(scout) && dto.holds(goblin));
+    assert!(!dto.holds(EntityId::new()));
+    let battle = dto.initiative.take().expect("the DM reads the battle");
+    assert_eq!((battle.current, battle.round), (Some(goblin), 2));
+
+    assert!(!dto.holds(goblin));
+    let value = serde_json::to_value(&dto).expect("the DTO serializes");
+    assert_eq!(
+        value,
+        json!({
+            "id": id,
+            "name": "Scouts",
+            "members": [scout],
+            "clock": 40,
+            "playing": false
+        })
+    );
+    let read: GroupViewDto = serde_json::from_value(value).expect("the shape reads back");
+    assert_eq!(read, dto);
 }
 
 #[test]
