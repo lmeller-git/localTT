@@ -897,8 +897,13 @@ fn a_folder_elsewhere_is_a_pack_too() {
         [("pack.home", true, false), ("pack.home", false, true)]
     );
 
+    let elsewhere = TempDir::new().expect("a temporary directory");
+    let no_name = elsewhere.path().join("No Name");
+    fs::create_dir_all(&no_name).expect("the folder");
+    fs::write(no_name.join("pack.toml"), "name = \"Home\"").expect("the manifest");
     for (wrong, said) in [
         (user.path(), "there is no pack"),
+        (no_name.as_path(), "is not a namespace"),
         (Path::new("docs/examples/pack.home"), "a full one"),
     ] {
         let loaded = load(&[wrong]);
