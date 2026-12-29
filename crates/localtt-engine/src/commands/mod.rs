@@ -25,6 +25,7 @@ mod entities;
 mod env;
 mod files;
 mod hp;
+mod hunger;
 mod initiative;
 mod inventory;
 mod maxima;

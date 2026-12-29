@@ -23,6 +23,7 @@ use super::{
     Transition,
     clock::{self, Note},
     consumption::{self, Meal},
+    hunger::{self, Hunger},
     load_statblock,
     maxima::{Maxima, no_maximum},
     one_upsert,
@@ -118,20 +119,20 @@ pub(super) fn table_rest_command(
     for (entity, stored) in resting {
         let mut document = moved.touched.remove(&entity).unwrap_or(stored);
         let maxima = Maxima::read(&document, to, env.reference())?;
-        let mut hungry = false;
+        let mut food = Food::Enough;
         if rations && rest == RestKind::Long {
-            let meal = consumption::eat(&mut document);
-            hungry = meal == Some(Meal::Nothing);
-            moved.notes.extend(meal.map(|meal| Note {
+            let (had, text) = supper(&mut document, to, env)?;
+            food = had;
+            moved.notes.extend(text.map(|text| Note {
                 owner: document.owner,
                 entity,
-                text: meal.text(&document),
+                text,
             }));
         }
         let resting = Resting {
             rest,
             until: to,
-            hungry,
+            food,
         };
         rest_effect(&mut document, resting, &maxima, &mut moved.warnings);
         moved.touched.insert(entity, document);
@@ -140,6 +141,31 @@ pub(super) fn table_rest_command(
 }
 
 /// The instant a rest of `seconds` ends.
+/// Lets a character eat a ration or go without: what it had, and the line for
+/// the feed.
+fn supper(
+    statblock: &mut StatblockEntity,
+    now: CampaignTime,
+    env: &mut dyn CommandEnv,
+) -> Result<(Food, Option<String>), EngineError> {
+    Ok(match consumption::eat(statblock) {
+        None => (Food::Enough, None),
+        Some(Meal::Ration(eaten)) => {
+            let text = format!("{} eats {eaten}", statblock.name);
+            (Food::Enough, Some(text))
+        }
+        Some(Meal::Nothing) => {
+            let hunger = Hunger::another_day(statblock, now, env)?;
+            let food = if hunger.starves() {
+                Food::Starving
+            } else {
+                Food::Missing
+            };
+            (food, Some(hunger.text(statblock)))
+        }
+    })
+}
+
 fn after_rest(from: CampaignTime, seconds: i64) -> Result<CampaignTime, EngineError> {
     from.seconds()
         .checked_add(seconds)
@@ -185,7 +211,7 @@ fn rest_command(
     let resting = Resting {
         rest,
         until: to,
-        hungry: false,
+        food: Food::Enough,
     };
     match clock::clock_move(state, old, to, env.reference())? {
         Some(mut moved) => {
@@ -207,20 +233,30 @@ fn rest_command(
     }
 }
 
+/// What a creature had to eat before a long rest.
+#[derive(Clone, Copy)]
+enum Food {
+    /// It ate, or nobody counts food.
+    Enough,
+    /// It had none, which keeps the exhaustion.
+    Missing,
+    /// It has had none for too long, which adds a level.
+    Starving,
+}
+
 /// How one creature rests.
 #[derive(Clone, Copy)]
 struct Resting {
     rest: RestKind,
     /// When the rest is over.
     until: CampaignTime,
-    /// Whether it had to go without food, which keeps the exhaustion.
-    hungry: bool,
+    food: Food,
 }
 
 /// Applies one rest to one document (5.3): refills by recharge class and
 /// clears the covered `UntilRest` statuses. A long rest additionally recovers
 /// hit points up to the maximum at the moment (temporary hit points are
-/// untouched), death saves and one exhaustion level (see `docs/engine.md` section 3), and
+/// untouched), death saves and one exhaustion level, unless food was missing (see `docs/engine.md` section 3), and
 /// regains hit dice (see `docs/engine.md` section 3.8).
 fn rest_effect(
     statblock: &mut StatblockEntity,
@@ -228,11 +264,7 @@ fn rest_effect(
     maxima: &Maxima,
     warnings: &mut Vec<Warning>,
 ) {
-    let Resting {
-        rest,
-        until,
-        hungry,
-    } = resting;
+    let Resting { rest, until, food } = resting;
     statblock.body.statuses.retain(|status| {
         let StatusDuration::UntilRest { rest: attached } = &status.duration else {
             return true;
@@ -242,8 +274,16 @@ fn rest_effect(
     clock::refill_resources(statblock, Recharge::Short, maxima, warnings);
     if rest == RestKind::Long {
         clock::refill_resources(statblock, Recharge::Long, maxima, warnings);
-        if !hungry {
-            statblock.body.exhaustion = statblock.body.exhaustion.saturating_sub(1);
+        let exhaustion = &mut statblock.body.exhaustion;
+        match food {
+            Food::Enough => {
+                *exhaustion = exhaustion.saturating_sub(1);
+                hunger::end(statblock);
+            }
+            Food::Missing => {}
+            Food::Starving => {
+                *exhaustion = exhaustion.saturating_add(1).min(hunger::DEADLY);
+            }
         }
         // What lowered the maximum until this rest is gone by now.
         statblock.body.hp.current = hp_maximum(statblock, until);

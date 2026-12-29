@@ -744,6 +744,23 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
         .await?;
     theme("candlelight").await.context("the sun has set")?;
 
+    // One ration is left for two nights.
+    let sleep = async || -> anyhow::Result<()> {
+        browser.wait_idle().await?;
+        browser.click("[data-testid='clock']").await?;
+        browser.click("[data-testid='long-rest-button']").await
+    };
+    sleep().await?;
+    browser
+        .wait_count("[data-testid='inventory-row']", 0)
+        .await
+        .context("the last ration is eaten")?;
+    sleep().await?;
+    browser
+        .wait_text("[data-testid='statuses']", "Without food: 1 day")
+        .await
+        .context("the sheet counts the days without food")?;
+
     browser
         .wait_attr("[data-testid='shell']", "data-error", "false")
         .await
