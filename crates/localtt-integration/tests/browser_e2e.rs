@@ -1586,6 +1586,19 @@ async fn split_and_meet(dm: &Browser, player: &Browser, invite_url: &str) -> any
         .wait_text("[data-testid='turn-text']", "Your turn")
         .await
         .context("a player follows the battle of their group")?;
+    let news = "[data-testid='battle-news']";
+    dm.wait_text(news, "Party: 1 round ahead, in another battle")
+        .await
+        .context("the battle knows of the other one")?;
+    dm.wait_count("[data-testid='battle-join']", 0).await?;
+    dm.click("[data-testid='battle-switch']").await?;
+    dm.wait_text(news, "Scouts: 1 round behind, in another battle")
+        .await
+        .context("the DM reads whose round is next")?;
+    dm.wait_idle().await?;
+    dm.click("[data-testid='battle-switch']").await?;
+    dm.wait_text(clock, "Scouts: Day 0 00:00:00").await?;
+    dm.wait_idle().await?;
     dm.click(clock).await?;
     dm.wait_text(gap, "Arrive in 1 round").await?;
     dm.wait_attr("[data-testid='group-meet']", "disabled", "true")
@@ -1596,9 +1609,8 @@ async fn split_and_meet(dm: &Browser, player: &Browser, invite_url: &str) -> any
     dm.wait_text(clock, "Scouts: Day 0 00:00:06").await?;
     dm.wait_idle().await?;
 
-    dm.click(clock).await?;
-    dm.wait_text(gap, "the same time").await?;
-    dm.click("[data-testid='group-meet']").await?;
+    dm.wait_text(news, "Party: at the same time").await?;
+    dm.click("[data-testid='battle-join']").await?;
     dm.wait_count("[data-testid='initiative-row']", 2)
         .await
         .context("two battles become one")?;

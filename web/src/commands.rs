@@ -988,6 +988,8 @@ pub const fn clear_initiative_command() -> CommandDto {
 pub enum ClockUnit {
     /// Seconds.
     Seconds,
+    /// Rounds of a battle.
+    Rounds,
     /// Minutes.
     Minutes,
     /// Hours.
@@ -1003,6 +1005,7 @@ impl ClockUnit {
     pub const fn value(self) -> &'static str {
         match self {
             Self::Seconds => "seconds",
+            Self::Rounds => "rounds",
             Self::Minutes => "minutes",
             Self::Hours => "hours",
             Self::Days => "days",
@@ -1015,6 +1018,7 @@ impl ClockUnit {
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "seconds" => Some(Self::Seconds),
+            "rounds" => Some(Self::Rounds),
             "minutes" => Some(Self::Minutes),
             "hours" => Some(Self::Hours),
             "days" => Some(Self::Days),
@@ -1028,6 +1032,7 @@ impl ClockUnit {
     pub const fn seconds(self) -> i64 {
         match self {
             Self::Seconds => 1,
+            Self::Rounds => localtt_core::types::SECONDS_PER_ROUND,
             Self::Minutes => 60,
             Self::Hours => 3_600,
             Self::Days => 86_400,
@@ -1724,6 +1729,8 @@ mod tests {
     fn clock_units_and_item_states_round_trip() {
         assert_eq!(ClockUnit::parse("days"), Some(ClockUnit::Days));
         assert_eq!(ClockUnit::Days.seconds(), 86_400);
+        assert_eq!(ClockUnit::parse("rounds"), Some(ClockUnit::Rounds));
+        assert_eq!(ClockUnit::Rounds.seconds(), 6);
         assert_eq!(ClockUnit::parse("nope"), None);
         assert_eq!(parse_item_state("equipped"), Some(ItemState::Equipped));
         assert_eq!(parse_item_state("nope"), None);

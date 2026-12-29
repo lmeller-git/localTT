@@ -113,6 +113,60 @@ impl Meeting {
     }
 }
 
+/// What the DM of a battle hears about a paused group.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BattleNews {
+    /// The paused group.
+    pub group: GroupId,
+    /// Its name.
+    pub name: String,
+    /// Where it is, seen from the battle that is played.
+    pub text: String,
+    /// Whether it can join the battle now.
+    pub can_join: bool,
+    /// Whether it is its turn: it is behind and fights, so both battles are
+    /// even again once it has played.
+    pub is_due: bool,
+}
+
+/// What to say about the paused groups while anybody fights.
+#[must_use]
+pub fn battle_news(campaign: &CampaignViewDto) -> Vec<BattleNews> {
+    let is_battle = |entries: usize| entries > 0;
+    let here = is_battle(campaign.initiative.entries.len());
+    paused(campaign)
+        .filter_map(|group| {
+            let battle = group.initiative.as_ref();
+            let there = battle.is_some_and(|battle| is_battle(battle.entries.len()));
+            (here || there).then(|| {
+                let meeting = Meeting::of(campaign, group);
+                BattleNews {
+                    group: group.id,
+                    name: group.name.clone(),
+                    text: news_text(&group.name, meeting, there),
+                    can_join: meeting.is_possible(),
+                    is_due: matches!(meeting, Meeting::FightsThere(_)),
+                }
+            })
+        })
+        .collect()
+}
+
+fn news_text(name: &str, meeting: Meeting, fights: bool) -> String {
+    let battle = if fights { ", in another battle" } else { "" };
+    match meeting {
+        Meeting::Now if fights => format!("{name}: at the same time, in another battle."),
+        Meeting::Now => format!("{name}: can join now."),
+        Meeting::Follows(gap) => format!("{name}: {} behind.", span(gap)),
+        Meeting::Waits(gap) => format!("{name}: {} ahead{battle}.", span(gap)),
+        Meeting::FightsThere(gap) => format!("{name}: {} behind{battle}.", span(gap)),
+        Meeting::FightsHere(gap) if fights => {
+            format!("{name}: {} ahead, in another battle.", span(gap))
+        }
+        Meeting::FightsHere(gap) => format!("{name}: can join in {}.", span(gap)),
+    }
+}
+
 /// A length of time in the unit people would use.
 #[must_use]
 pub fn span(seconds: i64) -> String {
@@ -264,6 +318,49 @@ mod tests {
         assert!(Meeting::Follows(12).is_possible());
         assert!(!Meeting::FightsHere(12).is_possible());
         assert_eq!(Meeting::FightsHere(12).text(), "Arrive in 2 rounds.");
+    }
+
+    #[test]
+    fn a_battle_tells_about_the_other_groups() {
+        let news = |clock, fighters| {
+            let campaign = split(EntityId::new(), clock, fighters);
+            let mut news = battle_news(&campaign);
+            news.pop().map(|it| (it.text, it.can_join, it.is_due))
+        };
+        let says = |text: &str, can_join, is_due| Some((text.to_owned(), can_join, is_due));
+
+        assert_eq!(news(72, [0, 0]), None);
+        for (clock, fighters, expected) in [
+            (
+                72,
+                [1, 0],
+                says("Scouts: can join in 2 rounds.", false, false),
+            ),
+            (60, [1, 0], says("Scouts: can join now.", true, false)),
+            (54, [1, 0], says("Scouts: 1 round behind.", true, false)),
+            (
+                54,
+                [1, 1],
+                says("Scouts: 1 round behind, in another battle.", false, true),
+            ),
+            (
+                60,
+                [1, 1],
+                says("Scouts: at the same time, in another battle.", true, false),
+            ),
+            (
+                66,
+                [1, 1],
+                says("Scouts: 1 round ahead, in another battle.", false, false),
+            ),
+            (
+                66,
+                [0, 1],
+                says("Scouts: 1 round ahead, in another battle.", true, false),
+            ),
+        ] {
+            assert_eq!(news(clock, fighters), expected);
+        }
     }
 
     #[test]
