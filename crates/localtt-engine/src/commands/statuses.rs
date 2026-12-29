@@ -45,7 +45,7 @@ pub(super) fn add_status_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let mut statblock = load_statblock(state, entity, expected_rev)?;
-    let now = state.campaign().clock.now_s;
+    let now = state.campaign().time_of(entity);
     let mut warnings = Vec::new();
     if spec.kind == StatusKind::Concentration && has_active_concentration(&statblock, now) {
         warnings.push(Warning {

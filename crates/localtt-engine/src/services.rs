@@ -12,7 +12,7 @@ use localtt_core::types::{
 };
 
 use crate::{
-    authz::{self, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
+    authz::{self, Acquaintance, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
     casting::{self, CastPlan},
     commands::Event,
     content::{ReferenceSource, materialize_content, weapon_named},
@@ -109,7 +109,23 @@ pub fn campaign_view(
     state: &dyn WorkingSet,
     viewer: PlayerId,
 ) -> Result<CampaignView, EngineError> {
-    authz::view_of_campaign(state.campaign(), viewer)
+    let campaign = state.campaign();
+    if campaign.split.is_none() {
+        return authz::view_of_campaign(campaign, viewer);
+    }
+    let mut knows = Acquaintance::default();
+    for header in state.headers() {
+        let Some(entity) = state.entity(header.id)? else {
+            continue;
+        };
+        if authz::can_read(campaign, &entity, viewer) {
+            knows.known.insert(header.id);
+        }
+        if header.owner == viewer {
+            knows.owned.insert(header.id);
+        }
+    }
+    authz::view_of_split_campaign(campaign, viewer, &knows)
 }
 
 /// The DM's roster administration projection.
@@ -164,7 +180,7 @@ pub fn derived_sheet(
     Ok(SheetView {
         entity: id,
         rev: statblock.rev,
-        sheet: detached_sheet(&statblock, reference, state.campaign().clock.now_s)?,
+        sheet: detached_sheet(&statblock, reference, state.campaign().time_of(id))?,
     })
 }
 
@@ -203,7 +219,7 @@ pub fn check_sheet(
     viewer: PlayerId,
 ) -> Result<SheetCheck, EngineError> {
     let statblock = whole_statblock(state, id, viewer)?;
-    let now = state.campaign().clock.now_s;
+    let now = state.campaign().time_of(id);
     check_draft(&statblock, &WrittenNumbers::default(), reference, now)
 }
 
@@ -286,7 +302,7 @@ pub fn level_up_plan(
     viewer: PlayerId,
 ) -> Result<LevelUpPlan, EngineError> {
     let statblock = whole_statblock(state, id, viewer)?;
-    let now = state.campaign().clock.now_s;
+    let now = state.campaign().time_of(id);
     let mut plan = level_up_draft(&statblock, choices, reference, now)?;
     if !authz::dm(state.campaign(), viewer) {
         level_up::hide_from_players(&mut plan, reference);
@@ -312,7 +328,7 @@ pub fn cast_plan(
     viewer: PlayerId,
 ) -> Result<CastPlan, EngineError> {
     let caster = whole_statblock(state, id, viewer)?;
-    casting::plan(&caster, spell, reference, state.campaign().clock.now_s)
+    casting::plan(&caster, spell, reference, state.campaign().time_of(id))
 }
 
 /// The character in the campaign that a character from a file can update: the same
@@ -353,7 +369,7 @@ pub fn update_plan(
     viewer: PlayerId,
 ) -> Result<MergePlan, EngineError> {
     let character = writable_character(state, id, viewer)?;
-    let now = state.campaign().clock.now_s;
+    let now = state.campaign().time_of(id);
     merge::apply(&character, update, now, reference).map(|(_, plan)| plan)
 }
 
@@ -533,6 +549,8 @@ pub fn feed_entry(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use localtt_core::{
         builders::{CampaignBuilder, StatblockBuilder},
         types::{
@@ -543,13 +561,20 @@ mod tests {
             Audience,
             Campaign,
             CampaignTime,
+            Clock,
             Entity,
             EntityKind,
             FeedEntry,
             FeedPayload,
             FieldMask,
+            GroupId,
+            Initiative,
+            InitiativeEntry,
             KnownStat,
             NoteBody,
+            PausedGroup,
+            PlayGroup,
+            Split,
             StatKey,
             StatusId,
             UnixTime,
@@ -725,6 +750,67 @@ mod tests {
                 entity: None
             }) if actor == outsider
         ));
+    }
+
+    #[test]
+    fn each_player_sees_the_clock_and_the_battle_of_their_group() {
+        let (mut campaign, dm, owner, reader, stranger) = party();
+        let [hero, scout] = [(); 2].map(|()| EntityId::new());
+        let entities = [
+            pc(hero, owner, vec![full_read(reader)]),
+            pc(scout, reader, Vec::new()),
+        ];
+        let battle = |entity, round| Initiative {
+            entries: vec![InitiativeEntry {
+                entity,
+                name: "Fighter".to_owned(),
+                owner: dm,
+                value: 10,
+                hidden: false,
+            }],
+            current: Some(entity),
+            round,
+        };
+        let group = |name: &str, member| PlayGroup {
+            id: GroupId::new(),
+            name: name.to_owned(),
+            members: BTreeSet::from([member]),
+        };
+        let at = CampaignTime::from_seconds;
+        campaign.clock.now_s = at(100);
+        campaign.initiative = battle(hero, 3);
+        campaign.split = Some(Split {
+            playing: group("Party", hero),
+            paused: vec![PausedGroup {
+                group: group("Scouts", scout),
+                clock: Clock { now_s: at(40) },
+                initiative: battle(scout, 1),
+            }],
+        });
+        let state = loaded(&campaign, &entities, &[]);
+        let seen = |viewer| {
+            let view = campaign_view(&state, viewer).expect("a member reads the campaign");
+            let groups: Vec<_> = view
+                .groups
+                .iter()
+                .map(|group| (group.name.clone(), group.initiative.is_some()))
+                .collect();
+            let own = view
+                .groups
+                .iter()
+                .find(|group| Some(group.id) == view.group);
+            let playing = own.is_some_and(|group| group.playing);
+            (view.clock, view.initiative.round, playing, groups)
+        };
+        let (party, scouts) = ("Party".to_owned(), "Scouts".to_owned());
+
+        let all = vec![(party.clone(), false), (scouts.clone(), true)];
+        assert_eq!(seen(dm), (at(100), 3, true, all));
+        let known = vec![(party.clone(), false)];
+        assert_eq!(seen(owner), (at(100), 3, true, known));
+        let both = vec![(party, false), (scouts, false)];
+        assert_eq!(seen(reader), (at(40), 1, false, both));
+        assert_eq!(seen(stranger), (at(100), 3, false, Vec::new()));
     }
 
     #[test]

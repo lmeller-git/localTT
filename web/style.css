@@ -947,6 +947,21 @@ small {
   color: var(--paper);
 }
 
+.desk-card.away {
+  opacity: 0.6;
+}
+
+.group-line {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.group-line p {
+  margin: 0;
+}
+
 .condition {
   margin: 0.35rem 0 0;
   color: var(--amber);

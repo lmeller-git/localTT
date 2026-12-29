@@ -66,7 +66,7 @@ DM browser stays open.
 
 ## Journeys
 
-`just e2e` runs thirty-three journeys, each against its own fresh campaign:
+`just e2e` runs thirty-seven journeys, each against its own fresh campaign:
 
 | Test | Covers |
 |---|---|
@@ -78,6 +78,7 @@ DM browser stays open.
 | `browser_gives_items_and_coins` | the DM making a player the owner of a sheet, giving part of an item line and some coins to it, and that player taking the rest from a shared sheet in a second browser |
 | `browser_picks_and_writes_a_class` | a typed class name counting on its own with its features and saves, a feature unfolding to its text, picking a class for its hit dice, slots and features in place of the old ones, and a homebrew class with both set by hand, in the simple view; checking the sheet finds the saves of the old class and names a class without data |
 | `browser_hides_an_ambush` | a goblin hidden as it joins, a player in a second browser seeing neither its row, its name nor its turn, and both appearing without a reload once it is shown |
+| `browser_splits_the_party` | a character splitting off, its player in a second browser reading that the group waits, a round of the party that does not move the scouts, the DM playing the scouts in a battle of their own, a meeting refused until the fight has caught up, and both battles becoming one |
 | `browser_initiative_queue` | adding a participant, starting the encounter without a clock tick, advancing through the first turn, wrapping into the next round, and clearing the order |
 | `browser_dm_runs_a_battle` | a quick player from a paper sheet, typed initiative, two goblins from the reference rolled in, damage and healing from a row, one amount on several rows with half for a save, a maximum lowered for whoever failed it, a timed status running out after a round, the concentration save prompt, a player going from dying to stable and back, and a sheet opening beside the tracker with an attack from the reference that rolls |
 | `browser_acts_from_the_overview` | damage and healing written on a card without opening its sheet, two selected characters damaged at once without a battle, both given a linked longsword from one search, and a pasted web address in a page becoming a link |

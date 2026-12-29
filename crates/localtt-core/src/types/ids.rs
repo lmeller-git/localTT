@@ -18,6 +18,7 @@ use crate::types::{
     ClassLevel,
     FeatureEntry,
     InventoryEntry,
+    PlayGroup,
     Player,
     Resource,
     Roll,
@@ -149,6 +150,8 @@ pub type AttackEntryId = Id<AttackEntry>;
 pub type FeatureEntryId = Id<FeatureEntry>;
 /// Id of a file attached to an entity.
 pub type FileId = Id<AttachedFile>;
+/// Id of a group of a split party.
+pub type GroupId = Id<PlayGroup>;
 /// Roll id.
 pub type RollId = Id<Roll>;
 

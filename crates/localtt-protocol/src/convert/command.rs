@@ -495,6 +495,9 @@ impl TryFrom<CommandDto> for Command {
                 hours,
                 saves,
             }),
+            CommandDto::SplitParty { name, members } => Ok(Self::SplitParty { name, members }),
+            CommandDto::SwitchGroup { group } => Ok(Self::SwitchGroup { group }),
+            CommandDto::MeetGroup { group } => Ok(Self::MeetGroup { group }),
             CommandDto::Roll {
                 entity,
                 spec,

@@ -121,14 +121,50 @@ pub(super) fn clock_move(
     }
     let mut campaign = state.campaign().clone();
     campaign.clock.now_s = to;
+    let running = |entity| state.campaign().paused_with(entity).is_none();
+    let Passed {
+        touched,
+        warnings,
+        expired,
+    } = pass_time(state, (old, to), &running, reference)?;
+    Ok(Some(ClockMove {
+        campaign,
+        touched,
+        warnings,
+        expired,
+        notes: Vec::new(),
+    }))
+}
+
+/// What a move of time did, before any stamping.
+pub(super) struct Passed {
+    /// Changed documents by id.
+    pub(super) touched: BTreeMap<EntityId, StatblockEntity>,
+    /// Warnings of the refills.
+    pub(super) warnings: Vec<Warning>,
+    /// Newly expired statuses in assignment order.
+    pub(super) expired: Vec<ExpiredStatus>,
+}
+
+/// Lets the time from `old` to `to` pass for everyone that `lives` through it:
+/// statuses run out, and what refills at dawn does.
+pub(super) fn pass_time(
+    state: &dyn WorkingSet,
+    (old, to): (CampaignTime, CampaignTime),
+    lives: &dyn Fn(EntityId) -> bool,
+    reference: &dyn ReferenceSource,
+) -> Result<Passed, EngineError> {
     let expired = if to > old {
-        newly_expired(state, old, to)?
+        let mut expired = newly_expired(state, old, to)?;
+        expired.retain(|status| lives(status.entity));
+        expired
     } else {
         Vec::new()
     };
     let mut touched = BTreeMap::new();
     let mut warnings = Vec::new();
-    let crossings = crate::clock::crossed_dawns(old, to, campaign.settings.dawn_hour);
+    let dawn_hour = state.campaign().settings.dawn_hour;
+    let crossings = crate::clock::crossed_dawns(old, to, dawn_hour);
     if crossings < 0 {
         warnings.push(Warning {
             code: WarningCode::DawnRewind,
@@ -138,6 +174,9 @@ pub(super) fn clock_move(
         });
     } else if crossings > 0 {
         for header in state.headers() {
+            if !lives(header.id) {
+                continue;
+            }
             let Some(document) = state.entity(header.id)? else {
                 continue;
             };
@@ -163,13 +202,11 @@ pub(super) fn clock_move(
             touched.entry(expired.entity).or_insert(before);
         }
     }
-    Ok(Some(ClockMove {
-        campaign,
+    Ok(Passed {
         touched,
         warnings,
         expired,
-        notes: Vec::new(),
-    }))
+    })
 }
 
 /// Stamps the touched documents and assembles the transition (5.6/5.7): the

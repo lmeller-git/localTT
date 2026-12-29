@@ -127,7 +127,7 @@ pub(super) fn apply_damage_command(
             reason: format!("damage amount {amount} is negative"),
         });
     }
-    let clock_s = state.campaign().clock.now_s;
+    let clock_s = state.campaign().time_of(entity);
     let maximum = hp_maximum(&statblock, clock_s);
     injure(&mut statblock, amount, maximum);
     let mut warnings = Vec::new();
@@ -193,7 +193,7 @@ pub(super) fn heal_command(
             reason: format!("healing amount {amount} is negative"),
         });
     }
-    let maximum = hp_maximum(&statblock, state.campaign().clock.now_s);
+    let maximum = hp_maximum(&statblock, state.campaign().time_of(entity));
     heal(&mut statblock, amount, maximum);
     let mut document = AnyEntity::from(statblock);
     stamp(&mut document, env.now());

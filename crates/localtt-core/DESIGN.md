@@ -114,8 +114,11 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
 ### 3.3 Campaign and players
 
 - `Campaign`: `id`, `name`, `schema_version`, `default_ruleset`, `clock`,
-  `settings`, `initiative`, `players: Vec<Player>`, `ext`. The player roster
+  `settings`, `initiative`, `split`, `players: Vec<Player>`, `ext`. The player roster
   lives on the campaign document.
+- `Split { playing: PlayGroup, paused: Vec<PausedGroup> }` (schema `1.14`, absent = together)
+  holds the groups of a split party. `clock` and `initiative` belong to the one that is
+  played; a `PausedGroup` has its own. `Campaign::time_of` answers for one creature.
 - `Initiative { entries: Vec<InitiativeEntry>, current: Option<EntityId>, round }`
   is the plain DM-run order. An entry snapshots the participating entity, its
   name and owner, plus the entered value

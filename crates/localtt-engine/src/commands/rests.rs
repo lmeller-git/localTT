@@ -24,6 +24,7 @@ use super::{
     Transition,
     clock::{self, Note},
     consumption::{self, Meal},
+    groups,
     hunger::{self, Hunger},
     load_statblock,
     maxima::{Maxima, no_maximum},
@@ -111,7 +112,10 @@ pub(super) fn table_rest_command(
         .copied()
         .collect::<BTreeSet<_>>()
         .into_iter()
-        .map(|entity| Ok((entity, load_statblock(state, entity, None)?)))
+        .map(|entity| {
+            groups::require_playing(state.campaign(), entity)?;
+            Ok((entity, load_statblock(state, entity, None)?))
+        })
         .collect::<Result<Vec<_>, EngineError>>()?;
     let old = state.campaign().clock.now_s;
     let to = after_rest(old, advance_seconds)?;
@@ -204,9 +208,12 @@ fn rest_command(
             reason: format!("rest advance {advance_seconds:?} is negative"),
         });
     }
-    let old = state.campaign().clock.now_s;
+    let old = state.campaign().time_of(entity);
     let to = match advance_seconds {
-        Some(seconds) if seconds > 0 => after_rest(old, seconds)?,
+        Some(seconds) if seconds > 0 => {
+            groups::require_playing(state.campaign(), entity)?;
+            after_rest(old, seconds)?
+        }
         Some(_) | None => old,
     };
     let resting = Resting {

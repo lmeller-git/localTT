@@ -196,6 +196,10 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-19: schema `1.14` adds `split` to the campaign.** -- See `ENG-103`. It is written only
+  while the party is split. An older build opens the campaign and forgets the groups that
+  wait, with their clocks and battles, so meet again before going back to one.
+  -- Accepted (2026-12-29).
 - **DATA-18: schema `1.13` adds `shot` to an inventory entry.** -- See `ENG-97`. It is
   written only when it is not zero, so other sheets look as before. An item that changes
   hands starts at zero. -- Accepted (2026-12-28).
@@ -233,6 +237,15 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-103: a split party has one clock that runs and others that stand still.** -- Half the
+  party fights while the other half climbs a wall, and the DM plays them in turns. Every
+  command that lets time pass already works on one clock and one battle, so the group that is
+  played keeps those, and the rest is set aside with its own. Switching moves two fields and no
+  creature. A clock for each creature was considered: every rest, round and dawn would have to
+  say whose. So were temporary campaigns: a sheet would be in two files. A group catches up
+  when it meets the others, not while it waits, because until then the DM can still say what it
+  did with the hours. The rounds of a fight are never skipped. Players follow their own group
+  and are told that it waits. -- Accepted (2026-12-29).
 - **ENG-102: travel is hours and saves, not a map.** -- Mounts, terrain, climbing, flying and
   Natural Explorer mostly change how far a party gets, which no sheet holds and the DM decides
   with the map. What travel does to a character is small: time, food and the saves of a

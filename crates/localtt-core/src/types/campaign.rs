@@ -13,6 +13,7 @@ use crate::types::{
     PlayerId,
     RulesetId,
     SchemaVersion,
+    Split,
     TokenHashError,
     UnixTime,
 };
@@ -35,6 +36,9 @@ pub struct Campaign {
     /// The initiative order for the current encounter.
     #[serde(default)]
     pub initiative: Initiative,
+    /// The groups of a split party; `None` while everyone is together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<Split>,
     /// The participants of the campaign.
     pub players: Vec<Player>,
     /// Plugin payload slot.
@@ -52,6 +56,8 @@ struct CampaignWire {
     settings: CampaignSettings,
     #[serde(default)]
     initiative: Initiative,
+    #[serde(default)]
+    split: Option<Split>,
     players: Vec<Player>,
     #[serde(default)]
     ext: Ext,
@@ -76,6 +82,7 @@ impl<'de> Deserialize<'de> for Campaign {
             clock: wire.clock,
             settings: wire.settings,
             initiative: wire.initiative,
+            split: wire.split,
             players: wire.players,
             ext: wire.ext,
         })

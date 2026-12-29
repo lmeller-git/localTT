@@ -6,6 +6,7 @@ use localtt_engine::authz::{
     EntityView,
     EntityViewBody,
     FeedEntryView,
+    GroupView,
     HandoutView,
     InitiativeEntryView,
     InitiativeView,
@@ -22,6 +23,7 @@ use crate::{
     EntityViewBodyDto,
     EntityViewDto,
     FeedEntryViewDto,
+    GroupViewDto,
     HandoutViewDto,
     InitiativeEntryViewDto,
     InitiativeViewDto,
@@ -202,6 +204,20 @@ impl From<InitiativeView> for InitiativeViewDto {
     }
 }
 
+impl From<GroupView> for GroupViewDto {
+    #[inline]
+    fn from(view: GroupView) -> Self {
+        Self {
+            id: view.id,
+            name: view.name,
+            members: view.members,
+            clock: view.clock,
+            playing: view.playing,
+            initiative: view.initiative.map(InitiativeViewDto::from),
+        }
+    }
+}
+
 impl From<CampaignView> for CampaignViewDto {
     #[inline]
     fn from(view: CampaignView) -> Self {
@@ -213,6 +229,8 @@ impl From<CampaignView> for CampaignViewDto {
             clock: view.clock,
             settings: view.settings.into(),
             initiative: view.initiative.into(),
+            group: view.group,
+            groups: view.groups.into_iter().map(GroupViewDto::from).collect(),
             roster: view
                 .roster
                 .into_iter()

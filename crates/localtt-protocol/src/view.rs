@@ -30,6 +30,7 @@ use localtt_core::types::{
     FeatureEntry,
     FeedEntryId,
     FeedPayload,
+    GroupId,
     HandoutContent,
     Hp,
     Identity,
@@ -304,6 +305,37 @@ pub struct InitiativeViewDto {
     pub round: u32,
 }
 
+/// One group of a split party.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupViewDto {
+    /// Group id.
+    pub id: GroupId,
+    /// Display name.
+    pub name: String,
+    /// Who belongs to it, as far as the viewer knows them.
+    pub members: Vec<EntityId>,
+    /// The time it is for them.
+    pub clock: CampaignTime,
+    /// Whether it is the group that is played.
+    pub playing: bool,
+    /// The battle of a paused group; only for the DM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative: Option<InitiativeViewDto>,
+}
+
+impl GroupViewDto {
+    /// Whether `entity` belongs to the group or fights in its battle.
+    #[must_use]
+    #[inline]
+    pub fn holds(&self, entity: EntityId) -> bool {
+        let battle = self.initiative.iter();
+        self.members.contains(&entity)
+            || battle
+                .flat_map(|battle| &battle.entries)
+                .any(|entry| entry.entity == entity)
+    }
+}
+
 /// The campaign as one roster member sees it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignViewDto {
@@ -321,6 +353,13 @@ pub struct CampaignViewDto {
     pub settings: CampaignSettingsViewDto,
     /// The shared initiative order.
     pub initiative: InitiativeViewDto,
+    /// The viewer's group of a split party, which `clock` and `initiative` are
+    /// of: the DM's is the one that is played.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupId>,
+    /// The groups of a split party that the viewer knows of.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<GroupViewDto>,
     /// The roster in stored order; no join-token material.
     pub roster: Vec<RosterEntryViewDto>,
 }

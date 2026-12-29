@@ -573,8 +573,11 @@ pub(super) async fn refresh_campaign(state: RwSignal<AppState>, token: String) {
             if !active(state, &token) {
                 return;
             }
-            let clock_moved = state.with(|state| state.campaign.as_ref().map(|known| known.clock))
-                != Some(campaign.clock);
+            let clock_moved = state.with(|state| {
+                state.campaign.as_ref().is_none_or(|known| {
+                    known.clock != campaign.clock || known.groups != campaign.groups
+                })
+            });
             state.update(|state| {
                 state.health = Some(health);
                 state.set_campaign(campaign);

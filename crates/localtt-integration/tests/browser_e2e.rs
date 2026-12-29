@@ -139,6 +139,16 @@ async fn browser_hides_an_ambush() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_splits_the_party() {
+    let mut journey = Journey::start("browser-split", "Browser Split")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = split_party(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_initiative_queue() {
     let mut journey = Journey::start("browser-initiative", "Browser Initiative")
         .await
@@ -1482,6 +1492,129 @@ async fn initiative_queue(journey: &mut Journey) -> anyhow::Result<()> {
 }
 
 /// The selector of a control inside one tracker row.
+/// Two halves of a party in two battles, which meet again in one.
+async fn split_party(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
+    let mut player = Browser::launch(journey.server().base_url()).await?;
+    let result = split_and_meet(dm, &player, &invite_url).await;
+    if result.is_err() {
+        player.capture_failure("browser-split-player").await;
+    }
+    let shutdown = player.shutdown().await;
+    result?;
+    shutdown
+}
+
+/// Puts whoever the battle offers into it with a typed initiative and starts it.
+async fn fight(browser: &Browser, initiative: &str) -> anyhow::Result<()> {
+    let setup = "[data-testid='battle-setup']";
+    if browser.optional_attr(setup, "open").await?.is_none() {
+        browser.click(&format!("{setup} summary")).await?;
+    }
+    browser
+        .wait_count("[data-testid='initiative-add-value']", 1)
+        .await
+        .context("the battle offers only who is there")?;
+    browser
+        .fill("[data-testid='initiative-add-value']", initiative)
+        .await?;
+    browser.click("[data-testid='initiative-add']").await?;
+    browser
+        .wait_count("[data-testid='initiative-row']", 1)
+        .await?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='initiative-advance']").await?;
+    browser
+        .wait_text("[data-testid='initiative-round']", "Round 1")
+        .await?;
+    browser.wait_idle().await
+}
+
+async fn split_and_meet(dm: &Browser, player: &Browser, invite_url: &str) -> anyhow::Result<()> {
+    let clock = "[data-testid='clock']";
+    let gap = "[data-testid='group-gap']";
+    flows::add_paper_player(dm, "Borin", "18", "30", "13").await?;
+    flows::add_paper_player(dm, "Aria", "12", "20", "11").await?;
+    dm.click_text("[data-testid='entity-row']", "Aria").await?;
+    dm.wait_text("[data-testid='entity-name']", "Aria").await?;
+    dm.click("[data-testid='share-summary']").await?;
+    dm.click("[data-testid='share-make-owner']").await?;
+    dm.wait_text("[data-testid='share-owner']", "Bea owns this")
+        .await?;
+    dm.wait_idle().await?;
+    dm.click("[data-testid='detail-close']").await?;
+    player.open(invite_url).await?;
+    player
+        .wait_attr("[data-testid='shell']", "data-state", "ready")
+        .await?;
+
+    dm.click(clock).await?;
+    dm.click("[data-testid='split-form'] summary").await?;
+    dm.fill("[data-testid='split-name']", "Scouts").await?;
+    dm.click("[data-testid='split-member'][aria-label='Aria']")
+        .await?;
+    dm.click("[data-testid='split-button']").await?;
+    dm.wait_text("[data-testid='paused-with']", "Scouts: paused")
+        .await
+        .context("the overview says who waits")?;
+    dm.click("[data-testid='popover-close']").await?;
+    player
+        .wait_text(clock, "Scouts: Day 0 00:00:00, paused")
+        .await
+        .context("a player sees that their group waits")?;
+
+    // The party fights a round while the scouts stand still.
+    fight(dm, "15").await?;
+    dm.click("[data-testid='initiative-advance']").await?;
+    dm.wait_text(clock, "Party: Day 0 00:00:06").await?;
+    dm.wait_idle().await?;
+    dm.click(clock).await?;
+    dm.wait_text(gap, "1 round behind")
+        .await
+        .context("the DM sees how far apart they are")?;
+    dm.click("[data-testid='group-switch']").await?;
+    dm.wait_text(clock, "Scouts: Day 0 00:00:00").await?;
+    dm.wait_count("[data-testid='initiative-row']", 0)
+        .await
+        .context("the scouts are not in that battle")?;
+
+    // The scouts have a fight of their own, which their player follows.
+    fight(dm, "9").await?;
+    player
+        .wait_text("[data-testid='turn-text']", "Your turn")
+        .await
+        .context("a player follows the battle of their group")?;
+    dm.click(clock).await?;
+    dm.wait_text(gap, "Arrive in 1 round").await?;
+    dm.wait_attr("[data-testid='group-meet']", "disabled", "true")
+        .await
+        .context("nobody skips a round of a fight")?;
+    dm.click("[data-testid='popover-close']").await?;
+    dm.click("[data-testid='initiative-advance']").await?;
+    dm.wait_text(clock, "Scouts: Day 0 00:00:06").await?;
+    dm.wait_idle().await?;
+
+    dm.click(clock).await?;
+    dm.wait_text(gap, "the same time").await?;
+    dm.click("[data-testid='group-meet']").await?;
+    dm.wait_count("[data-testid='initiative-row']", 2)
+        .await
+        .context("two battles become one")?;
+    dm.wait_count("[data-testid='paused-with']", 0).await?;
+    player
+        .wait_text(clock, "Day 0 00:00:06")
+        .await
+        .context("the player is back at the table")?;
+    player
+        .wait_text("[data-testid='turn-text']", "Your turn")
+        .await?;
+    let time = player.text(clock).await?;
+    ensure!(!time.contains("Scouts"), "nobody is split any more: {time}");
+    Ok(())
+}
+
 fn row(id: &str, testid: &str) -> String {
     format!("[data-testid='initiative-row'][data-entity-id='{id}'] [data-testid='{testid}']")
 }

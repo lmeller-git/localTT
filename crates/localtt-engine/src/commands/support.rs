@@ -191,7 +191,7 @@ pub(super) fn notes_of(
         .map(|(id, payload)| FeedEntry {
             id: FeedEntryId::new(id),
             ts: now,
-            clock_s: state.campaign().clock.now_s,
+            clock_s: state.campaign().time_of(statblock.id),
             actor: Some(statblock.owner),
             entity: Some(statblock.id),
             audience: Audience::RollerAndDm,

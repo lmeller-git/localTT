@@ -627,6 +627,7 @@ pub fn party() -> Party {
             dawn_hour: 6,
         },
         initiative: Initiative::default(),
+        split: None,
         players: vec![
             Player {
                 id: dm,

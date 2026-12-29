@@ -20,6 +20,7 @@ use localtt_core::{
         DamageType,
         DeathSaves,
         DiceExpr,
+        EntityId,
         EntityKind,
         FeatureCategory,
         FeatureEntryId,
@@ -27,6 +28,7 @@ use localtt_core::{
         FeedPayload,
         FileId,
         Formula,
+        GroupId,
         Id,
         InlineItem,
         InventoryEntryId,
@@ -65,6 +67,7 @@ use localtt_engine::{
         CampaignView,
         EntityView,
         FeedEntryView,
+        GroupView,
         InitiativeEntryView,
         InitiativeView,
         RosterAdminEntry,
@@ -130,7 +133,7 @@ fn id<T>(value: u128) -> Id<T> {
     Id::from_uuid(Uuid::from_u128(value))
 }
 
-fn entity_id() -> localtt_core::types::EntityId {
+fn entity_id() -> EntityId {
     id(1)
 }
 
@@ -166,7 +169,7 @@ fn campaign_id() -> CampaignId {
     id(8)
 }
 
-fn recipient_id() -> localtt_core::types::EntityId {
+fn recipient_id() -> EntityId {
     id(15)
 }
 
@@ -829,6 +832,22 @@ fn command_golden_json_covers_every_variant() {
             rations: true,
         },
         json!({"type": "rest", "rest": "long", "entities": [entity], "advance_seconds": 28800, "rations": true}),
+    );
+    let group = GroupId::new();
+    assert_command_json(
+        CommandDto::SplitParty {
+            name: "Scouts".to_owned(),
+            members: vec![entity],
+        },
+        json!({"type": "split_party", "name": "Scouts", "members": [entity]}),
+    );
+    assert_command_json(
+        CommandDto::SwitchGroup { group },
+        json!({"type": "switch_group", "group": group}),
+    );
+    assert_command_json(
+        CommandDto::MeetGroup { group },
+        json!({"type": "meet_group", "group": group}),
     );
     for (saves, json) in [
         (
@@ -1614,6 +1633,25 @@ fn every_known_command_maps_to_its_engine_variant() {
             advance_seconds: 3600,
             rations: false,
         }
+    );
+    let group = GroupId::new();
+    maps!(
+        CommandDto::SplitParty {
+            name: "Scouts".to_owned(),
+            members: vec![entity],
+        },
+        Command::SplitParty {
+            name: "Scouts".to_owned(),
+            members: vec![entity],
+        }
+    );
+    maps!(
+        CommandDto::SwitchGroup { group },
+        Command::SwitchGroup { group }
+    );
+    maps!(
+        CommandDto::MeetGroup { group },
+        Command::MeetGroup { group }
     );
     maps!(
         CommandDto::Travel {
@@ -2539,6 +2577,8 @@ fn view_golden_json_is_per_viewer() {
             current: Some(entity_id()),
             round: 2,
         },
+        group: None,
+        groups: Vec::new(),
         roster: vec![RosterEntryView {
             id: player_id(),
             display_name: "Dungeon Master".to_owned(),
@@ -2908,6 +2948,8 @@ fn health_names_the_campaign_and_clock() {
             dawn_hour: 6,
         },
         initiative: InitiativeView::default(),
+        group: None,
+        groups: Vec::new(),
         roster: Vec::new(),
     };
 
@@ -2918,6 +2960,51 @@ fn health_names_the_campaign_and_clock() {
     assert_eq!(health.campaign_id, campaign_id());
     assert_eq!(health.campaign_name, "The Vault");
     assert_eq!(health.clock, CampaignTime::from_seconds(300));
+}
+
+#[test]
+fn a_group_of_a_split_party_shows_its_battle_only_when_it_has_one() {
+    let [scout, goblin] = [(); 2].map(|()| EntityId::new());
+    let group = GroupView {
+        id: GroupId::new(),
+        name: "Scouts".to_owned(),
+        members: vec![scout],
+        clock: CampaignTime::from_seconds(40),
+        playing: false,
+        initiative: Some(InitiativeView {
+            entries: vec![InitiativeEntryView {
+                entity: goblin,
+                name: "Goblin".to_owned(),
+                owner: player_id(),
+                value: 9,
+                hidden: false,
+            }],
+            current: Some(goblin),
+            round: 2,
+        }),
+    };
+    let id = group.id;
+
+    let mut dto = GroupViewDto::from(group);
+    assert!(dto.holds(scout) && dto.holds(goblin));
+    assert!(!dto.holds(EntityId::new()));
+    let battle = dto.initiative.take().expect("the DM reads the battle");
+    assert_eq!((battle.current, battle.round), (Some(goblin), 2));
+
+    assert!(!dto.holds(goblin));
+    let value = serde_json::to_value(&dto).expect("the DTO serializes");
+    assert_eq!(
+        value,
+        json!({
+            "id": id,
+            "name": "Scouts",
+            "members": [scout],
+            "clock": 40,
+            "playing": false
+        })
+    );
+    let read: GroupViewDto = serde_json::from_value(value).expect("the shape reads back");
+    assert_eq!(read, dto);
 }
 
 #[test]
@@ -2934,6 +3021,8 @@ fn diagnostics_pin_the_gated_telemetry_shape() {
             dawn_hour: 6,
         },
         initiative: InitiativeView::default(),
+        group: None,
+        groups: Vec::new(),
         roster: Vec::new(),
     };
     let actor = ActorStatsDto {

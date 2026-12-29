@@ -194,12 +194,13 @@ production, and the home of the end-to-end scenario suite.
   official and homebrew content share one shape. References are namespaced
   (`<source>:<kind>/<slug>`) and always stored with a name snapshot so a missing
   pack degrades to text.
-- **One clock.** Campaign time is a DM-controlled integer (seconds). Status
+- **One running clock.** Campaign time is a DM-controlled integer (seconds). Status
   durations are absolute expiry times on it; rounds and the in-game calendar
   (day, ten-day week, time of day) are derived, never stored. There is no turn
   engine, only a plain DM-run initiative queue whose `AdvanceInitiative` moves
   the clock by one round (`SECONDS_PER_ROUND`, 6 seconds) each time the order
-  wraps back to the first participant. An absolute in-world clock and history
+  wraps back to the first participant. The groups of a split party that are not
+  played have their own clock and queue, which stand still (`ENG-103`). An absolute in-world clock and history
   is a planned additive layer.
 - **One egress point.** `view_of(entity, viewer)` in the engine is the only
   function that produces viewer-facing representations; REST and WebSocket output

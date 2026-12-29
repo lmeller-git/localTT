@@ -24,6 +24,7 @@ mod editing;
 mod entities;
 mod env;
 mod files;
+mod groups;
 mod hp;
 mod hunger;
 mod initiative;

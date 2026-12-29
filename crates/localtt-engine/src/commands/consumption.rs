@@ -61,7 +61,7 @@ pub(super) fn use_item_command(
     let used = take_one(&mut statblock, index);
     let mut text = format!("{} uses {used}", statblock.name);
     if let Some(light) = light {
-        let now = state.campaign().clock.now_s;
+        let now = state.campaign().time_of(entity);
         text = format!("{text}, which burns for {}", light.time());
         statblock.body.statuses.push(light.status(now, env)?);
     }

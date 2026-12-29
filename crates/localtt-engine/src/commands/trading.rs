@@ -299,14 +299,15 @@ pub(super) fn transfer_entity_command(
     }
     stamp(&mut document, env.now());
     let mut campaign = state.campaign().clone();
+    // Whose group is played depends on who owns its members.
+    let split = campaign.split.is_some();
     let queued = campaign
-        .initiative
-        .entries
-        .iter_mut()
+        .battles_mut()
+        .flat_map(|battle| &mut battle.entries)
         .find(|entry| entry.entity == transfer.entity);
     let mut transition = one_upsert(document, Vec::new());
-    if let Some(entry) = queued {
-        entry.owner = transfer.recipient;
+    let queued = queued.map(|entry| entry.owner = transfer.recipient);
+    if queued.is_some() || split {
         transition.campaign = Some(campaign);
         transition.events.push(Event::CampaignChanged);
     }

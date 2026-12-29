@@ -110,7 +110,11 @@ pub(super) fn restore_resource_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let mut statblock = load_statblock(state, entity, expected_rev)?;
-    let maxima = Maxima::read(&statblock, state.campaign().clock.now_s, env.reference())?;
+    let maxima = Maxima::read(
+        &statblock,
+        state.campaign().time_of(entity),
+        env.reference(),
+    )?;
     let Some(restored) = statblock
         .body
         .resources
@@ -180,7 +184,11 @@ pub(super) fn add_resource_command(
     if new.current.is_none() {
         // A formula has its value only on the sheet it belongs to.
         statblock.body.resources.push(added.clone());
-        let maxima = Maxima::read(&statblock, state.campaign().clock.now_s, env.reference())?;
+        let maxima = Maxima::read(
+            &statblock,
+            state.campaign().time_of(entity),
+            env.reference(),
+        )?;
         statblock.body.resources.pop();
         added.current = maxima.of(&added).unwrap_or(0);
     }
@@ -241,7 +249,11 @@ pub(super) fn edit_resource_command(
         stored.current = current;
     }
     if lowered {
-        let maxima = Maxima::read(&statblock, state.campaign().clock.now_s, env.reference())?;
+        let maxima = Maxima::read(
+            &statblock,
+            state.campaign().time_of(entity),
+            env.reference(),
+        )?;
         let resources = &mut statblock.body.resources;
         if let Some(stored) = resources.iter_mut().find(|stored| stored.id == resource)
             && let Some(maximum) = maxima.of(stored)
@@ -359,7 +371,7 @@ pub(super) fn spend_hit_die_command(
     let sheet = rules::derive(
         &statblock,
         &RulesContext {
-            now: state.campaign().clock.now_s,
+            now: state.campaign().time_of(entity),
             content: &content,
         },
     );
@@ -404,7 +416,7 @@ pub(super) fn spend_hit_die_command(
             element: Some(ElementRef::Resource(resource)),
         });
     }
-    let maximum = rules::hp_maximum(&statblock, state.campaign().clock.now_s);
+    let maximum = rules::hp_maximum(&statblock, state.campaign().time_of(entity));
     heal(&mut statblock, result.total.max(0), maximum);
 
     let now = env.now();
@@ -426,7 +438,7 @@ pub(super) fn spend_hit_die_command(
     let entry = FeedEntry {
         id: FeedEntryId::new(state.next_feed_id()),
         ts: now,
-        clock_s: state.campaign().clock.now_s,
+        clock_s: state.campaign().time_of(entity),
         actor: Some(actor),
         entity: Some(entity),
         audience,

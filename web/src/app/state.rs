@@ -36,6 +36,7 @@ use crate::{
     combat,
     format,
     format::RollSlipText,
+    groups,
     import::ImportNotes,
     merge::PendingUpdate,
     url::{Place, Screen},
@@ -291,6 +292,24 @@ impl AppState {
             .map_or_else(|| CampaignTime::from_seconds(0), |campaign| campaign.clock)
     }
 
+    /// The time it is for one creature, which differs while the party is split.
+    pub(super) fn time_of(&self, id: EntityId) -> CampaignTime {
+        self.campaign
+            .as_ref()
+            .map_or_else(|| self.now(), |campaign| groups::time_of(campaign, id))
+    }
+
+    /// Whether the creature waits with a group that is not played.
+    pub(super) fn is_paused(&self, id: EntityId) -> bool {
+        self.group_of_paused(id).is_some()
+    }
+
+    /// The name of the paused group that the creature waits with.
+    pub(super) fn group_of_paused(&self, id: EntityId) -> Option<String> {
+        let group = groups::paused_with(self.campaign.as_ref()?, id)?;
+        Some(group.name.clone())
+    }
+
     /// Whether the sun is up in the game; it is until the campaign is known.
     pub(super) fn is_day(&self) -> bool {
         self.campaign
@@ -303,15 +322,14 @@ impl AppState {
     /// A timed status that runs out changes derived values without touching
     /// the entity's revision.
     pub(super) fn set_campaign(&mut self, campaign: CampaignViewDto) {
-        if self
-            .campaign
-            .as_ref()
-            .is_some_and(|known| known.clock != campaign.clock)
-        {
+        if let Some(known) = &self.campaign {
+            let moved =
+                |id: &EntityId| groups::time_of(known, *id) != groups::time_of(&campaign, *id);
             let timed = self
                 .entities
                 .iter()
                 .map(|entity| entity.id)
+                .filter(moved)
                 .filter(|id| {
                     self.statblock(*id)
                         .and_then(|stats| stats.statuses.as_ref())
@@ -349,7 +367,7 @@ impl AppState {
     pub(super) fn is_concentrating(&self, id: EntityId) -> bool {
         self.statblock(id)
             .and_then(|stats| stats.statuses.as_deref())
-            .is_some_and(|statuses| combat::is_concentrating(statuses, self.now()))
+            .is_some_and(|statuses| combat::is_concentrating(statuses, self.time_of(id)))
     }
 
     /// Switches the view. Open prompts go, because the simple view cannot
@@ -451,13 +469,11 @@ impl AppState {
     /// Monsters without hit points that are not part of the battle.
     pub(super) fn fallen_monsters(&self) -> Vec<(EntityId, String)> {
         let queued = |id| {
-            self.campaign.as_ref().is_some_and(|campaign| {
-                campaign
-                    .initiative
-                    .entries
-                    .iter()
-                    .any(|entry| entry.entity == id)
-            })
+            self.is_paused(id)
+                || self.campaign.as_ref().is_some_and(|campaign| {
+                    let mut order = campaign.initiative.entries.iter();
+                    order.any(|entry| entry.entity == id)
+                })
         };
         self.entities
             .iter()

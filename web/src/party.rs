@@ -7,7 +7,7 @@ use localtt_core::{
 };
 use localtt_protocol::{CampaignViewDto, EntityViewBodyDto, EntityViewDto};
 
-use crate::format;
+use crate::{format, groups};
 
 /// The creatures of one player, or those of the party without one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,7 +104,8 @@ pub struct Rester {
     pub travelled: u32,
 }
 
-/// Everyone who could rest, in the order of the overview.
+/// Everyone who could rest, in the order of the overview. Time does not pass for
+/// a paused group.
 #[must_use]
 pub fn resters(campaign: &CampaignViewDto, entities: &[EntityViewDto]) -> Vec<Rester> {
     let Table { party, cast } = table(campaign, entities);
@@ -112,6 +113,7 @@ pub fn resters(campaign: &CampaignViewDto, entities: &[EntityViewDto]) -> Vec<Re
         .into_iter()
         .flat_map(|group| group.members)
         .chain(cast)
+        .filter(|id| groups::paused_with(campaign, *id).is_none())
         .filter_map(|id| {
             let entity = entities.iter().find(|entity| entity.id == id)?;
             let Some(EntityViewBodyDto::Statblock(stats)) = &entity.body else {
