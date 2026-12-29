@@ -14,6 +14,7 @@ pub mod error;
 pub mod http;
 pub mod identity;
 pub mod net;
+pub mod packs;
 mod projection;
 mod session;
 

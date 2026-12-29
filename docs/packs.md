@@ -4,7 +4,8 @@ A pack adds your own classes, subclasses, races, backgrounds, feats and items be
 or puts them in its place. It is a folder of text files in `<data>/reference`. The folder's name is its namespace, such as
 `pack.home`. The files are read when the server starts, so restart it after a change.
 
-[`examples/pack.home`](examples/pack.home) is a working pack to copy.
+[`examples/pack.home`](examples/pack.home) is a working pack to copy. Open books need none of
+this: `localtt packs` builds them ([`content-sources.md`](content-sources.md)).
 
 ```
 pack.home/

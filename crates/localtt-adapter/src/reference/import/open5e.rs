@@ -144,7 +144,14 @@ impl Importer for Open5eImporter {
 
     #[inline]
     fn import(&self, input: &Path) -> Result<SourceSnapshot, ImportError> {
-        let mut catalog = Catalog::new(self.namespace.clone(), &self.source_revision);
+        let mut catalog = Catalog::new(Provenance {
+            namespace: self.namespace.clone(),
+            source: SOURCE.to_owned(),
+            source_revision: self.source_revision.clone(),
+            license: LICENSE.to_owned(),
+            attribution: ATTRIBUTION.to_owned(),
+            url: Some(URL.to_owned()),
+        });
 
         for record in &read_records(input, "spells")? {
             catalog.spell("spells.json", record)?;
@@ -262,7 +269,7 @@ struct ItemParts {
 }
 
 /// The mapped entries and their bookkeeping.
-struct Catalog {
+pub(super) struct Catalog {
     /// Provenance recorded on every entry and in the snapshot.
     provenance: Provenance,
     /// The `src.open5e` ext key.
@@ -282,17 +289,10 @@ struct Catalog {
 }
 
 impl Catalog {
-    /// Starts an empty catalog for one namespace and revision.
-    fn new(namespace: Namespace, source_revision: &str) -> Self {
+    /// Starts an empty catalog for one source.
+    pub(super) fn new(provenance: Provenance) -> Self {
         Self {
-            provenance: Provenance {
-                namespace,
-                source: SOURCE.to_owned(),
-                source_revision: source_revision.to_owned(),
-                license: LICENSE.to_owned(),
-                attribution: ATTRIBUTION.to_owned(),
-                url: Some(URL.to_owned()),
-            },
+            provenance,
             ext_key: Namespace::parse(EXT_KEY).expect("a literal namespace"),
             entries: Vec::new(),
             claimed: BTreeMap::new(),
@@ -304,7 +304,7 @@ impl Catalog {
     }
 
     /// Maps one `spells.json` record.
-    fn spell(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
+    pub(super) fn spell(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
         let name = text(record, file, "name")?;
         let level = u8::try_from(integer(record, file, "level_int")?)
             .map_err(|_| corrupt(file, format!("spell {name} has a level outside 0..=255")))?;
@@ -373,7 +373,7 @@ impl Catalog {
     }
 
     /// Maps one `monsters.json` record.
-    fn monster(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
+    pub(super) fn monster(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
         let name = text(record, file, "name")?;
         let raw_rating = text(record, file, "challenge_rating")?;
         let challenge_rating = ChallengeRating::parse(&raw_rating).map_err(|_| {
@@ -398,6 +398,7 @@ impl Catalog {
         for key in [
             "special_abilities",
             "actions",
+            "bonus_actions",
             "reactions",
             "legendary_actions",
         ] {
@@ -436,7 +437,7 @@ impl Catalog {
     }
 
     /// Maps one `magicitems.json` record.
-    fn magic_item(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
+    pub(super) fn magic_item(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
         let name = text(record, file, "name")?;
         let item_type = text(record, file, "type")?;
         let attunement = record.get("requires-attunement");
@@ -646,47 +647,60 @@ impl Catalog {
         )?;
 
         for subtype in optional_array(record, file, "subtypes")?.unwrap_or_default() {
-            let printed = text(subtype, file, "name")?;
-            let misnamed = printed == MISNAMED_OATH;
-            let description = text(subtype, file, "desc")?;
-            let name = if misnamed { OATH.to_owned() } else { printed };
-            let features = subclass_features(&description, first);
-            let choices = subclass_choices(&name, &description);
-            let training = subclass_training(&description);
-            let hit_points = subclass_hit_points(&description);
-            let (spells, spell_list) =
-                subclass_spells(&description, |name| self.spell_name(file, name));
-            self.push(
-                file,
-                subtype,
-                Mapped {
-                    name,
-                    kind: ContentKind::Subclass,
-                    description,
-                    data: ContentData::Subclass(SubclassData {
-                        class: class.clone(),
-                        features,
-                        choices,
-                        spells,
-                        spell_list,
-                        training,
-                        hit_points,
-                    }),
-                    item: ItemFacts::default(),
-                    notes: Vec::new(),
-                },
-            )?;
-            if misnamed {
-                let renamed = self.entry_id(file, ContentKind::Subclass, OATH)?;
-                let old = self.entry_id(file, ContentKind::Subclass, MISNAMED_OATH)?;
-                self.aliases.push((old, renamed));
-            }
+            self.subclass(file, &class, first, subtype)?;
+        }
+        Ok(())
+    }
+
+    /// Maps one subclass of `class`, which a character chooses at the level
+    /// `first`.
+    pub(super) fn subclass(
+        &mut self,
+        file: &str,
+        class: &str,
+        first: u8,
+        record: &Value,
+    ) -> Result<(), ImportError> {
+        let printed = text(record, file, "name")?;
+        let misnamed = printed == MISNAMED_OATH;
+        let description = text(record, file, "desc")?;
+        let name = if misnamed { OATH.to_owned() } else { printed };
+        let features = subclass_features(&description, first);
+        let choices = subclass_choices(&name, &description);
+        let training = subclass_training(&description);
+        let hit_points = subclass_hit_points(&description);
+        let (spells, spell_list) =
+            subclass_spells(&description, |name| self.spell_name(file, name));
+        self.push(
+            file,
+            record,
+            Mapped {
+                name,
+                kind: ContentKind::Subclass,
+                description,
+                data: ContentData::Subclass(SubclassData {
+                    class: class.to_owned(),
+                    features,
+                    choices,
+                    spells,
+                    spell_list,
+                    training,
+                    hit_points,
+                }),
+                item: ItemFacts::default(),
+                notes: Vec::new(),
+            },
+        )?;
+        if misnamed {
+            let renamed = self.entry_id(file, ContentKind::Subclass, OATH)?;
+            let old = self.entry_id(file, ContentKind::Subclass, MISNAMED_OATH)?;
+            self.aliases.push((old, renamed));
         }
         Ok(())
     }
 
     /// Maps one `races.json` record: the race and its subraces.
-    fn race(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
+    pub(super) fn race(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
         let name = text(record, file, "name")?;
         self.push(
             file,
@@ -719,7 +733,7 @@ impl Catalog {
     }
 
     /// Maps one `feats.json` record.
-    fn feat(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
+    pub(super) fn feat(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
         let name = text(record, file, "name")?;
         let mut description = text(record, file, "desc")?.trim_end().to_owned();
         if let Some(needs) = optional_text(record, "prerequisite")
@@ -762,7 +776,7 @@ impl Catalog {
     }
 
     /// Maps one `backgrounds.json` record.
-    fn background(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
+    pub(super) fn background(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
         let data = background_data(record, &self.names);
         self.push(
             file,
@@ -869,7 +883,7 @@ impl Catalog {
     }
 
     /// Builds the snapshot and its report.
-    fn finish(self) -> SourceSnapshot {
+    pub(super) fn finish(self) -> SourceSnapshot {
         let mut counts = BTreeMap::new();
         for entry in &self.entries {
             *counts.entry(entry.kind).or_insert(0) += 1;

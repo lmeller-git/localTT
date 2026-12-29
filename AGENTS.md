@@ -14,6 +14,7 @@
 │   ├── engine.md           # engine contract: commands, rules, dice, authorization, reads
 │   ├── decisions.md        # decision log (DATA/VER/ENG/STORE/CONTENT/ARCH/BLD/PROC)
 │   ├── packs.md            # homebrew pack format; working example in examples/
+│   ├── content-sources.md  # which open books can be built, their licences and evidence
 │   ├── schema-2.md         # deferred schema 2.0: findings and plan
 │   ├── ui-style.md         # browser client look and interaction rules
 │   └── testing.md          # native, WASM, browser E2E and UI snapshot layers

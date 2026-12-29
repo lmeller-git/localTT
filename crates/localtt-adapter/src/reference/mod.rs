@@ -8,13 +8,15 @@
 //! `aliases` owns one-hop resolution, `pack` reads the packs people write by hand
 //! and `files` finds what they link to,
 //! `replace` settles which entry stands in for another, and `import` holds the one-time
-//! converters (feature `convert`).
+//! converters and `build` fetches what they read (feature `convert`).
 //!
 //! The snapshot format stores the engine's content enums (`ContentKind`,
 //! `ContentData`, `Provenance`) as-is, so the format is only as stable as those
 //! types; changing one of them is a snapshot-format change and needs a
 //! `CURRENT_SNAPSHOT_VERSION` decision.
 
+#[cfg(feature = "convert")]
+pub mod build;
 #[cfg(feature = "convert")]
 pub mod import;
 

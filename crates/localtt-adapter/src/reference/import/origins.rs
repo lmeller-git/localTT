@@ -398,8 +398,11 @@ pub(super) fn class_equipment(text: &str, names: &Names) -> Vec<EquipmentLine> {
 /// The data of a background.
 pub(super) fn background_data(record: &Value, names: &Names) -> BackgroundData {
     let part = |key: &str| optional_text(record, key).unwrap_or_default();
+    let skills = part("skill-proficiencies");
+    // What follows is the player's choice and only stands in the text.
+    let certain = skills.split("either ").next().unwrap_or_default();
     let mut training = Training {
-        skills: listed(&part("skill-proficiencies"))
+        skills: listed(certain)
             .iter()
             .filter_map(|name| {
                 let name = name.to_lowercase().replace(' ', "_");

@@ -19,8 +19,16 @@ cargo run -p localtt-server --bin localtt -- serve --create --name "My Campaign"
 This creates `<data>/campaigns/default.sqlite` in the platform local data
 directory. Pass `--data DIR` or `--campaign FILE` to choose a location. Reopen
 the same campaign by omitting `--create`. Content is the shipped SRD snapshot plus
-every namespace in `<data>/reference`; write your own classes and items as a
-[homebrew pack](docs/packs.md).
+every namespace in `<data>/reference`. Write your own classes and items as a
+[homebrew pack](docs/packs.md), or build packs from open books:
+
+```sh
+localtt packs                      # lists them, with their licences
+localtt packs build heroes tob1    # or --all
+```
+
+This downloads the sources and takes a few seconds; restart the server afterwards. What may be
+used and why is in [`docs/content-sources.md`](docs/content-sources.md).
 
 The server binds `127.0.0.1:8787` by default and prints the DM bearer token.
 Use `Authorization: Bearer <token>` on `GET /api/v1/health`, `GET /api/v1/campaign`,

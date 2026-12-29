@@ -358,7 +358,8 @@ pub(super) fn subclass_spells(
         .into_iter()
         .filter_map(|(name, table)| {
             let head = table.lines().next()?;
-            head.contains("Spells")
+            // How many cantrips and spells are known is another table.
+            (head.contains("Spells") && !head.contains("Known"))
                 .then(|| (name, head.contains("Spell Level"), table))
         })
         .collect();
