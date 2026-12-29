@@ -17,7 +17,15 @@ use localtt_core::types::{
     StatusKind,
 };
 
-use super::{CommandEnv, Transition, cap_feed, load_statblock, notes_of, stamped_with_feed};
+use super::{
+    CommandEnv,
+    Transition,
+    cap_feed,
+    hunger,
+    load_statblock,
+    notes_of,
+    stamped_with_feed,
+};
 use crate::{
     error::{ElementRef, EngineError},
     state::WorkingSet,
@@ -26,7 +34,8 @@ use crate::{
 const HOUR: i64 = 3600;
 
 /// The `UseItem` command: takes one of an entry, and removes the entry with the
-/// last one. A torch, a candle or the oil of a lamp burns as a timed status.
+/// last one. A torch, a candle or the oil of a lamp burns as a timed status, and
+/// a ration ends the days without food.
 pub(super) fn use_item_command(
     state: &dyn WorkingSet,
     entity: EntityId,
@@ -48,12 +57,16 @@ pub(super) fn use_item_command(
         });
     }
     let light = Light::of(&inventory[index], inventory);
+    let food = is_ration(&inventory[index]);
     let used = take_one(&mut statblock, index);
     let mut text = format!("{} uses {used}", statblock.name);
     if let Some(light) = light {
         let now = state.campaign().clock.now_s;
         text = format!("{text}, which burns for {}", light.time());
         statblock.body.statuses.push(light.status(now, env)?);
+    }
+    if food {
+        hunger::end(&mut statblock);
     }
 
     let now = env.now();
@@ -162,34 +175,21 @@ pub(super) enum Meal {
     Nothing,
 }
 
-impl Meal {
-    /// The line for the feed. It is written before the rest changes `eater`.
-    pub(super) fn text(&self, eater: &StatblockEntity) -> String {
-        let name = &eater.name;
-        match self {
-            Self::Ration(eaten) => format!("{name} eats {eaten}"),
-            Self::Nothing if eater.body.exhaustion > 0 => {
-                format!("{name} has no rations to eat and stays exhausted")
-            }
-            Self::Nothing => format!("{name} has no rations to eat"),
-        }
-    }
-}
-
 /// Lets a character eat one ration. Nobody else needs to carry food.
 pub(super) fn eat(statblock: &mut StatblockEntity) -> Option<Meal> {
     if statblock.kind() != EntityKind::Pc {
         return None;
     }
     let mut inventory = statblock.body.inventory.iter();
-    let ration = inventory.position(|entry| {
-        let mut words = words(entry);
-        entry.qty > 0 && words.any(|word| word == "ration")
-    });
+    let ration = inventory.position(|entry| entry.qty > 0 && is_ration(entry));
     Some(match ration {
         Some(index) => Meal::Ration(take_one(statblock, index).to_string()),
         None => Meal::Nothing,
     })
+}
+
+fn is_ration(entry: &InventoryEntry) -> bool {
+    words(entry).any(|word| word == "ration")
 }
 
 /// Something that burns for a while.
@@ -329,19 +329,13 @@ mod tests {
 
         let meals = [eat(&mut ada), eat(&mut ada), eat(&mut ada)];
 
-        let said = meals.map(|meal| meal.map(|meal| meal.text(&ada)));
         assert_eq!(
-            said,
+            meals,
             [
-                Some("Ada eats Rations (1 day) (1 left)".to_owned()),
-                Some("Ada eats Rations (1 day) (the last one)".to_owned()),
-                Some("Ada has no rations to eat".to_owned()),
+                Some(Meal::Ration("Rations (1 day) (1 left)".to_owned())),
+                Some(Meal::Ration("Rations (1 day) (the last one)".to_owned())),
+                Some(Meal::Nothing),
             ]
-        );
-        ada.body.exhaustion = 1;
-        assert_eq!(
-            Meal::Nothing.text(&ada),
-            "Ada has no rations to eat and stays exhausted"
         );
         assert_eq!(ada.body.inventory.len(), 1);
         assert_eq!(eat(&mut carrying(EntityKind::Npc, &[])), None);

@@ -233,6 +233,12 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-101: days without food are a status that counts.** -- The book allows three days and the
+  Constitution modifier, then each day is a level of exhaustion. The count is the name of an
+  ordinary status: everyone sees why, the DM ends it like any other, and the schema does not
+  change. A day is a long rest that asked for a ration and got none, so the count and the
+  rations agree; the hours on the clock would not, because nobody sleeps every 24 hours. Half
+  rations and water stay out, as in ENG-96. -- Accepted (2026-12-29).
 - **ENG-100: the hit point maximum of the moment is calculated, and the written one stays.** --
   Exhaustion halves it, a wight takes some of it until a long rest, Aid adds some. Writing
   the new number into the sheet would need somebody to remember the old one. So a reduction

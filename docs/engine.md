@@ -295,6 +295,7 @@ deferred.
 recharges and additionally:
 
 - reduces exhaustion by one (saturating), unless the creature had to go without food;
+  too many days without it add a level instead;
 - sets `hp.current` to the hit point maximum of section 3.12, once the statuses that the
   rest ends are gone, leaving temporary HP untouched;
 - resets death saves to 0/0;
@@ -311,7 +312,14 @@ target that is also dawn-refilled stays one revision.
 command with a kind, the creatures that rest and a duration above zero. The clock
 moves once, with expiries and dawn recharges, and then each creature named recovers.
 One unknown creature refuses the whole rest. With `rations`, every character among them
-eats one on a long rest, and a `Hint` says who had none (`ENG-96`) and so stays exhausted. `AdvanceClock` never counts as a rest.
+eats one on a long rest, and a `Hint` says who had none (`ENG-96`) and so stays exhausted.
+`AdvanceClock` never counts as a rest.
+
+A character without a ration gets a status `Without food: 1 day`, which counts on with every
+such rest (`ENG-101`). After `max(1, 3 + ability_mod.con)` days, each one more is a level of
+exhaustion, up to 6. A ration ends the count, on a rest or with `UseItem`, and so does a long
+rest that does not count food. The count is in the name of the status (`localtt_core::tally`),
+so the DM can end it, or start one by hand.
 
 ### 3.9 `roll_parts`
 

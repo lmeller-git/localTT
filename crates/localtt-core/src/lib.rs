@@ -11,4 +11,5 @@
 
 pub mod builders;
 pub mod dice;
+pub mod tally;
 pub mod types;

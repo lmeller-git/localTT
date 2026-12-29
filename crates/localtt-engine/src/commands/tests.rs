@@ -2818,7 +2818,7 @@ fn going_without_food_keeps_the_exhaustion() {
 
     assert_eq!(
         hints(&hungry),
-        ["Aria has no rations to eat and stays exhausted"]
+        ["Aria has no rations to eat and stays exhausted: 1 day without food, 3 bearable"]
     );
     let AnyEntity::Statblock(hungry) = &hungry.upserts[0] else {
         panic!("the wizard is a statblock");
@@ -3055,10 +3055,96 @@ fn a_long_rest_uses_up_rations_if_asked_to() {
     assert!(
         lines
             .iter()
-            .any(|line| line.ends_with("has no rations to eat"))
+            .any(|line| line.contains("has no rations to eat: 1 day without food"))
     );
     assert_eq!(rest(RestKind::Long, false), (Some(2), Vec::new()));
     assert_eq!(rest(RestKind::Short, true), (Some(2), Vec::new()));
+}
+
+/// Someone after a night, which is either with rations or not counted.
+fn after_night(sleeper: StatblockEntity, rations: bool) -> (StatblockEntity, Vec<String>) {
+    let command = Command::Rest {
+        rest: RestKind::Long,
+        entities: vec![sleeper.id],
+        advance_seconds: 28_800,
+        rations,
+    };
+    let state = state_with(vec![sleeper.into()]);
+    let mut transition = apply(&state, &command, &mut FixedEnv).expect("the night passes");
+    let said = hints(&transition);
+    match transition.upserts.remove(0) {
+        AnyEntity::Statblock(sleeper) => (sleeper, said),
+        other => panic!("expected a statblock, got {other:?}"),
+    }
+}
+
+#[test]
+fn too_many_days_without_food_exhaust() {
+    // Constitution 12 makes four days bearable, 1 still leaves one.
+    for (constitution, bearable) in [(12, 4), (10, 3), (1, 1)] {
+        let mut sleeper = plain(EntityKind::Pc, EntityId::new());
+        sleeper.body.abilities.constitution = constitution;
+        let mut levels = Vec::new();
+        for _ in 0..bearable + 2 {
+            (sleeper, _) = after_night(sleeper, true);
+            levels.push(sleeper.body.exhaustion);
+        }
+
+        let mut expected = vec![0; bearable];
+        expected.extend([1, 2]);
+        assert_eq!(levels, expected, "constitution {constitution}");
+        assert_eq!(sleeper.body.statuses.len(), 1, "one status counts the days");
+        assert_eq!(
+            sleeper.body.statuses[0].name,
+            format!("Without food: {} days", bearable + 2)
+        );
+    }
+}
+
+#[test]
+fn starving_is_said_and_ends_with_the_worst_level() {
+    let mut sleeper = plain(EntityKind::Pc, EntityId::new());
+    let mut days = until_rest_status("Without food: 9 days", RestKind::Long);
+    days.duration = StatusDuration::Indefinite;
+    sleeper.body.statuses = vec![days];
+    sleeper.body.exhaustion = 5;
+
+    let (dying, said) = after_night(sleeper, true);
+    assert_eq!(
+        said,
+        ["Ada starves: 10 days without food, now exhaustion 6"]
+    );
+    let (dead, _) = after_night(dying, true);
+
+    assert_eq!(dead.body.exhaustion, 6);
+    assert_eq!(dead.body.hp.current, 4, "half of 8");
+}
+
+#[test]
+fn food_ends_the_days_without_it() {
+    let (hungry, _) = after_night(plain(EntityKind::Pc, EntityId::new()), true);
+    assert_eq!(hungry.body.statuses[0].name, "Without food: 1 day");
+    let entry = InventoryEntryId::new();
+    let mut fed = hungry.clone();
+    let mut rations = inventory_entry(entry, "test:item/rations", "Rations");
+    rations.qty = 3;
+    fed.body.inventory = vec![rations];
+
+    let by_hand = changed_by(
+        &state_with(vec![fed.clone().into()]),
+        &Command::UseItem {
+            entity: fed.id,
+            entry,
+            expected_rev: None,
+        },
+    );
+    let (supper, _) = after_night(fed, true);
+    let (inn, said) = after_night(hungry, false);
+
+    for eater in [by_hand, supper, inn] {
+        assert_eq!(eater.body.statuses, Vec::new());
+    }
+    assert_eq!(said, Vec::<String>::new());
 }
 
 #[test]
