@@ -2,7 +2,9 @@
 
 A pack adds your own classes, subclasses, races, backgrounds, feats and items beside the SRD,
 or puts them in its place. It is a folder of text files in `<data>/reference`. The folder's name is its namespace, such as
-`pack.home`. The files are read when the server starts, so restart it after a change.
+`pack.home`. The files are read when the server starts. After a change, open "Books and packs"
+in the menu (expanded view) and press "Look again". There the DM also switches packs off and on
+for this campaign, and adds a pack that lies in another folder by its path.
 
 [`examples/pack.home`](examples/pack.home) is a working pack to copy. Open books need none of
 this: `localtt packs` builds them ([`content-sources.md`](content-sources.md)).

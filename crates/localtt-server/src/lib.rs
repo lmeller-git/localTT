@@ -17,5 +17,7 @@ pub mod net;
 pub mod packs;
 mod projection;
 mod session;
+mod shelf;
 
 pub use localtt_protocol as protocol;
+pub use shelf::Packs;

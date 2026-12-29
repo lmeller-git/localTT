@@ -46,7 +46,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Player home (`/play`):** the sheet, and nothing else. Tabs above it appear only when there is more than one.
 - **Every screen has an address**, down to the open document or entry, and Back returns. The address is written from the state (`app/screens.rs`), so a new screen needs a `Screen` variant in `url.rs` and no code of its own for history.
 - **Home and Reference stay mounted** while hidden, so half-typed text survives a look at the rules.
-- **Popovers** (`app/popover.rs`) hold what is needed rarely or from everywhere: "New...", dice and the clock. One at a time; Escape or a press outside closes it and keeps what was typed. A form closes itself when the server accepts it.
+- **Popovers** (`app/popover.rs`) hold what is needed rarely or from everywhere: "New...", dice, the clock and the packs. One at a time; Escape or a press outside closes it and keeps what was typed. A form closes itself when the server accepts it.
 - Making things starts at "New...". Do not put another create form on a screen.
 - A battle shows on every other screen as the turn line. A player opens it for the whole order.
 - **A pale box can be written in, and nothing else has one**, apart from the read-aloud text of a letter. `--field` with a border means "change it here": hit points, coins, slots that are left, death saves. Scores, bonuses and proficiency are ink on the page; a number that rolls gets a dotted line instead.

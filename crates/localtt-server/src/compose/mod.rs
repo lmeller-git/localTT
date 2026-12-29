@@ -24,11 +24,12 @@ use thiserror::Error;
 
 use crate::{
     app::AppHandle,
-    config::{CampaignLock, DataPaths, dm_key_path, files_path},
+    config::{CampaignLock, DataPaths, dm_key_path, files_path, packs_path},
     http::{ServeError, ServerConfig, ServerHandle, serve},
     identity::{DmSeat, resolve_dm_key},
     net::{LanAccess, NetError},
     session::start,
+    shelf::{Shelf, ShelfPaths},
 };
 
 mod content;
@@ -264,12 +265,17 @@ pub fn open_session(options: SessionOptions) -> Result<Session, ComposeError> {
     if let Err(fault) = files.sweep(&used, SystemTime::now()) {
         warnings.push(format!("attached files: {fault}"));
     }
-    let content = match content {
-        Some(content) => content,
+    let (content, shelf) = match content {
+        Some(content) => (content, None),
         None => {
-            let runtime = content::load(&paths.reference);
-            warnings.extend(runtime.warnings);
-            runtime.source
+            let shelf = Shelf::open(ShelfPaths {
+                shipped: content::shipped(),
+                reference: paths.reference.clone(),
+                choice: packs_path(&campaign),
+            });
+            let notes = shelf.packs().notes;
+            warnings.extend(notes.iter().map(|note| format!("content: {note}")));
+            (shelf.source(), Some(shelf))
         }
     };
     let env: Box<dyn CommandEnv> = Box::new(match rng {
@@ -277,7 +283,10 @@ pub fn open_session(options: SessionOptions) -> Result<Session, ComposeError> {
         None => ServerEnv::new(Arc::clone(&content)),
     });
     let (snapshot, actor) = started.into_parts();
-    let app = AppHandle::start(store, snapshot, env, content)?.with_files(files);
+    let mut app = AppHandle::start(store, snapshot, env, content)?.with_files(files);
+    if let Some(shelf) = shelf {
+        app = app.with_shelf(shelf);
+    }
     Ok(Session {
         app,
         actor,
@@ -441,13 +450,13 @@ pub async fn start_http(
 
 #[cfg(test)]
 mod tests {
-    use localtt_adapter::reference::FixtureSource;
+    use localtt_adapter::reference::{FixtureSource, PackSelection};
     use localtt_core::types::{AnyEntity, Entity, EntityId, EntityKind, NoteBody};
     use localtt_engine::commands::Command;
     use tempfile::tempdir;
 
     use super::*;
-    use crate::identity::hash_token;
+    use crate::{Packs, app::StreamEvent, error::AppError, identity::hash_token};
 
     fn loopback() -> SocketAddr {
         "127.0.0.1:0".parse().expect("a socket address")
@@ -574,6 +583,60 @@ mod tests {
         let stored = fs::read_dir(files_path(&campaign)).expect("the directory exists");
         assert_eq!(stored.count(), 1, "a refused file is not kept");
         app.shutdown().await.expect("the actor stops");
+    }
+
+    #[tokio::test]
+    async fn the_dm_chooses_the_packs_while_others_play() {
+        let dir = tempdir().expect("a temporary directory");
+        let pack = dir.path().join("reference/pack.home");
+        fs::create_dir_all(pack.join("items")).expect("the folder");
+        fs::write(pack.join("pack.toml"), "name = \"Home\"").expect("the manifest");
+        fs::write(
+            pack.join("items/hat.md"),
+            "+++\nname = \"Hat\"\n+++\nOdd.\n",
+        )
+        .expect("the item");
+        let options = || SessionOptions::new().data(dir.path()).backup(false);
+        let create = CreateCampaign::new("Vault", "DM");
+        let session = open_session(options().create(create)).expect("the campaign is created");
+        let (app, dm) = (session.app(), session.actor());
+        let names = async |app: &AppHandle| {
+            let sources = app.content_sources().await.expect("the sources");
+            let names = sources
+                .iter()
+                .map(|source| source.namespace.as_str().to_owned());
+            names.collect::<Vec<_>>()
+        };
+        assert_eq!(names(app).await, ["srd2014", "pack.home"]);
+        let mut events = app.subscribe(dm).await.expect("a stream");
+
+        let without = PackSelection {
+            off: ["pack.home".to_owned()].into(),
+            ..PackSelection::default()
+        };
+        let packs = app.choose_packs(without).await.expect("the choice is kept");
+
+        assert_eq!(packs, app.packs());
+        assert_eq!(names(app).await, ["srd2014"]);
+        assert_eq!(events.recv().await, Some(StreamEvent::Lagged));
+        app.shutdown().await.expect("the actor stops");
+        drop(session);
+
+        let session = open_session(options()).expect("the campaign reopens");
+        assert_eq!(names(session.app()).await, ["srd2014"]);
+        session.app().shutdown().await.expect("the actor stops");
+    }
+
+    #[tokio::test]
+    async fn a_session_with_its_own_content_has_no_packs() {
+        let dir = tempdir().expect("a temporary directory");
+        let session = open_session(options(dir.path())).expect("the campaign is created");
+
+        let refused = session.app().choose_packs(PackSelection::default()).await;
+
+        assert!(matches!(refused, Err(AppError::NoPacks)));
+        assert_eq!(session.app().packs(), Packs::default());
+        session.app().shutdown().await.expect("the actor stops");
     }
 
     #[tokio::test]

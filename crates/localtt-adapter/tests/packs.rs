@@ -2,7 +2,12 @@
 
 use std::{fs, path::Path};
 
-use localtt_adapter::reference::{IndexedSources, LayeredSources, SHIPPED_DATA_ROOT};
+use localtt_adapter::reference::{
+    IndexedSources,
+    LayeredSources,
+    PackSelection,
+    SHIPPED_DATA_ROOT,
+};
 use localtt_core::types::{
     Ability,
     ArmorProperties,
@@ -102,6 +107,7 @@ fn the_example_pack_loads_and_replaces_the_srd_ring() {
         source,
         skipped,
         notes,
+        ..
     } = load(&examples);
 
     assert!(
@@ -826,4 +832,90 @@ fn a_subclass_needs_its_class() {
 
     assert_eq!(loaded.skipped.len(), 2, "{:?}", loaded.skipped);
     assert!(get(&loaded.source, "pack.home:subclass/lost").is_none());
+}
+
+/// The packs of a load as name, used, and whether there is a problem.
+fn states(loaded: &LayeredSources) -> Vec<(&str, bool, bool)> {
+    loaded
+        .packs
+        .iter()
+        .map(|pack| (pack.name.as_str(), pack.used, pack.problem.is_some()))
+        .collect()
+}
+
+#[test]
+fn packs_can_be_switched_off_and_stay_in_the_list() {
+    let shipped = Path::new(SHIPPED_DATA_ROOT);
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples");
+
+    let all = IndexedSources::layered(shipped, &examples);
+    assert_eq!(
+        states(&all),
+        [("pack.home", true, false), ("srd2014", true, false)]
+    );
+
+    let mut selection = PackSelection::default();
+    selection.off.insert("pack.home".to_owned());
+    let without = IndexedSources::selected(shipped, &examples, &selection);
+    assert_eq!(
+        states(&without),
+        [("pack.home", false, false), ("srd2014", true, false)]
+    );
+    let title = |loaded: &LayeredSources| {
+        let provenance = loaded.packs[0].provenance.clone();
+        provenance.expect("the title can be read").source
+    };
+    assert_eq!(title(&without), title(&all));
+    assert_eq!(hits(&without.source, "ring of protection")[0], SRD_RING);
+
+    selection.off.insert("srd2014".to_owned());
+    let nothing = IndexedSources::selected(shipped, &examples, &selection);
+    assert!(nothing.source.sources().is_empty() && nothing.skipped.is_empty());
+    assert_eq!(nothing.packs.len(), 2);
+}
+
+#[test]
+fn a_folder_elsewhere_is_a_pack_too() {
+    let user = TempDir::new().expect("a temporary directory");
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/pack.home");
+    let example = example.canonicalize().expect("the example is there");
+    let load = |folders: &[&Path]| {
+        let selection = PackSelection {
+            folders: folders.iter().map(|path| path.to_path_buf()).collect(),
+            ..PackSelection::default()
+        };
+        IndexedSources::selected(Path::new(SHIPPED_DATA_ROOT), user.path(), &selection)
+    };
+
+    let one = load(&[&example]);
+    assert_eq!(states(&one)[0], ("pack.home", true, false));
+    assert_eq!(one.packs[0].folder.as_deref(), Some(example.as_path()));
+
+    let twice = load(&[&example, &example]);
+    assert_eq!(
+        states(&twice)[..2],
+        [("pack.home", true, false), ("pack.home", false, true)]
+    );
+
+    let elsewhere = TempDir::new().expect("a temporary directory");
+    let no_name = elsewhere.path().join("No Name");
+    fs::create_dir_all(&no_name).expect("the folder");
+    fs::write(no_name.join("pack.toml"), "name = \"Home\"").expect("the manifest");
+    for (wrong, said) in [
+        (user.path(), "there is no pack"),
+        (no_name.as_path(), "is not a namespace"),
+        (Path::new("docs/examples/pack.home"), "a full one"),
+    ] {
+        let loaded = load(&[wrong]);
+        let refused = loaded.packs.iter().find(|pack| pack.problem.is_some());
+        let refused = refused.expect("it is in the list");
+        assert!(!refused.used);
+        assert!(
+            refused
+                .problem
+                .as_deref()
+                .is_some_and(|text| text.contains(said))
+        );
+        assert_eq!(loaded.source.sources().len(), 1);
+    }
 }

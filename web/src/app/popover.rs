@@ -1,4 +1,4 @@
-//! The forms that open on top of a screen: "New...", dice and the clock.
+//! The forms that open on top of a screen: "New...", dice, the clock and the packs.
 //!
 //! They stay mounted while closed, so closing one by accident loses nothing.
 
@@ -9,6 +9,7 @@ use web_sys::{HtmlElement, window};
 use super::{
     create::{CharacterForm, CreatureForm, ItemForm, PageForm, QuickPlayerForm},
     detail::ExpandedOnly,
+    packs::PacksForm,
     selection::GiveForm,
     state::AppState,
     table::{ClockForm, DiceForm},
@@ -39,6 +40,8 @@ pub(super) enum Popover {
     Clock,
     /// An item for everyone who is selected on the overview.
     Give,
+    /// Which books the campaign is played with.
+    Packs,
 }
 
 /// Opens the list of things to make.
@@ -112,6 +115,9 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
                             </Frame>
                             <Frame state which=Popover::Give title="Give an item">
                                 <GiveForm state />
+                            </Frame>
+                            <Frame state which=Popover::Packs title="Books and packs">
+                                <PacksForm state />
                             </Frame>
                         </ExpandedOnly>
                     }

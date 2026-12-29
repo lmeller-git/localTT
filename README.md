@@ -27,8 +27,9 @@ localtt packs                      # lists them, with their licences
 localtt packs build heroes tob1    # or --all
 ```
 
-This downloads the sources and takes a few seconds; restart the server afterwards. What may be
-used and why is in [`docs/content-sources.md`](docs/content-sources.md).
+This downloads the sources and takes a few seconds. The DM then finds them under "Books and
+packs" in the menu (expanded view) with "Look again", chooses there what this campaign uses, or
+adds a pack from another folder by its path. What may be used and why is in [`docs/content-sources.md`](docs/content-sources.md).
 
 The server binds `127.0.0.1:8787` by default and prints the DM bearer token.
 Use `Authorization: Bearer <token>` on `GET /api/v1/health`, `GET /api/v1/campaign`,
@@ -47,9 +48,10 @@ non-loopback bind requires `--lan` (`--lan` alone binds `0.0.0.0:8787`), which
 also allows detected LAN origins, and `--lan-host tt.local:8787` pins invite
 links. Allow another browser origin with `--origin http://localhost:5173`.
 
-Files attached to sheets and pages lie in `<campaign file>.files`. Copy that directory
-along when you move or back up a campaign; the startup backups and the JSON export do
-not contain it. A removed file stays there for up to 30 days, out of reach of the app.
+Files attached to sheets and pages lie in `<campaign file>.files`, and which packs the campaign
+uses in `<campaign file>.packs.json`. Copy both along when you move or back up a campaign; the
+startup backups and the JSON export do not contain them. A removed file stays there for up to
+30 days, out of reach of the app.
 
 ## Character builder
 

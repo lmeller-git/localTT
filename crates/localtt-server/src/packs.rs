@@ -143,7 +143,7 @@ fn build_with(
     if failed > 0 {
         return Err(PacksError::Failed(failed));
     }
-    say("A running server reads them after a restart.");
+    say("A running server finds them with \"Look again\" under \"Books and packs\" in the menu.");
     Ok(())
 }
 
@@ -255,7 +255,7 @@ files = [{ name = "Feat", from = "feats.json" }]
         build(&own, Some(dir.path()), |line| said.push(line.to_owned())).expect("it builds");
 
         assert_eq!(said.len(), 2);
-        assert!(said[1].contains("after a restart"));
+        assert!(said[1].contains("Look again"));
     }
 
     #[test]
