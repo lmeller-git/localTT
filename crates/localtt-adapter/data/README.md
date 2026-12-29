@@ -4,9 +4,10 @@
 base every server starts from. Namespaces in `<data>/reference` are layered over it,
 and one named `srd2014` there replaces it (CONTENT-18 in `docs/decisions.md`).
 
-Regenerate it from a pinned Open5e checkout. That revision has no gear, tools and packs;
-they come from `Item.json` and `ItemSet.json` in
-`data/v2/wizards-of-the-coast/srd-2014` of a later one, which list the same document:
+Regenerate it from a pinned Open5e checkout. That revision has no gear, tools and
+packs, has one entry for all variants of a magic item, and lacks 21 chapters of the
+rules. The rest comes from `data/v2/wizards-of-the-coast/srd-2014` of a later
+one, which has the same document:
 
 ```text
 cargo run -p localtt-adapter --features convert --bin localtt-content-convert -- \

@@ -444,6 +444,8 @@ it.
   Strength requirement. A damage value of `"1"` becomes a constant one, `"0"`
   becomes no damage, and a malformed or unknown shape keeps a review note rather
   than failing the import.
+- Variants of magic items and the chapters that the pinned dataset leaves out come from
+  the later revision that has the gear (`CONTENT-28`).
 - Classes map into `ClassData`: hit die, saves, the skill choice, what each level brings,
   how many cantrips and spells are known, and the spellcasting ability with its
   slot progression, read from the class table's columns (`CONTENT-17`).
