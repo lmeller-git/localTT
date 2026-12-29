@@ -247,6 +247,24 @@ files = [{ name = "Feat", from = "feats.json" }]
     }
 
     #[test]
+    fn a_pack_from_files_on_disk_needs_no_network() {
+        let (dir, own) = own();
+        let own = chosen(own, &["stds".to_owned()]).expect("it is known");
+
+        let mut said = Vec::new();
+        build(&own, Some(dir.path()), |line| said.push(line.to_owned())).expect("it builds");
+
+        assert_eq!(said.len(), 2);
+        assert!(said[1].contains("after a restart"));
+    }
+
+    #[test]
+    fn only_encrypted_downloads_are_made() {
+        let refused = Web::new().fetch("http://localhost/Feat.json");
+        assert!(refused.is_err_and(|error| error.contains("https")));
+    }
+
+    #[test]
     fn a_pack_that_fails_does_not_stop_the_others() {
         let (dir, own) = own();
         let chosen = chosen(own, &["stds".to_owned(), "tob1".to_owned()]).expect("both are known");

@@ -125,6 +125,19 @@ fn a_changed_or_missing_file_builds_nothing() {
 }
 
 #[test]
+fn a_place_that_cannot_be_written_is_named() {
+    let dir = TempDir::new().expect("a temporary directory");
+    let (files, hash) = online();
+    fs::write(dir.path().join("downloads"), "in the way").expect("the file");
+
+    let failed = builder(&files, &dir).build(&one(&recipe(URL, Some(&hash), "OGL-1.0a")));
+
+    let error = failed.expect_err("there is no folder for downloads");
+    assert!(matches!(error, BuildError::Io { .. }), "{error}");
+    assert!(error.to_string().contains("downloads"), "{error}");
+}
+
+#[test]
 fn own_recipes_can_name_files_beside_them() {
     let dir = TempDir::new().expect("a temporary directory");
     fs::write(
@@ -151,6 +164,12 @@ fn wrong_recipes_say_what_is_wrong() {
         ("from = \"https", "from = \"http", "not https"),
         ("CC-BY-4.0", "Unknown", "unknown variant"),
         ("about", "abuot", "unknown field"),
+        (
+            "files = [",
+            "files = [{ name = \"Feat\", from = \"more.json\" }, ",
+            "is there twice",
+        ),
+        ("files = [", "files = []\n# ", "no files"),
     ] {
         let wrong = parse(&good.replacen(from, to, 1), Path::new(""));
         let error = wrong.expect_err("the recipe is wrong").to_string();

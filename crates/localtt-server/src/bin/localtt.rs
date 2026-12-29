@@ -402,6 +402,28 @@ mod tests {
     }
 
     #[test]
+    fn a_recipe_of_ones_own_is_built_into_the_data_root() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let from = dir.path().join("recipes.toml");
+        let recipe = "[[pack]]\nnamespace = \"mine\"\ntitle = \"Mine\"\nabout = \"one feat\"\n\
+                      format = \"open5e-book\"\nrevision = \"1\"\nlicense = \"CC-BY-4.0\"\n\
+                      attribution = \"By me.\"\n\
+                      files = [{ name = \"Feat\", from = \"feats.json\" }]\n";
+        std::fs::write(&from, recipe).expect("the recipe");
+        let feat = r#"[{ "pk": "a", "fields": { "name": "Fast", "desc": "You are quick." } }]"#;
+        std::fs::write(dir.path().join("feats.json"), feat).expect("the feat");
+        let build = PacksAction::Build {
+            names: vec!["mine".to_owned()],
+            all: false,
+            from: Some(from),
+        };
+
+        run_packs(Some(&build), Some(dir.path())).expect("the pack builds");
+
+        assert!(dir.path().join("reference/mine/index.json").is_file());
+    }
+
+    #[test]
     fn dm_key_flags_are_exclusive() {
         let error =
             Cli::try_parse_from(["localtt", "serve", "--no-dm-key-file", "--rotate-dm-key"])
