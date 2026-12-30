@@ -70,7 +70,9 @@ use crate::reference::{
     source::SnapshotReader,
 };
 
+mod monsters;
 mod origins;
+mod spells;
 
 use origins::{TrainingFacts, equipment};
 
@@ -81,13 +83,15 @@ pub(crate) const PACK_FILE: &str = "pack.toml";
 const FENCE: &str = "+++";
 
 /// The folders that hold entries, and the kind each one gives them.
-const FOLDERS: [(&str, ContentKind); 6] = [
+const FOLDERS: [(&str, ContentKind); 8] = [
     ("classes", ContentKind::Class),
     ("subclasses", ContentKind::Subclass),
     ("races", ContentKind::Race),
     ("backgrounds", ContentKind::Background),
     ("feats", ContentKind::Feat),
+    ("spells", ContentKind::Spell),
     ("items", ContentKind::Item),
+    ("monsters", ContentKind::Monster),
 ];
 
 /// The dice a class can have as its hit die.
@@ -425,13 +429,15 @@ impl Pack {
         ))
         .map_err(|_| "the file name must be lower-case letters, digits and dashes".to_owned())?;
         let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
-        let (facts, description) = split(&text)?;
+        let (facts, mut description) = split(&text)?;
         let (common, data) = match kind {
             ContentKind::Class => class(facts, &description)?,
             ContentKind::Subclass => subclass(facts)?,
             ContentKind::Race => origins::race(facts)?,
             ContentKind::Background => origins::background(facts)?,
             ContentKind::Feat => origins::feat(facts)?,
+            ContentKind::Spell => spells::spell(facts, &mut description)?,
+            ContentKind::Monster => monsters::monster(facts, &description)?,
             _ => item(facts, &description)?,
         };
         if let Some(target) = common.replaces {

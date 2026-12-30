@@ -5,13 +5,28 @@
 
 use localtt_engine::content::MonsterAttack;
 
+/// The attacks in the text of a creature, whose actions are paragraphs such as
+/// `**Bite.** Melee Weapon Attack: ...`.
+pub(crate) fn attacks_in(text: &str) -> Vec<MonsterAttack> {
+    text.split("\n\n")
+        .filter_map(|paragraph| {
+            let marked = paragraph.trim().strip_prefix(['*', '_'])?;
+            let (name, action) = marked
+                .trim_start_matches(['*', '_'])
+                .split_once(['*', '_'])?;
+            Some(attacks(name.trim(), &action.replace('\n', " ")))
+        })
+        .flatten()
+        .collect()
+}
+
 /// The attack lines of one action such as `"Melee Weapon Attack: +4 to hit,
 /// reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage."`.
 ///
 /// None for an action without an attack roll, one for most attacks, and one
 /// more for each other way to deal the damage, such as with two hands. An
 /// attack whose damage does not read has none written.
-pub(super) fn attacks(name: &str, text: &str) -> Vec<MonsterAttack> {
+pub(crate) fn attacks(name: &str, text: &str) -> Vec<MonsterAttack> {
     let Some(bonus) = to_hit(text) else {
         return Vec::new();
     };
@@ -152,6 +167,16 @@ mod tests {
                 format!("Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: {hit}");
             assert_eq!(read(&text), [line("Strike", 4, damage)], "{hit}");
         }
+    }
+
+    #[test]
+    fn the_attacks_of_a_text_are_those_of_its_actions() {
+        let text = "Melee Weapon Attack: +9 to hit\n\n**Keen.** It smells.\n\n***Bite.*** \
+                    *Melee Weapon Attack:* +4 to hit,\nreach 5 ft. *Hit:* 3 (1d6) piercing\ndamage.\
+                    \n\n**broken";
+        let read = attacks_in(text);
+        assert_eq!(read.len(), 1);
+        assert_eq!((&*read[0].name, &*read[0].damage), ("Bite", "1d6 piercing"));
     }
 
     #[test]

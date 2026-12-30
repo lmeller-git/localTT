@@ -7,6 +7,8 @@
 //! `fixture` is the in-memory test source (feature `testing`),
 //! `aliases` owns one-hop resolution, `pack` reads the packs people write by hand
 //! and `files` finds what they link to,
+//! `spell_text`, `spell_effect` and `monster_attacks` read what the rules need from the text
+//! of a spell or a creature,
 //! `replace` settles which entry stands in for another, `selection` says which packs are
 //! used, and `import` holds the one-time
 //! converters and `build` fetches what they read (feature `convert`).
@@ -28,11 +30,14 @@ mod files;
 mod fixture;
 mod index;
 mod measures;
+mod monster_attacks;
 mod pack;
 mod replace;
 mod selection;
 mod snapshot;
 mod source;
+mod spell_effect;
+mod spell_text;
 #[cfg(feature = "srd")]
 mod srd;
 

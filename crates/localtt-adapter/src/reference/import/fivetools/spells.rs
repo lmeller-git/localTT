@@ -4,14 +4,17 @@ use localtt_core::types::{Abilities, ChallengeRating};
 use localtt_engine::content::{ContentData, ContentKind, ItemFacts, MonsterData};
 use serde_json::{Map, Value, json};
 
-use crate::reference::import::{
-    fivetools::{
-        library::field,
-        tags::{ability, plain},
-        text::{Writer, joined, run_in, spellcasting},
+use crate::reference::{
+    import::{
+        fivetools::{
+            library::field,
+            tags::{ability, plain},
+            text::{Writer, joined, run_in, spellcasting},
+        },
+        open5e::{Mapped, mapped_spell},
     },
     monster_attacks,
-    open5e::{Mapped, mapped_spell},
+    spell_text::HIGHER_LEVELS,
 };
 
 const FILE: &str = "spell";
@@ -26,13 +29,6 @@ const SCHOOLS: [(&str, &str); 9] = [
     ("P", "Psionic"),
     ("T", "Transmutation"),
     ("V", "Evocation"),
-];
-
-/// Names for the text about higher slots, which the entry has anyway.
-const HIGHER: [&str; 3] = [
-    "at higher levels",
-    "using a higher-level spell slot",
-    "cantrip upgrade",
 ];
 
 /// A spell. `schools` are the ones that the file adds, by their code.
@@ -91,7 +87,7 @@ fn higher(writer: Writer<'_>, entries: &Value) -> String {
     let entries = entries.as_array().into_iter().flatten();
     let texts = entries.map(|entry| {
         let name = field(entry, "name").trim_end_matches('.').to_lowercase();
-        if HIGHER.contains(&name.as_str()) {
+        if HIGHER_LEVELS.contains(&name.as_str()) {
             writer.text(&entry["entries"], 7)
         } else {
             writer.text(entry, 7)

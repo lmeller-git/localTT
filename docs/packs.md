@@ -1,7 +1,7 @@
 # Homebrew packs
 
-A pack adds your own classes, subclasses, races, backgrounds, feats and items beside the SRD,
-or puts them in its place. It is a folder of text files in `<data>/reference`. The folder's name is its namespace, such as
+A pack adds your own classes, subclasses, races, backgrounds, feats, spells, items and
+creatures beside the SRD, or puts them in its place. It is a folder of text files in `<data>/reference`. The folder's name is its namespace, such as
 `pack.home`. The files are read when the server starts. After a change, open "Books and packs"
 in the menu (expanded view) and press "Look again". There the DM also switches packs off and on
 for this campaign, and adds a pack that lies in another folder by its path.
@@ -18,7 +18,9 @@ pack.home/
 ├── races/ridge-dwarf.md         # becomes pack.home:race/ridge-dwarf
 ├── backgrounds/ferry-keeper.md  # becomes pack.home:background/ferry-keeper
 ├── feats/steady-hands.md        # becomes pack.home:feat/steady-hands
-└── items/ring-of-protection.md  # becomes pack.home:item/ring-of-protection
+├── spells/ember-lash.md         # becomes pack.home:spell/ember-lash
+├── items/ring-of-protection.md  # becomes pack.home:item/ring-of-protection
+└── monsters/ash-hound.md        # becomes pack.home:monster/ash-hound
 ```
 
 - One file per entry. The folder gives the kind and the file name the id, so neither is
@@ -60,6 +62,12 @@ pack.home/
 | `hit_points` | race, subclass | how many come with every level, on top of the hit die |
 | `feat` | race | `true` when the player also takes a feat |
 | `class` | subclass | the name of its class; every subclass needs it |
+| `level`, `school` | spell | `0` is a cantrip (see Spells and creatures) |
+| `classes` | spell | the classes that have it on their list |
+| `casting_time`, `range`, `components`, `duration` | spell | as a book writes them |
+| `ritual` | spell | `true` when it can be cast as one |
+| `ac`, `hp`, `abilities` | creature | such as `13`, `22` and `{ str = 14, dex = 15, con = 12, int = 3, wis = 12, cha = 6 }`; all three or none |
+| `cr` | creature | such as `5` or `"1/4"`; `0` without it |
 | `kind` | item | `weapon armor shield wondrous gear other` |
 | `attunement` | item | `true` when it needs attunement |
 | `weight`, `cost` | item | such as `"3 lb"` and `"15 gp"` |
@@ -73,6 +81,28 @@ pack.home/
 `to` takes the names the engine uses: `ac`, `save`, `save.wis`, `check`, `skill.stealth`,
 `attack`, `attack.ranged`, `spell.dc`, `initiative`, `speed` and so on. An item cannot
 change `hp.max`, and a pack that tries is refused.
+
+## Spells and creatures
+
+```toml
+name = "Ember Lash"
+level = 1
+school = "Evocation"
+classes = ["Sorcerer", "Wizard"]
+casting_time = "1 action"
+range = "30 feet"
+components = "V, S, M (a scorched leather cord)"
+duration = "Concentration, up to 1 minute"
+```
+
+- Do not repeat these lines in the text; the app puts them above it. `duration` also says
+  whether the spell takes concentration.
+- What a spell rolls is read from its text, if that is worded like a book: `Make a melee
+  spell attack`, `a Dexterity saving throw`, `takes 1d10 fire damage`. What a higher slot
+  adds is the paragraph that starts with `**At Higher Levels.**`.
+- The attacks of a creature are read from its text too. Each is a paragraph such as
+  `**Bite.** Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2)
+  piercing damage.` Speed, senses and everything else stay text.
 
 ## Class features
 

@@ -18,10 +18,8 @@ mod choices;
 mod fivetools;
 mod gear;
 mod html;
-mod monster_attacks;
 pub mod open5e;
 mod origins;
-mod spell_effect;
 mod supplies;
 mod variants;
 
