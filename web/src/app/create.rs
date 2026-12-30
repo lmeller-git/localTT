@@ -15,7 +15,7 @@ use super::{
     text::LinkHint,
 };
 use crate::{
-    combat::{CreatureDraft, QuickPlayerDraft, Seat},
+    combat::{CreatureDraft, Seat},
     commands::{CharacterDraft, ItemDraft, LootDraft, PageDraft},
     format,
 };
@@ -49,63 +49,6 @@ where
                 }
             />
         </label>
-    }
-}
-
-#[component]
-pub(super) fn QuickPlayerForm(state: RwSignal<AppState>) -> impl IntoView {
-    let draft = RwSignal::new(QuickPlayerDraft::default());
-    let submit = move |event: leptos::ev::SubmitEvent| {
-        event.prevent_default();
-        let Some((actor, ruleset)) = session_context(state) else {
-            state.update(|state| state.fail("the campaign is not loaded"));
-            return;
-        };
-        let command = draft.get_untracked().command(Seat {
-            actor,
-            ruleset: &ruleset,
-        });
-        match command {
-            // The sheet stays closed: there is nothing more on it, and the
-            // next player is usually entered right after.
-            Ok(command) => run_task(state, move |sender| async move {
-                sender.send(&command).await?;
-                draft.set(QuickPlayerDraft::default());
-                Ok(())
-            }),
-            Err(message) => state.update(|state| state.fail(message)),
-        }
-    };
-    view! {
-        <form class="command-form" data-testid="player-form" on:submit=submit>
-            <DraftField draft label="Name" testid="player-name" read=|d| &d.name write=|d| &mut d.name />
-            <div class="field-row">
-                <DraftField draft label="AC" testid="player-ac" kind="number" read=|d| &d.ac write=|d| &mut d.ac />
-                <DraftField
-                    draft
-                    label="Max HP"
-                    testid="player-max-hp"
-                    kind="number"
-                    read=|d| &d.max_hp
-                    write=|d| &mut d.max_hp
-                />
-                <DraftField
-                    draft
-                    label="Passive Perc."
-                    testid="player-passive"
-                    kind="number"
-                    read=|d| &d.passive
-                    write=|d| &mut d.passive
-                />
-            </div>
-            <button
-                type="submit"
-                data-testid="create-player-button"
-                disabled=move || state.with(|state| state.busy)
-            >
-                "Add player"
-            </button>
-        </form>
     }
 }
 
@@ -507,7 +450,7 @@ fn QuickCharacterForm(state: RwSignal<AppState>, draft: RwSignal<CharacterDraft>
             </label>
             <LinkField
                 state
-                label="Class"
+                label="Class (optional)"
                 kind=ContentKindDto::Class
                 note=CLASS_NOTE
                 testid="character-class"
@@ -546,6 +489,24 @@ fn QuickCharacterForm(state: RwSignal<AppState>, draft: RwSignal<CharacterDraft>
                         on:input=move |event| draft.update(|draft| draft.max_hp = event_target_value(&event))
                     />
                 </label>
+                <DraftField
+                    draft
+                    label="AC"
+                    testid="character-ac"
+                    kind="number"
+                    placeholder="auto"
+                    read=|d| &d.ac
+                    write=|d| &mut d.ac
+                />
+                <DraftField
+                    draft
+                    label="Passive Perc."
+                    testid="character-passive"
+                    kind="number"
+                    placeholder="auto"
+                    read=|d| &d.passive
+                    write=|d| &mut d.passive
+                />
             </div>
             <label>
                 <span>"Abilities"</span>

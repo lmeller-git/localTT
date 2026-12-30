@@ -2974,6 +2974,7 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         .context("a sheet without a class asks for one")?;
     browser.click("[data-testid='level-up-cancel']").await?;
     flows::open_new(browser, "new-character").await?;
+    browser.click("[data-testid='character-guided']").await?;
     browser
         .wait_for("[data-testid='character-guide']")
         .await

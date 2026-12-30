@@ -7,7 +7,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{HtmlElement, window};
 
 use super::{
-    create::{CharacterForm, CreatureForm, ItemForm, PageForm, QuickPlayerForm},
+    create::{CharacterForm, CreatureForm, ItemForm, PageForm},
     detail::ExpandedOnly,
     entry_form::{EditEntryForm, NewEntryForm},
     packs::PacksForm,
@@ -27,8 +27,6 @@ pub(super) enum NewForm {
     Item,
     /// A full character.
     Character,
-    /// A player who keeps their sheet on paper.
-    PaperPlayer,
     /// Monsters and NPCs.
     Creature,
     /// An entry for the rules that are looked up.
@@ -87,7 +85,6 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
                     .then(|| {
                         view! {
                             <Choice state form=NewForm::Item testid="new-item" name="Item" about="Treasure to give or share, from the rules or your own." />
-                            <Choice state form=NewForm::PaperPlayer testid="new-player" name="Player with a paper sheet" about="A name, armour class and hit points." />
                             <Choice state form=NewForm::Creature testid="new-creature" name="Monster or NPC" about="From the rules, or your own numbers." />
                             <ExpandedOnly state>
                                 <Choice state form=NewForm::Entry testid="new-entry" name="Entry for the reference" about="A spell, creature, item, class and so on from a book of yours." />
@@ -95,7 +92,7 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
                         }
                     })
             }}
-            <Choice state form=NewForm::Character testid="new-character" name="Character" about="A full sheet, step by step or from a PDF." />
+            <Choice state form=NewForm::Character testid="new-character" name="Character" about="Step by step, from a PDF, or a few numbers by hand." />
         </Frame>
         <Frame state which=Popover::New(NewForm::Page) title="New page">
             <PageForm state />
@@ -110,9 +107,6 @@ pub(super) fn Popovers(state: RwSignal<AppState>) -> impl IntoView {
                     view! {
                         <Frame state which=Popover::New(NewForm::Item) title="New item">
                             <ItemForm state />
-                        </Frame>
-                        <Frame state which=Popover::New(NewForm::PaperPlayer) title="Player with a paper sheet">
-                            <QuickPlayerForm state />
                         </Frame>
                         <Frame state which=Popover::New(NewForm::Creature) title="Monster or NPC">
                             <CreatureForm state />

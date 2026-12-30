@@ -203,23 +203,26 @@ pub(crate) async fn add_paper_player(
     max_hp: &str,
     passive: &str,
 ) -> anyhow::Result<()> {
-    open_new(browser, "new-player").await?;
+    open_character_by_hand(browser).await?;
     for (field, value) in [
-        ("player-name", name),
-        ("player-ac", ac),
-        ("player-max-hp", max_hp),
-        ("player-passive", passive),
+        ("character-name", name),
+        ("character-max-hp", max_hp),
+        ("character-abilities", "10,10,10,10,10,10"),
+        ("character-ac", ac),
+        ("character-passive", passive),
     ] {
         browser
             .fill(&format!("[data-testid='{field}']"), value)
             .await?;
     }
     browser
-        .click("[data-testid='create-player-button']")
+        .click("[data-testid='create-character-button']")
         .await
         .context("the player is submitted")?;
-    browser.wait_idle().await?;
-    browser.click("[data-testid='popover-close']").await?;
+    browser
+        .wait_text("[data-testid='entity-name']", name)
+        .await
+        .with_context(|| format!("the sheet of {name} opens"))?;
     let shell = "[data-testid='shell']";
     if browser
         .optional_attr(shell, "data-screen")

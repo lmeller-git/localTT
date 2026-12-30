@@ -29,6 +29,7 @@ use localtt_core::{
         ItemProperties,
         ItemState,
         NoteBody,
+        OverrideValue,
         PlayerId,
         Recharge,
         RefId,
@@ -51,6 +52,8 @@ use localtt_protocol::{
     SpellPlacementDto,
     parse_dice,
 };
+
+use crate::combat::stat_key;
 
 /// The strongest access `acl` gives `player`.
 #[must_use]
@@ -107,7 +110,7 @@ pub fn same_name(left: &ContentSummaryDto, right: &ContentSummaryDto) -> bool {
 pub struct CharacterDraft {
     /// Character name.
     pub name: String,
-    /// Class name.
+    /// Class name; may stay empty.
     pub class: String,
     /// The class last picked from the reference; it counts while the name
     /// still matches.
@@ -118,6 +121,10 @@ pub struct CharacterDraft {
     pub max_hp: String,
     /// Six ability scores, or `standard`.
     pub abilities: String,
+    /// Armour class as entered; computed while empty.
+    pub ac: String,
+    /// Passive Perception as entered; computed while empty.
+    pub passive: String,
 }
 
 impl Default for CharacterDraft {
@@ -125,11 +132,13 @@ impl Default for CharacterDraft {
     fn default() -> Self {
         Self {
             name: String::new(),
-            class: "Fighter".to_owned(),
+            class: String::new(),
             class_link: None,
             level: "1".to_owned(),
             max_hp: "10".to_owned(),
             abilities: "standard".to_owned(),
+            ac: String::new(),
+            passive: String::new(),
         }
     }
 }
@@ -148,7 +157,7 @@ impl CharacterDraft {
     ///
     /// # Errors
     ///
-    /// A display message when a field is empty, out of range, or the core
+    /// A display message when the name is empty, a number is out of range, or the core
     /// builder rejects the document.
     pub fn command(&self, actor: PlayerId, ruleset: &RulesetId) -> Result<CommandDto, String> {
         let name = self.name.trim();
@@ -159,9 +168,6 @@ impl CharacterDraft {
             return Err("name must be at most 120 characters".to_owned());
         }
         let class = self.class.trim();
-        if class.is_empty() {
-            return Err("class is required".to_owned());
-        }
         if class.chars().count() > 80 {
             return Err("class must be at most 80 characters".to_owned());
         }
@@ -171,7 +177,18 @@ impl CharacterDraft {
 
         let mut builder = StatblockBuilder::character();
         builder.abilities(abilities).hp(hp, hp);
-        builder.class_level(linked_or_text(class, self.class_link.as_ref()), level, None);
+        if !class.is_empty() {
+            builder.class_level(linked_or_text(class, self.class_link.as_ref()), level, None);
+        }
+        for (stat, label, raw) in [
+            ("ac", "AC", &self.ac),
+            ("passive.perception", "passive Perception", &self.passive),
+        ] {
+            if !raw.trim().is_empty() {
+                let value = OverrideValue::Int(parse_number(raw, label, 0, 99)?);
+                builder.override_stat(stat_key(stat)?, value);
+            }
+        }
         let mut entity = builder
             .build_entity(EntityKind::Pc, EntityId::new(), name, actor)
             .map_err(|error| format!("could not build character: {error}"))?;
@@ -1343,6 +1360,7 @@ mod tests {
             level: "3".to_owned(),
             max_hp: "24".to_owned(),
             abilities: "12,14,13,10,15,8".to_owned(),
+            ..CharacterDraft::default()
         };
 
         let CommandDto::CreateEntity { entity } =
@@ -1365,6 +1383,40 @@ mod tests {
             block.body.levels[0].class,
             RefOrText::Text("Ranger".to_owned())
         );
+    }
+
+    #[test]
+    fn a_player_with_a_paper_sheet_needs_no_class() {
+        let (actor, ruleset) = ids();
+        let draft = CharacterDraft {
+            name: "Borin".to_owned(),
+            max_hp: "31".to_owned(),
+            ac: "18".to_owned(),
+            passive: " 13 ".to_owned(),
+            ..CharacterDraft::default()
+        };
+
+        let command = draft.command(actor, &ruleset);
+
+        let Ok(CommandDto::CreateEntity { entity }) = command else {
+            panic!("the draft is valid");
+        };
+        let AnyEntity::Statblock(borin) = *entity else {
+            panic!("a character has a sheet");
+        };
+        assert_eq!(borin.body.hp.current, 31);
+        let written = |key| {
+            let key = stat_key(key).expect("the key parses");
+            borin.body.overrides.get(&key)
+        };
+        assert_eq!(written("ac"), Some(&OverrideValue::Int(18)));
+        assert_eq!(written("passive.perception"), Some(&OverrideValue::Int(13)));
+
+        let wrong = CharacterDraft {
+            ac: "high".to_owned(),
+            ..draft
+        };
+        assert!(wrong.command(actor, &ruleset).is_err());
     }
 
     #[test]
