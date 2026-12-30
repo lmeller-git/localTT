@@ -370,6 +370,17 @@ fn classify(command: &Command) -> Requirement {
             entity: Some(id), ..
         } => Requirement::Read(*id),
         Command::Roll { entity: None, .. } => Requirement::Member,
+        Command::ProposeEffect {
+            entity: Some(id), ..
+        } => Requirement::Write(*id),
+        Command::ProposeEffect { entity: None, .. }
+        | Command::JudgeEffect { .. }
+        | Command::AimEffect { .. }
+        | Command::SettleEffect { .. } => Requirement::Dm,
+        // Who owes which roll, and whose effect it is, is up to the command.
+        Command::AnswerEffect { .. }
+        | Command::ExtendEffect { .. }
+        | Command::WithdrawEffect { .. } => Requirement::Member,
         Command::RenameEntity { entity, .. }
         | Command::AttachFile { entity, .. }
         | Command::RemoveFile { entity, .. }

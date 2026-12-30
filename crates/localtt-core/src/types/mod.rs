@@ -8,6 +8,7 @@
 mod acl;
 mod campaign;
 mod dice;
+mod effects;
 mod entity;
 mod error;
 mod features;
@@ -36,6 +37,17 @@ pub use self::{
         TokenHash,
     },
     dice::{DiceExpr, DiceResult, DieResult, Keep, Roll, RollContext, RollKind, TermResult},
+    effects::{
+        AmountKind,
+        D20Result,
+        Effect,
+        EffectAmount,
+        EffectCheck,
+        EffectStep,
+        EffectTarget,
+        PendingEffect,
+        RolledAmount,
+    },
     entity::{
         AnyEntity,
         AttachedFile,
@@ -69,6 +81,8 @@ pub use self::{
         AttackEntryId,
         CampaignId,
         ClassLevelId,
+        EffectId,
+        EffectTargetId,
         EntityId,
         FeatureEntryId,
         FeedEntryId,

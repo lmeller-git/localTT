@@ -20,6 +20,7 @@ mod creation;
 mod dice_cmd;
 mod dispatch;
 mod editing;
+mod effects;
 #[cfg(any(test, feature = "testing"))]
 mod entities;
 mod env;

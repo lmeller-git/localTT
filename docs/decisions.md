@@ -1612,6 +1612,11 @@ Design and rationale: the approved content design; the as-built pipeline is in
   Players may create entities without DM approval; an entity uses the campaign's
   ruleset, with no mixing; maximum hit points are typed in, not computed; a rest
   moves the clock only when asked. -- Accepted (2026-12-26).
+- **PROC-14: a roll is asked for, and the app rolls only when a person chose that.** -- People
+  bring dice to the table and want to use them. Every form that needs a roll therefore has a
+  box for the number and a button that rolls instead; a setting can press that button for
+  those who want it. Older forms still roll by themselves and change one after the other
+  (`TODO.md`); nothing new may. -- Accepted (2026-12-30).
 - **PROC-13: a tracker can count from the sheet, and slots stay with the class table.** --
   The maximum of a tracker is a number, or an ability modifier, the proficiency bonus, the
   character level or the level in a class, times a number plus a number. That covers Bardic

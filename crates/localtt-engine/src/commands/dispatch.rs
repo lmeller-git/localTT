@@ -13,6 +13,7 @@ use crate::{
         creation,
         dice_cmd,
         editing,
+        effects,
         files,
         groups,
         hp,
@@ -480,6 +481,40 @@ fn transition_of(
             *expected_rev,
             env,
         ),
+        Command::ProposeEffect {
+            entity,
+            effect,
+            targets,
+            audience,
+        } => {
+            let proposal = effects::Proposal {
+                entity: *entity,
+                effect,
+                targets,
+                audience: *audience,
+            };
+            effects::propose_effect_command(state, &proposal, actor, env)
+        }
+        Command::AnswerEffect { effect, answers } => {
+            effects::answer_effect_command(state, *effect, answers, actor, env)
+        }
+        Command::JudgeEffect { effect, verdicts } => {
+            effects::judge_effect_command(state, *effect, verdicts)
+        }
+        Command::AimEffect { effect, targets } => {
+            effects::aim_effect_command(state, *effect, targets, env)
+        }
+        Command::ExtendEffect { effect, step } => {
+            effects::extend_effect_command(state, *effect, step, actor)
+        }
+        Command::SettleEffect {
+            effect,
+            results,
+            next,
+        } => effects::settle_effect_command(state, *effect, results, next, env),
+        Command::WithdrawEffect { effect } => {
+            effects::withdraw_effect_command(state, *effect, actor)
+        }
         Command::AddSpell {
             entity,
             placement,

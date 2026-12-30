@@ -628,6 +628,7 @@ pub fn party() -> Party {
         },
         initiative: Initiative::default(),
         split: None,
+        effects: Vec::new(),
         players: vec![
             Player {
                 id: dm,

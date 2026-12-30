@@ -16,8 +16,10 @@ use crate::types::{
     AttackEntry,
     Campaign,
     ClassLevel,
+    EffectTarget,
     FeatureEntry,
     InventoryEntry,
+    PendingEffect,
     PlayGroup,
     Player,
     Resource,
@@ -132,6 +134,10 @@ pub type CampaignId = Id<Campaign>;
 pub type PlayerId = Id<Player>;
 /// Id of an entity of any body kind.
 pub type EntityId = Id<AnyEntity>;
+/// Id of one step of an effect.
+pub type EffectId = Id<PendingEffect>;
+/// Id of one entry of an effect's targets.
+pub type EffectTargetId = Id<EffectTarget>;
 /// Status id.
 pub type StatusId = Id<Status>;
 /// Resource id.

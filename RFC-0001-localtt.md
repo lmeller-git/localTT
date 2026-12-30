@@ -69,7 +69,7 @@ Both views work on the same campaign, so switching loses nothing. The simple vie
 These came out of the discussion and should guide every trade-off.
 
 1. **Paper sheet first.** The stored model mirrors the boxes on a paper sheet. Automation is a layer of *suggestions* on top. This also makes PDF import/export nearly trivial later.
-2. **Nothing is authoritative.** Computed values are suggestions. Players MUST be able to overwrite any derived value. Commands and the rules engine MUST NOT reject input for rules reasons; they return **warnings**, not errors (e.g. spending a slot at 0 warns but succeeds).
+2. **Nothing is authoritative.** Computed values are suggestions. Players MUST be able to overwrite any derived value. Commands and the rules engine MUST NOT reject input for rules reasons; they return **warnings**, not errors (e.g. spending a slot at 0 warns but succeeds). The same goes for dice: a form asks for the number that a person rolled, and the app rolls only when they choose that (`PROC-14`).
 3. **Store base data and sparse overrides; derive everything else.** Derived values are never persisted. A displayed value is `override ?? computed`. The UI should be able to show both ("AC 18, computed 16") and offer a reset.
 4. **Content is data, homebrew is just more data.** Items and features can be pure text (name + description) with zero mechanics. Mechanics (modifiers, resources) are optional additions. Official and homebrew content share the same shape.
 5. **Edition lives in data plus a few hooks.** 2014 is the only ruleset implemented, but every entity carries a ruleset ID and edition-specific behavior sits behind a small, explicit hooks interface.

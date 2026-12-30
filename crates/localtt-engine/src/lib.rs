@@ -15,6 +15,7 @@ pub mod commands;
 pub mod content;
 pub mod creation;
 pub mod dice;
+pub mod effects;
 pub mod error;
 pub mod executor;
 pub mod import;

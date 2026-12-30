@@ -59,6 +59,16 @@ pub enum DiceExpr {
     },
 }
 
+impl DiceExpr {
+    /// The damage of a critical hit: every die is rolled twice, and what is added
+    /// counts once.
+    #[must_use]
+    #[inline]
+    pub fn critical(&self) -> Self {
+        todo!()
+    }
+}
+
 /// Keep rule for a dice pool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

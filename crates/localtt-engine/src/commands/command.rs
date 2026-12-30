@@ -17,6 +17,9 @@ use localtt_core::types::{
     Coins,
     DeathSaves,
     DiceExpr,
+    Effect,
+    EffectId,
+    EffectStep,
     EntityId,
     FeatureEntry,
     FileId,
@@ -51,7 +54,12 @@ use localtt_core::types::{
     TokenHash,
 };
 
-use crate::{casting::CastSlot, level_up::LevelUp, merge::CharacterUpdate};
+use crate::{
+    casting::CastSlot,
+    effects::{EffectAnswer, HpResult, Verdict},
+    level_up::LevelUp,
+    merge::CharacterUpdate,
+};
 
 /// The largest number of player seats the engine accepts.
 ///
@@ -629,6 +637,70 @@ pub enum Command {
         concentrate: bool,
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
+    },
+    /// Starts an effect on some targets and rolls nothing.
+    ///
+    /// Needs write access to `entity`; without one, such as a trap, only the DM
+    /// may. A target that the actor cannot see is `NotFound`.
+    ProposeEffect {
+        /// The creature it comes from.
+        entity: Option<EntityId>,
+        /// What hits.
+        effect: Effect,
+        /// Whom. A creature can be in it twice when every entry has its own
+        /// amounts.
+        targets: Vec<EntityId>,
+        /// Who sees the rolls of the engine; the campaign default when absent.
+        audience: Option<Audience>,
+    },
+    /// Gives rolls for an effect, all of them or none.
+    ///
+    /// Its author gives attacks and amounts, whoever writes a target gives its
+    /// save, and the DM gives everything.
+    AnswerEffect {
+        /// The effect.
+        effect: EffectId,
+        /// The rolls, in the order in which the engine rolls its share.
+        answers: Vec<EffectAnswer>,
+    },
+    /// Says whom an effect reaches; a DM command. It beats every roll.
+    JudgeEffect {
+        /// The effect.
+        effect: EffectId,
+        /// Hit or miss for some of the targets.
+        verdicts: Vec<Verdict>,
+    },
+    /// Replaces the targets of an effect; a DM command. Whoever stays keeps
+    /// their rolls.
+    AimEffect {
+        /// The effect.
+        effect: EffectId,
+        /// All targets.
+        targets: Vec<EntityId>,
+    },
+    /// Adds a step after the last one; for the author and the DM.
+    ExtendEffect {
+        /// The effect.
+        effect: EffectId,
+        /// The step.
+        step: EffectStep,
+    },
+    /// Applies an effect and ends its step; a DM command.
+    ///
+    /// The next step is an effect with an id of its own, so settling the same
+    /// step again is `EffectNotFound`.
+    SettleEffect {
+        /// The effect.
+        effect: EffectId,
+        /// What happens to whom, one entry for each hit.
+        results: Vec<HpResult>,
+        /// The targets of the next step; with nobody in it the effect is over.
+        next: Vec<EntityId>,
+    },
+    /// Ends an effect without a result; for the author and the DM.
+    WithdrawEffect {
+        /// The effect.
+        effect: EffectId,
     },
     /// Adds one spell entry to a spellcasting block.
     ///
