@@ -1747,6 +1747,17 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-32: homebrew in the format of 5etools is converted, and never fetched.** --
+  Most homebrew that can be had as data is in this format, so one converter opens all of it.
+  Its files say who wrote them but not what is allowed, and the collection they come from has
+  no licence. So there is no recipe and no address in the program: the user names the files,
+  the pack carries the authors and "not stated" as its licence, and the notice says to keep it
+  to the own table. The namespace is `brew.<name>`, which cannot collide with a built book and
+  is not `pack.*`, whose text keeps its line breaks. Files given together are one pack, since
+  copies and class features refer to each other across files. A copy of something that is in
+  none of them is left out and named, because half an entry looks complete. No reader for PDF
+  books: the few that may be read that way are not worth guessing at columns.
+  -- Accepted (2026-12-29).
 - **CONTENT-31: the free rules are built and not committed.** --
   The licence allows a copy in the repository, but 5 MB of generated records do not belong in
   its history, and the recipe with its checksums says the same in a few lines. `just content`

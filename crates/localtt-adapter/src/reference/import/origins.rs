@@ -343,7 +343,7 @@ pub(super) fn class_training(features: &Value) -> Training {
 
 /// Reads `Three musical instruments of your choice` and `Choose one type of
 /// artisan's tools or one musical instrument`.
-fn tool_choice(text: &str) -> Option<TrainingChoice> {
+pub(super) fn tool_choice(text: &str) -> Option<TrainingChoice> {
     let lower = text.to_lowercase();
     let list = lower
         .strip_suffix(" of your choice")

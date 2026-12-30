@@ -450,6 +450,9 @@ it.
 - `localtt packs` builds packs from pinned sources: `reference::build` has the recipes, checks
   the files and writes the licence beside the entries, and the server brings the download
   (`CONTENT-29`, [`content-sources.md`](content-sources.md)). It can build `srd2014` too.
+- `localtt packs convert` makes a `brew.*` source from files in the JSON format of 5etools
+  (`import::fivetools`, `CONTENT-32`). `Library` reads all files and resolves copies first;
+  then one module for each kind writes the text and the facts beside it.
 - Variants of magic items and the chapters that the pinned dataset leaves out come from
   the later revision that has the gear (`CONTENT-28`).
 - Classes map into `ClassData`: hit die, saves, the skill choice, what each level brings,

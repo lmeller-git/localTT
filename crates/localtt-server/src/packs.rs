@@ -1,9 +1,14 @@
-//! `localtt packs`: builds content packs from their sources.
+//! `localtt packs`: builds content packs from their sources, and out of homebrew
+//! files.
 //!
 //! The recipes and the conversion are in `localtt_adapter::reference::build`.
 //! This module has the download, the choice of packs and the words around them.
 
-use std::{fmt::Write as _, path::Path, time::Duration};
+use std::{
+    fmt::Write as _,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use localtt_adapter::reference::build::{
     BuildError,
@@ -11,9 +16,11 @@ use localtt_adapter::reference::build::{
     Built,
     Fetch,
     Recipe,
+    convert_files,
     known_recipes,
     read_recipes,
 };
+use localtt_core::types::Namespace;
 use thiserror::Error;
 use ureq::Agent;
 
@@ -22,6 +29,12 @@ use crate::config::DataPaths;
 /// More than any file of a source has.
 const MAX_DOWNLOAD: u64 = 64 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(60);
+/// How many records that were left out are listed; all are in the notice of the
+/// pack.
+const LISTED: usize = 20;
+/// How a running server gets to know a new pack.
+const LOOK_AGAIN: &str =
+    "A running server finds it with \"Look again\" under \"Books and packs\" in the menu.";
 
 /// Why packs could not be built.
 #[derive(Debug, Error)]
@@ -36,6 +49,9 @@ pub enum PacksError {
     /// The recipes are wrong.
     #[error(transparent)]
     Recipes(BuildError),
+    /// Homebrew files could not be converted.
+    #[error(transparent)]
+    Convert(BuildError),
     /// Some packs failed; each was reported.
     #[error("{0} of the packs could not be built")]
     Failed(usize),
@@ -138,7 +154,7 @@ fn build_with(
     let mut failed = 0;
     for recipe in recipes {
         match builder.build(recipe) {
-            Ok(built) => say(&report(recipe, &built)),
+            Ok(built) => say(&report(recipe.namespace(), &built)),
             Err(error) => {
                 failed += 1;
                 say(&format!("{}: {error}", recipe.namespace()));
@@ -148,19 +164,69 @@ fn build_with(
     if failed > 0 {
         return Err(PacksError::Failed(failed));
     }
-    say("A running server finds them with \"Look again\" under \"Books and packs\" in the menu.");
+    say(LOOK_AGAIN);
     Ok(())
 }
 
-fn report(recipe: &Recipe, built: &Built) -> String {
+/// Makes a pack out of homebrew files in the format of 5etools.
+///
+/// It goes into `out`, or else into the `reference` directory of the data root
+/// `data`, as `brew.<name>`; without a name the files say what it is called.
+/// `say` gets a line for everything that matters about the result.
+///
+/// # Errors
+///
+/// Returns [`PacksError::Convert`] when the files cannot be converted or the
+/// pack cannot be written, and [`PacksError::NoDataDir`] without a data root.
+#[inline]
+pub fn convert(
+    files: &[PathBuf],
+    name: Option<&str>,
+    data: Option<&Path>,
+    out: Option<&Path>,
+    mut say: impl FnMut(&str),
+) -> Result<(), PacksError> {
+    let output = match out {
+        Some(out) => out.to_owned(),
+        None => {
+            DataPaths::resolve(data)
+                .map_err(|_| PacksError::NoDataDir)?
+                .reference
+        }
+    };
+    let made = convert_files(files, name, &output).map_err(PacksError::Convert)?;
+    say(&report(&made.namespace, &made.built));
+    for credit in &made.credits {
+        say(&format!("  {credit}"));
+    }
+    say("  The files name no licence: keep the pack to your own table.");
+    if made.to_review > 0 {
+        let of = made.to_review;
+        say(&format!(
+            "  {of} of them did not read well; report.json in the pack says why."
+        ));
+    }
+    for line in made.left_out.iter().take(LISTED) {
+        say(&format!("  left out: {line}"));
+    }
+    if let Some(more) = made.left_out.len().checked_sub(LISTED + 1) {
+        let more = more + 1;
+        say(&format!(
+            "  and {more} more, which LICENSE.txt in the pack lists."
+        ));
+    }
+    say(LOOK_AGAIN);
+    Ok(())
+}
+
+fn report(namespace: &Namespace, built: &Built) -> String {
     let counts: Vec<String> = built
         .counts
         .iter()
         .map(|(kind, count)| format!("{count} {}", kind.as_str()))
         .collect();
     format!(
-        "{}: {} in {}",
-        recipe.namespace(),
+        "{namespace}: {} in {}",
         counts.join(", "),
         built.path.display()
     )
@@ -286,5 +352,75 @@ files = [{ name = "Feat", from = "feats.json" }]
         assert!(said[0].starts_with("stds: 1 feat in "), "{}", said[0]);
         assert!(said[1].starts_with("tob1: https://") && said[1].ends_with("no network"));
         assert!(paths.reference.join("stds/LICENSE.txt").is_file());
+    }
+
+    #[test]
+    fn homebrew_files_are_converted_and_what_is_missing_is_told() {
+        let dir = TempDir::new().expect("a temporary directory");
+        let path = dir.path().join("ash.json");
+        let gone: Vec<String> = (0..25)
+            .map(|at| format!(r#"{{ "name": "Copy {at}", "_copy": {{ "name": "None" }} }}"#))
+            .collect();
+        let text = format!(
+            r#"{{ "_meta": {{ "sources": [{{ "json": "Ash", "authors": ["Ann"] }}] }},
+                "race": [{{ "name": "Ashling", "source": "Ash", "size": ["S", "M"] }}],
+                "spell": [{}] }}"#,
+            gone.join(",")
+        );
+        fs::write(&path, text).expect("the file writes");
+
+        let mut said = Vec::new();
+        convert(
+            std::slice::from_ref(&path),
+            None,
+            Some(dir.path()),
+            None,
+            |line| {
+                said.push(line.to_owned());
+            },
+        )
+        .expect("the file converts");
+        let mut quiet = Vec::new();
+        let out = dir.path().join("elsewhere");
+        convert(&[path], Some("mine"), None, Some(&out), |line| {
+            quiet.push(line.to_owned());
+        })
+        .expect("the file converts");
+
+        assert!(said[0].starts_with("brew.ash: 1 race in "), "{}", said[0]);
+        assert_eq!(said[1], "  Ash by Ann");
+        assert!(said[2].contains("no licence"), "{}", said[2]);
+        assert!(said[3].contains("1 of them"), "{}", said[3]);
+        assert!(
+            said[4].starts_with("  left out: spell Copy 0: "),
+            "{}",
+            said[4]
+        );
+        assert_eq!(said.len(), 4 + LISTED + 2);
+        assert!(
+            said[4 + LISTED].contains("and 5 more"),
+            "{}",
+            said[4 + LISTED]
+        );
+        assert!(dir.path().join("reference/brew.ash/index.json").is_file());
+        assert!(out.join("brew.mine/index.json").is_file());
+    }
+
+    #[test]
+    fn homebrew_that_is_none_is_refused() {
+        let dir = TempDir::new().expect("a temporary directory");
+
+        let refused = convert(
+            &[dir.path().join("none.json")],
+            None,
+            Some(dir.path()),
+            None,
+            |_| {},
+        );
+
+        assert!(
+            matches!(refused, Err(PacksError::Convert(_))),
+            "{refused:?}"
+        );
     }
 }

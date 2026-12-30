@@ -97,8 +97,8 @@ const URL: &str = "https://dnd.wizards.com/resources/systems-reference-document"
 const MISNAMED_OATH: &str = "Oaths";
 /// The name of that oath in its own text.
 const OATH: &str = "Oath of Devotion";
-/// The per-entry ext slot: the source record verbatim.
-const EXT_KEY: &str = "src.open5e";
+/// The format, which also names the ext slot for the source record.
+const FORMAT: &str = "open5e";
 
 /// The Open5e `wotc-srd` converter (SRD 5.1, 2014 rules).
 #[derive(Clone, Debug)]
@@ -139,7 +139,7 @@ impl Open5eImporter {
 impl Importer for Open5eImporter {
     #[inline]
     fn format(&self) -> &'static str {
-        "open5e"
+        FORMAT
     }
 
     #[inline]
@@ -235,19 +235,19 @@ pub(super) fn read_records(input: &Path, file: &str) -> Result<Vec<Value>, Impor
 }
 
 /// One mapped record on its way into the catalog.
-struct Mapped {
+pub(super) struct Mapped {
     /// Display name; the slug derives from it.
-    name: String,
+    pub(super) name: String,
     /// Content kind; the id derives from it.
-    kind: ContentKind,
+    pub(super) kind: ContentKind,
     /// Entry description text.
-    description: String,
+    pub(super) description: String,
     /// Structured payload.
-    data: ContentData,
+    pub(super) data: ContentData,
     /// The group and the contents of an item.
-    item: ItemFacts,
+    pub(super) item: ItemFacts,
     /// Review notes; non-empty marks `needs_review`.
-    notes: Vec<String>,
+    pub(super) notes: Vec<String>,
 }
 
 /// The translated fields of one item record, whatever its source file.
@@ -272,7 +272,9 @@ struct ItemParts {
 pub(super) struct Catalog {
     /// Provenance recorded on every entry and in the snapshot.
     provenance: Provenance,
-    /// The `src.open5e` ext key.
+    /// The name of the source format, for the report.
+    format: &'static str,
+    /// The ext key of the source record, such as `src.open5e`.
     ext_key: Namespace,
     /// Mapped entries, in source order.
     entries: Vec<ContentEntry>,
@@ -289,11 +291,18 @@ pub(super) struct Catalog {
 }
 
 impl Catalog {
-    /// Starts an empty catalog for one source.
+    /// Starts an empty catalog for one source of Open5e.
     pub(super) fn new(provenance: Provenance) -> Self {
+        Self::of_format(provenance, FORMAT)
+    }
+
+    /// Starts an empty catalog for one source in the format of that name, which
+    /// is a segment of a namespace.
+    pub(super) fn of_format(provenance: Provenance, format: &'static str) -> Self {
         Self {
             provenance,
-            ext_key: Namespace::parse(EXT_KEY).expect("a literal namespace"),
+            format,
+            ext_key: Namespace::parse(&format!("src.{format}")).expect("a literal segment"),
             entries: Vec::new(),
             claimed: BTreeMap::new(),
             review: BTreeMap::new(),
@@ -305,71 +314,7 @@ impl Catalog {
 
     /// Maps one `spells.json` record.
     pub(super) fn spell(&mut self, file: &str, record: &Value) -> Result<(), ImportError> {
-        let name = text(record, file, "name")?;
-        let level = u8::try_from(integer(record, file, "level_int")?)
-            .map_err(|_| corrupt(file, format!("spell {name} has a level outside 0..=255")))?;
-        let school = text(record, file, "school")?;
-        let concentration = text(record, file, "concentration")? == "yes";
-        let ritual = text(record, file, "ritual")? == "yes";
-        let casting_time = text(record, file, "casting_time")?;
-        let range = text(record, file, "range")?;
-        let components = text(record, file, "components")?;
-        let material = optional_text(record, "material").filter(|material| !material.is_empty());
-        let duration = text(record, file, "duration")?;
-        let desc = text(record, file, "desc")?;
-        let classes = spell_classes(
-            &optional_text(record, "class").unwrap_or_default(),
-            &optional_text(record, "archetype").unwrap_or_default(),
-        );
-        let higher_levels = optional_text(record, "higher_level")
-            .map(|text| text.trim().to_owned())
-            .filter(|text| !text.is_empty());
-
-        let mut description = format!("*{} {school}*\n\n", level_label(level));
-        description.push_str(&format!("**Casting Time:** {casting_time}\n"));
-        description.push_str(&format!("**Range:** {range}\n"));
-        match &material {
-            Some(material) => {
-                description.push_str(&format!("**Components:** {components} ({material})\n"));
-            }
-            None => description.push_str(&format!("**Components:** {components}\n")),
-        }
-        let lasting = if concentration {
-            format!("Concentration, {}", lowercase_first(&duration))
-        } else {
-            duration.clone()
-        };
-        description.push_str(&format!("**Duration:** {lasting}\n\n"));
-        description.push_str(desc.trim_end());
-        if let Some(higher_levels) = &higher_levels {
-            description.push_str("\n\n**At Higher Levels.** ");
-            description.push_str(higher_levels);
-        }
-
-        self.push(
-            file,
-            record,
-            Mapped {
-                kind: ContentKind::Spell,
-                description,
-                data: ContentData::Spell(SpellData {
-                    level,
-                    school,
-                    concentration,
-                    ritual,
-                    classes,
-                    components: Some(spell_components(&components, material)),
-                    casting_time: Some(casting_time),
-                    range: Some(range),
-                    duration: Some(duration),
-                    effect: spell_effect::effect(&name, &desc, higher_levels.as_deref()),
-                    higher_levels,
-                }),
-                name,
-                item: ItemFacts::default(),
-                notes: Vec::new(),
-            },
-        )
+        self.push(file, record, mapped_spell(file, record)?)
     }
 
     /// Maps one `monsters.json` record.
@@ -841,8 +786,19 @@ impl Catalog {
         })
     }
 
+    /// Whether an entry of this kind has the name already.
+    pub(super) fn has(&self, kind: ContentKind, name: &str) -> bool {
+        self.entry_id("", kind, name)
+            .is_ok_and(|id| self.claimed.contains_key(&id))
+    }
+
     /// Adds one mapped entry, guarding against collisions.
-    fn push(&mut self, file: &str, record: &Value, mapped: Mapped) -> Result<(), ImportError> {
+    pub(super) fn push(
+        &mut self,
+        file: &str,
+        record: &Value,
+        mapped: Mapped,
+    ) -> Result<(), ImportError> {
         let Mapped {
             name,
             kind,
@@ -894,13 +850,78 @@ impl Catalog {
             entries: self.entries,
             aliases: self.aliases,
             report: ImportReport {
-                format: "open5e".to_owned(),
+                format: self.format.to_owned(),
                 source_revision,
                 counts,
                 review: self.review,
             },
         }
     }
+}
+
+/// A spell in the form of `spells.json`.
+pub(super) fn mapped_spell(file: &str, record: &Value) -> Result<Mapped, ImportError> {
+    let name = text(record, file, "name")?;
+    let level = u8::try_from(integer(record, file, "level_int")?)
+        .map_err(|_| corrupt(file, format!("spell {name} has a level outside 0..=255")))?;
+    let school = text(record, file, "school")?;
+    let concentration = text(record, file, "concentration")? == "yes";
+    let ritual = text(record, file, "ritual")? == "yes";
+    let casting_time = text(record, file, "casting_time")?;
+    let range = text(record, file, "range")?;
+    let components = text(record, file, "components")?;
+    let material = optional_text(record, "material").filter(|material| !material.is_empty());
+    let duration = text(record, file, "duration")?;
+    let desc = text(record, file, "desc")?;
+    let classes = spell_classes(
+        &optional_text(record, "class").unwrap_or_default(),
+        &optional_text(record, "archetype").unwrap_or_default(),
+    );
+    let higher_levels = optional_text(record, "higher_level")
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty());
+
+    let mut description = format!("*{} {school}*\n\n", level_label(level));
+    description.push_str(&format!("**Casting Time:** {casting_time}\n"));
+    description.push_str(&format!("**Range:** {range}\n"));
+    match &material {
+        Some(material) => {
+            description.push_str(&format!("**Components:** {components} ({material})\n"));
+        }
+        None => description.push_str(&format!("**Components:** {components}\n")),
+    }
+    let lasting = if concentration {
+        format!("Concentration, {}", lowercase_first(&duration))
+    } else {
+        duration.clone()
+    };
+    description.push_str(&format!("**Duration:** {lasting}\n\n"));
+    description.push_str(desc.trim_end());
+    if let Some(higher_levels) = &higher_levels {
+        description.push_str("\n\n**At Higher Levels.** ");
+        description.push_str(higher_levels);
+    }
+
+    Ok(Mapped {
+        kind: ContentKind::Spell,
+        description,
+        data: ContentData::Spell(SpellData {
+            level,
+            school,
+            concentration,
+            ritual,
+            classes,
+            components: Some(spell_components(&components, material)),
+            casting_time: Some(casting_time),
+            range: Some(range),
+            duration: Some(duration),
+            effect: spell_effect::effect(&name, &desc, higher_levels.as_deref()),
+            higher_levels,
+        }),
+        name,
+        item: ItemFacts::default(),
+        notes: Vec::new(),
+    })
 }
 
 /// Reads simple or martial from a category like `"Martial Melee Weapons"`.

@@ -115,6 +115,18 @@ enum PacksAction {
         #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
     },
+    /// Make a pack out of your own homebrew files in the 5etools format.
+    Convert {
+        /// The files. They become one pack, and one can build on another.
+        #[arg(required = true, value_name = "FILE")]
+        files: Vec<PathBuf>,
+        /// What to call the pack: `brew.<NAME>` instead of the name in the file.
+        #[arg(long)]
+        name: Option<String>,
+        /// Write the pack into this directory instead of `<data>/reference`.
+        #[arg(long, value_name = "DIR")]
+        out: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Error)]
@@ -280,6 +292,10 @@ fn run_packs(action: Option<&PacksAction>, data: Option<&Path>) -> Result<(), Cl
             let recipes = packs::chosen(packs::recipes(from.as_deref())?, names)?;
             packs::build(&recipes, data, out.as_deref(), |line| println!("{line}"))?;
         }
+        Some(PacksAction::Convert { files, name, out }) => {
+            let say = |line: &str| println!("{line}");
+            packs::convert(files, name.as_deref(), data, out.as_deref(), say)?;
+        }
     }
     Ok(())
 }
@@ -438,6 +454,25 @@ mod tests {
 
         assert!(dir.path().join("elsewhere/mine/index.json").is_file());
         assert!(!dir.path().join("reference").exists());
+    }
+
+    #[test]
+    fn homebrew_files_are_converted_from_the_command_line() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let file = dir.path().join("ash.json");
+        let text = r#"{ "feat": [{ "name": "Ashen", "source": "Ash", "entries": ["Hot."] }] }"#;
+        std::fs::write(&file, text).expect("the file");
+        let path = file.to_str().expect("a readable path");
+        let cli = Cli::try_parse_from(["localtt", "packs", "convert", path, "--name", "home"])
+            .expect("the command parses");
+        let Some(Mode::Packs { action }) = &cli.command else {
+            panic!("{:?} is another command", cli.command);
+        };
+
+        run_packs(action.as_ref(), Some(dir.path())).expect("the file converts");
+
+        assert!(dir.path().join("reference/brew.home/index.json").is_file());
+        assert!(Cli::try_parse_from(["localtt", "packs", "convert"]).is_err());
     }
 
     #[test]

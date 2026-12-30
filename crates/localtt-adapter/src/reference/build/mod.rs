@@ -5,6 +5,9 @@
 //! builder fetches the files, converts them with an [`Importer`] and writes the
 //! result with a notice about the licence. The known recipes are in
 //! `recipes.toml`; [`read_recipes`] reads more of the same form.
+//!
+//! [`convert_files`] makes a pack out of homebrew files that somebody has, which
+//! needs no recipe.
 
 use std::{
     collections::BTreeSet,
@@ -21,7 +24,8 @@ use sha2::{Digest as _, Sha256};
 use thiserror::Error;
 
 use crate::reference::{
-    import::{BOOK_FILES, BookImporter, ImportError, Importer, Open5eImporter},
+    SourceSnapshot,
+    import::{BOOK_FILES, BookImporter, Converted, ImportError, Importer, Open5eImporter, convert},
     write_source,
 };
 
@@ -351,14 +355,7 @@ impl<'a> Builder<'a> {
                 .without(recipe.leave_out.clone())
                 .import(&input)?,
         };
-        write_source(&self.output, &snapshot)?;
-        let path = self.output.join(recipe.namespace.as_str());
-        let notice = path.join(NOTICE);
-        fs::write(&notice, recipe.notice()).map_err(|error| failed(&notice, error))?;
-        Ok(Built {
-            path,
-            counts: snapshot.report.counts.into_iter().collect(),
-        })
+        write(&self.output, &snapshot, &recipe.notice())
     }
 
     /// Puts one file to `path`, unless it is there already.
@@ -391,6 +388,94 @@ impl<'a> Builder<'a> {
         fs::create_dir_all(dir).map_err(|error| failed(dir, error))?;
         fs::write(path, bytes).map_err(|error| failed(path, error))
     }
+}
+
+/// What came out of homebrew files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Homebrew {
+    /// The namespace of the pack.
+    pub namespace: Namespace,
+    /// The pack.
+    pub built: Built,
+    /// A line for each source in the files: its title, version, authors and
+    /// where it is from.
+    pub credits: Vec<String>,
+    /// A line for each record, or each kind of record, that was left out, with
+    /// the reason.
+    pub left_out: Vec<String>,
+    /// How many entries have notes about what did not read well.
+    pub to_review: usize,
+}
+
+/// Makes one pack out of files in the format of 5etools and writes it to
+/// `output`, where it replaces an older one of the same name.
+///
+/// The files are read together, so that one can copy records of another. `name`
+/// is the last part of the namespace `brew.<name>`; without one it is that of
+/// the first source in the files.
+///
+/// # Errors
+///
+/// Returns [`BuildError::Import`] when the files cannot be converted, and the
+/// other [`BuildError`]s when the pack cannot be written.
+#[inline]
+pub fn convert_files(
+    files: &[PathBuf],
+    name: Option<&str>,
+    output: &Path,
+) -> Result<Homebrew, BuildError> {
+    let converted = convert(files, name)?;
+    let notice = homebrew_notice(&converted);
+    let Converted {
+        snapshot,
+        credits,
+        left_out,
+    } = converted;
+    let built = write(output, &snapshot, &notice)?;
+    Ok(Homebrew {
+        built,
+        credits,
+        left_out,
+        to_review: snapshot.report.review.len(),
+        namespace: snapshot.provenance.namespace,
+    })
+}
+
+/// What stands beside a pack from homebrew files, for whoever finds it.
+fn homebrew_notice(converted: &Converted) -> String {
+    let provenance = &converted.snapshot.provenance;
+    let mut text = format!("{}\n\n", provenance.source);
+    for credit in &converted.credits {
+        let _ = writeln!(text, "{credit}");
+    }
+    text.push_str(
+        "\nThis pack was made from files that somebody had on this computer. They do not\n\
+         say under which licence they stand. Ask the authors before you pass it on.\n",
+    );
+    if !converted.left_out.is_empty() {
+        text.push_str("\nLeft out:\n");
+        for line in &converted.left_out {
+            let _ = writeln!(text, "- {line}");
+        }
+    }
+    text
+}
+
+/// Writes a source with its notice.
+fn write(output: &Path, snapshot: &SourceSnapshot, notice: &str) -> Result<Built, BuildError> {
+    write_source(output, snapshot)?;
+    let path = output.join(snapshot.provenance.namespace.as_str());
+    let file = path.join(NOTICE);
+    fs::write(&file, notice).map_err(|error| failed(&file, error))?;
+    Ok(Built {
+        path,
+        counts: snapshot
+            .report
+            .counts
+            .iter()
+            .map(|(kind, count)| (*kind, *count))
+            .collect(),
+    })
 }
 
 fn failed(path: &Path, source: io::Error) -> BuildError {

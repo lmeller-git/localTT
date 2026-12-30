@@ -202,3 +202,62 @@ fn the_rules_have_the_provenance_of_the_shipped_ones() {
     assert_eq!(index["provenance"]["source_revision"], recipe.revision);
     assert_eq!(index["provenance"]["attribution"], recipe.attribution);
 }
+
+#[test]
+fn homebrew_files_become_a_pack_with_a_notice() {
+    let dir = TempDir::new().expect("a temporary directory");
+    let path = dir.path().join("ash.json");
+    let text = r#"{
+        "_meta": { "sources": [{ "json": "Ash", "full": "Book of Ash", "authors": ["Ann"] }] },
+        "feat": [{ "name": "Ashen", "source": "Ash", "entries": ["You smoulder."] }],
+        "race": [{ "name": "Ashling", "source": "Ash", "size": ["S", "M"] }],
+        "vehicle": [{ "name": "Cart" }]
+    }"#;
+    fs::write(&path, text).expect("the file is written");
+
+    let made =
+        convert_files(&[path], Some("home"), &dir.path().join("out")).expect("the file converts");
+
+    assert_eq!(made.namespace.as_str(), "brew.home");
+    assert_eq!(made.built.path, dir.path().join("out/brew.home"));
+    assert_eq!(
+        made.built.counts,
+        [(ContentKind::Race, 1), (ContentKind::Feat, 1)]
+    );
+    assert_eq!(made.credits, ["Book of Ash by Ann"]);
+    assert_eq!((made.left_out.len(), made.to_review), (1, 1));
+    let notice = fs::read_to_string(made.built.path.join(NOTICE)).expect("a notice");
+    assert!(
+        notice.starts_with("Book of Ash\n\nBook of Ash by Ann\n"),
+        "{notice}"
+    );
+    assert!(notice.contains("Ask the authors before you pass it on."));
+    assert!(notice.contains("- 1 of the kind vehicle"), "{notice}");
+}
+
+#[test]
+fn homebrew_that_cannot_be_written_says_so() {
+    let dir = TempDir::new().expect("a temporary directory");
+    let path = dir.path().join("ash.json");
+    fs::write(
+        &path,
+        r#"{ "feat": [{ "name": "Ashen", "entries": ["Hot."] }] }"#,
+    )
+    .expect("the file is written");
+
+    let onto_file = convert_files(std::slice::from_ref(&path), None, &path);
+    let no_file = convert_files(&[dir.path().join("none.json")], None, dir.path());
+    let out = dir.path().join("out");
+    fs::create_dir_all(out.join("brew.homebrew").join(NOTICE)).expect("a directory in the way");
+    let in_the_way = convert_files(&[path], None, &out);
+
+    assert!(
+        matches!(onto_file, Err(BuildError::Write(_))),
+        "{onto_file:?}"
+    );
+    assert!(matches!(no_file, Err(BuildError::Import(_))), "{no_file:?}");
+    assert!(
+        matches!(in_the_way, Err(BuildError::Io { .. })),
+        "{in_the_way:?}"
+    );
+}
