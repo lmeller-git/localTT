@@ -502,16 +502,13 @@ fn nobody_learns_or_loses_what_the_dm_keeps_hidden() {
         ours: versions.ours.clone(),
         file: versions.file.clone(),
     };
-    for (merged, plan) in [
-        versions.undecided(),
-        versions.everything(),
-        alone.undecided(),
-        alone.everything(),
-    ] {
-        let entry = &merged.body.inventory[0];
-        assert_eq!(entry.item, versions.ours.body.inventory[0].item);
-        assert_eq!(entry.known_name(), "Plain ring");
-        assert!(!format!("{plan:?}").contains("Doom"));
+    for case in [&versions, &alone] {
+        for (merged, plan) in [case.undecided(), case.everything()] {
+            let entry = &merged.body.inventory[0];
+            assert_eq!(entry.item, versions.ours.body.inventory[0].item);
+            assert_eq!(entry.known_name(), "Plain ring");
+            assert!(!format!("{plan:?}").contains("Doom"));
+        }
     }
     let (merged, _) = versions.undecided();
     assert_eq!(merged.body.inventory[0].state, ItemState::Equipped);

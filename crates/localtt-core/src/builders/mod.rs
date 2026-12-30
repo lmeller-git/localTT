@@ -415,6 +415,7 @@ impl StatblockBuilder {
             statuses: Vec::new(),
             notes: String::new(),
             biography: Biography::default(),
+            portrait: None,
         }
     }
 

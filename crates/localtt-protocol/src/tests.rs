@@ -716,6 +716,14 @@ fn command_golden_json_covers_every_variant() {
         json!({"type": "remove_file", "entity": entity, "file": entity}),
     );
     assert_command_json(
+        CommandDto::SetPortrait {
+            entity,
+            file: Some(FileId::from_uuid(entity.as_uuid())),
+            expected_rev: None,
+        },
+        json!({"type": "set_portrait", "entity": entity, "file": entity}),
+    );
+    assert_command_json(
         CommandDto::SetAcl {
             entity,
             acl: vec![AclEntry {
@@ -1828,6 +1836,18 @@ fn every_known_command_maps_to_its_engine_variant() {
         Command::RemoveFile {
             entity,
             file: FileId::from_uuid(entity.as_uuid()),
+            expected_rev: Some(7),
+        }
+    );
+    maps!(
+        CommandDto::SetPortrait {
+            entity,
+            file: None,
+            expected_rev: Some(7),
+        },
+        Command::SetPortrait {
+            entity,
+            file: None,
             expected_rev: Some(7),
         }
     );

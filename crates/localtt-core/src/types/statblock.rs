@@ -19,6 +19,7 @@ use crate::types::{
     Defences,
     EntityKind,
     FeatureEntry,
+    FileId,
     InventoryEntry,
     RefOrText,
     Resource,
@@ -86,6 +87,10 @@ pub struct StatblockBody {
     /// The personality, appearance and story boxes.
     #[serde(default)]
     pub biography: Biography,
+    /// The attached picture that shows the creature. It counts only while the
+    /// file is attached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait: Option<FileId>,
 }
 
 impl sealed::Sealed for StatblockBody {}

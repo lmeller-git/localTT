@@ -201,6 +201,15 @@ impl TryFrom<CommandDto> for Command {
                 file,
                 expected_rev,
             }),
+            CommandDto::SetPortrait {
+                entity,
+                file,
+                expected_rev,
+            } => Ok(Self::SetPortrait {
+                entity,
+                file,
+                expected_rev,
+            }),
             CommandDto::DeleteEntity {
                 entity,
                 expected_rev,

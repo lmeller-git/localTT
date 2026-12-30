@@ -193,6 +193,8 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   not serialized. `biography`, `experience`, `armor` and `weapons` were added in
   schema `1.3`; older documents load with them empty. Views gate the biography
   with `ViewField::Notes`.
+- `portrait: Option<FileId>` (schema `1.19`) names one of the entity's files; it counts only
+  while that file is attached.
 - `Hp { max, current, temp }` (all inputs, `current` may go negative);
   `Speed { walk_ft, fly_ft, ..., hover }`; `DeathSaves { successes, failures }`;
   `Coins { cp, sp, ep, gp, pp }`; `OverrideValue::{Int, Bool, Text}` (untagged).

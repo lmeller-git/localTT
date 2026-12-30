@@ -1,5 +1,6 @@
 //! What the browser does with an attached file.
 
+use localtt_core::types::{AttachedFile, FileId};
 use localtt_protocol::{EntityViewBodyDto, EntityViewDto, endpoint::MAX_FILE_BYTES};
 
 /// The largest text that shows inside a page, in bytes.
@@ -30,6 +31,27 @@ pub fn kind(name: &str, size: u64) -> FileKind {
         "pdf" => FileKind::Pdf,
         _ => FileKind::Other,
     }
+}
+
+/// Whether the file called `name` shows as a picture.
+#[must_use]
+pub fn is_picture(name: &str) -> bool {
+    kind(name, 0) == FileKind::Picture
+}
+
+/// The attached file that is the portrait, when it is one that can be shown.
+#[must_use]
+pub fn portrait(files: &[AttachedFile], portrait: FileId) -> Option<&AttachedFile> {
+    files
+        .iter()
+        .find(|file| file.id == portrait && is_picture(&file.name))
+}
+
+/// The newest of the `attached` files that was not `known` before.
+#[must_use]
+pub fn added(known: &[AttachedFile], attached: &[AttachedFile]) -> Option<FileId> {
+    let mut newest = attached.iter().rev().map(|file| file.id);
+    newest.find(|id| known.iter().all(|file| file.id != *id))
 }
 
 /// A size as people read it.
@@ -136,6 +158,29 @@ mod tests {
             refused,
             Err("a.pdf is too large; a file can have 20.0 MB".to_owned())
         );
+    }
+
+    fn attached(name: &str) -> AttachedFile {
+        AttachedFile {
+            id: FileId::new(),
+            name: name.to_owned(),
+            size: 1,
+        }
+    }
+
+    #[test]
+    fn a_portrait_is_an_attached_picture() {
+        let files = [attached("story.md"), attached("face.png")];
+        assert_eq!(portrait(&files, files[1].id), Some(&files[1]));
+        assert_eq!(portrait(&files, files[0].id), None);
+        assert_eq!(portrait(&files, FileId::new()), None);
+    }
+
+    #[test]
+    fn the_newest_unknown_file_was_added() {
+        let files = [attached("a.png"), attached("b.png"), attached("c.png")];
+        assert_eq!(added(&files[..1], &files), Some(files[2].id));
+        assert_eq!(added(&files, &files), None);
     }
 
     #[test]

@@ -9,6 +9,7 @@ use web_sys::File;
 use super::{
     api::{execute_command, run_task},
     edit::Confirm,
+    portrait::{AddPortrait, PortraitSwitch, portrait_of},
     state::AppState,
     text::{Picture, formatted_text, open_file},
 };
@@ -40,6 +41,15 @@ pub(super) fn FileSection(
     });
     let some = Memo::new(move |_| list.with(|list| !list.is_empty()));
     let changing = Memo::new(move |_| writable && !editing.get());
+    let portrait = portrait_of(entity);
+    let faceless = Memo::new(move |_| {
+        let creature = entity.with(|entity| {
+            entity
+                .as_ref()
+                .is_some_and(|entity| entity.kind.is_creature())
+        });
+        creature && portrait.with(Option::is_none)
+    });
     view! {
         <Show when=move || some.get() || changing.get()>
             <section class="files" data-testid="files">
@@ -54,7 +64,12 @@ pub(super) fn FileSection(
                     }
                 />
                 <Show when=move || changing.get()>
-                    <AddFiles state entity_id />
+                    <div class="line file-buttons">
+                        <Show when=move || faceless.get()>
+                            <AddPortrait state entity_id />
+                        </Show>
+                        <AddFiles state entity_id />
+                    </div>
                 </Show>
             </section>
         </Show>
@@ -72,6 +87,15 @@ fn FileRow(
     changing: Memo<bool>,
 ) -> impl IntoView {
     let AttachedFile { id, name, size } = file;
+    let portrait = portrait_of(entity);
+    let is_portrait =
+        Memo::new(move |_| portrait.with(|file| file.as_ref().is_some_and(|file| file.id == id)));
+    let can_be_portrait = files::is_picture(&name)
+        && entity.with_untracked(|entity| {
+            entity
+                .as_ref()
+                .is_some_and(|entity| entity.kind.is_creature())
+        });
     let kind = files::kind(&name, size);
     let path = entity_file_path(entity_id, id);
     let embed = files::embed_text(&name, kind);
@@ -83,16 +107,18 @@ fn FileRow(
     let content = match kind {
         FileKind::Picture => {
             let shown = name.clone();
-            let in_text = Memo::new(move |_| {
-                entity.with(|entity| {
-                    entity
-                        .as_ref()
-                        .and_then(files::page_text)
-                        .is_some_and(|text| files::mentions(text, &shown))
-                })
+            // A portrait shows on the sheet already.
+            let elsewhere = Memo::new(move |_| {
+                is_portrait.get()
+                    || entity.with(|entity| {
+                        entity
+                            .as_ref()
+                            .and_then(files::page_text)
+                            .is_some_and(|text| files::mentions(text, &shown))
+                    })
             });
             view! {
-                <Show when=move || !in_text.get()>
+                <Show when=move || !elsewhere.get()>
                     <Picture state path=path.clone() about=name.clone() />
                 </Show>
             }
@@ -118,6 +144,9 @@ fn FileRow(
                         "Show it in the text with "
                         <code data-testid="file-embed">{embed.clone()}</code>
                     </small>
+                </Show>
+                <Show when=move || can_be_portrait && changing.get()>
+                    <PortraitSwitch state entity_id file=id is_portrait />
                 </Show>
                 {move || {
                     changing

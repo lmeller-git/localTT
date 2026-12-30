@@ -119,6 +119,7 @@ pub(crate) fn portable(mut character: StatblockEntity, now: CampaignTime) -> Sta
     character.parent = None;
     character.acl = Vec::new();
     character.files = Vec::new();
+    character.body.portrait = None;
     character.rev = 0;
     for entry in &mut character.body.inventory {
         *entry = authz::known_to_players(entry);
@@ -301,6 +302,7 @@ mod tests {
             name: "portrait.png".to_owned(),
             size: 3,
         }];
+        character.body.portrait = Some(character.files[0].id);
         character.acl = vec![AclEntry {
             player: reader,
             level: AclLevel::Read,
@@ -331,6 +333,7 @@ mod tests {
         );
         character.rev = 0;
         character.files.clear();
+        character.body.portrait = None;
         character.acl.clear();
         character.body.statuses.remove(0);
         character.body.statuses[0].started_at = CampaignTime::from_seconds(0);

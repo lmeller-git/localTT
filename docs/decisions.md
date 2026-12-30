@@ -196,6 +196,14 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-24: schema `1.19` adds `portrait` to the sheet, which names an attached file.** -- The
+  picture is an ordinary attached file, so storing, serving, limits and cleanup exist already
+  (`STORE-18`), and the mark is one id. Finding the picture by a name such as `portrait.png`
+  needed no field, but files are renamed on a clash and nobody could guess the rule. Who does
+  not see the files does not see the portrait: a picture for the players of a creature whose
+  notes stay secret is a letter of its own. The mark stays behind, like the files, when a
+  character leaves the campaign. An older build ignores the field and drops it when it writes
+  the sheet; the picture stays. -- Accepted (2026-12-30).
 - **DATA-23: schema `1.18` adds `exhaustion` and `everybody` to a step of an effect.** -- See
   `ENG-108`. Both are left out when they say nothing. An older build opens the campaign and
   takes a march that waits for saves without a consequence, so apply or discard it before

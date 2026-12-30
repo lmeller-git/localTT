@@ -8,19 +8,16 @@ back.
 
 ## Next, in order
 
-1. A portrait on the character sheet: mark one of the attached pictures, show it small on the
-   front, and turn the sheet around to see it whole. The paper sheet has a box for it, so it
-   is in the simple view.
-2. A map document: a picture with a scale, sub-maps through its parent, and marks for where
+1. A map document: a picture with a scale, sub-maps through its parent, and marks for where
    the groups are, shared like any other document. The region map comes first; a battlemap
    with a grid, tokens and areas is separate work on the same document, so agree on its shape
    with whoever builds that before starting. A battlemap fills the list of targets of
    `ENG-106`. The area of a spell, which about 80 SRD spells name in their text, is an
    addition to `SpellEffect` that belongs to it. Later, a distance can suggest the hours of a
    journey (`ENG-102`).
-3. Items with two sides: a picture and a text on the back. An inventory line has no files of
+2. Items with two sides: a picture and a text on the back. An inventory line has no files of
    its own, so the picture has to move along when the item does (`ENG-104`).
-4. An MCP server, so that an agent can play, advise or help the DM. With a seat of its own an
+3. An MCP server, so that an agent can play, advise or help the DM. With a seat of its own an
    agent can be a player or an NPC today. A co-DM and an adviser who only reads need new
    roles, because there is one DM seat. Needs a short RFC: notes that players wrote must not
    be able to talk a DM's agent into telling secrets.

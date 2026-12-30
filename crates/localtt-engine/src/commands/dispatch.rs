@@ -155,6 +155,11 @@ fn transition_of(
             file,
             expected_rev,
         } => files::remove_file_command(state, *entity, *file, *expected_rev, env),
+        Command::SetPortrait {
+            entity,
+            file,
+            expected_rev,
+        } => files::set_portrait_command(state, *entity, *file, *expected_rev, env),
         Command::DeleteEntity {
             entity,
             expected_rev,

@@ -384,6 +384,7 @@ fn classify(command: &Command) -> Requirement {
         Command::RenameEntity { entity, .. }
         | Command::AttachFile { entity, .. }
         | Command::RemoveFile { entity, .. }
+        | Command::SetPortrait { entity, .. }
         | Command::EditText { entity, .. }
         | Command::EditStatblock { entity, .. }
         | Command::LevelUp { entity, .. }
@@ -1278,6 +1279,14 @@ mod tests {
                 Requirement::Write(id),
             ),
             (
+                Command::SetPortrait {
+                    entity: id,
+                    file: None,
+                    expected_rev: None,
+                },
+                Requirement::Write(id),
+            ),
+            (
                 Command::DeleteEntity {
                     entity: id,
                     expected_rev: None,
@@ -1651,7 +1660,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            60,
+            61,
             "one case per variant, plus the other spellings of Roll and AddInventoryItem"
         );
 

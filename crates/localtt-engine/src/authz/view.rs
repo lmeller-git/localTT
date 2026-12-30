@@ -26,6 +26,7 @@ use localtt_core::types::{
     FeatureEntry,
     FeedEntryId,
     FeedPayload,
+    FileId,
     GroupId,
     HandoutContent,
     Hp,
@@ -167,6 +168,9 @@ pub struct StatblockView {
     pub notes: Option<String>,
     /// Personality, appearance and story boxes; gated by `ViewField::Notes`.
     pub biography: Option<Biography>,
+    /// The attached picture that shows the creature; gated by
+    /// [`ViewField::Notes`], like the files.
+    pub portrait: Option<FileId>,
     /// Exhaustion level; an always-visible rider (section 9, OQ-1).
     pub exhaustion: u8,
     /// Inspiration flag; an always-visible rider (section 9, OQ-1).
@@ -731,6 +735,10 @@ fn statblock_view(
         biography: visible
             .contains(&ViewField::Notes)
             .then(|| body.biography.clone()),
+        portrait: body.portrait.filter(|portrait| {
+            let mut files = entity.files.iter();
+            visible.contains(&ViewField::Notes) && files.any(|file| file.id == *portrait)
+        }),
         exhaustion: body.exhaustion,
         inspiration: body.inspiration,
     }
@@ -927,6 +935,30 @@ mod tests {
             entity.files_mut().push(file.clone());
             assert_eq!(view_of(&campaign, &entity, other).files, expected);
         }
+    }
+
+    #[test]
+    fn a_portrait_is_seen_with_the_files_while_it_is_one_of_them() {
+        let (campaign, owner, other) = campaign();
+        let portrait = |mask, attached: bool| {
+            let mut creature = marked_creature(owner);
+            creature.acl = vec![read(other, &[mask])];
+            let file = AttachedFile {
+                id: FileId::new(),
+                name: "face.png".to_owned(),
+                size: 3,
+            };
+            creature.body.portrait = Some(file.id);
+            creature.files = attached.then_some(file).into_iter().collect();
+            match view_of(&campaign, &creature.into(), other).body {
+                Some(EntityViewBody::Statblock(stats)) => stats.portrait,
+                other => panic!("expected a statblock, got {other:?}"),
+            }
+        };
+
+        assert!(portrait(ViewField::Notes, true).is_some());
+        assert_eq!(portrait(ViewField::Hp, true), None);
+        assert_eq!(portrait(ViewField::Notes, false), None);
     }
 
     /// A monster with every view section populated, for the mask sweep.
