@@ -1,5 +1,7 @@
 //! Commands and reads that update the shared state.
 
+use std::collections::BTreeSet;
+
 use leptos::prelude::*;
 use localtt_core::types::{EntityId, PlayerId, RefId, RulesetId};
 use localtt_protocol::{
@@ -44,8 +46,19 @@ pub(super) fn session_context(state: RwSignal<AppState>) -> Option<(PlayerId, Ru
 pub(super) struct Applied {
     /// The feed entries it appended.
     pub(super) feed: Vec<FeedEntryViewDto>,
-    /// The first entity it created.
-    created: Option<EntityId>,
+    /// The documents it created or changed.
+    changed: Vec<EntityId>,
+}
+
+impl Applied {
+    /// The first document that was not `known` when the command was sent.
+    ///
+    /// The live connection reports a new document too, and can be faster than
+    /// the answer, so what is known by now says nothing.
+    pub(super) fn created(&self, known: &BTreeSet<EntityId>) -> Option<EntityId> {
+        let mut changed = self.changed.iter();
+        changed.find(|id| !known.contains(id)).copied()
+    }
 }
 
 /// Why a running task stopped early.
@@ -246,8 +259,12 @@ pub(super) fn execute_command_then(
     on_applied: impl FnOnce() + 'static,
 ) {
     run_task(state, move |sender| async move {
+        let known = state.with_untracked(|state| {
+            let entities = state.entities.iter();
+            entities.map(|entity| entity.id).collect()
+        });
         let applied = sender.send(&command).await?;
-        if let Some(id) = applied.created {
+        if let Some(id) = applied.created(&known) {
             state.update(|state| state.open(id));
         }
         on_applied();
@@ -271,7 +288,7 @@ pub(super) fn delete_entities(state: RwSignal<AppState>, ids: Vec<EntityId>) {
 }
 
 /// Folds one command outcome into the state.
-fn apply_outcome(state: RwSignal<AppState>, outcome: CommandOutcomeDto) -> Applied {
+pub(super) fn apply_outcome(state: RwSignal<AppState>, outcome: CommandOutcomeDto) -> Applied {
     let CommandOutcomeDto {
         executed,
         views,
@@ -283,7 +300,7 @@ fn apply_outcome(state: RwSignal<AppState>, outcome: CommandOutcomeDto) -> Appli
         .iter()
         .map(|warning| warning.message.clone())
         .collect::<Vec<_>>();
-    let mut created = None;
+    let changed = views.iter().map(|view| view.id).collect();
     let appended = feed.clone();
     state.update(|state| {
         for event in &executed.events {
@@ -292,10 +309,7 @@ fn apply_outcome(state: RwSignal<AppState>, outcome: CommandOutcomeDto) -> Appli
             }
         }
         for view in views {
-            let id = view.id;
-            if state.upsert_entity(view) {
-                created.get_or_insert(id);
-            }
+            state.upsert_entity(view);
         }
         if let Some(campaign) = campaign {
             state.set_campaign(campaign);
@@ -310,7 +324,7 @@ fn apply_outcome(state: RwSignal<AppState>, outcome: CommandOutcomeDto) -> Appli
     });
     Applied {
         feed: appended,
-        created,
+        changed,
     }
 }
 

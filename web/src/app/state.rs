@@ -406,18 +406,17 @@ impl AppState {
         });
     }
 
-    /// Stores one entity view and returns whether the entity is new.
+    /// Stores one entity view.
     ///
     /// A response that was overtaken by a newer revision is ignored.
-    pub(super) fn upsert_entity(&mut self, view: EntityViewDto) -> bool {
+    pub(super) fn upsert_entity(&mut self, view: EntityViewDto) {
         let Some(known) = self.entities.iter_mut().find(|entity| entity.id == view.id) else {
             self.entities.push(view);
-            return true;
+            return;
         };
         if view.rev >= known.rev {
             *known = view;
         }
-        false
     }
 
     /// Stores one derived sheet unless a newer one is already cached.
