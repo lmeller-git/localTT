@@ -6,12 +6,31 @@ section 1.2). Ideas considered and dropped are in
 [`docs/decisions.md`](docs/decisions.md) (`PROC-8`); check there before adding one
 back.
 
+## Next, in order
+
+1. Spells and attacks on targets, applied by the DM:
+   [`RFC-0007-effects-on-targets.md`](RFC-0007-effects-on-targets.md). A battlemap waits for
+   its list of targets.
+2. A portrait on the character sheet: mark one of the attached pictures, show it small on the
+   front, and turn the sheet around to see it whole. The paper sheet has a box for it, so it
+   is in the simple view.
+3. A map document: a picture with a scale, sub-maps through its parent, and marks for where
+   the groups are, shared like any other document. The region map comes first; a battlemap
+   with a grid, tokens and areas is separate work on the same document, so agree on its shape
+   with whoever builds that before starting. Later, a distance can suggest the hours of a
+   journey (`ENG-102`).
+4. Items with two sides: a picture and a text on the back. An inventory line has no files of
+   its own, so the picture has to move along when the item does (`ENG-104`).
+5. An MCP server, so that an agent can play, advise or help the DM. With a seat of its own an
+   agent can be a player or an NPC today. A co-DM and an adviser who only reads need new
+   roles, because there is one DM seat. Needs a short RFC: notes that players wrote must not
+   be able to talk a DM's agent into telling secrets.
+
 ## Later
 
 | Item | Pick it up when |
 |---|---|
 | Schema 2.0: store spent slots and hit dice, class choices and proficiency lists, and drop 1.x. Findings and plan are in [`docs/schema-2.md`](docs/schema-2.md) (`VER-5`) | a feature needs another workaround for one of these shapes, or before a first release |
-| Attack and spell effects on the turn card: pick targets, roll to hit or ask for saves, apply damage. One flow, not separate buttons; needs its own spec. A cast already rolls its attack, damage and healing (`ENG-98`); what is missing is on whom. | casting from the sheet (`ENG-90`) has been used in play |
 | Unpacking an equipment pack that is on a sheet into its contents; the reference knows them (`CONTENT-24`) | somebody buys one during play |
 | Homebrew item editor for weapon and armor properties | manual attack lines and overrides prove insufficient |
 | Swapping an invocation or a prepared spell while leveling up; now by hand on the sheet | somebody misses it in the form |

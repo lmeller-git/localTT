@@ -55,7 +55,7 @@ Both views work on the same campaign, so switching loses nothing. The simple vie
 
 ### 1.4 Non-goals
 
-- Battlemaps, tokens, fog of war, line of sight (solved by other tools or in person).
+- Fog of war and line of sight (solved by other tools or in person). Maps and a battlemap with tokens are planned (`TODO.md`); play must keep working without them.
 - An automated turn engine: no action/bonus action/movement tokens, no automatic turns or effects. The DM view does have a battle tracker, which shows the initiative queue with hit points, statuses and concentration and rolls initiative on request; every change is still the DM's own command (§5.3).
 - Authoritative rules enforcement. The app **suggests**, it never blocks (§2, principle 2).
 - Accounts, cloud sync, internet-facing deployment, DRM or content locking.
