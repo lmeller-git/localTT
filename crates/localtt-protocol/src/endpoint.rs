@@ -30,6 +30,7 @@ use crate::{
     CreateRosterEntryRequest,
     DiagnosticsDto,
     DraftRequestDto,
+    EffectViewDto,
     EntityViewDto,
     EntryFileDto,
     FeedPageDto,
@@ -136,6 +137,11 @@ endpoint!(
 endpoint!(
     /// `GET /api/v1/campaign`: the campaign as the authenticated viewer sees it.
     Campaign, Get, "/api/v1/campaign", () => CampaignViewDto
+);
+endpoint!(
+    /// `GET /api/v1/effects`: the effects on targets that wait and concern the
+    /// viewer, oldest first.
+    Effects, Get, "/api/v1/effects", () => Vec<EffectViewDto>
 );
 endpoint!(
     /// `POST /api/v1/campaign/save`: flush the store; DM only.

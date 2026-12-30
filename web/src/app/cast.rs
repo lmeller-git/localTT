@@ -5,18 +5,27 @@
 //! player can cast anyway.
 
 use leptos::prelude::*;
-use localtt_core::types::{AttackKind, DiceExpr, EntityId, InventoryEntryId, SpellEntryId};
-use localtt_protocol::{CastDto, CastPlanDto, SpellRollKindDto, endpoint};
+use localtt_core::types::{
+    Ability,
+    AttackKind,
+    DiceExpr,
+    EntityId,
+    InventoryEntryId,
+    SpellEntryId,
+};
+use localtt_protocol::{CastDto, CastPlanDto, CommandDto, SpellRollKindDto, endpoint};
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
-    api::execute_command_then,
+    api::{execute_command_then, run_task},
+    effects::{TargetPicker, show_waiting},
     rolling::{self, RollValue},
     session::{active, handle_error},
     sheet::{AttackLine, CriticalSwitch},
     state::AppState,
 };
 use crate::{
+    BUILDER,
     cast::{
         Payment,
         SpellEffect,
@@ -29,9 +38,12 @@ use crate::{
         payments,
         problems,
         roll_text,
+        save_text,
         usual_payment,
     },
+    check::ability_name,
     combat,
+    effects,
     format,
     http,
 };
@@ -56,6 +68,7 @@ pub(super) fn CastForm(
     let plan = plan_for(state, entity_id, spell);
     let changed = RwSignal::new(Changed::default());
     let done = RwSignal::new(None::<SpellEffect>);
+    let aim = SpellAim::default();
     let line = AttackLine {
         state,
         entity: entity_id,
@@ -69,7 +82,8 @@ pub(super) fn CastForm(
             return Some(
                 view! {
                     <p data-testid="cast-done">{cast}</p>
-                    <EffectLines line effect />
+                    <EffectLines line=line.clone() effect=effect.clone() />
+                    <AimSpell line effect aim label="Send" open />
                     <div class="actions">
                         <button
                             type="button"
@@ -84,7 +98,7 @@ pub(super) fn CastForm(
             );
         }
         plan.get()
-            .map(|plan| view! { <Planned line spell plan changed done open /> }.into_any())
+            .map(|plan| view! { <Planned line spell plan changed aim done open /> }.into_any())
     };
     view! {
         <div class="command-form cast-form" data-testid="cast-form">
@@ -166,7 +180,7 @@ fn EffectLines(line: AttackLine, effect: SpellEffect) -> impl IntoView {
             let text = move || {
                 let doubled = hits && roll.kind == SpellRollKindDto::Damage && critical.get();
                 if doubled {
-                    roll_text(&roll, &combat::critical(&roll.dice))
+                    roll_text(&roll, &roll.dice.critical())
                 } else {
                     roll_text(&roll, &roll.dice)
                 }
@@ -181,12 +195,114 @@ fn EffectLines(line: AttackLine, effect: SpellEffect) -> impl IntoView {
     view! {
         <div class="cast-effect" data-testid="cast-effect">
             {attack}
-            {effect.save.map(|save| view! { <span data-testid="cast-save">{save}</span> })}
+            {effect.save.as_ref().map(save_text).map(|save| view! { <span data-testid="cast-save">{save}</span> })}
             {rolls}
             {hits.then(|| view! { <CriticalSwitch critical /> })}
         </div>
         {effect.higher.map(|text| view! { <small data-testid="cast-higher">{text}</small> })}
     }
+}
+
+/// Whom a spell is meant for, and with what they save if they can choose.
+#[derive(Clone, Copy)]
+struct SpellAim {
+    targets: RwSignal<Vec<EntityId>>,
+    ability: RwSignal<Option<Ability>>,
+}
+
+impl Default for SpellAim {
+    fn default() -> Self {
+        Self {
+            targets: RwSignal::new(Vec::new()),
+            ability: RwSignal::new(None),
+        }
+    }
+}
+
+impl SpellAim {
+    /// The command that starts the effect; `None` without a target or when the
+    /// spell does nothing that the table rolls for.
+    fn command(self, line: &AttackLine, effect: &SpellEffect) -> Option<CommandDto> {
+        let targets = self.targets.get_untracked();
+        if targets.is_empty() {
+            return None;
+        }
+        let spell = effects::spell(&line.name, effect, self.ability.get_untracked())?;
+        Some(effects::propose(line.entity, spell, targets))
+    }
+}
+
+/// Picks whom the spell is for. Without anybody it stays with the table.
+#[component]
+fn AimSpell(
+    line: AttackLine,
+    effect: SpellEffect,
+    aim: SpellAim,
+    label: &'static str,
+    open: RwSignal<bool>,
+) -> impl IntoView {
+    let state = line.state;
+    let spell = (!BUILDER).then(|| effects::spell(&line.name, &effect, None));
+    spell.flatten().map(|spell| {
+        let targets = aim.targets;
+        let count = effect.rolls.iter().map(|roll| roll.count).max();
+        let count = count.filter(|count| *count > 1);
+        let shared_out = count.map(|count| {
+            view! {
+                <small data-testid="cast-shared-out">
+                    {move || format!("{} of {count} shared out", targets.with(Vec::len))}
+                </small>
+            }
+        });
+        let abilities = effect.save.as_ref().map(|save| save.abilities.clone());
+        let abilities = abilities
+            .filter(|abilities| abilities.len() > 1)
+            .map(|abilities| {
+                let options = abilities.iter().enumerate().map(|(index, ability)| {
+                    view! { <option value=index.to_string()>{ability_name(*ability)}</option> }
+                });
+                let options = options.collect_view();
+                view! {
+                    <label>
+                        <span>"Save with"</span>
+                        <select
+                            data-testid="cast-ability"
+                            on:change=move |event| {
+                                let index = event_target_value(&event).parse::<usize>().ok();
+                                let chosen = index.and_then(|index| abilities.get(index));
+                                aim.ability.set(chosen.copied());
+                            }
+                        >
+                            {options}
+                        </select>
+                    </label>
+                }
+            });
+        let repeats = effects::repeats(&spell);
+        let send = move |_| {
+            if let Some(command) = aim.command(&line, &effect) {
+                execute_command_then(state, command, move || {
+                    let _ = open.try_set(false);
+                    show_waiting();
+                });
+            }
+        };
+        view! {
+            <TargetPicker state targets repeats />
+            {shared_out}
+            {abilities}
+            <Show when=move || !targets.with(Vec::is_empty)>
+                <button
+                    type="button"
+                    data-testid="cast-send"
+                    disabled=move || state.with(|state| state.busy)
+                    on:click=send.clone()
+                >
+                    {label}
+                </button>
+            </Show>
+        }
+    })
 }
 
 /// Rolls an amount that no critical hit doubles, under the name of the spell and
@@ -214,6 +330,7 @@ fn Planned(
     spell: SpellEntryId,
     plan: CastPlanDto,
     changed: RwSignal<Changed>,
+    aim: SpellAim,
     /// Set after the cast to what there is to roll then.
     done: RwSignal<Option<SpellEffect>>,
     open: RwSignal<bool>,
@@ -239,7 +356,17 @@ fn Planned(
         let plan = plan.clone();
         Memo::new(move |_| effect(&plan, payment.get()))
     };
-    let does = move || view! { <EffectLines line=line.clone() effect=effect.get() /> };
+    let does = {
+        let line = line.clone();
+        move || view! { <EffectLines line=line.clone() effect=effect.get() /> }
+    };
+    let whom = {
+        let line = line.clone();
+        move || {
+            let effect = effect.get();
+            view! { <AimSpell line=line.clone() effect aim label="Send without casting" open /> }
+        }
+    };
     let facts = facts_text(&plan);
 
     let needs = plan.components.as_ref().map_or_else(
@@ -289,13 +416,23 @@ fn Planned(
             concentrate,
         );
         let after = effect.get_untracked();
-        execute_command_then(state, command, move || {
+        let aimed = aim.command(&line, &after);
+        run_task(state, move |sender| async move {
+            sender.send(&command).await?;
             // The sheet can be closed by now.
-            if after.is_something() {
+            if let Some(aimed) = aimed {
+                // The spell is cast already, so a refusal leaves the choice of
+                // targets open instead of casting it twice.
+                let _ = done.try_set(Some(after));
+                sender.send(&aimed).await?;
+                let _ = open.try_set(false);
+                show_waiting();
+            } else if after.is_something() {
                 let _ = done.try_set(Some(after));
             } else {
                 let _ = open.try_set(false);
             }
+            Ok(())
         });
     };
     let problem_list = move || {
@@ -325,6 +462,7 @@ fn Planned(
         {pick}
         {ask_concentration}
         {does}
+        {whom}
         {problem_list}
         <div class="actions">
             <button

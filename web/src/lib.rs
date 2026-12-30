@@ -13,6 +13,7 @@ pub mod combat;
 pub mod commands;
 pub mod creation;
 pub mod editing;
+pub mod effects;
 pub mod entry;
 pub mod export;
 pub mod files;

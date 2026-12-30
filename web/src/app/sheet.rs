@@ -31,6 +31,7 @@ use super::{
     check::SheetCheck,
     detail::ExpandedOnly,
     edit::OverrideForm,
+    effects::AimAt,
     entries::{Features, ManualAttacks},
     giving::GiveCoins,
     inventory::{InventoryAddForm, InventoryRow},
@@ -47,6 +48,7 @@ use crate::{
     combat::{self, HpChange},
     commands::{self},
     editing::{self, ABILITIES},
+    effects,
     format,
     giving,
     trackers,
@@ -577,6 +579,14 @@ fn DerivedAttacks(
                 line.damage(expr, attack.damage_type)
             };
             let one_handed = rollable.then(|| damage_roll(&attack.damage));
+            let aim = |dice: &DiceExpr| {
+                let dice = combat::with_bonus(dice.clone(), attack.damage_bonus);
+                let damage = vec![effects::damage_of(dice, attack.damage_type)];
+                let name = attack.name.clone();
+                effects::attack(name, kind, attack.attack_bonus, shoots, damage)
+            };
+            let mut ways = vec![("one-handed", aim(&attack.damage))];
+            ways.extend(attack.versatile_damage.as_ref().map(|dice| ("two-handed", aim(dice))));
             let two_handed = attack
                 .versatile_damage
                 .as_ref()
@@ -584,13 +594,13 @@ fn DerivedAttacks(
                 .map(damage_roll);
             let damage_bonus = format::signed(attack.damage_bonus);
             let shown = move |dice: &DiceExpr, note: &str| {
-                let lines = [dice.clone(), combat::critical(dice)]
+                let lines = [dice.clone(), dice.critical()]
                     .map(|dice| format!("{}{damage_bonus} {note}", format::dice_expr(&dice)));
                 move || lines[usize::from(critical.get())].trim_end().to_owned()
             };
             let damage = shown.clone()(
                 &attack.damage,
-                attack.damage_type.map_or("", format::damage_type_label),
+                attack.damage_type.map_or("", DamageType::as_str),
             );
             let versatile = attack
                 .versatile_damage
@@ -658,6 +668,7 @@ fn DerivedAttacks(
                             <small class="attack-hint" data-testid="attack-hint">{hint}</small>
                         })}
                         {rollable.then(|| view! { <CriticalSwitch critical /> })}
+                        {rollable.then(|| view! { <AimAt state entity=entity_id ways /> })}
                     </div>
                 </div>
             }
@@ -718,7 +729,7 @@ impl AttackLine {
         Callback::new(move |()| {
             let audience = state.with_untracked(rolling::audience);
             let (label, dice) = if critical.get_untracked() {
-                (format!("{name}, critical damage"), combat::critical(&expr))
+                (format!("{name}, critical damage"), expr.critical())
             } else {
                 (format!("{name}, damage"), expr.clone())
             };

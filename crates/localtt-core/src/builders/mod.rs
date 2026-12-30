@@ -248,6 +248,7 @@ impl CampaignBuilder {
                 },
                 initiative: Initiative::default(),
                 split: None,
+                effects: Vec::new(),
                 players: Vec::new(),
                 ext: Ext::new(),
             },

@@ -21,6 +21,9 @@ use localtt_core::types::{
     Coins,
     DeathSaves,
     DiceExpr,
+    Effect,
+    EffectId,
+    EffectStep,
     EntityId,
     FeatureEntry,
     FileId,
@@ -56,7 +59,7 @@ use localtt_core::types::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::{CastSlotDto, LevelUpDto};
+use crate::{CastSlotDto, EffectAnswerDto, HpResultDto, LevelUpDto, VerdictDto};
 
 /// One line of a `transfer_items` command.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -713,6 +716,63 @@ pub enum CommandDto {
         /// Optional compare-and-swap on the entity's revision.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,
+    },
+    /// Starts an effect on targets and rolls nothing.
+    ProposeEffect {
+        /// The creature it comes from; only the DM can leave it out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entity: Option<EntityId>,
+        /// What hits.
+        effect: Effect,
+        /// Whom. A creature can be in it twice when every entry has its own
+        /// amounts.
+        targets: Vec<EntityId>,
+        /// Who sees the rolls of the engine; absent means the campaign default.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        audience: Option<Audience>,
+    },
+    /// Gives rolls for an effect, all of them or none.
+    AnswerEffect {
+        /// The effect.
+        effect: EffectId,
+        /// The rolls, in the order in which the engine rolls its share.
+        answers: Vec<EffectAnswerDto>,
+    },
+    /// Says whom an effect reaches; for the DM.
+    JudgeEffect {
+        /// The effect.
+        effect: EffectId,
+        /// Hit or miss for some of the targets.
+        verdicts: Vec<VerdictDto>,
+    },
+    /// Replaces the targets of an effect; for the DM.
+    AimEffect {
+        /// The effect.
+        effect: EffectId,
+        /// All targets. Whoever stays keeps their rolls.
+        targets: Vec<EntityId>,
+    },
+    /// Adds a step after the last one; for the author and the DM.
+    ExtendEffect {
+        /// The effect.
+        effect: EffectId,
+        /// The step.
+        step: EffectStep,
+    },
+    /// Applies an effect and ends its step; for the DM.
+    SettleEffect {
+        /// The effect.
+        effect: EffectId,
+        /// What happens to whom, one entry for each hit.
+        results: Vec<HpResultDto>,
+        /// The targets of the next step; with nobody in it the effect is over.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        next: Vec<EntityId>,
+    },
+    /// Ends an effect without a result; for the author and the DM.
+    WithdrawEffect {
+        /// The effect.
+        effect: EffectId,
     },
     /// Adds one spell entry to a spellcasting block.
     AddSpell {

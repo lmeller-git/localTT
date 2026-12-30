@@ -7,6 +7,7 @@ use localtt_protocol::CommandDto;
 use super::{
     api::{execute_command, execute_command_then},
     create::DraftField,
+    effects::AimAt,
     paper::FeatureRow,
     rolling::RollValue,
     sheet::{AttackLine, CriticalSwitch},
@@ -15,6 +16,7 @@ use super::{
 use crate::{
     combat,
     editing::{self, AttackDraft, FEATURE_CATEGORIES, FeatureDraft},
+    effects,
     format,
 };
 
@@ -145,10 +147,16 @@ fn ManualAttack(
             </strong>
         }
     });
+    let ways = attack.bonus.filter(|_| rollable).map(|bonus| {
+        let damage = effects::written_amounts(&attack.damage_text);
+        let name = attack.name.clone();
+        let line = effects::attack(name, AttackKind::Melee, bonus, None, damage);
+        vec![("as written", line)]
+    });
     let dice = combat::written_damage(&attack.damage_text).filter(|_| rollable);
     let twice = dice
         .as_ref()
-        .map(|dice| format::dice_expr(&combat::critical(dice)));
+        .map(|dice| format::dice_expr(&dice.critical()));
     let switch = dice
         .is_some()
         .then(|| view! { <CriticalSwitch critical /> });
@@ -169,6 +177,7 @@ fn ManualAttack(
                     {shown}
                 </RollValue>
                 {switch}
+                {ways.map(|ways| view! { <AimAt state entity=entity_id ways /> })}
             </div>
             {edit}
         </div>

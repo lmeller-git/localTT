@@ -109,7 +109,7 @@ The shell stores the token in `localStorage`, reads health, campaign, entities,
 sheets, feed and reference content over REST, resyncs from `/ws`, and posts the
 core command forms:
 sheets with guided creation and level-up, inventory, a party chest, pages and handouts with
-files, battle, rests, dice, the clock and PDF import and export. A DM also gets a roster panel
+files, battle, spells and attacks on targets, rests, dice, the clock and PDF import and export. A DM also gets a roster panel
 for seats, one-time invite links, reissue, revoke and two-step removal; opening
 an invite link joins as that player, and an existing session asks before the
 link replaces it. Static assets are public; the

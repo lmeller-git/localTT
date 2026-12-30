@@ -24,6 +24,7 @@ use super::{
     Event,
     StatblockEdit,
     Transition,
+    effects,
     files,
     groups,
     initiative,
@@ -533,7 +534,8 @@ pub(super) fn delete_entity_command(
     for battle in campaign.battles_mut() {
         fought |= initiative::remove_entry(battle, entity);
     }
-    if groups::forget(&mut campaign, entity) || fought {
+    let targeted = effects::forget_creature(&mut campaign, entity);
+    if groups::forget(&mut campaign, entity) || fought || targeted {
         transition.campaign = Some(campaign);
         transition.events.push(Event::CampaignChanged);
     }

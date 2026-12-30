@@ -1,6 +1,13 @@
 //! Casting a spell from the sheet: how to pay for it and what is missing.
 
-use localtt_core::types::{DiceExpr, EntityId, InventoryEntry, InventoryEntryId, SpellEntryId};
+use localtt_core::types::{
+    DamageType,
+    DiceExpr,
+    EntityId,
+    InventoryEntry,
+    InventoryEntryId,
+    SpellEntryId,
+};
 use localtt_protocol::{
     CastAttackDto,
     CastPlanDto,
@@ -159,8 +166,8 @@ pub fn problems(
 pub struct SpellEffect {
     /// The spell attack.
     pub attack: Option<CastAttackDto>,
-    /// The save against it, as a sentence.
-    pub save: Option<String>,
+    /// The save against it; [`save_text`] writes it as a sentence.
+    pub save: Option<CastSaveDto>,
     /// The rolls at that level.
     pub rolls: Vec<CastRollDto>,
     /// What a higher slot changes, when a higher slot pays.
@@ -196,7 +203,7 @@ pub fn effect(plan: &CastPlanDto, payment: Payment) -> SpellEffect {
         .or(effect.rolls.first());
     SpellEffect {
         attack: effect.attack,
-        save: effect.save.as_ref().map(save_text),
+        save: effect.save.clone(),
         rolls: rolls
             .map(|leveled| leveled.rolls.clone())
             .unwrap_or_default(),
@@ -204,7 +211,9 @@ pub fn effect(plan: &CastPlanDto, payment: Payment) -> SpellEffect {
     }
 }
 
-fn save_text(save: &CastSaveDto) -> String {
+/// A save as a sentence, such as `DC 13 DEX save, half damage on a success`.
+#[must_use]
+pub fn save_text(save: &CastSaveDto) -> String {
     let abilities: Vec<_> = save.abilities.iter().copied().map(ability_name).collect();
     let half = if save.half {
         ", half damage on a success"
@@ -222,12 +231,7 @@ pub fn roll_text(roll: &CastRollDto, dice: &DiceExpr) -> String {
     } else {
         String::new()
     };
-    let types: Vec<_> = roll
-        .types
-        .iter()
-        .copied()
-        .map(format::damage_type_label)
-        .collect();
+    let types: Vec<_> = roll.types.iter().copied().map(DamageType::as_str).collect();
     let what = match roll.kind {
         SpellRollKindDto::Damage if types.is_empty() => "damage".to_owned(),
         SpellRollKindDto::Damage => types.join(" or "),
@@ -428,7 +432,7 @@ mod tests {
         assert_eq!(high.higher.as_deref(), Some("More dice."));
         assert_eq!(free.rolls, [fire(3)]);
         assert_eq!(
-            free.save.as_deref(),
+            free.save.as_ref().map(save_text).as_deref(),
             Some("DC 13 Dexterity save, half damage on a success")
         );
         assert!(!unknown.is_something(), "nobody knows what it does");

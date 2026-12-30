@@ -162,6 +162,17 @@ impl From<PactSlots> for PactSlotsDto {
     }
 }
 
+impl From<RollHintDto> for RollHint {
+    #[inline]
+    fn from(hint: RollHintDto) -> Self {
+        match hint {
+            RollHintDto::Normal => Self::Normal,
+            RollHintDto::Advantage => Self::Advantage,
+            RollHintDto::Disadvantage => Self::Disadvantage,
+        }
+    }
+}
+
 impl From<RollHint> for RollHintDto {
     #[inline]
     fn from(hint: RollHint) -> Self {

@@ -68,7 +68,7 @@ DM browser stays open.
 
 ## Journeys
 
-`just e2e` runs thirty-seven journeys, each against its own fresh campaign:
+`just e2e` runs thirty-eight journeys, each against its own fresh campaign:
 
 | Test | Covers |
 |---|---|
@@ -106,6 +106,7 @@ DM browser stays open.
 | `browser_roster_copy_falls_back_over_plain_http` | the server on a non-loopback origin, where `navigator.clipboard` is unavailable, showing no machine-local warning and the readonly copy fallback instead of throwing |
 | `browser_spell_list` | grouped cantrips and leveled spells, spell-only search hiding the shield item, adding from a hit with its source line, the prepared toggle, add/edit/remove forms, slot boxes ticked in the simple view, a tracker set by hand, and one whose maximum follows the proficiency bonus and then a class level |
 | `browser_casts_from_the_sheet` | a wizard in the simple view: a cantrip without a slot, the attack and damage rolled after the cast, the lowest and a higher slot, more dice for the higher one, a missing diamond named and cast anyway, the diamond used up, a shield that is not covered giving disadvantage and standing in the way, and full hands |
+| `browser_casts_at_targets` | two browsers in the simple view: a player casting at two goblins, the DM typing both saves and the player the damage, a resistance that the DM ticks, one press applying it; an attack roll, the DM's verdict and the damage for the same target, a poison save added as a further step for whoever was hit, taking an effect back, the goblins' saves rolling by themselves only after "Rolls" was changed, and a goblin attacking from its sheet with two damage types, of which its target resists one |
 | `browser_item_search_and_attack` | item-only search hiding a spell, linking and equipping a longsword with its attack and versatile damage, opened from the inventory row, changing it to carried dropping the attack, and a linked gear item adding no attack line, a critical hit doubling the dice of the next damage roll, weapon proficiencies that do not cover the longsword taking its bonus, and a shortbow that shoots an arrow with each roll to hit, down to none, half of which are collected |
 
 Each journey asserts visible UI state, not the wire format, and ends by checking

@@ -119,7 +119,8 @@ pub enum Skill {
 }
 
 /// Attack categories known to the engine.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AttackKind {
     /// Melee attack.
     Melee,

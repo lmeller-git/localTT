@@ -7,6 +7,7 @@ mod casting;
 mod command;
 mod content;
 mod creation;
+mod effect;
 mod error;
 mod event;
 mod level_up;

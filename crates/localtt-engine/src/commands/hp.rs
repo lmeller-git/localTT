@@ -3,13 +3,10 @@
 
 use localtt_core::types::{
     AnyEntity,
-    Audience,
     CampaignTime,
     DeathSaves,
     EntityId,
     EntityKind,
-    FeedEntry,
-    FeedEntryId,
     FeedPayload,
     LifeState,
     StatblockEntity,
@@ -19,8 +16,9 @@ use super::{
     CommandEnv,
     Transition,
     cap_feed,
-    casting::{concentration_ends, take_concentration},
+    casting::take_concentration,
     load_creature,
+    notes_of,
     one_upsert,
     stamp,
     stamped_with_feed,
@@ -128,8 +126,36 @@ pub(super) fn apply_damage_command(
         });
     }
     let clock_s = state.campaign().time_of(entity);
-    let maximum = hp_maximum(&statblock, clock_s);
-    injure(&mut statblock, amount, maximum);
+    let blow = take_damage(&mut statblock, amount, clock_s);
+    let now = env.now();
+    let entries = notes_of(state, &statblock, now, blow.payloads.into_iter());
+    let (feed_appends, feed_keep_from) = cap_feed(state.campaign().settings.feed_capacity, entries);
+    Ok(stamped_with_feed(
+        statblock,
+        now,
+        feed_appends,
+        feed_keep_from,
+        blow.warnings,
+    ))
+}
+
+/// What a hit leads to besides the lost hit points.
+#[derive(Default)]
+pub(super) struct Blow {
+    pub(super) warnings: Vec<Warning>,
+    /// What its owner should know, such as the save for concentration.
+    pub(super) payloads: Vec<FeedPayload>,
+}
+
+/// Hurts a creature at the clock time `clock_s`, with everything that follows
+/// for its life and its concentration.
+pub(super) fn take_damage(
+    statblock: &mut StatblockEntity,
+    amount: i32,
+    clock_s: CampaignTime,
+) -> Blow {
+    let maximum = hp_maximum(statblock, clock_s);
+    injure(statblock, amount, maximum);
     let mut warnings = Vec::new();
     if statblock.body.hp.current < 0 {
         warnings.push(Warning {
@@ -138,44 +164,24 @@ pub(super) fn apply_damage_command(
                 "{} has {} hit points left",
                 statblock.name, statblock.body.hp.current
             ),
-            entity: Some(entity),
+            entity: Some(statblock.id),
             element: None,
         });
     }
-    let now = env.now();
-    let mut feed_appends = Vec::new();
-    let mut feed_keep_from = None;
-    let concentrating = amount > 0 && statuses::has_active_concentration(&statblock, clock_s);
-    let lost = if concentrating && statblock.body.hp.current <= 0 {
-        take_concentration(&mut statblock)
-    } else {
+    let concentrating = amount > 0 && statuses::has_active_concentration(statblock, clock_s);
+    let payloads = if !concentrating {
         Vec::new()
+    } else if statblock.body.hp.current <= 0 {
+        take_concentration(statblock)
+            .into_iter()
+            .map(|name| FeedPayload::ConcentrationEnded { name })
+            .collect()
+    } else {
+        vec![FeedPayload::Hint {
+            text: format!("Concentration: CON save DC {}", (amount / 2).max(10)),
+        }]
     };
-    if !lost.is_empty() {
-        let ended = concentration_ends(state, &statblock, now, lost);
-        (feed_appends, feed_keep_from) = cap_feed(state.campaign().settings.feed_capacity, ended);
-    } else if concentrating {
-        let entry = FeedEntry {
-            id: FeedEntryId::new(state.next_feed_id()),
-            ts: now,
-            clock_s,
-            actor: Some(statblock.owner),
-            entity: Some(entity),
-            audience: Audience::RollerAndDm,
-            payload: FeedPayload::Hint {
-                text: format!("Concentration: CON save DC {}", (amount / 2).max(10)),
-            },
-        };
-        (feed_appends, feed_keep_from) =
-            cap_feed(state.campaign().settings.feed_capacity, vec![entry]);
-    }
-    Ok(stamped_with_feed(
-        statblock,
-        now,
-        feed_appends,
-        feed_keep_from,
-        warnings,
-    ))
+    Blow { warnings, payloads }
 }
 
 /// The `Heal` command (5.4): clamping at max is not an error and temp HP is

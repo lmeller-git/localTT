@@ -7,6 +7,8 @@
 use localtt_core::{
     dice::DiceError,
     types::{
+        EffectId,
+        EffectTargetId,
         EntityId,
         FeatureEntryId,
         InventoryEntryId,
@@ -71,6 +73,15 @@ pub enum EngineError {
     PlayerTokenInUse {
         /// The seat that already owns the hash.
         player: PlayerId,
+    },
+    /// No such effect waits, or it has no such target. A step that was settled is
+    /// gone, so settling it again ends here (server: 404).
+    #[error("no effect {effect} or target {target:?}")]
+    EffectNotFound {
+        /// The effect the command addressed.
+        effect: EffectId,
+        /// The missing target, when the command addressed one.
+        target: Option<EffectTargetId>,
     },
     /// Optimistic concurrency mismatch (server: 409).
     #[error("entity {entity} is at revision {actual}, not {expected}")]

@@ -13,6 +13,7 @@ use crate::{
         MAX_PLAYERS,
         Transition,
         campaign_change,
+        effects,
         stamp,
     },
     error::EngineError,
@@ -176,6 +177,7 @@ pub(crate) fn remove_player_command(
         });
     }
     campaign.players.retain(|seat| seat.id != player);
+    effects::forget_player(&mut campaign, player);
     let battles = campaign.battles_mut();
     for entry in battles.flat_map(|battle| &mut battle.entries) {
         if entry.owner == player {

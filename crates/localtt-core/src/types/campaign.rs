@@ -10,6 +10,7 @@ use crate::types::{
     CampaignTime,
     EntityId,
     Ext,
+    PendingEffect,
     PlayerId,
     RulesetId,
     SchemaVersion,
@@ -39,6 +40,9 @@ pub struct Campaign {
     /// The groups of a split party; `None` while everyone is together.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<Split>,
+    /// The effects that wait for rolls or for the DM, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<PendingEffect>,
     /// The participants of the campaign.
     pub players: Vec<Player>,
     /// Plugin payload slot.
@@ -58,6 +62,8 @@ struct CampaignWire {
     initiative: Initiative,
     #[serde(default)]
     split: Option<Split>,
+    #[serde(default)]
+    effects: Vec<PendingEffect>,
     players: Vec<Player>,
     #[serde(default)]
     ext: Ext,
@@ -83,6 +89,7 @@ impl<'de> Deserialize<'de> for Campaign {
             settings: wire.settings,
             initiative: wire.initiative,
             split: wire.split,
+            effects: wire.effects,
             players: wire.players,
             ext: wire.ext,
         })

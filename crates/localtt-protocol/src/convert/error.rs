@@ -38,6 +38,9 @@ impl ErrorResponse {
             EngineError::PlayerTokenInUse { player: _ } => {
                 Self::new(HttpStatus::Conflict, ErrorCode::Conflict)
             }
+            EngineError::EffectNotFound { .. } => {
+                Self::new(HttpStatus::NotFound, ErrorCode::NotFound)
+            }
             EngineError::Conflict {
                 entity,
                 expected,

@@ -7,7 +7,6 @@ use localtt_core::types::{
     Biography,
     CampaignTime,
     ClassLevel,
-    DamageType,
     DiceExpr,
     EntityKind,
     FeatureCategory,
@@ -747,26 +746,6 @@ fn dice_operand(expr: &DiceExpr, minimum: u8) -> String {
     }
 }
 
-/// The human-readable name of a damage type.
-#[must_use]
-pub fn damage_type_label(kind: DamageType) -> &'static str {
-    match kind {
-        DamageType::Acid => "acid",
-        DamageType::Bludgeoning => "bludgeoning",
-        DamageType::Cold => "cold",
-        DamageType::Fire => "fire",
-        DamageType::Force => "force",
-        DamageType::Lightning => "lightning",
-        DamageType::Necrotic => "necrotic",
-        DamageType::Piercing => "piercing",
-        DamageType::Poison => "poison",
-        DamageType::Psychic => "psychic",
-        DamageType::Radiant => "radiant",
-        DamageType::Slashing => "slashing",
-        DamageType::Thunder => "thunder",
-    }
-}
-
 /// A human-readable inventory state.
 #[must_use]
 pub const fn item_state_label(state: ItemState) -> &'static str {
@@ -1206,27 +1185,6 @@ mod tests {
             )),
             "adv(1d20)+2"
         );
-    }
-
-    #[test]
-    fn every_damage_type_has_a_label() {
-        for (kind, label) in [
-            (DamageType::Acid, "acid"),
-            (DamageType::Bludgeoning, "bludgeoning"),
-            (DamageType::Cold, "cold"),
-            (DamageType::Fire, "fire"),
-            (DamageType::Force, "force"),
-            (DamageType::Lightning, "lightning"),
-            (DamageType::Necrotic, "necrotic"),
-            (DamageType::Piercing, "piercing"),
-            (DamageType::Poison, "poison"),
-            (DamageType::Psychic, "psychic"),
-            (DamageType::Radiant, "radiant"),
-            (DamageType::Slashing, "slashing"),
-            (DamageType::Thunder, "thunder"),
-        ] {
-            assert_eq!(damage_type_label(kind), label);
-        }
     }
 
     #[test]

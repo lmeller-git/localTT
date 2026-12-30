@@ -74,6 +74,7 @@ use crate::{
         CreateRosterEntryRequest,
         DiagnosticsDto,
         DraftRequestDto,
+        EffectViewDto,
         EntityViewDto,
         EntryFileDto,
         ErrorResponse as ProtocolErrorResponse,
@@ -107,6 +108,7 @@ use crate::{
             ENTITY_FILE_ROUTE,
             ENTITY_FILES_ROUTE,
             ENTITY_PDF_ROUTE,
+            Effects,
             Endpoint,
             Entities,
             EntityCastPlan,
@@ -190,6 +192,7 @@ fn api_router(state: ApiState) -> Router {
         .route(Health::ROUTE, get(health).options(preflight))
         .route(Diagnostics::ROUTE, get(diagnostics).options(preflight))
         .route(Campaign::ROUTE, get(campaign).options(preflight))
+        .route(Effects::ROUTE, get(effects).options(preflight))
         .route(SaveCampaign::ROUTE, post(save).options(preflight))
         .route(
             RosterList::ROUTE,
@@ -428,6 +431,18 @@ async fn campaign(
         .await
         .map_err(ErrorResponse::from)?;
     Ok(Json(CampaignViewDto::from(campaign)))
+}
+
+async fn effects(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+) -> Result<Json<Vec<EffectViewDto>>, ErrorResponse> {
+    let effects = state
+        .app
+        .effects(viewer.id)
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(effects.into_iter().map(EffectViewDto::from).collect()))
 }
 
 async fn save(

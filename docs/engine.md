@@ -28,6 +28,7 @@ authority where this document and the implementation disagree.
 - `merge` - a character from a file brought together with the one in the campaign
   (section 6.4).
 - `casting` - what a spell takes and what the sheet has for it (section 4.5).
+- `effects` - what waits for rolls and for the DM, as each person sees it (section 4.11).
 - `level_up` - one more level: the choices, the new sheet and the plan (section 4.7).
 - `creation` - a new character: the choices, its sheet and the plan (section 6.2).
 - `services` - list/get/campaign/roster/sheet/check/level-up/update/feed reads over a
@@ -732,6 +733,66 @@ is not on the wire and only the upload route builds it, `UpdateCharacter` has it
 because it attaches the old version, and `CreateEntity` with files is `Malformed`.
 `ImportCharacter` drops them.
 
+### 4.11 Effects on targets
+
+An effect (`ENG-106`) is a spell, an attack, a trap or a potion that hits creatures. It waits
+in the campaign document until the DM applies it. The engine gets **a list of creatures,
+never a place or a shape**; a map can fill that list later.
+
+An `Effect` has a name and one to eight steps. A step has amounts (damage with a type,
+healing, temporary hit points) and one check:
+
+| `EffectCheck` | Amounts | Reaches a target when |
+|---|---|---|
+| `None { each }` | shared, or with `each` one roll per entry, like darts | always |
+| `Attack` | one roll per entry, once the DM said that it hits | the DM says so; suggested by the armor class, a natural 20 or 1 |
+| `Save { half }` | shared | the save is below the DC; with `half` a success takes half |
+
+The commands, in the order of play:
+
+1. `ProposeEffect` starts it and rolls nothing. `CastSpell` stays separate and comes first.
+2. `AnswerEffect` gives rolls. A person types a number, or the engine rolls because they asked
+   it to (`PROC-14`). The engine rolls only what is open, so nobody rolls until they like the
+   number; a typed number replaces an older one. An attack takes its arrow with the first
+   answer and gets the dice of `attack.*` such as Bless; a save uses the sheet of the target.
+3. `JudgeEffect` is the verdict of the DM and beats every roll. A critical hit then asks for
+   double dice. The armor class of that moment counts, so Shield works.
+4. `SettleEffect` applies one `HpResult` per hit, with the code of `ApplyDamage`, `Heal` and
+   `SetTempHp`, and ends the step, all in one transition. The next step starts for whoever the
+   DM names, under a new id. A second press therefore finds `EffectNotFound` and hurts nobody
+   twice. There is no revision check on the targets, because damage is relative.
+
+`AimEffect` replaces the targets and keeps the rolls of whoever stays. `ExtendEffect` adds a
+step, such as the poison of a bite. `WithdrawEffect` ends the effect without a result.
+
+- The view has a suggested result: half is rounded down per hit, over all its damage.
+  Resistance is for the DM, who may send any number. The browser works out what the DM
+  says a creature resists, for each damage type and after the save.
+- Too many targets for a spell is not checked.
+- `Malformed`: no steps, no targets, one creature twice where the amounts are shared, a step
+  with neither amounts nor a check, a name over 200 characters, a paper or the chest as a
+  target, a negative result, somebody named for a further step that does not exist.
+  `TooLarge`: over 64 targets, 8 steps, 8 amounts or 50 effects.
+- Deleting a creature takes it off the targets, and the last one ends the effect. Removing a
+  player ends theirs.
+- Engine rolls go to the feed. Saves of the DM's creatures are for the DM only. A settled
+  step adds one public line with who was hit, missed, failed or saved, without totals and
+  without creatures the players cannot see.
+
+`services::effects` reads what concerns the viewer, oldest first:
+
+| | DM | Author | Owner of a target |
+|---|---|---|---|
+| Effect | all | their own | those that ask their creature for a save |
+| Targets | all | those they can see | their own |
+| Attacks and amounts | all | all | no |
+| Saves | all | of their creatures; else `Secret` | their own |
+| Verdict | all | on their attacks | no |
+| Suggestion and result | yes | no | no |
+
+To see a creature is to have a visible row for it in one's battle, or read access to it. A
+target that the actor cannot see answers `NotFound`, like one that does not exist.
+
 ## 5. Authorization and views
 
 ### 5.1 Access algebra
@@ -851,6 +912,9 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 | `Roll { entity: Some(id), .. }` | `Read(id)`, with `ammunition` `Write(id)` | `entity: Some(id)` |
 | `TransferItems`, `TransferCoins` | `Write(source)`, which every member has on the party chest | `entity: Some(source)` |
 | `TransferEntity`, `SetAcl`, `DeleteEntity` | `Owner(id)` | `entity: Some(id)` |
+| `ProposeEffect` | `Write(entity)`; without an entity `Dm` | `entity` |
+| `JudgeEffect`, `AimEffect`, `SettleEffect` | `Dm` | `entity: None` |
+| `AnswerEffect`, `ExtendEffect`, `WithdrawEffect` | `Member`; the handler then asks for the author, the DM or, for a save, write access to the target | `entity: None` |
 | every other entity command | `Write(entity)` | `entity: Some(id)` |
 
 ## 6. Read services
@@ -871,6 +935,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 - `level_up_plan` has the access of `derived_sheet`. Subclasses that only the DM may look
   up are not offered to a player.
 - `update_plan` needs full field visibility and write access (section 6.4).
+- `effects` lists what waits, as described in section 4.11.
 - `feed_after` is described in section 5.4. `feed_page` adds the oldest kept id when the
   ring dropped entries after the cursor.
 - `outcome` gives an actor what a committed command changed for them: the views they can

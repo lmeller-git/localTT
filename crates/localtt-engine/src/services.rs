@@ -16,6 +16,7 @@ use crate::{
     casting::{self, CastPlan},
     commands::Event,
     content::{ReferenceSource, materialize_content, weapon_named},
+    effects::{self, EffectView},
     error::EngineError,
     executor::Executed,
     level_up::{self, LevelUp, LevelUpPlan},
@@ -329,6 +330,24 @@ pub fn cast_plan(
 ) -> Result<CastPlan, EngineError> {
     let caster = whole_statblock(state, id, viewer)?;
     casting::plan(&caster, spell, reference, state.campaign().time_of(id))
+}
+
+/// The effects that wait and concern `viewer`, oldest first.
+///
+/// The DM sees all of them with what the rolls come to. A player sees their own,
+/// and those that ask one of their creatures for a save.
+///
+/// # Errors
+///
+/// [`EngineError::Unauthorized`] for a non-member, and [`EngineError::Content`]
+/// when the reference source fails.
+#[inline]
+pub fn effects(
+    state: &dyn WorkingSet,
+    reference: &dyn ReferenceSource,
+    viewer: PlayerId,
+) -> Result<Vec<EffectView>, EngineError> {
+    effects::views(state, reference, viewer)
 }
 
 /// The character in the campaign that a character from a file can update: the same
