@@ -766,7 +766,8 @@ The commands, in the order of play:
 step, such as the poison of a bite. `WithdrawEffect` ends the effect without a result.
 
 - The view has a suggested result: half is rounded down per hit, over all its damage.
-  Resistance is for the DM, who may send any number.
+  Resistance is for the DM, who may send any number. The browser works out what the DM
+  says a creature resists, for each damage type and after the save.
 - Too many targets for a spell is not checked.
 - `Malformed`: no steps, no targets, one creature twice where the amounts are shared, a step
   with neither amounts nor a check, a name over 200 characters, a paper or the chest as a

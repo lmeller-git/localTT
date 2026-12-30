@@ -67,6 +67,9 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **What the dice suggest is dashed, what the DM said is filled.** "Apply" says in amber how
   many targets are open and becomes "Apply anyway". It is the only filled button of the card,
   after "Hits and misses as rolled".
+- **Each damage type has its own "Immune", "Resistant" and "Vulnerable"**, because a creature
+  can resist the fire of a burning sword and not the blade. They count for every hit on that
+  creature and for the further steps. A number typed in the box beats them.
 - **"Rolls" in the menu** chooses what the browser leaves to the server: nothing, the saves of
   the DM's creatures, or everything one is asked for. A new form with a roll follows it.
 - **What a spell rolls stands in the same form**, for the slot that is chosen: to hit, damage,

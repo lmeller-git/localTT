@@ -3,7 +3,7 @@
 //!
 //! Pure like [`crate::combat`]: DTOs in, texts and commands out.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use localtt_core::types::{
     Ability,
@@ -527,7 +527,9 @@ fn amounts_text(amounts: &[EffectAmount]) -> String {
     texts.join(" and ")
 }
 
-const fn kind_text(kind: AmountKind, damage_type: Option<DamageType>) -> &'static str {
+/// The word for an amount, such as `fire` or `healing`.
+#[must_use]
+pub const fn kind_text(kind: AmountKind, damage_type: Option<DamageType>) -> &'static str {
     match (kind, damage_type) {
         (AmountKind::Damage, Some(kind)) => kind.as_str(),
         (AmountKind::Damage, None) => "damage",
@@ -565,55 +567,86 @@ pub fn step_text(step: &EffectStep) -> String {
 // What the DM makes of it
 // ---------------------------------------------------------------------------
 
-/// The part of the amounts that a creature gets.
+/// What a creature has against one damage type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Share {
-    /// Nothing, such as an immune creature.
-    None,
-    /// Half, rounded down.
-    Half,
-    /// Everything.
-    All,
-    /// Twice as much, such as a vulnerable creature.
-    Double,
+pub enum Defence {
+    /// It takes nothing.
+    Immune,
+    /// It takes half, rounded down.
+    Resistant,
+    /// It takes twice as much.
+    Vulnerable,
 }
 
-impl Share {
-    /// Every share, from the least to the most.
-    pub const EVERY: [Self; 4] = [Self::None, Self::Half, Self::All, Self::Double];
+impl Defence {
+    /// Every defence, from the least damage to the most.
+    pub const EVERY: [Self; 3] = [Self::Immune, Self::Resistant, Self::Vulnerable];
 
     /// The button label.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::None => "None",
-            Self::Half => "Half",
-            Self::All => "All",
-            Self::Double => "Double",
+            Self::Immune => "Immune",
+            Self::Resistant => "Resistant",
+            Self::Vulnerable => "Vulnerable",
         }
     }
 
-    const fn of(self, total: i32) -> i32 {
+    const fn of(self, damage: i32) -> i32 {
         match self {
-            Self::None => 0,
-            Self::Half => total / 2,
-            Self::All => total,
-            Self::Double => total.saturating_mul(2),
+            Self::Immune => 0,
+            Self::Resistant => damage / 2,
+            Self::Vulnerable => damage.saturating_mul(2),
         }
     }
 }
 
-/// What the DM chose for one target instead of what the rules say.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Choice {
-    /// A part of everything that was rolled.
-    Share(Share),
-    /// This much damage.
-    Damage(i32),
+/// What the DM decided about an effect beyond hits and saves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Choices {
+    /// A creature has the same defence against every hit and every step.
+    defences: BTreeMap<(EntityId, Option<DamageType>), Defence>,
+    typed: HashMap<(EffectTargetId, AmountKind), i32>,
 }
 
-/// What each target gets that the DM decided about.
-pub type Choices = BTreeMap<EffectTargetId, Choice>;
+impl Choices {
+    /// The defence of a creature against a damage type.
+    #[must_use]
+    pub fn defence(&self, entity: EntityId, kind: Option<DamageType>) -> Option<Defence> {
+        self.defences.get(&(entity, kind)).copied()
+    }
+
+    /// Gives a target's creature a defence, or takes it back if it has that one.
+    /// Numbers that were typed for `targets`, which are all of the effect, no
+    /// longer count for this creature.
+    pub fn toggle(
+        &mut self,
+        entity: EntityId,
+        kind: Option<DamageType>,
+        defence: Defence,
+        targets: &[EffectTargetViewDto],
+    ) {
+        if self.defence(entity, kind) == Some(defence) {
+            self.defences.remove(&(entity, kind));
+        } else {
+            self.defences.insert((entity, kind), defence);
+        }
+        let hits = targets.iter().filter(|target| target.entity == entity);
+        for hit in hits {
+            self.typed.remove(&(hit.id, AmountKind::Damage));
+        }
+    }
+
+    /// Sets a number for a target, whatever the rules say.
+    pub fn write(&mut self, target: EffectTargetId, kind: AmountKind, total: i32) {
+        self.typed.insert((target, kind), total);
+    }
+
+    /// Forgets the numbers of a target, such as after another verdict.
+    pub fn forget(&mut self, target: EffectTargetId) {
+        self.typed.retain(|(typed, _), _| *typed != target);
+    }
+}
 
 /// Whether the step reaches a target, as the DM said or as the rolls suggest.
 #[must_use]
@@ -623,47 +656,102 @@ pub fn reached(target: &EffectTargetViewDto) -> Option<bool> {
 
 /// What happens to one target. `None` while it is open.
 #[must_use]
-pub fn outcome(target: &EffectTargetViewDto, choice: Option<Choice>) -> Option<HpResultDto> {
-    let nothing = HpResultDto {
+pub fn outcome(
+    step: &EffectStep,
+    target: &EffectTargetViewDto,
+    choices: &Choices,
+) -> Option<HpResultDto> {
+    let known = target.result.map(|result| HpResultDto {
+        damage: damage_after(step, target, choices).unwrap_or(result.damage),
+        ..result
+    });
+    let typed = |kind| choices.typed.get(&(target.id, kind)).copied();
+    let [damage, healing, temp_hp] =
+        [AmountKind::Damage, AmountKind::Healing, AmountKind::TempHp].map(typed);
+    if known.is_none() && damage.or(healing).or(temp_hp).is_none() {
+        return None;
+    }
+    let known = known.unwrap_or(HpResultDto {
         entity: target.entity,
         damage: 0,
         healing: 0,
         temp_hp: 0,
+    });
+    Some(HpResultDto {
+        entity: target.entity,
+        damage: damage.unwrap_or(known.damage),
+        healing: healing.unwrap_or(known.healing),
+        temp_hp: temp_hp.unwrap_or(known.temp_hp),
+    })
+}
+
+/// The damage with the defences of the creature. `None` when it has none, so
+/// that the number of the server counts.
+///
+/// The save comes first, as in the book, and each defence rounds for itself.
+fn damage_after(step: &EffectStep, target: &EffectTargetViewDto, choices: &Choices) -> Option<i32> {
+    let half = matches!(step.check, EffectCheck::Save { half: true, .. });
+    let lands = |damage: i32| match reached(target) {
+        Some(true) => damage,
+        _ if half => damage / 2,
+        _ => 0,
     };
-    match choice {
-        None => target.result,
-        Some(Choice::Damage(damage)) => Some(HpResultDto {
-            damage,
-            ..target.result.unwrap_or(nothing)
-        }),
-        Some(Choice::Share(share)) => {
-            let sum = |kind| {
-                let amounts = target.amounts.iter().filter(|amount| amount.kind == kind);
-                let total = amounts.fold(0_i32, |sum, amount| sum.saturating_add(amount.total));
-                share.of(total)
-            };
-            let known = !target.amounts.is_empty() || share == Share::None;
-            known.then(|| HpResultDto {
-                damage: sum(AmountKind::Damage),
-                healing: sum(AmountKind::Healing),
-                temp_hp: sum(AmountKind::TempHp),
-                ..nothing
-            })
+    let mut bare = 0_i32;
+    let mut defended = None;
+    for (kind, total) in damage_by_type(target) {
+        if let Some(defence) = choices.defence(target.entity, kind) {
+            let taken = defence.of(lands(total));
+            defended = Some(taken.saturating_add(defended.unwrap_or(0)));
+        } else {
+            bare = bare.saturating_add(total);
         }
+    }
+    defended.map(|defended: i32| defended.saturating_add(lands(bare)))
+}
+
+/// The damage that was rolled for a target, one total for each type in the
+/// order of the dice.
+#[must_use]
+pub fn damage_by_type(target: &EffectTargetViewDto) -> Vec<(Option<DamageType>, i32)> {
+    let mut totals: Vec<(Option<DamageType>, i32)> = Vec::new();
+    let damage = target
+        .amounts
+        .iter()
+        .filter(|amount| amount.kind == AmountKind::Damage);
+    for amount in damage {
+        match totals
+            .iter_mut()
+            .find(|(kind, _)| *kind == amount.damage_type)
+        {
+            Some((_, total)) => *total = total.saturating_add(amount.total),
+            None => totals.push((amount.damage_type, amount.total)),
+        }
+    }
+    totals
+}
+
+/// The kinds of amounts that a target can get, for the number boxes: those of
+/// the step, or damage when it has none.
+#[must_use]
+pub fn kinds(step: &EffectStep) -> Vec<AmountKind> {
+    let every = [AmountKind::Damage, AmountKind::Healing, AmountKind::TempHp];
+    let has = |kind: &AmountKind| step.amounts.iter().any(|amount| amount.kind == *kind);
+    let kinds: Vec<_> = every.into_iter().filter(has).collect();
+    if kinds.is_empty() {
+        vec![AmountKind::Damage]
+    } else {
+        kinds
     }
 }
 
-/// The share that a result is, to mark its button.
+/// The part of a result that a number box shows.
 #[must_use]
-pub fn share_of(target: &EffectTargetViewDto, result: &HpResultDto) -> Option<Share> {
-    if target.amounts.is_empty() {
-        return None;
+pub const fn part(result: &HpResultDto, kind: AmountKind) -> i32 {
+    match kind {
+        AmountKind::Damage => result.damage,
+        AmountKind::Healing => result.healing,
+        AmountKind::TempHp => result.temp_hp,
     }
-    // From the most to the least, so that one point halved is nothing, not half.
-    let shares = [Share::All, Share::None, Share::Half, Share::Double];
-    shares
-        .into_iter()
-        .find(|share| outcome(target, Some(Choice::Share(*share))).as_ref() == Some(result))
 }
 
 /// What was rolled for a target, such as `11 slashing and 5 fire`.
@@ -679,22 +767,12 @@ pub fn rolled_text(amounts: &[RolledAmount]) -> String {
     texts.join(" and ")
 }
 
-/// Healing and temporary hit points of a result. The damage has a box of its
-/// own.
-#[must_use]
-pub fn relief_text(result: &HpResultDto) -> Option<String> {
-    let healing = (result.healing > 0).then(|| format!("{} healing", result.healing));
-    let temp = (result.temp_hp > 0).then(|| format!("{} temporary", result.temp_hp));
-    let texts: Vec<_> = healing.into_iter().chain(temp).collect();
-    (!texts.is_empty()).then(|| texts.join(" and "))
-}
-
 /// The targets that nothing is known about yet.
 #[must_use]
 pub fn undecided(effect: &EffectViewDto, choices: &Choices) -> usize {
     let targets = effect.targets.iter();
     targets
-        .filter(|target| outcome(target, choices.get(&target.id).copied()).is_none())
+        .filter(|target| outcome(&effect.step, target, choices).is_none())
         .count()
 }
 
@@ -741,7 +819,7 @@ pub fn settle(effect: &EffectViewDto, choices: &Choices, next: Vec<EntityId>) ->
     CommandDto::SettleEffect {
         effect: effect.id,
         results: targets
-            .filter_map(|target| outcome(target, choices.get(&target.id).copied()))
+            .filter_map(|target| outcome(&effect.step, target, choices))
             .collect(),
         next,
     }
@@ -1137,32 +1215,100 @@ mod tests {
     }
 
     #[test]
-    fn the_dm_takes_what_the_rules_say_or_something_else() {
-        // Arrange: a save for half of 21.
+    fn a_defence_changes_only_its_damage_type_and_after_the_save() {
+        // Arrange: 11 slashing, 7 and 6 fire, and the goblin fails its save.
+        let slashing = RolledAmount {
+            kind: AmountKind::Damage,
+            damage_type: Some(DamageType::Slashing),
+            total: 11,
+        };
         let mut goblin = target("Goblin");
-        goblin.suggested = Some(false);
-        goblin.amounts = vec![burnt(21)];
-        goblin.result = Some(hit(goblin.entity, 10));
-        let share = |share| outcome(&goblin, Some(Choice::Share(share)));
+        goblin.suggested = Some(true);
+        goblin.amounts = vec![slashing, burnt(7), burnt(6)];
+        goblin.result = Some(hit(goblin.entity, 24));
+        let mut effect = waiting(SAVE, vec![goblin]);
+        let id = effect.targets[0].entity;
+        let fire = Some(DamageType::Fire);
+        let mut choices = Choices::default();
+        let damage = |effect: &EffectViewDto, choices: &Choices| {
+            let result = outcome(&effect.step, &effect.targets[0], choices);
+            result.expect("it is rolled").damage
+        };
+        let mut press = |defence, effect: &EffectViewDto| {
+            choices.toggle(id, fire, defence, &effect.targets);
+            damage(effect, &choices)
+        };
 
         // Act and assert
-        assert_eq!(outcome(&goblin, None), goblin.result);
-        let damage = Share::EVERY.map(|part| share(part).expect("it is rolled").damage);
-        assert_eq!(damage, [0, 10, 21, 42]);
-        for part in Share::EVERY {
-            let result = share(part).expect("it is rolled");
-            assert_eq!(share_of(&goblin, &result), Some(part), "{}", part.label());
-        }
-        let typed = outcome(&goblin, Some(Choice::Damage(13))).expect("typed");
-        assert_eq!(typed.damage, 13);
-        assert_eq!(share_of(&goblin, &typed), None);
+        let kinds = [(Some(DamageType::Slashing), 11), (fire, 13)];
+        assert_eq!(damage_by_type(&effect.targets[0]), kinds);
+        let pressed = Defence::EVERY.map(|defence| press(defence, &effect));
+        assert_eq!(pressed, [11, 11 + 6, 11 + 26]);
+        assert_eq!(press(Defence::Vulnerable, &effect), 24, "pressed again");
 
-        let open = target("Orc");
-        assert_eq!(outcome(&open, None), None);
-        assert_eq!(outcome(&open, Some(Choice::Share(Share::All))), None);
-        let spared = outcome(&open, Some(Choice::Share(Share::None)));
-        assert_eq!(spared, Some(hit(open.entity, 0)));
-        assert_eq!(share_of(&open, &hit(open.entity, 0)), None);
+        // A save halves first, so a resisted type is halved twice.
+        effect.targets[0].suggested = Some(false);
+        effect.targets[0].result = Some(hit(id, 12));
+        assert_eq!(press(Defence::Resistant, &effect), 5 + 3);
+        effect.targets[0].landed = Some(true);
+        assert_eq!(damage(&effect, &choices), 11 + 6, "the DM says it failed");
+        effect.step.check = ATTACK;
+        effect.targets[0].landed = Some(false);
+        effect.targets[0].result = Some(hit(id, 0));
+        assert_eq!(damage(&effect, &choices), 0, "a miss stays a miss");
+        assert_eq!(choices.defence(id, None), None);
+        let labels = Defence::EVERY.map(Defence::label);
+        assert_eq!(labels, ["Immune", "Resistant", "Vulnerable"]);
+    }
+
+    #[test]
+    fn a_typed_number_beats_the_rules_until_something_else_is_said() {
+        // Arrange: two hits on the same goblin.
+        let mut goblin = target("Goblin");
+        goblin.suggested = Some(true);
+        goblin.landed = Some(true);
+        goblin.amounts = vec![burnt(10)];
+        goblin.result = Some(hit(goblin.entity, 10));
+        let mut second = goblin.clone();
+        second.id = EffectTargetId::new();
+        let effect = waiting(ATTACK, vec![goblin, second]);
+        let (first, entity) = (effect.targets[0].id, effect.targets[0].entity);
+        let damage = |choices: &Choices| {
+            let results = effect.targets.iter();
+            let results = results.map(|target| outcome(&effect.step, target, choices));
+            results
+                .map(|result| result.expect("it is rolled").damage)
+                .collect::<Vec<_>>()
+        };
+        let mut choices = Choices::default();
+
+        // Act and assert
+        choices.write(first, AmountKind::Damage, 3);
+        assert_eq!(damage(&choices), [3, 10]);
+        let fire = Some(DamageType::Fire);
+        choices.toggle(entity, fire, Defence::Resistant, &effect.targets);
+        assert_eq!(damage(&choices), [5, 5], "it resists every hit");
+        choices.write(first, AmountKind::Damage, 4);
+        choices.forget(first);
+        assert_eq!(damage(&choices), [5, 5]);
+    }
+
+    #[test]
+    fn a_target_that_is_open_can_get_a_number() {
+        let mut effect = waiting(SAVE, vec![target("Orc")]);
+        let id = effect.targets[0].id;
+        let mut choices = Choices::default();
+        assert_eq!(outcome(&effect.step, &effect.targets[0], &choices), None);
+        choices.write(id, AmountKind::Healing, 4);
+        let result = outcome(&effect.step, &effect.targets[0], &choices).expect("it is typed");
+        let every = [AmountKind::Damage, AmountKind::Healing, AmountKind::TempHp];
+        assert_eq!(every.map(|kind| part(&result, kind)), [0, 4, 0]);
+
+        assert_eq!(kinds(&effect.step), [AmountKind::Damage]);
+        effect.step.amounts[0].kind = AmountKind::TempHp;
+        assert_eq!(kinds(&effect.step), [AmountKind::TempHp]);
+        effect.step.amounts.clear();
+        assert_eq!(kinds(&effect.step), [AmountKind::Damage]);
     }
 
     #[test]
@@ -1172,9 +1318,9 @@ mod tests {
         effect.targets[0].result = Some(hit(effect.targets[0].entity, 21));
         effect.targets[0].suggested = Some(true);
         let c = effect.targets[2].clone();
-        let mut choices = Choices::new();
+        let mut choices = Choices::default();
         assert_eq!(undecided(&effect, &choices), 2);
-        choices.insert(c.id, Choice::Share(Share::None));
+        choices.write(c.id, AmountKind::Damage, 0);
 
         // Act
         let command = settle(&effect, &choices, vec![c.entity]);
@@ -1217,20 +1363,12 @@ mod tests {
     }
 
     #[test]
-    fn results_say_what_they_are() {
+    fn amounts_say_what_they_are() {
         let healing = RolledAmount {
             kind: AmountKind::Healing,
             damage_type: None,
             total: 7,
         };
         assert_eq!(rolled_text(&[burnt(11), healing]), "11 fire and 7 healing");
-        let mut result = hit(EntityId::new(), 5);
-        assert_eq!(relief_text(&result), None);
-        result.healing = 7;
-        result.temp_hp = 3;
-        assert_eq!(
-            relief_text(&result).as_deref(),
-            Some("7 healing and 3 temporary")
-        );
     }
 }

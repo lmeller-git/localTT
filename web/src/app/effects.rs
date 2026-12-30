@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use leptos::prelude::*;
 use localtt_core::types::{
+    AmountKind,
+    DamageType,
     Effect as Spec,
     EffectCheck,
     EffectId,
@@ -18,7 +20,6 @@ use localtt_protocol::{
     EffectAnswerDto,
     EffectTargetViewDto,
     EffectViewDto,
-    HpResultDto,
     RollHintDto,
     RollViewDto,
     VerdictDto,
@@ -37,7 +38,7 @@ use crate::{
     check::ability_name,
     commands,
     editing::ABILITIES,
-    effects::{self, Choice, Choices, Owed, OwedKey, OwedWhat, Roller, Rolls, Share, StepDraft},
+    effects::{self, Choices, Defence, Owed, OwedKey, OwedWhat, Roller, Rolls, StepDraft},
     format,
     http,
     url::Screen,
@@ -973,7 +974,7 @@ fn OwedRoll(
 #[component]
 fn DmCard(state: RwSignal<AppState>, id: EffectId) -> impl IntoView {
     let effect = effect_view(state, id);
-    let choices = RwSignal::new(Choices::new());
+    let choices = RwSignal::new(Choices::default());
     let targets = Memo::new(move |_| {
         effect.with(|effect| {
             let targets = effect.iter().flat_map(|effect| &effect.targets);
@@ -1137,9 +1138,7 @@ fn TargetLine(
             return;
         };
         // A number that was chosen for the old verdict means nothing now.
-        choices.update(|choices| {
-            choices.remove(&target);
-        });
+        choices.update(|choices| choices.forget(target));
         let verdicts = vec![VerdictDto { target, landed }];
         execute_command(
             state,
@@ -1182,55 +1181,72 @@ fn TargetLine(
         })
     };
     let result = Memo::new(move |_| {
-        target.with(|target| {
-            let target = target.as_ref()?;
-            let choice = choices.with(|choices| choices.get(&target.id).copied());
-            effects::outcome(target, choice)
+        effect.with(|effect| {
+            let step = &effect.as_ref()?.step;
+            target.with(|target| {
+                choices.with(|choices| effects::outcome(step, target.as_ref()?, choices))
+            })
         })
     });
-    let share = Memo::new(move |_| {
+    let damage_types = Memo::new(move |_| {
         target.with(|target| {
             let target = target.as_ref()?;
-            result.with(|result| effects::share_of(target, result.as_ref()?))
+            Some((target.entity, effects::damage_by_type(target)))
         })
     });
-    let amounts = move || {
-        target.with(|target| {
-            let amounts = effects::rolled_text(&target.as_ref()?.amounts);
-            (!amounts.is_empty())
-                .then(|| view! { <small data-testid="target-rolled">{amounts}</small> })
+    // One line of switches for each damage type, because a creature can resist
+    // the fire of a burning sword and not the blade.
+    let defences = move || {
+        damage_types.get().map(|(entity, types)| {
+            types
+                .into_iter()
+                .map(|(kind, total)| view! { <Defences effect choices entity kind total /> })
+                .collect_view()
         })
     };
-    let choose = move |choice: Choice| {
+    let name = move || target.with(|target| target.as_ref().map(|it| it.name.clone()));
+    let kinds = Memo::new(move |_| {
+        effect.with(|effect| effect.as_ref().map(|effect| effects::kinds(&effect.step)))
+    });
+    let write = move |kind: AmountKind, total: i32| {
         if let Some(id) = target.with_untracked(|target| target.as_ref().map(|it| it.id)) {
-            choices.update(|choices| {
-                choices.insert(id, choice);
-            });
+            choices.update(|choices| choices.write(id, kind, total));
         }
     };
-    let shares = Share::EVERY
-        .map(|part| {
+    let boxes = move || {
+        let boxes = kinds.get().unwrap_or_default().into_iter().map(|kind| {
+            let word = effects::kind_text(kind, None);
+            let total = move || {
+                result.with(|result| {
+                    let result = result.as_ref();
+                    result.map(|result| effects::part(result, kind).to_string())
+                })
+            };
             view! {
-                <button
-                    type="button"
-                    data-testid=format!("share-{}", part.label().to_ascii_lowercase())
-                    aria-pressed=move || (share.get() == Some(part)).to_string()
-                    on:click=move |_| choose(Choice::Share(part))
-                >
-                    {part.label()}
-                </button>
+                <label class="takes">
+                    <input
+                        type="number"
+                        min="0"
+                        data-testid=if kind == AmountKind::Damage {
+                            "target-damage"
+                        } else {
+                            "target-relief"
+                        }
+                        aria-label=move || format!("{}, {word}", name().unwrap_or_default())
+                        prop:value=move || total().unwrap_or_default()
+                        on:change=move |event| {
+                            if let Ok(total) = commands::parse_amount(&event_target_value(&event)) {
+                                write(kind, total);
+                            }
+                        }
+                    />
+                    <span>{word}</span>
+                </label>
             }
-        })
-        .collect_view();
-    let name = move || target.with(|target| target.as_ref().map(|it| it.name.clone()));
-    let has_amounts = Memo::new(move |_| {
-        target.with(|target| target.as_ref().is_some_and(|it| !it.amounts.is_empty()))
-    });
-    let entry = target.with_untracked(|target| target.as_ref().map(|it| it.id));
-    let damage = move || result.with(|result| result.as_ref().map(|it| it.damage.to_string()));
-    let relief = move || {
-        result.with(|result: &Option<HpResultDto>| result.as_ref().and_then(effects::relief_text))
+        });
+        boxes.collect_view()
     };
+    let entry = target.with_untracked(|target| target.as_ref().map(|it| it.id));
     view! {
         <li class="effect-target" data-testid="effect-target">
             <strong data-testid="effect-target-name">{name}</strong>
@@ -1239,27 +1255,51 @@ fn TargetLine(
             }}
             {entry.map(|entry| view! { <OwedRolls state effect shown=Shown::Of(entry) /> })}
             {verdict}
-            {amounts}
-            <Show when=move || has_amounts.get()>
-                <span class="shares">{shares.clone()}</span>
-            </Show>
-            <label class="takes">
-                <input
-                    type="number"
-                    min="0"
-                    data-testid="target-damage"
-                    aria-label=move || format!("Damage to {}", name().unwrap_or_default())
-                    prop:value=move || damage().unwrap_or_default()
-                    on:change=move |event| {
-                        if let Ok(damage) = commands::parse_amount(&event_target_value(&event)) {
-                            choose(Choice::Damage(damage));
-                        }
-                    }
-                />
-                <span>"damage"</span>
-            </label>
-            {move || relief().map(|text| view! { <span data-testid="target-relief">{text}</span> })}
+            {boxes}
+            {defences}
         </li>
+    }
+}
+
+/// The damage of one type that a target was dealt, and what its creature has
+/// against it.
+#[component]
+fn Defences(
+    effect: Memo<Option<EffectViewDto>>,
+    choices: RwSignal<Choices>,
+    entity: EntityId,
+    kind: Option<DamageType>,
+    total: i32,
+) -> impl IntoView {
+    let word = effects::kind_text(AmountKind::Damage, kind);
+    let buttons = Defence::EVERY.map(|defence| {
+        let has = move || choices.with(|choices| choices.defence(entity, kind) == Some(defence));
+        let press = move |_| {
+            effect.with_untracked(|effect| {
+                let targets = effect.as_ref().map(|effect| &effect.targets[..]);
+                choices.update(|choices| {
+                    choices.toggle(entity, kind, defence, targets.unwrap_or_default());
+                });
+            });
+        };
+        let label = defence.label();
+        view! {
+            <button
+                type="button"
+                data-testid=format!("defence-{}", label.to_ascii_lowercase())
+                aria-label=format!("{label}, {word}")
+                aria-pressed=move || has().to_string()
+                on:click=press
+            >
+                {label}
+            </button>
+        }
+    });
+    view! {
+        <span class="defences" data-testid="defences">
+            <span data-testid="target-rolled">{format!("{total} {word}")}</span>
+            {buttons.collect_view()}
+        </span>
     }
 }
 

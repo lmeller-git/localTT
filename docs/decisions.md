@@ -248,7 +248,11 @@ behavioural contract is in [`docs/engine.md`](engine.md).
   the halving and the typing. Players still never change a monster: they say what hits whom
   and roll, and one press of the DM applies all of it. An attack goes as in the book, with
   the verdict of the DM between the two rolls, and the targets stay through every step. The
-  engine suggests the result and the DM can send any other, so resistance needs no data.
+  engine suggests the result and the DM can send any other. A resistance is a switch for one
+  damage type, applied after the save as in the book. The type stands beside the dice, in a
+  list of typed amounts, and not inside `DiceExpr`: a check has none, and typed parts under a
+  sum or a "keep highest" would have no meaning. The amounts are the seam where resistances
+  from the stat block can fill in the switches later.
   Healing goes the same way. What waits is stored, or a restart would lose the damage of a
   paid spell. Targets are a list of creatures and never an area: a battlemap or an agent
   fills the same list. The feed gets one line without totals. Applying is one command,

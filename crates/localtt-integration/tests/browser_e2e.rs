@@ -5293,14 +5293,18 @@ async fn burn_the_goblins(dm: &Browser, player: &Browser, invite_url: &str) -> a
         .context("the player has nothing left to roll")?;
     dm.wait_text(&effect_target(1, "target-rolled"), "8 fire")
         .await?;
-    dm.wait_attr(&effect_target(1, "share-all"), "aria-pressed", "true")
-        .await
-        .context("a failed save takes everything")?;
-    dm.wait_attr(&effect_target(2, "share-half"), "aria-pressed", "true")
-        .await
-        .context("a save takes half")?;
+    dm.wait_idle().await?;
+    for (line, damage, why) in [
+        (1, "8", "a failed save takes everything"),
+        (2, "4", "a save takes half"),
+    ] {
+        let shown = dm
+            .input_value(&effect_target(line, "target-damage"))
+            .await?;
+        ensure!(shown == damage, "{why}: {shown}");
+    }
     // The DM knows better: the first one resists.
-    dm.click(&effect_target(1, "share-half")).await?;
+    dm.click(&effect_target(1, "defence-resistant")).await?;
     dm.click("[data-testid='effect-apply']").await?;
     for goblin in &both {
         dm.wait_text(&row(goblin, "overview-hp"), "3/7")
@@ -5405,6 +5409,26 @@ async fn burn_the_goblins(dm: &Browser, player: &Browser, invite_url: &str) -> a
     dm.wait_text(&effect_target(1, "owed"), "2d6+2 slashing")
         .await
         .context("a natural 20 asks for double dice")?;
+
+    // Aria resists the poison and not the blade.
+    dm.wait_idle().await?;
+    for (index, rolled) in [(1, "9"), (2, "5")] {
+        let number = format!("label.owed-number:nth-child({index}) input");
+        dm.fill(&number, rolled).await?;
+    }
+    dm.click(enter).await?;
+    dm.click("[aria-label='Resistant, poison']").await?;
+    dm.wait_attr(
+        "[aria-label='Resistant, slashing']",
+        "aria-pressed",
+        "false",
+    )
+    .await?;
+    dm.wait_idle().await?;
+    dm.click("[data-testid='effect-apply']").await?;
+    dm.wait_text("[data-testid='initiative-row']", "16/27")
+        .await
+        .context("half of the poison and all of the slashing")?;
     for browser in [dm, player] {
         browser
             .wait_attr("[data-testid='shell']", "data-error", "false")

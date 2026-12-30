@@ -3865,7 +3865,6 @@ div.turn > button {
 .owed-entry,
 .owed-number,
 .verdicts,
-.shares,
 .takes {
   display: inline-flex;
   flex-wrap: wrap;
@@ -3880,6 +3879,24 @@ div.turn > button {
 
 .owed .extra {
   width: 8rem;
+}
+
+.defences {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+}
+
+.defences > span {
+  margin-right: 0.3rem;
+}
+
+.defences button {
+  padding: 0.05rem 0.5rem;
+  font-size: 0.8rem;
 }
 
 .effect-targets {
