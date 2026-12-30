@@ -7,17 +7,32 @@
 use std::{fs, path::PathBuf};
 
 use localtt_adapter::store::{ExportBundle, MemoryStore, decode_bundle, import_into};
-use localtt_core::types::{
-    Audience,
-    CampaignTime,
-    FeedEntry,
-    FeedEntryId,
-    FeedPayload,
-    SchemaVersion,
-    UnixTime,
+use localtt_core::{
+    builders::literal::dice_pool,
+    types::{
+        AmountKind,
+        AttackKind,
+        Audience,
+        CampaignTime,
+        D20Result,
+        DamageType,
+        EffectAmount,
+        EffectCheck,
+        EffectId,
+        EffectStep,
+        EffectTarget,
+        EffectTargetId,
+        FeedEntry,
+        FeedEntryId,
+        FeedPayload,
+        PendingEffect,
+        SchemaVersion,
+        UnixTime,
+        Uuid,
+    },
 };
 use localtt_engine::ports::store::{CampaignSnapshot, CampaignStore};
-use localtt_integration::fixtures;
+use localtt_integration::fixtures::{self, Party};
 
 /// The fixed wall-clock stamp the fixture cast uses.
 const FIXED_TIME: i64 = 1_750_000_000;
@@ -38,7 +53,8 @@ fn current_path() -> PathBuf {
 
 /// The golden party as an export bundle.
 fn party_bundle() -> ExportBundle {
-    let party = fixtures::party();
+    let mut party = fixtures::party();
+    party.campaign.effects.push(fire_bolt(&party));
     let mut entities = party.entities();
     entities.sort_by_key(localtt_core::types::AnyEntity::id);
     let snapshot = CampaignSnapshot {
@@ -57,6 +73,41 @@ fn party_bundle() -> ExportBundle {
         campaign: party.campaign,
     };
     ExportBundle::from_snapshot(&snapshot, UnixTime::from_seconds(FIXED_TIME))
+}
+
+/// An attack of the DM on the character that waits for the verdict.
+fn fire_bolt(party: &Party) -> PendingEffect {
+    PendingEffect {
+        id: EffectId::from_uuid(Uuid::from_u128(0xEF)),
+        by: party.dm,
+        entity: None,
+        name: "Fire Bolt".to_owned(),
+        audience: Audience::Public,
+        step: EffectStep {
+            check: EffectCheck::Attack {
+                kind: AttackKind::Spell,
+                bonus: 5,
+                ammunition: None,
+            },
+            amounts: vec![EffectAmount {
+                kind: AmountKind::Damage,
+                damage_type: Some(DamageType::Fire),
+                dice: dice_pool(1, 10),
+            }],
+        },
+        further: Vec::new(),
+        shared: None,
+        targets: vec![EffectTarget {
+            id: EffectTargetId::from_uuid(Uuid::from_u128(0xEF1)),
+            entity: party.pc.id,
+            roll: Some(D20Result {
+                total: 17,
+                natural: Some(12),
+            }),
+            landed: None,
+            amounts: None,
+        }],
+    }
 }
 
 /// The bundle text as committed: indented, with a final newline.

@@ -160,3 +160,93 @@ pub struct RolledAmount {
     /// The total.
     pub total: i32,
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::{builders::literal::dice_pool, types::Uuid};
+
+    fn storm() -> PendingEffect {
+        let id = Uuid::from_u128;
+        PendingEffect {
+            id: EffectId::from_uuid(id(1)),
+            by: PlayerId::from_uuid(id(2)),
+            entity: None,
+            name: "Ice Knife".to_owned(),
+            audience: Audience::Public,
+            step: EffectStep {
+                check: EffectCheck::Attack {
+                    kind: AttackKind::Spell,
+                    bonus: 5,
+                    ammunition: None,
+                },
+                amounts: vec![EffectAmount {
+                    kind: AmountKind::Damage,
+                    damage_type: Some(DamageType::Piercing),
+                    dice: dice_pool(1, 10),
+                }],
+            },
+            further: vec![EffectStep {
+                check: EffectCheck::Save {
+                    ability: Ability::Dexterity,
+                    dc: 13,
+                    half: false,
+                },
+                amounts: Vec::new(),
+            }],
+            shared: None,
+            targets: vec![EffectTarget {
+                id: EffectTargetId::from_uuid(id(3)),
+                entity: EntityId::from_uuid(id(4)),
+                roll: Some(D20Result {
+                    total: 17,
+                    natural: Some(12),
+                }),
+                landed: Some(true),
+                amounts: Some(vec![RolledAmount {
+                    kind: AmountKind::TempHp,
+                    damage_type: None,
+                    total: 3,
+                }]),
+            }],
+        }
+    }
+
+    #[test]
+    fn a_waiting_effect_round_trips() {
+        let effect = storm();
+
+        let written = serde_json::to_value(&effect).expect("it serializes");
+        let read: PendingEffect = serde_json::from_value(written.clone()).expect("it parses");
+
+        assert_eq!(read, effect);
+        assert_eq!(
+            written["step"]["check"],
+            json!({"type": "attack", "kind": "spell", "bonus": 5})
+        );
+        assert_eq!(written["further"][0]["check"]["type"], "save");
+        assert_eq!(written["targets"][0]["amounts"][0]["kind"], "temp_hp");
+    }
+
+    #[test]
+    fn what_is_open_is_not_written() {
+        let mut effect = storm();
+        effect.further.clear();
+        effect.targets[0].roll = None;
+        effect.targets[0].landed = None;
+        effect.targets[0].amounts = None;
+
+        let written = serde_json::to_value(&effect).expect("it serializes");
+
+        assert_eq!(written.get("shared"), None);
+        assert_eq!(written.get("further"), None);
+        let Value::Object(target) = &written["targets"][0] else {
+            panic!("a target is an object");
+        };
+        assert_eq!(target.len(), 2, "{target:?}");
+        let read: PendingEffect = serde_json::from_value(written).expect("it parses");
+        assert_eq!(read, effect);
+    }
+}

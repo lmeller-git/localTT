@@ -502,7 +502,7 @@ fn pc_round_trips_and_pins_the_json_shape() {
     // Header.
     assert_eq!(value["kind"], json!("pc"));
     assert_eq!(value["rev"], json!(3));
-    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 15}));
+    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 16}));
     assert_eq!(
         value["ext"]["com.example.tracker"]["quest"],
         json!("open the vault")
@@ -839,7 +839,7 @@ fn schema_version_gate_is_major_only() {
         SchemaVersion::CURRENT,
         SchemaVersion {
             major: 1,
-            minor: 15
+            minor: 16
         }
     );
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 1, minor: 9 }));
@@ -1153,4 +1153,26 @@ fn any_entity_round_trips_every_kind() {
             .expect("deserializes");
     assert_eq!(back.kind(), EntityKind::Handout);
     assert!(back.as_handout().is_some());
+}
+
+#[test]
+fn a_damage_type_reads_as_it_is_written_to_files() {
+    for kind in [
+        DamageType::Acid,
+        DamageType::Bludgeoning,
+        DamageType::Cold,
+        DamageType::Fire,
+        DamageType::Force,
+        DamageType::Lightning,
+        DamageType::Necrotic,
+        DamageType::Piercing,
+        DamageType::Poison,
+        DamageType::Psychic,
+        DamageType::Radiant,
+        DamageType::Slashing,
+        DamageType::Thunder,
+    ] {
+        let written = serde_json::to_value(kind).expect("it serializes");
+        assert_eq!(written, kind.as_str());
+    }
 }

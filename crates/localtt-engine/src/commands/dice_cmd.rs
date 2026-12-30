@@ -21,7 +21,7 @@ use crate::{
     content::materialize_content,
     dice::{self, RollPlan, TermPlan},
     error::{ElementRef, EngineError},
-    rules::{self, RulesContext},
+    rules::{self, RollParts, RulesContext},
     state::WorkingSet,
 };
 
@@ -87,24 +87,7 @@ pub(super) fn roll_command(
                     reason: "a check requires an entity to derive from".to_owned(),
                 });
             };
-            let statblock = load_statblock(state, id, None)?;
-            let content = materialize_content(&statblock, env.reference())?;
-            let ctx = RulesContext {
-                now: state.campaign().time_of(id),
-                content: &content,
-            };
-            let parts = match bonus {
-                Some(bonus) => rules::roll_parts_with_bonus(&statblock, stat, *bonus, &ctx)?,
-                None => rules::roll_parts(&statblock, stat, &ctx)?,
-            };
-            let plan = dice::compose(
-                DiceExpr::Roll {
-                    count: 1,
-                    sides: 20,
-                    keep: None,
-                },
-                &parts,
-            );
+            let plan = d20(&parts_of(state, id, stat, *bonus, env)?);
             let context = RollContext {
                 kind: stat_family(stat),
                 stat: Some(stat.clone()),
@@ -114,7 +97,15 @@ pub(super) fn roll_command(
         }
     };
     let shooter = match ammunition {
-        Some(entry) => shoot(state, entity, entry)?,
+        Some(entry) => {
+            let Some(id) = entity else {
+                return Err(EngineError::Malformed {
+                    reason: "a shot requires an entity that has the ammunition".to_owned(),
+                });
+            };
+            let mut statblock = load_statblock(state, id, None)?;
+            shoot(&mut statblock, entry)?.then_some(statblock)
+        }
         None => None,
     };
     // One gate for both specs: the wire expression and the sheet-derived dice
@@ -133,17 +124,7 @@ pub(super) fn roll_command(
         context,
         audience,
     };
-    let entry = FeedEntry {
-        id: FeedEntryId::new(state.next_feed_id()),
-        ts: now,
-        clock_s: entity.map_or(state.campaign().clock.now_s, |id| {
-            state.campaign().time_of(id)
-        }),
-        actor: Some(actor),
-        entity,
-        audience,
-        payload: FeedPayload::Roll { roll },
-    };
+    let entry = roll_entry(state, roll);
     let (feed_appends, feed_keep_from) =
         cap_feed(state.campaign().settings.feed_capacity, vec![entry]);
     if let Some(shooter) = shooter {
@@ -169,37 +150,77 @@ pub(super) fn roll_command(
     })
 }
 
-/// The sheet after one shot from `entry`; `None` when there is nothing left to
-/// shoot, which the roll does not care about.
-fn shoot(
+/// What the sheet of `entity` adds to a roll of `stat`; `bonus` replaces the flat
+/// part.
+pub(super) fn parts_of(
     state: &dyn WorkingSet,
-    entity: Option<EntityId>,
-    entry: InventoryEntryId,
-) -> Result<Option<StatblockEntity>, EngineError> {
-    let Some(id) = entity else {
-        return Err(EngineError::Malformed {
-            reason: "a shot requires an entity that has the ammunition".to_owned(),
-        });
+    entity: EntityId,
+    stat: &StatKey,
+    bonus: Option<i32>,
+    env: &dyn CommandEnv,
+) -> Result<RollParts, EngineError> {
+    let statblock = load_statblock(state, entity, None)?;
+    let content = materialize_content(&statblock, env.reference())?;
+    let ctx = RulesContext {
+        now: state.campaign().time_of(entity),
+        content: &content,
     };
-    let mut statblock = load_statblock(state, id, None)?;
+    match bonus {
+        Some(bonus) => rules::roll_parts_with_bonus(&statblock, stat, bonus, &ctx),
+        None => rules::roll_parts(&statblock, stat, &ctx),
+    }
+}
+
+/// A d20 with everything that is added to it.
+pub(super) fn d20(parts: &RollParts) -> RollPlan {
+    let die = DiceExpr::Roll {
+        count: 1,
+        sides: 20,
+        keep: None,
+    };
+    dice::compose(die, parts)
+}
+
+/// A roll as the next feed entry.
+pub(super) fn roll_entry(state: &dyn WorkingSet, roll: Roll) -> FeedEntry {
+    let campaign = state.campaign();
+    FeedEntry {
+        id: FeedEntryId::new(state.next_feed_id()),
+        ts: roll.ts,
+        clock_s: roll
+            .entity
+            .map_or(campaign.clock.now_s, |id| campaign.time_of(id)),
+        actor: Some(roll.roller),
+        entity: roll.entity,
+        audience: roll.audience,
+        payload: FeedPayload::Roll { roll },
+    }
+}
+
+/// Takes one of `entry` for a shot. `false` when there is nothing left to
+/// shoot, which the roll does not care about.
+pub(super) fn shoot(
+    statblock: &mut StatblockEntity,
+    entry: InventoryEntryId,
+) -> Result<bool, EngineError> {
     let mut inventory = statblock.body.inventory.iter_mut();
     let Some(stored) = inventory.find(|stored| stored.id == entry) else {
         return Err(EngineError::NotFound {
-            entity: id,
+            entity: statblock.id,
             element: Some(ElementRef::Item(entry)),
         });
     };
     if stored.qty < 1 {
-        return Ok(None);
+        return Ok(false);
     }
     stored.qty -= 1;
     stored.shot = stored.shot.saturating_add(1);
-    Ok(Some(statblock))
+    Ok(true)
 }
 
 /// The stat-family map (see `docs/engine.md` section 4): the key's prefix decides the
 /// roll kind; anything else is `Other`.
-fn stat_family(stat: &StatKey) -> RollKind {
+pub(super) fn stat_family(stat: &StatKey) -> RollKind {
     let key = stat.to_string();
     if key.starts_with("save.") {
         RollKind::Save

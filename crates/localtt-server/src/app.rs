@@ -51,6 +51,7 @@ use localtt_engine::{
         SpellSummary,
     },
     creation::{CharacterDraft, NewCharacter, create},
+    effects::EffectView,
     error::EngineError,
     executor::{Executed, Executor},
     import::{Carried, ImportedSheet, read_sheet, take_character},
@@ -417,6 +418,18 @@ impl AppHandle {
     #[inline]
     pub async fn campaign(&self, viewer: PlayerId) -> Result<CampaignView, AppError> {
         self.request(|reply| Request::Campaign { viewer, reply })
+            .await
+    }
+
+    /// The effects on targets that wait and concern the viewer.
+    ///
+    /// # Errors
+    ///
+    /// Propagates [`EngineError::Unauthorized`] for a non-member;
+    /// [`AppError::ActorGone`] when the actor is no longer running.
+    #[inline]
+    pub async fn effects(&self, viewer: PlayerId) -> Result<Vec<EffectView>, AppError> {
+        self.request(|reply| Request::Effects { viewer, reply })
             .await
     }
 
@@ -1193,6 +1206,10 @@ enum Request {
         viewer: PlayerId,
         reply: oneshot::Sender<Result<CampaignView, AppError>>,
     },
+    Effects {
+        viewer: PlayerId,
+        reply: oneshot::Sender<Result<Vec<EffectView>, AppError>>,
+    },
     RosterAdmin {
         viewer: PlayerId,
         reply: oneshot::Sender<Result<Vec<RosterAdminEntry>, AppError>>,
@@ -1288,6 +1305,7 @@ impl Request {
             | Self::GetEntity { .. }
             | Self::FeedAfter { .. }
             | Self::Campaign { .. }
+            | Self::Effects { .. }
             | Self::RosterAdmin { .. }
             | Self::Sheet { .. }
             | Self::Check { .. }
@@ -1409,6 +1427,14 @@ where
             Request::Campaign { viewer, reply } => {
                 let result =
                     services::campaign_view(self.working_set(), viewer).map_err(AppError::Engine);
+                let failed = result.is_err();
+                let _ = reply.send(result);
+                (false, failed)
+            }
+            Request::Effects { viewer, reply } => {
+                let result =
+                    services::effects(self.working_set(), self.executor.reference(), viewer)
+                        .map_err(AppError::Engine);
                 let failed = result.is_err();
                 let _ = reply.send(result);
                 (false, failed)

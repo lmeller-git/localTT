@@ -22,6 +22,7 @@ mod content;
 mod convert;
 mod creation;
 mod diagnostics;
+mod effect;
 pub mod endpoint;
 mod error;
 mod event;
@@ -105,6 +106,17 @@ pub use self::{
         UndecidedDto,
     },
     diagnostics::{ActorStatsDto, DiagnosticsDto},
+    effect::{
+        AmountAskDto,
+        AmountRollDto,
+        CheckRollDto,
+        EffectAnswerDto,
+        EffectTargetViewDto,
+        EffectViewDto,
+        HpResultDto,
+        RollViewDto,
+        VerdictDto,
+    },
     error::{ErrorBody, ErrorCode, ErrorResponse, HttpStatus},
     event::{ElementRefDto, EventDto, WarningCodeDto, WarningDto},
     health::{HealthDto, PROTOCOL_VERSION},

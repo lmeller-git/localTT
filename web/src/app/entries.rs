@@ -148,7 +148,7 @@ fn ManualAttack(
     let dice = combat::written_damage(&attack.damage_text).filter(|_| rollable);
     let twice = dice
         .as_ref()
-        .map(|dice| format::dice_expr(&combat::critical(dice)));
+        .map(|dice| format::dice_expr(&dice.critical()));
     let switch = dice
         .is_some()
         .then(|| view! { <CriticalSwitch critical /> });

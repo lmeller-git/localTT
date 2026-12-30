@@ -9,6 +9,7 @@ use localtt_core::{
         Ability,
         AclEntry,
         AclLevel,
+        AmountKind,
         AnyEntity,
         Audience,
         CampaignId,
@@ -17,9 +18,14 @@ use localtt_core::{
         ChallengeRating,
         Coins,
         ContentRef,
+        D20Result,
         DamageType,
         DeathSaves,
         DiceExpr,
+        Effect,
+        EffectAmount,
+        EffectCheck,
+        EffectStep,
         EntityId,
         EntityKind,
         FeatureCategory,
@@ -47,6 +53,7 @@ use localtt_core::{
         ResourceKind,
         RestKind,
         Role,
+        RolledAmount,
         RulesetId,
         SchemaVersion,
         Skill,
@@ -104,6 +111,17 @@ use localtt_engine::{
         SubclassData,
         SubclassSpells,
         Training,
+    },
+    effects::{
+        AmountAsk,
+        AmountRoll,
+        CheckRoll,
+        EffectAnswer,
+        EffectTargetView,
+        EffectView,
+        HpResult,
+        RollView,
+        Verdict,
     },
     error::{ElementRef, EngineError, Warning, WarningCode},
     ports::store::StoreFault,
@@ -1042,6 +1060,311 @@ fn command_golden_json_covers_every_variant() {
             "resource": resource_id()
         }),
     );
+}
+
+/// One save for 2d6 fire damage.
+fn effect_step() -> EffectStep {
+    EffectStep {
+        check: EffectCheck::Save {
+            ability: Ability::Dexterity,
+            dc: 15,
+            half: true,
+        },
+        amounts: vec![EffectAmount {
+            kind: AmountKind::Damage,
+            damage_type: Some(DamageType::Fire),
+            dice: DiceExpr::Roll {
+                count: 2,
+                sides: 6,
+                keep: None,
+            },
+        }],
+    }
+}
+
+#[test]
+fn effect_commands_have_a_stable_shape_and_map_to_the_engine() {
+    let (entity, effect, target) = (entity_id(), id(0xE0), id(0xE1));
+    let check = |dto, json: serde_json::Value, command| {
+        assert_command_json(dto, json.clone());
+        let dto: CommandDto = serde_json::from_value(json).expect("the DTO parses");
+        assert_eq!(Command::try_from(dto).expect("a known command"), command);
+    };
+    let step = json!({
+        "check": {"type": "save", "ability": "dex", "dc": 15, "half": true},
+        "amounts": [{
+            "kind": "damage",
+            "damage_type": "fire",
+            "dice": {"type": "roll", "count": 2, "sides": 6},
+        }],
+    });
+    let burst = Effect {
+        name: "Burst".to_owned(),
+        steps: vec![effect_step()],
+    };
+
+    check(
+        CommandDto::ProposeEffect {
+            entity: Some(entity),
+            effect: burst.clone(),
+            targets: vec![entity],
+            audience: Some(Audience::Public),
+        },
+        json!({
+            "type": "propose_effect",
+            "entity": entity,
+            "effect": {"name": "Burst", "steps": [step]},
+            "targets": [entity],
+            "audience": "public",
+        }),
+        Command::ProposeEffect {
+            entity: Some(entity),
+            effect: burst,
+            targets: vec![entity],
+            audience: Some(Audience::Public),
+        },
+    );
+    check(
+        CommandDto::JudgeEffect {
+            effect,
+            verdicts: vec![VerdictDto {
+                target,
+                landed: false,
+            }],
+        },
+        json!({
+            "type": "judge_effect",
+            "effect": effect,
+            "verdicts": [{"target": target, "landed": false}],
+        }),
+        Command::JudgeEffect {
+            effect,
+            verdicts: vec![Verdict {
+                target,
+                landed: false,
+            }],
+        },
+    );
+    check(
+        CommandDto::AimEffect {
+            effect,
+            targets: vec![entity],
+        },
+        json!({"type": "aim_effect", "effect": effect, "targets": [entity]}),
+        Command::AimEffect {
+            effect,
+            targets: vec![entity],
+        },
+    );
+    check(
+        CommandDto::ExtendEffect {
+            effect,
+            step: effect_step(),
+        },
+        json!({"type": "extend_effect", "effect": effect, "step": step}),
+        Command::ExtendEffect {
+            effect,
+            step: effect_step(),
+        },
+    );
+    check(
+        CommandDto::SettleEffect {
+            effect,
+            results: vec![HpResultDto {
+                entity,
+                damage: 7,
+                healing: 2,
+                temp_hp: 1,
+            }],
+            next: Vec::new(),
+        },
+        json!({
+            "type": "settle_effect",
+            "effect": effect,
+            "results": [{"entity": entity, "damage": 7, "healing": 2, "temp_hp": 1}],
+        }),
+        Command::SettleEffect {
+            effect,
+            results: vec![HpResult {
+                entity,
+                damage: 7,
+                healing: 2,
+                temp_hp: 1,
+            }],
+            next: Vec::new(),
+        },
+    );
+    check(
+        CommandDto::WithdrawEffect { effect },
+        json!({"type": "withdraw_effect", "effect": effect}),
+        Command::WithdrawEffect { effect },
+    );
+}
+
+#[test]
+fn every_way_to_answer_an_effect_has_a_stable_shape() {
+    let (effect, target) = (id(0xE0), id(0xE1));
+    let fire = RolledAmount {
+        kind: AmountKind::Damage,
+        damage_type: Some(DamageType::Fire),
+        total: 9,
+    };
+    let result = D20Result {
+        total: 17,
+        natural: Some(12),
+    };
+    let modes = [
+        (RollHintDto::Normal, "normal", RollHint::Normal),
+        (RollHintDto::Advantage, "advantage", RollHint::Advantage),
+        (
+            RollHintDto::Disadvantage,
+            "disadvantage",
+            RollHint::Disadvantage,
+        ),
+    ];
+    let mut cases = vec![
+        (
+            CheckRollDto::Person(result),
+            json!({"by": "person", "total": 17, "natural": 12}),
+            CheckRoll::Typed(result),
+        ),
+        (
+            CheckRollDto::Engine { mode: None },
+            json!({"by": "engine"}),
+            CheckRoll::Engine { mode: None },
+        ),
+    ];
+    cases.extend(modes.map(|(dto, name, mode)| {
+        (
+            CheckRollDto::Engine { mode: Some(dto) },
+            json!({"by": "engine", "mode": name}),
+            CheckRoll::Engine { mode: Some(mode) },
+        )
+    }));
+    let checks = cases.into_iter().map(|(dto, json, roll)| {
+        (
+            EffectAnswerDto::Check { target, roll: dto },
+            json!({"type": "check", "target": target, "roll": json}),
+            EffectAnswer::Check { target, roll },
+        )
+    });
+    let extra = effect_step().amounts;
+    let amounts = [
+        (
+            EffectAnswerDto::Amounts {
+                target: Some(target),
+                roll: AmountRollDto::Person {
+                    amounts: vec![fire],
+                },
+            },
+            json!({
+                "type": "amounts",
+                "target": target,
+                "roll": {
+                    "by": "person",
+                    "amounts": [{"kind": "damage", "damage_type": "fire", "total": 9}],
+                },
+            }),
+            EffectAnswer::Amounts {
+                target: Some(target),
+                roll: AmountRoll::Typed(vec![fire]),
+            },
+        ),
+        (
+            EffectAnswerDto::Amounts {
+                target: None,
+                roll: AmountRollDto::Engine {
+                    extra: extra.clone(),
+                },
+            },
+            json!({"type": "amounts", "roll": {"by": "engine", "extra": extra}}),
+            EffectAnswer::Amounts {
+                target: None,
+                roll: AmountRoll::Engine { extra },
+            },
+        ),
+    ];
+
+    for (dto, json, answer) in checks.chain(amounts) {
+        let dto = CommandDto::AnswerEffect {
+            effect,
+            answers: vec![dto],
+        };
+        let json = json!({"type": "answer_effect", "effect": effect, "answers": [json]});
+        assert_command_json(dto.clone(), json);
+        let command = Command::try_from(dto).expect("a known command");
+        let answers = vec![answer];
+        assert_eq!(command, Command::AnswerEffect { effect, answers });
+    }
+}
+
+#[test]
+fn an_effect_shows_what_the_viewer_may_know() {
+    // Arrange
+    let entity = entity_id();
+    let target = |number, roll, result| EffectTargetView {
+        id: id(number),
+        entity,
+        name: "Goblin".to_owned(),
+        roll,
+        suggested: result,
+        landed: result,
+        amounts: Vec::new(),
+        result: result.map(|_| HpResult {
+            entity,
+            damage: 4,
+            healing: 0,
+            temp_hp: 0,
+        }),
+    };
+    let rolled = RollView::Rolled(D20Result {
+        total: 9,
+        natural: None,
+    });
+    let step = effect_step();
+    let view = EffectView {
+        id: id(0xE0),
+        by: player_id(),
+        entity: None,
+        name: "Burst".to_owned(),
+        step: step.clone(),
+        further: Vec::new(),
+        asks: vec![AmountAsk {
+            target: None,
+            dice: step.amounts.clone(),
+        }],
+        targets: vec![
+            target(1, Some(RollView::Open), None),
+            target(2, Some(RollView::Secret), None),
+            target(3, Some(rolled), Some(true)),
+        ],
+    };
+
+    // Act
+    let dto = EffectViewDto::from(view);
+    let written = serde_json::to_value(&dto).expect("it serializes");
+
+    // Assert
+    assert_eq!(
+        written["targets"],
+        json!([
+            {"id": id::<()>(1), "entity": entity, "name": "Goblin", "roll": {"state": "open"}},
+            {"id": id::<()>(2), "entity": entity, "name": "Goblin", "roll": {"state": "secret"}},
+            {
+                "id": id::<()>(3),
+                "entity": entity,
+                "name": "Goblin",
+                "roll": {"state": "rolled", "total": 9},
+                "suggested": true,
+                "landed": true,
+                "result": {"entity": entity, "damage": 4, "healing": 0, "temp_hp": 0},
+            },
+        ])
+    );
+    assert_eq!(written["asks"], json!([{"dice": step.amounts}]));
+    assert_eq!(written.get("entity"), None);
+    let read: EffectViewDto = serde_json::from_value(written).expect("it parses");
+    assert_eq!(read, dto);
 }
 
 #[test]

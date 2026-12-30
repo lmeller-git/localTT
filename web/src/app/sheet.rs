@@ -584,13 +584,13 @@ fn DerivedAttacks(
                 .map(damage_roll);
             let damage_bonus = format::signed(attack.damage_bonus);
             let shown = move |dice: &DiceExpr, note: &str| {
-                let lines = [dice.clone(), combat::critical(dice)]
+                let lines = [dice.clone(), dice.critical()]
                     .map(|dice| format!("{}{damage_bonus} {note}", format::dice_expr(&dice)));
                 move || lines[usize::from(critical.get())].trim_end().to_owned()
             };
             let damage = shown.clone()(
                 &attack.damage,
-                attack.damage_type.map_or("", format::damage_type_label),
+                attack.damage_type.map_or("", DamageType::as_str),
             );
             let versatile = attack
                 .versatile_damage
@@ -718,7 +718,7 @@ impl AttackLine {
         Callback::new(move |()| {
             let audience = state.with_untracked(rolling::audience);
             let (label, dice) = if critical.get_untracked() {
-                (format!("{name}, critical damage"), combat::critical(&expr))
+                (format!("{name}, critical damage"), expr.critical())
             } else {
                 (format!("{name}, damage"), expr.clone())
             };

@@ -22,7 +22,6 @@ use localtt_core::{
         FeedPayload,
         Formula,
         InventoryEntryId,
-        Keep,
         KnownStat,
         Modifier,
         OverrideValue,
@@ -53,7 +52,7 @@ use localtt_protocol::{
     parse_dice,
 };
 
-use crate::{commands::parse_amount, format::damage_type_label};
+use crate::commands::parse_amount;
 
 /// The conditions offered while typing a status name.
 pub const CONDITIONS: [&str; 14] = [
@@ -233,7 +232,7 @@ pub fn damage(
     kind: Option<DamageType>,
     audience: Option<Audience>,
 ) -> Result<CommandDto, String> {
-    let kind = kind.map_or("roll", damage_type_label);
+    let kind = kind.map_or("roll", DamageType::as_str);
     amount(entity, expr, &format!("damage.{kind}"), audience)
 }
 
@@ -257,46 +256,6 @@ pub fn amount(
         audience,
         ammunition: None,
     })
-}
-
-/// The damage of a critical hit: every die is rolled twice, and what is added
-/// counts once.
-#[must_use]
-pub fn critical(damage: &DiceExpr) -> DiceExpr {
-    let twice = |expr: &DiceExpr| Box::new(critical(expr));
-    match damage {
-        DiceExpr::Const { value } => DiceExpr::Const { value: *value },
-        DiceExpr::Roll { count, sides, keep } => DiceExpr::Roll {
-            count: count.saturating_mul(2),
-            sides: *sides,
-            keep: keep.map(|keep| match keep {
-                Keep::Highest { count } => Keep::Highest {
-                    count: count.saturating_mul(2),
-                },
-                Keep::Lowest { count } => Keep::Lowest {
-                    count: count.saturating_mul(2),
-                },
-            }),
-        },
-        DiceExpr::Advantage { inner } => DiceExpr::Advantage {
-            inner: twice(inner),
-        },
-        DiceExpr::Disadvantage { inner } => DiceExpr::Disadvantage {
-            inner: twice(inner),
-        },
-        DiceExpr::Add { lhs, rhs } => DiceExpr::Add {
-            lhs: twice(lhs),
-            rhs: twice(rhs),
-        },
-        DiceExpr::Sub { lhs, rhs } => DiceExpr::Sub {
-            lhs: twice(lhs),
-            rhs: twice(rhs),
-        },
-        DiceExpr::Mul { lhs, rhs } => DiceExpr::Mul {
-            lhs: twice(lhs),
-            rhs: twice(rhs),
-        },
-    }
 }
 
 /// Adds a flat bonus to damage dice.
@@ -834,20 +793,6 @@ mod tests {
             },
             other => panic!("expected a creation, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn a_critical_hit_rolls_every_die_twice() {
-        let twice = |line: &str| {
-            let dice = written_damage(line).expect("the line starts with dice");
-            crate::format::dice_expr(&critical(&dice))
-        };
-
-        assert_eq!(twice("1d8+3 slashing"), "2d8+3");
-        assert_eq!(twice("2d6+1d4-1 fire"), "4d6+2d4-1");
-        assert_eq!(twice("3d6kh2"), "6d6kh4");
-        assert_eq!(twice("3d6kl1"), "6d6kl2");
-        assert_eq!(twice("2*1d6"), "2*2d6");
     }
 
     #[test]

@@ -2292,6 +2292,71 @@ async fn a_level_is_previewed_before_it_is_added() {
 }
 
 #[tokio::test]
+async fn an_effect_waits_for_its_rolls_and_is_applied_once() {
+    // Arrange
+    let fixture = fixture();
+    let commands = "/api/v1/commands";
+    let (creature, path) = (fixture.entity, "/api/v1/effects");
+    let fireball = json!({
+        "type": "propose_effect",
+        "effect": {
+            "name": "Fireball",
+            "steps": [{
+                "check": { "type": "save", "ability": "dex", "dc": 15, "half": true },
+                "amounts": [{
+                    "kind": "damage",
+                    "damage_type": "fire",
+                    "dice": { "type": "roll", "count": 8, "sides": 6 },
+                }],
+            }],
+        },
+        "targets": [creature],
+    });
+
+    // Act
+    let (proposed, body) = send(&fixture.router, auth_json(commands, fireball)).await;
+    let (status, waiting) = send(&fixture.router, auth_request(Method::GET, path)).await;
+    let effect = &waiting[0];
+    let answer = json!({
+        "type": "answer_effect",
+        "effect": effect["id"],
+        "answers": [
+            {
+                "type": "check",
+                "target": effect["targets"][0]["id"],
+                "roll": { "by": "person", "total": 15 },
+            },
+            {
+                "type": "amounts",
+                "roll": { "by": "person", "amounts": [{ "kind": "damage", "total": 5 }] },
+            },
+        ],
+    });
+    let (answered, _) = send(&fixture.router, auth_json(commands, answer)).await;
+    let (_, rolled) = send(&fixture.router, auth_request(Method::GET, path)).await;
+    let settle = json!({
+        "type": "settle_effect",
+        "effect": effect["id"],
+        "results": [rolled[0]["targets"][0]["result"]],
+    });
+    let (settled, _) = send(&fixture.router, auth_json(commands, settle.clone())).await;
+    let (again, _) = send(&fixture.router, auth_json(commands, settle)).await;
+
+    // Assert
+    assert_eq!(proposed, StatusCode::OK, "{body}");
+    assert_eq!(status, StatusCode::OK, "{waiting}");
+    assert_eq!(effect["targets"][0]["roll"], json!({ "state": "open" }));
+    assert_eq!(effect["asks"][0]["dice"][0]["dice"]["count"], 8);
+    assert_eq!(answered, StatusCode::OK);
+    let result = &rolled[0]["targets"][0]["result"];
+    assert_eq!(result["damage"], 2, "half of five");
+    assert_eq!(settled, StatusCode::OK);
+    assert_eq!(again, StatusCode::NOT_FOUND);
+    let (_, left) = send(&fixture.router, auth_request(Method::GET, path)).await;
+    assert_eq!(left, json!([]));
+}
+
+#[tokio::test]
 async fn a_cast_is_planned_before_it_is_made() {
     // Arrange
     let fixture = fixture();
@@ -2829,6 +2894,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         Commands,
         Diagnostics,
         DraftEntry,
+        Effects,
         Endpoint,
         Entities,
         EntityCastPlan,
@@ -2866,6 +2932,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         (Health::METHOD, Health::ROUTE.to_owned(), true),
         (Diagnostics::METHOD, Diagnostics::ROUTE.to_owned(), false),
         (Campaign::METHOD, Campaign::ROUTE.to_owned(), true),
+        (Effects::METHOD, Effects::ROUTE.to_owned(), true),
         (SaveCampaign::METHOD, SaveCampaign::ROUTE.to_owned(), true),
         (RosterList::METHOD, RosterList::ROUTE.to_owned(), true),
         (RosterCreate::METHOD, RosterCreate::ROUTE.to_owned(), true),

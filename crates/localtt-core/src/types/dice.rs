@@ -65,7 +65,40 @@ impl DiceExpr {
     #[must_use]
     #[inline]
     pub fn critical(&self) -> Self {
-        todo!()
+        let twice = |expr: &Self| Box::new(expr.critical());
+        match self {
+            Self::Const { value } => Self::Const { value: *value },
+            Self::Roll { count, sides, keep } => Self::Roll {
+                count: count.saturating_mul(2),
+                sides: *sides,
+                keep: keep.map(|keep| match keep {
+                    Keep::Highest { count } => Keep::Highest {
+                        count: count.saturating_mul(2),
+                    },
+                    Keep::Lowest { count } => Keep::Lowest {
+                        count: count.saturating_mul(2),
+                    },
+                }),
+            },
+            Self::Advantage { inner } => Self::Advantage {
+                inner: twice(inner),
+            },
+            Self::Disadvantage { inner } => Self::Disadvantage {
+                inner: twice(inner),
+            },
+            Self::Add { lhs, rhs } => Self::Add {
+                lhs: twice(lhs),
+                rhs: twice(rhs),
+            },
+            Self::Sub { lhs, rhs } => Self::Sub {
+                lhs: twice(lhs),
+                rhs: twice(rhs),
+            },
+            Self::Mul { lhs, rhs } => Self::Mul {
+                lhs: twice(lhs),
+                rhs: twice(rhs),
+            },
+        }
     }
 }
 
@@ -167,4 +200,22 @@ pub enum RollKind {
     Damage,
     /// Anything else.
     Other,
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::dice::parse;
+
+    #[test]
+    fn a_critical_hit_rolls_every_die_twice() {
+        for (damage, critical) in [
+            ("1d8+3", "2d8+3"),
+            ("1d6+2d4-1", "2d6+4d4-1"),
+            ("4d6kh3", "8d6kh6"),
+            ("5", "5"),
+        ] {
+            let parse = |notation| parse(notation).expect("literal notation");
+            assert_eq!(parse(damage).critical(), parse(critical), "{damage}");
+        }
+    }
 }

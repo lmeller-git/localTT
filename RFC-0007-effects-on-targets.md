@@ -295,7 +295,7 @@ pub fn effects(state: &dyn WorkingSet, reference: &dyn ReferenceSource, viewer: 
 
 **Errors**
 - `Malformed`: no steps, no targets, a creature twice where the amounts are shared, a step
-  without amounts and without a save, a negative result, `next` without a further step, a
+  without amounts, attack and save, a negative result, `next` without a further step, a
   party chest or a paper as a target.
 - `TooLarge`: more than 64 targets, 8 steps, 8 amounts, or 50 effects that wait.
 - Everything about the rules is a warning or nothing, as RFC-0001 section 2 asks.

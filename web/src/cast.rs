@@ -1,6 +1,13 @@
 //! Casting a spell from the sheet: how to pay for it and what is missing.
 
-use localtt_core::types::{DiceExpr, EntityId, InventoryEntry, InventoryEntryId, SpellEntryId};
+use localtt_core::types::{
+    DamageType,
+    DiceExpr,
+    EntityId,
+    InventoryEntry,
+    InventoryEntryId,
+    SpellEntryId,
+};
 use localtt_protocol::{
     CastAttackDto,
     CastPlanDto,
@@ -222,12 +229,7 @@ pub fn roll_text(roll: &CastRollDto, dice: &DiceExpr) -> String {
     } else {
         String::new()
     };
-    let types: Vec<_> = roll
-        .types
-        .iter()
-        .copied()
-        .map(format::damage_type_label)
-        .collect();
+    let types: Vec<_> = roll.types.iter().copied().map(DamageType::as_str).collect();
     let what = match roll.kind {
         SpellRollKindDto::Damage if types.is_empty() => "damage".to_owned(),
         SpellRollKindDto::Damage => types.join(" or "),

@@ -166,7 +166,7 @@ fn EffectLines(line: AttackLine, effect: SpellEffect) -> impl IntoView {
             let text = move || {
                 let doubled = hits && roll.kind == SpellRollKindDto::Damage && critical.get();
                 if doubled {
-                    roll_text(&roll, &combat::critical(&roll.dice))
+                    roll_text(&roll, &roll.dice.critical())
                 } else {
                     roll_text(&roll, &roll.dice)
                 }

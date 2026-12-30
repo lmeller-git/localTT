@@ -502,7 +502,7 @@ fn transition_of(
             effects::judge_effect_command(state, *effect, verdicts)
         }
         Command::AimEffect { effect, targets } => {
-            effects::aim_effect_command(state, *effect, targets, env)
+            effects::aim_effect_command(state, *effect, targets, actor, env)
         }
         Command::ExtendEffect { effect, step } => {
             effects::extend_effect_command(state, *effect, step, actor)
@@ -511,7 +511,14 @@ fn transition_of(
             effect,
             results,
             next,
-        } => effects::settle_effect_command(state, *effect, results, next, env),
+        } => {
+            let settlement = effects::Settlement {
+                effect: *effect,
+                results,
+                next,
+            };
+            effects::settle_effect_command(state, &settlement, actor, env)
+        }
         Command::WithdrawEffect { effect } => {
             effects::withdraw_effect_command(state, *effect, actor)
         }

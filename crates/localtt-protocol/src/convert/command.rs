@@ -528,6 +528,37 @@ impl TryFrom<CommandDto> for Command {
                 concentrate,
                 expected_rev,
             }),
+            CommandDto::ProposeEffect {
+                entity,
+                effect,
+                targets,
+                audience,
+            } => Ok(Self::ProposeEffect {
+                entity,
+                effect,
+                targets,
+                audience,
+            }),
+            CommandDto::AnswerEffect { effect, answers } => Ok(Self::AnswerEffect {
+                effect,
+                answers: answers.into_iter().map(Into::into).collect(),
+            }),
+            CommandDto::JudgeEffect { effect, verdicts } => Ok(Self::JudgeEffect {
+                effect,
+                verdicts: verdicts.into_iter().map(Into::into).collect(),
+            }),
+            CommandDto::AimEffect { effect, targets } => Ok(Self::AimEffect { effect, targets }),
+            CommandDto::ExtendEffect { effect, step } => Ok(Self::ExtendEffect { effect, step }),
+            CommandDto::SettleEffect {
+                effect,
+                results,
+                next,
+            } => Ok(Self::SettleEffect {
+                effect,
+                results: results.into_iter().map(Into::into).collect(),
+                next,
+            }),
+            CommandDto::WithdrawEffect { effect } => Ok(Self::WithdrawEffect { effect }),
             CommandDto::AddSpell {
                 entity,
                 placement,
