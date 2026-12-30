@@ -4,6 +4,7 @@ use localtt_engine::effects::{
     AmountAsk,
     AmountRoll,
     CheckRoll,
+    DamageDefence,
     EffectAnswer,
     EffectTargetView,
     EffectView,
@@ -16,6 +17,7 @@ use crate::{
     AmountAskDto,
     AmountRollDto,
     CheckRollDto,
+    DamageDefenceDto,
     EffectAnswerDto,
     EffectTargetViewDto,
     EffectViewDto,
@@ -104,6 +106,7 @@ impl From<EffectView> for EffectViewDto {
             by: view.by,
             entity: view.entity,
             name: view.name,
+            qualities: view.qualities,
             step: view.step,
             further: view.further,
             asks: view.asks.into_iter().map(Into::into).collect(),
@@ -133,7 +136,20 @@ impl From<EffectTargetView> for EffectTargetViewDto {
             suggested: view.suggested,
             landed: view.landed,
             amounts: view.amounts,
+            defences: view.defences.into_iter().map(Into::into).collect(),
+            remarks: view.remarks,
             result: view.result.map(Into::into),
+        }
+    }
+}
+
+impl From<DamageDefence> for DamageDefenceDto {
+    #[inline]
+    fn from(found: DamageDefence) -> Self {
+        Self {
+            damage_type: found.damage_type,
+            defences: found.defences,
+            because: found.because,
         }
     }
 }

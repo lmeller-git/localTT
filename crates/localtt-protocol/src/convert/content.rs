@@ -161,6 +161,7 @@ impl From<MonsterData> for MonsterDataDto {
             armor_class: data.armor_class,
             hit_points: data.hit_points,
             attacks: data.attacks.into_iter().map(Into::into).collect(),
+            defences: data.defences,
         }
     }
 }

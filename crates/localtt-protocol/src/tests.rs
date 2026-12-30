@@ -11,6 +11,7 @@ use localtt_core::{
         AclLevel,
         AmountKind,
         AnyEntity,
+        AttackQuality,
         Audience,
         CampaignId,
         CampaignTime,
@@ -21,6 +22,9 @@ use localtt_core::{
         D20Result,
         DamageType,
         DeathSaves,
+        Defence,
+        DefenceKind,
+        Defences,
         DiceExpr,
         Effect,
         EffectAmount,
@@ -116,6 +120,7 @@ use localtt_engine::{
         AmountAsk,
         AmountRoll,
         CheckRoll,
+        DamageDefence,
         EffectAnswer,
         EffectTargetView,
         EffectView,
@@ -131,6 +136,7 @@ use localtt_engine::{
         ContributionOp,
         ContributionSource,
         DerivedAttack,
+        DerivedDefence,
         DerivedResource,
         DerivedSheet,
         DerivedValue,
@@ -1100,6 +1106,7 @@ fn effect_commands_have_a_stable_shape_and_map_to_the_engine() {
     });
     let burst = Effect {
         name: "Burst".to_owned(),
+        qualities: BTreeSet::from([AttackQuality::Magical]),
         steps: vec![effect_step()],
     };
 
@@ -1113,7 +1120,7 @@ fn effect_commands_have_a_stable_shape_and_map_to_the_engine() {
         json!({
             "type": "propose_effect",
             "entity": entity,
-            "effect": {"name": "Burst", "steps": [step]},
+            "effect": {"name": "Burst", "qualities": ["magical"], "steps": [step]},
             "targets": [entity],
             "audience": "public",
         }),
@@ -1310,6 +1317,12 @@ fn an_effect_shows_what_the_viewer_may_know() {
         suggested: result,
         landed: result,
         amounts: Vec::new(),
+        defences: Vec::from_iter(result.map(|_| DamageDefence {
+            damage_type: Some(DamageType::Fire),
+            defences: BTreeSet::from([Defence::Resistant]),
+            because: vec!["Damage resistances: fire".to_owned()],
+        })),
+        remarks: Vec::from_iter(result.map(|_| "Damage immunities: moonlight".to_owned())),
         result: result.map(|_| HpResult {
             entity,
             damage: 4,
@@ -1327,6 +1340,7 @@ fn an_effect_shows_what_the_viewer_may_know() {
         by: player_id(),
         entity: None,
         name: "Burst".to_owned(),
+        qualities: BTreeSet::from([AttackQuality::Silvered]),
         step: step.clone(),
         further: Vec::new(),
         asks: vec![AmountAsk {
@@ -1357,11 +1371,18 @@ fn an_effect_shows_what_the_viewer_may_know() {
                 "roll": {"state": "rolled", "total": 9},
                 "suggested": true,
                 "landed": true,
+                "defences": [{
+                    "damage_type": "fire",
+                    "defences": ["resistant"],
+                    "because": ["Damage resistances: fire"],
+                }],
+                "remarks": ["Damage immunities: moonlight"],
                 "result": {"entity": entity, "damage": 4, "healing": 0, "temp_hp": 0},
             },
         ])
     );
     assert_eq!(written["asks"], json!([{"dice": step.amounts}]));
+    assert_eq!(written["qualities"], json!(["silvered"]));
     assert_eq!(written.get("entity"), None);
     let read: EffectViewDto = serde_json::from_value(written).expect("it parses");
     assert_eq!(read, dto);
@@ -2339,6 +2360,7 @@ fn every_warning_code_has_a_stable_name() {
         (WarningCode::StrengthRequirement, "strength_requirement"),
         (WarningCode::ArmorProficiency, "armor_proficiency"),
         (WarningCode::Deadly, "deadly"),
+        (WarningCode::Immune, "immune"),
         (WarningCode::NotAttuned, "not_attuned"),
         (WarningCode::ZeroQuantity, "zero_quantity"),
         (WarningCode::UnmodeledCondition, "unmodeled_condition"),
@@ -3007,6 +3029,7 @@ fn sheet_golden_json_includes_contributions_and_warnings() {
             element: Some(ElementRef::Resource(resource_id())),
         }],
         attacks: Vec::new(),
+        defences: Vec::new(),
     };
     let view = SheetView {
         entity: entity_id(),
@@ -3077,7 +3100,8 @@ fn sheet_golden_json_includes_contributions_and_warnings() {
                     "entity": entity_id(),
                     "element": {"type": "resource", "id": resource_id()}
                 }],
-                "attacks": []
+                "attacks": [],
+                "defences": []
             }
         })
     );
@@ -3107,6 +3131,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
         proficiency: WeaponProficiency::Proficient,
         shield_in_the_way: false,
         ammunition: None,
+        qualities: BTreeSet::from([AttackQuality::Magical]),
         hint: RollHint::Advantage,
         breakdown: vec![
             Contribution {
@@ -3141,6 +3166,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
             "range_ft": [20, 60],
             "proficiency": "proficient",
             "shield_in_the_way": false,
+            "qualities": ["magical"],
             "hint": "advantage",
             "breakdown": [
                 {
@@ -3185,6 +3211,7 @@ fn derived_attack_dto_maps_every_field_and_omits_absent_optionals() {
             name: "Arrows".to_owned(),
             left: 20,
         }),
+        qualities: BTreeSet::new(),
         hint: RollHint::Normal,
         breakdown: Vec::new(),
     };
@@ -3233,8 +3260,15 @@ fn sheet_golden_json_includes_derived_attacks_and_defaults_when_absent() {
             proficiency: WeaponProficiency::Assumed,
             shield_in_the_way: false,
             ammunition: None,
+            qualities: BTreeSet::new(),
             hint: RollHint::Normal,
             breakdown: Vec::new(),
+        }],
+        defences: vec![DerivedDefence {
+            kind: DefenceKind::Resistance,
+            text: "fire".to_owned(),
+            source: ContributionSource::Base,
+            label: Some("Ring of Warmth".to_owned()),
         }],
     };
 
@@ -3244,6 +3278,10 @@ fn sheet_golden_json_includes_derived_attacks_and_defaults_when_absent() {
     assert_eq!(value["attacks"][0]["name"], json!("Dagger"));
     assert_eq!(value["attacks"][0]["kind"], json!("melee"));
     assert_eq!(value["attacks"][0]["range_ft"], json!([20, 60]));
+    assert_eq!(
+        value["defences"],
+        json!([{"kind": "resistance", "text": "fire", "label": "Ring of Warmth"}])
+    );
     assert_eq!(
         serde_json::from_value::<DerivedSheetDto>(value).expect("the sheet DTO round-trips"),
         dto
@@ -3445,6 +3483,10 @@ fn content_payload_mirrors_keep_the_engine_wire_shape() {
                 bonus: 4,
                 damage: "1d6 + 2 slashing".to_owned(),
             }],
+            defences: Defences {
+                immunities: "poison".to_owned(),
+                ..Defences::default()
+            },
         }),
         ContentData::Feature(FeatureData {
             category: FeatureCategory::Class,

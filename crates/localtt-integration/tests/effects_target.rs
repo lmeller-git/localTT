@@ -5,7 +5,7 @@
 //! told to. Targets are always a list of creatures, so a map can fill it in
 //! later.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 use localtt_adapter::store::memory::MemoryStore;
 use localtt_core::{
@@ -15,8 +15,11 @@ use localtt_core::{
         AmountKind,
         AnyEntity,
         AttackKind,
+        AttackQuality,
         D20Result,
         DamageType,
+        Defence,
+        Defences,
         DiceExpr,
         DiceResult,
         Effect,
@@ -36,7 +39,7 @@ use localtt_core::{
     },
 };
 use localtt_engine::{
-    commands::{Command, CommandEnv},
+    commands::{Command, CommandEnv, StatblockEdit},
     content::{EmptyReference, ReferenceSource},
     dice::{self, RollPlan},
     effects::{AmountRoll, CheckRoll, EffectAnswer, EffectView, HpResult, RollView, Verdict},
@@ -232,6 +235,7 @@ fn amount(dice: DiceExpr, kind: DamageType) -> EffectAmount {
 fn one_step(name: &str, check: EffectCheck, amounts: Vec<EffectAmount>) -> Effect {
     Effect {
         name: name.to_owned(),
+        qualities: BTreeSet::new(),
         steps: vec![EffectStep { check, amounts }],
     }
 }
@@ -844,4 +848,115 @@ fn a_roll_for_everybody_reaches_nobody_twice() {
     // Assert
     assert!(matches!(twice, Err(EngineError::Malformed { .. })));
     assert!(matches!(nobody, Err(EngineError::Malformed { .. })));
+}
+
+/// An attack with a weapon that hits `target` for 9 slashing and 5 fire.
+fn slash(table: &mut Table<'_>, cast: &Cast, target: EntityId, qualities: &[AttackQuality]) {
+    let check = EffectCheck::Attack {
+        kind: AttackKind::Melee,
+        bonus: 5,
+        ammunition: None,
+    };
+    let amounts = vec![
+        amount(dice_pool(2, 6), DamageType::Slashing),
+        amount(dice_pool(1, 6), DamageType::Fire),
+    ];
+    let effect = Effect {
+        qualities: qualities.iter().copied().collect(),
+        ..one_step("Sword", check, amounts)
+    };
+    table
+        .act(cast.player, propose(Some(cast.aria), effect, &[target]))
+        .expect("she sees it");
+    let view = table.only(cast.dm);
+    let entry = view.targets[0].id;
+    let verdicts = vec![Verdict {
+        target: entry,
+        landed: true,
+    }];
+    table
+        .act(
+            cast.dm,
+            Command::JudgeEffect {
+                effect: view.id,
+                verdicts,
+            },
+        )
+        .expect("the DM judges");
+    let rolled =
+        [(DamageType::Slashing, 9), (DamageType::Fire, 5)].map(|(kind, total)| RolledAmount {
+            kind: AmountKind::Damage,
+            damage_type: Some(kind),
+            total,
+        });
+    let answer = EffectAnswer::Amounts {
+        target: Some(entry),
+        roll: AmountRoll::Typed(rolled.to_vec()),
+    };
+    table.answer(cast.player, view.id, vec![answer]);
+}
+
+#[test]
+fn a_creature_resists_what_its_sheet_says_and_a_magical_sword_gets_through() {
+    // Arrange
+    let mut fight = Fight::new();
+    let (cast, [goblin, _], _, mut table) = fight.start(&[]);
+    let defences = Defences {
+        resistances: "bludgeoning, piercing, and slashing from nonmagical attacks".to_owned(),
+        vulnerabilities: "fire; moonlight".to_owned(),
+        ..Defences::default()
+    };
+    let edit = StatblockEdit {
+        defences: Some(defences),
+        ..StatblockEdit::default()
+    };
+    table
+        .act(
+            cast.dm,
+            Command::EditStatblock {
+                entity: goblin,
+                edit: Box::new(edit),
+                expected_rev: None,
+            },
+        )
+        .expect("the DM writes on the goblin");
+
+    // Act: with plain steel
+    slash(&mut table, cast, goblin, &[]);
+
+    // Assert
+    let view = table.only(cast.dm);
+    let target = &view.targets[0];
+    let known: Vec<_> = target
+        .defences
+        .iter()
+        .map(|known| (known.damage_type, Vec::from_iter(known.defences.clone())))
+        .collect();
+    assert_eq!(
+        known,
+        [
+            (Some(DamageType::Fire), vec![Defence::Vulnerable]),
+            (Some(DamageType::Slashing), vec![Defence::Resistant]),
+        ]
+    );
+    assert_eq!(target.remarks, ["Damage vulnerabilities: moonlight"]);
+    assert_eq!(target.result.map(|result| result.damage), Some(4 + 10));
+    let shown = table.only(cast.player);
+    assert!(
+        shown.targets[0].defences.is_empty(),
+        "players do not learn it"
+    );
+    assert!(shown.targets[0].remarks.is_empty());
+
+    // Act: with a magical one
+    let effect = view.id;
+    table
+        .act(cast.dm, Command::WithdrawEffect { effect })
+        .expect("the DM takes it back");
+    slash(&mut table, cast, goblin, &[AttackQuality::Magical]);
+
+    // Assert
+    let view = table.only(cast.dm);
+    let result = view.targets[0].result.expect("nothing is open");
+    assert_eq!(result.damage, 9 + 10);
 }

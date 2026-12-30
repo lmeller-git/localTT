@@ -108,7 +108,13 @@ duration = "Concentration, up to 1 minute"
   adds is the paragraph that starts with `**At Higher Levels.**`.
 - The attacks of a creature are read from its text too. Each is a paragraph such as
   `**Bite.** Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2)
-  piercing damage.` Speed, senses and everything else stay text.
+  piercing damage.`
+- So are its defences, from lines such as `**Damage Resistances** cold; slashing from
+  nonmagical attacks`, `**Damage Vulnerabilities**`, `**Damage Immunities**` and `**Condition
+  Immunities**`. If the text says that its weapon attacks are magical, they are.
+- Speed, senses and everything else stay text.
+- The text of an item, a race, a class or a subclass counts too, if it is worded like a book:
+  `You have resistance to cold damage`, `You are immune to disease`.
 
 ## Class features
 

@@ -61,6 +61,7 @@ impl From<StatblockEditDto> for StatblockEdit {
             saves: dto.saves,
             skills: dto.skills,
             senses: dto.senses,
+            defences: dto.defences,
             exhaustion: dto.exhaustion,
             inspiration: dto.inspiration,
             identity: dto.identity,

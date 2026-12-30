@@ -784,6 +784,43 @@ fn a_second_concentration_appends_and_warns() {
 }
 
 #[test]
+fn a_status_on_an_immune_creature_is_warned_about_and_stays() {
+    let mut golem = plain(EntityKind::Monster, EntityId::new());
+    golem.body.defences.conditions = "charmed, poisoned".to_owned();
+    let id = golem.id;
+    let state = state_with(vec![golem.into()]);
+    let put = |name: &str| {
+        let command = Command::AddStatus {
+            entity: id,
+            status: StatusSpec {
+                kind: StatusKind::Condition,
+                name: name.to_owned(),
+                reference: None,
+                text: None,
+                duration: StatusDuration::Indefinite,
+                source: None,
+                modifiers: Vec::new(),
+            },
+            expected_rev: None,
+        };
+        apply(&state, &command, &mut FixedEnv).expect("a warning blocks nothing")
+    };
+
+    let poisoned = put("Poisoned");
+    let prone = put("Prone");
+
+    let warning = &poisoned.warnings[0];
+    assert_eq!(warning.code, WarningCode::Immune);
+    assert_eq!(warning.message, "Ada is immune: Poisoned");
+    assert_eq!(warning.entity, Some(id));
+    let AnyEntity::Statblock(golem) = &poisoned.upserts[0] else {
+        panic!("the golem is a creature");
+    };
+    assert_eq!(golem.body.statuses.len(), 1);
+    assert!(prone.warnings.is_empty());
+}
+
+#[test]
 fn an_expired_concentration_does_not_block_a_new_one() {
     let id = EntityId::new();
     let state = state_with(vec![wizard_with_statuses(
@@ -3252,6 +3289,27 @@ fn starving_is_said_and_ends_with_the_worst_level() {
 
     assert_eq!(dead.body.exhaustion, 6);
     assert_eq!(dead.body.hp.current, 4, "half of 8");
+}
+
+#[test]
+fn whoever_cannot_be_exhausted_neither_starves_nor_tires() {
+    let mut golem = plain(EntityKind::Pc, EntityId::new());
+    golem.body.defences.conditions = "exhaustion".to_owned();
+    let mut days = until_rest_status("Without food: 9 days", RestKind::Long);
+    days.duration = StatusDuration::Indefinite;
+    let mut unfed = golem.clone();
+    unfed.body.statuses = vec![days];
+
+    let (unfed, said) = after_night(unfed, true);
+    let (marched, transition) = after_leg(golem, (12, None), &[]);
+
+    assert_eq!(
+        said,
+        ["Ada has no rations to eat: 10 days without food, cannot be exhausted"]
+    );
+    assert_eq!(unfed.body.exhaustion, 0);
+    assert!(saves_of(&transition).is_empty());
+    assert_eq!(marched.body.exhaustion, 0);
 }
 
 #[test]

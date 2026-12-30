@@ -32,6 +32,7 @@ use super::{
     load_target,
     one_upsert,
     stamp,
+    statuses::immunity_warning,
 };
 use crate::{
     content::materialize_content,
@@ -188,9 +189,15 @@ pub(super) fn edit_statblock_command(
     if statblock.body == before.body {
         return Ok(Transition::empty());
     }
+    let more_exhausted = statblock.body.exhaustion > before.body.exhaustion;
+    let immune = if more_exhausted {
+        immunity_warning(&statblock, "exhaustion", now, env.reference())?
+    } else {
+        None
+    };
     let mut document = AnyEntity::from(statblock);
     stamp(&mut document, env.now());
-    Ok(one_upsert(document, Vec::new()))
+    Ok(one_upsert(document, immune.into_iter().collect()))
 }
 
 /// The `LevelUp` command: one more level with what the player chose for it.
@@ -394,6 +401,9 @@ fn apply_edit(body: &mut StatblockBody, edit: &StatblockEdit) {
     if let Some(senses) = &edit.senses {
         body.senses.clone_from(senses);
     }
+    if let Some(defences) = &edit.defences {
+        body.defences.clone_from(defences);
+    }
     if let Some(exhaustion) = edit.exhaustion {
         body.exhaustion = exhaustion;
     }
@@ -557,6 +567,7 @@ mod tests {
             ClassLevel,
             ClassLevelId,
             Coins,
+            Defences,
             DiceResult,
             Entity,
             EntityKind,
@@ -590,6 +601,7 @@ mod tests {
         commands::{Command, apply},
         content::{ReferenceSource, test_classes::TestClasses},
         dice::RollPlan,
+        error::WarningCode,
         ports::store::CampaignSnapshot,
         state::LoadedCampaign,
     };
@@ -955,6 +967,11 @@ mod tests {
             ..Biography::default()
         };
 
+        let defences = Defences {
+            resistances: "cold".to_owned(),
+            ..Defences::default()
+        };
+
         let transition = run(
             &state,
             &Command::EditStatblock {
@@ -970,6 +987,7 @@ mod tests {
                     languages: Some("Elvish".to_owned()),
                     coins: Some(coins),
                     biography: Some(biography.clone()),
+                    defences: Some(defences.clone()),
                     ..StatblockEdit::default()
                 }),
                 expected_rev: None,
@@ -988,6 +1006,35 @@ mod tests {
         assert_eq!(body.proficiencies.languages, "Elvish");
         assert_eq!(body.coins, coins);
         assert_eq!(body.biography, biography);
+        assert_eq!(body.defences, defences);
+    }
+
+    #[test]
+    fn exhausting_an_immune_creature_is_warned_about() {
+        let (campaign, dm) = campaign();
+        let mut target = creature(dm, "Golem");
+        target.body.defences.conditions = "exhaustion".to_owned();
+        target.body.exhaustion = 2;
+        let id = target.id;
+        let state = state_with(campaign, vec![target.into()]);
+        let set = |exhaustion| {
+            let edit = StatblockEdit {
+                exhaustion: Some(exhaustion),
+                ..StatblockEdit::default()
+            };
+            let command = Command::EditStatblock {
+                entity: id,
+                edit: Box::new(edit),
+                expected_rev: None,
+            };
+            run(&state, &command).expect("a warning blocks nothing")
+        };
+
+        let more = set(3);
+
+        assert_eq!(more.warnings[0].code, WarningCode::Immune);
+        assert_eq!(edited(&more).exhaustion, 3);
+        assert!(set(1).warnings.is_empty());
     }
 
     #[test]

@@ -12,6 +12,7 @@ mod check;
 mod choices;
 mod class_features;
 mod collect;
+mod defences;
 mod formula;
 mod hands;
 mod tables;
@@ -36,6 +37,7 @@ pub(crate) use choices::{
 };
 pub(crate) use class_features::{fill_from_classes, follow_class_features};
 pub(crate) use collect::is_expired;
+pub use defences::DerivedDefence;
 use localtt_core::types::{
     Abilities,
     Ability,
@@ -100,6 +102,7 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
     let mut values = BTreeMap::new();
     let mut scores = BTreeMap::new();
     let mut warnings = collected.warnings;
+    let defences = defences::derive(entity, &collected.items, ctx);
 
     // Stage 1: the proficiency bonus, then the ability scores. The bootstrap
     // environment keeps `AbilityMod` leaves reading the stored scores until the
@@ -364,6 +367,7 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
         hit_dice: class_tables.hit_dice,
         warnings,
         attacks,
+        defences,
     }
 }
 
@@ -489,6 +493,18 @@ pub fn roll_parts_with_bonus(
     })
 }
 
+/// What makes `entity` immune to a status with this name, such as `Poisoned`.
+/// `None` when nothing does.
+pub(crate) fn immunity_to(
+    entity: &StatblockEntity,
+    status: &str,
+    ctx: &RulesContext<'_>,
+) -> Option<DerivedDefence> {
+    let items = collect::collect(entity, ctx).items;
+    let mut defences = defences::derive(entity, &items, ctx).into_iter();
+    defences.find(|defence| defence.wards_off(status))
+}
+
 /// What a creature wears and holds that can keep it from casting.
 pub(crate) struct Burden {
     /// The worn armor and shields that the sheet's proficiencies leave out.
@@ -524,6 +540,8 @@ pub struct DerivedSheet {
     pub warnings: Vec<Warning>,
     /// Equipped weapon attacks in inventory order.
     pub attacks: Vec<DerivedAttack>,
+    /// What protects the entity or hurts it more, its own boxes first.
+    pub defences: Vec<DerivedDefence>,
 }
 
 /// One derived stat.
@@ -1121,6 +1139,12 @@ mod tests {
             FeatureEntry,
             FeatureEntryId,
             FormulaExpr,
+            InlineItem,
+            InventoryEntry,
+            InventoryEntryId,
+            InventoryItem,
+            ItemKind,
+            ItemState,
             Modifier,
             PlayerId,
             Recharge,
@@ -1214,6 +1238,78 @@ mod tests {
             .values
             .get(&stat(key).expect("a literal stat key"))
             .unwrap_or_else(|| panic!("{key} is derived"))
+    }
+
+    #[test]
+    fn defences_come_from_the_boxes_features_items_and_statuses() {
+        // Arrange
+        let mut entity = aria();
+        entity.body.defences.resistances = " fire ".to_owned();
+        let mut skin = feature("Thick Skin", Vec::new());
+        skin.text = Some("You have resistance to cold damage.".to_owned());
+        entity.body.features = vec![skin, feature("Alert", Vec::new())];
+        let ring = InlineItem {
+            name: "Ring of Free Thought".to_owned(),
+            description: "You are immune to being charmed.".to_owned(),
+            kind: ItemKind::Wondrous,
+            requires_attunement: true,
+            weight_oz: None,
+            value: None,
+            properties: None,
+            modifiers: Vec::new(),
+            resource: None,
+            ext: Ext::default(),
+        };
+        entity.body.inventory = vec![InventoryEntry {
+            id: InventoryEntryId::new(),
+            item: InventoryItem::Inline(ring),
+            qty: 1,
+            state: ItemState::Equipped,
+            attuned: true,
+            notes: String::new(),
+            unidentified: None,
+            shot: 0,
+        }];
+        let mut stoneskin = status("Stoneskin", Vec::new());
+        stoneskin.text = Some("Resistance to nonmagical slashing damage".to_owned());
+        let mut over = status("Rage", Vec::new());
+        over.duration = StatusDuration::Timed {
+            expires_at: CampaignTime::from_seconds(0),
+        };
+        entity.body.statuses = vec![
+            stoneskin,
+            status("Raging", Vec::new()),
+            over,
+            status("Petrified", Vec::new()),
+        ];
+        let lines = |entity: &StatblockEntity| {
+            let sheet = derive(entity, &context(&BTreeMap::new()));
+            let lines = sheet.defences.into_iter();
+            lines
+                .map(|line| format!("{} ({})", line.text, line.label.unwrap_or_default()))
+                .collect::<Vec<_>>()
+        };
+
+        // Act and assert
+        assert_eq!(
+            lines(&entity),
+            [
+                "fire ()",
+                "cold (Thick Skin)",
+                "charmed (Ring of Free Thought)",
+                "nonmagical slashing (Stoneskin)",
+                "bludgeoning, piercing, slashing (Raging)",
+                "all damage (Petrified)",
+                "poison (Petrified)",
+                "poisoned, disease (Petrified)",
+            ]
+        );
+        let known = lines(&entity).len();
+        entity.body.inventory[0].attuned = false;
+        assert_eq!(lines(&entity).len(), known - 1);
+        entity.body.inventory[0].attuned = true;
+        entity.body.inventory[0].state = ItemState::Carried;
+        assert_eq!(lines(&entity).len(), known - 1);
     }
 
     #[test]

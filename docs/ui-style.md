@@ -69,7 +69,11 @@ An override is written beside its struck-through pencilled value. Never show an 
   after "Hits and misses as rolled".
 - **Each damage type has its own "Immune", "Resistant" and "Vulnerable"**, because a creature
   can resist the fire of a burning sword and not the blade. They count for every hit on that
-  creature and for the further steps. A number typed in the box beats them.
+  creature and for the further steps. A number typed in the box beats them. The sheet of the
+  target presses them already, and a line below says why. What nobody can work out ends with
+  "(yours to judge)".
+- **"magical", "silvered" and "adamantine" beside "Send"** are pressed as the weapon says. The
+  player changes them for a reason that is not on the sheet, such as a spell on the blade.
 - **"Rolls" in the menu** chooses what the browser leaves to the server: nothing, the saves of
   the DM's creatures, or everything one is asked for. A new form with a roll follows it.
 - **What a spell rolls stands in the same form**, for the slot that is chosen: to hit, damage,

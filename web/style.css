@@ -2299,6 +2299,10 @@ button.pip.filled {
   width: 9rem;
 }
 
+.selection-bar .status-text input {
+  width: 14rem;
+}
+
 .check {
   display: inline-flex;
   align-items: center;
@@ -3894,9 +3898,22 @@ div.turn > button {
   margin-right: 0.3rem;
 }
 
+.aim-qualities {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.aim-qualities button,
 .defences button {
   padding: 0.05rem 0.5rem;
   font-size: 0.8rem;
+}
+
+.effect-target > small {
+  flex: 1 1 100%;
+  color: var(--ink-soft);
+  text-align: right;
 }
 
 .effect-targets {
@@ -3910,6 +3927,8 @@ div.turn > button {
   background: var(--row);
 }
 
+.aim-qualities [aria-pressed="true"],
+.aim-qualities [aria-pressed="true"]:hover:not(:disabled),
 .effects [aria-pressed="true"],
 .effects [aria-pressed="true"]:hover:not(:disabled) {
   border-color: var(--ink);

@@ -174,8 +174,10 @@ mod tests {
     use localtt_protocol::{
         CampaignSettingsViewDto,
         CampaignViewDto,
+        CommandOutcomeDto,
         EntityViewBodyDto,
         EntityViewDto,
+        ExecutedDto,
         InitiativeViewDto,
         InviteDto,
         NoteViewDto,
@@ -188,6 +190,7 @@ mod tests {
     use wasm_bindgen_test::wasm_bindgen_test;
 
     use super::{
+        api::apply_outcome,
         roster::{apply_roster, clear_shown_invite, invite_belongs_to_other_seat},
         session::{active, expire_session, handle_stream_event, store_token, switch_session},
         state::DEBUG_LIMIT,
@@ -480,11 +483,36 @@ mod tests {
         let id = EntityId::new();
         let mut state = AppState::default();
 
-        assert!(state.upsert_entity(note(id, 2)));
-        assert!(!state.upsert_entity(note(id, 1)));
+        state.upsert_entity(note(id, 2));
+        state.upsert_entity(note(id, 1));
 
         assert_eq!(state.entities.len(), 1);
         assert_eq!(state.entities[0].rev, 2);
+    }
+
+    #[wasm_bindgen_test]
+    fn a_new_document_is_new_even_when_the_live_connection_was_faster() {
+        let (old, new) = (EntityId::new(), EntityId::new());
+        let state = RwSignal::new(AppState::default());
+        state.update(|state| state.upsert_entity(note(old, 1)));
+        let known = BTreeSet::from([old]);
+
+        state.update(|state| state.upsert_entity(note(new, 1)));
+        let applied = apply_outcome(
+            state,
+            CommandOutcomeDto {
+                executed: ExecutedDto {
+                    warnings: Vec::new(),
+                    events: Vec::new(),
+                },
+                views: vec![note(old, 2), note(new, 1)],
+                campaign: None,
+                feed: Vec::new(),
+            },
+        );
+
+        assert_eq!(applied.created(&known), Some(new));
+        assert_eq!(applied.created(&BTreeSet::from([old, new])), None);
     }
 
     #[wasm_bindgen_test]

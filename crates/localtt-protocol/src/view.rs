@@ -24,6 +24,7 @@ use localtt_core::types::{
     ClassLevel,
     Coins,
     DeathSaves,
+    Defences,
     EntityId,
     EntityKind,
     Ext,
@@ -127,6 +128,10 @@ pub struct StatblockViewDto {
     /// Senses; gated by `ViewField::Identity`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub senses: Option<String>,
+    /// Damage resistances and the like, and condition immunities; gated by
+    /// `ViewField::Features`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defences: Option<Defences>,
     /// Ability scores; gated by `ViewField::Abilities`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub abilities: Option<Abilities>,

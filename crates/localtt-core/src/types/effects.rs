@@ -4,11 +4,14 @@
 //! Targets are a list of creatures. Who is in reach is decided by whoever fills
 //! the list in; no place and no shape is stored.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::types::{
     Ability,
     AttackKind,
+    AttackQuality,
     Audience,
     DamageType,
     DiceExpr,
@@ -24,6 +27,9 @@ use crate::types::{
 pub struct Effect {
     /// Display name.
     pub name: String,
+    /// What it is, for creatures that resist only some attacks.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub qualities: BTreeSet<AttackQuality>,
     /// One after the other. A bite with poison has two: the attack, then the
     /// save.
     pub steps: Vec<EffectStep>,
@@ -107,6 +113,9 @@ pub struct PendingEffect {
     pub entity: Option<EntityId>,
     /// Display name.
     pub name: String,
+    /// What it is, for creatures that resist only some attacks.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub qualities: BTreeSet<AttackQuality>,
     /// Who sees the rolls that the engine makes for it.
     pub audience: Audience,
     /// The step that waits.
@@ -175,6 +184,7 @@ mod tests {
             by: PlayerId::from_uuid(id(2)),
             entity: None,
             name: "Ice Knife".to_owned(),
+            qualities: BTreeSet::new(),
             audience: Audience::Public,
             step: EffectStep {
                 check: EffectCheck::Attack {

@@ -836,6 +836,7 @@ fn a_creature_has_its_numbers_and_the_attacks_of_its_text() {
         .map(|attack| (attack.name.as_str(), attack.bonus, attack.damage.as_str()))
         .collect();
     assert_eq!(attacks, [("Bite", 4, "1d8 + 2 piercing plus 1d6 fire")]);
+    assert_eq!(hound.defences.immunities, "fire");
 }
 
 #[test]

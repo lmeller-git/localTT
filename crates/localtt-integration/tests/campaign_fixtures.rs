@@ -4,7 +4,7 @@
 //! to the stored shape cannot land unnoticed. Older bundles are never rewritten:
 //! they are what a real campaign from that version looks like, and must load.
 
-use std::{fs, path::PathBuf};
+use std::{collections::BTreeSet, fs, path::PathBuf};
 
 use localtt_adapter::store::{ExportBundle, MemoryStore, decode_bundle, import_into};
 use localtt_core::{
@@ -12,10 +12,12 @@ use localtt_core::{
     types::{
         AmountKind,
         AttackKind,
+        AttackQuality,
         Audience,
         CampaignTime,
         D20Result,
         DamageType,
+        Defences,
         EffectAmount,
         EffectCheck,
         EffectId,
@@ -55,6 +57,12 @@ fn current_path() -> PathBuf {
 fn party_bundle() -> ExportBundle {
     let mut party = fixtures::party();
     party.campaign.effects.push(fire_bolt(&party));
+    party.pc.body.defences = Defences {
+        vulnerabilities: "thunder".to_owned(),
+        resistances: "cold; slashing from nonmagical attacks".to_owned(),
+        immunities: "poison".to_owned(),
+        conditions: "poisoned, disease".to_owned(),
+    };
     let mut entities = party.entities();
     entities.sort_by_key(localtt_core::types::AnyEntity::id);
     let snapshot = CampaignSnapshot {
@@ -82,6 +90,7 @@ fn fire_bolt(party: &Party) -> PendingEffect {
         by: party.dm,
         entity: None,
         name: "Fire Bolt".to_owned(),
+        qualities: BTreeSet::from([AttackQuality::Magical]),
         audience: Audience::Public,
         step: EffectStep {
             check: EffectCheck::Attack {

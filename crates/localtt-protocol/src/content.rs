@@ -9,6 +9,7 @@ use localtt_core::types::{
     Ability,
     CasterProgression,
     ChallengeRating,
+    Defences,
     Ext,
     FeatureCategory,
     InlineItem,
@@ -200,6 +201,9 @@ pub struct MonsterDataDto {
     /// The attacks among its actions, in their order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attacks: Vec<MonsterAttackDto>,
+    /// Its resistances, vulnerabilities and immunities.
+    #[serde(default, skip_serializing_if = "Defences::is_empty")]
+    pub defences: Defences,
 }
 
 /// One attack of a monster, as an attack line on a sheet has it.

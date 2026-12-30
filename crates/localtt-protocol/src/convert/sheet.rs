@@ -8,6 +8,7 @@ use localtt_engine::{
         ContributionSource,
         Count,
         DerivedAttack,
+        DerivedDefence,
         DerivedResource,
         DerivedSheet,
         DerivedValue,
@@ -31,6 +32,7 @@ use crate::{
     ContributionSourceDto,
     CountDto,
     DerivedAttackDto,
+    DerivedDefenceDto,
     DerivedResourceDto,
     DerivedSheetDto,
     DerivedValueDto,
@@ -77,6 +79,7 @@ impl From<DerivedSheet> for DerivedSheetDto {
             hit_dice: sheet.hit_dice,
             warnings: sheet.warnings.into_iter().map(WarningDto::from).collect(),
             attacks: sheet.attacks.into_iter().map(Into::into).collect(),
+            defences: sheet.defences.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -205,6 +208,17 @@ impl From<WeaponProficiency> for WeaponProficiencyDto {
     }
 }
 
+impl From<DerivedDefence> for DerivedDefenceDto {
+    #[inline]
+    fn from(defence: DerivedDefence) -> Self {
+        Self {
+            kind: defence.kind,
+            text: defence.text,
+            label: defence.label,
+        }
+    }
+}
+
 impl From<DerivedAttack> for DerivedAttackDto {
     #[inline]
     fn from(attack: DerivedAttack) -> Self {
@@ -226,6 +240,7 @@ impl From<DerivedAttack> for DerivedAttackDto {
                 name: found.name,
                 left: found.left,
             }),
+            qualities: attack.qualities,
             hint: attack.hint.into(),
             breakdown: attack.breakdown.into_iter().map(Into::into).collect(),
         }

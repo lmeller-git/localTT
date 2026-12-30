@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use localtt_core::types::{InlineItem, ItemKind, ItemProperties};
-use localtt_engine::content::{ContentData, ContentEntry};
+use localtt_engine::content::{ContentData, ContentEntry, MAGIC_ITEM};
 use serde_json::{Value, json};
 
 use crate::reference::import::{
@@ -21,7 +21,7 @@ pub(super) const FILE: &str = "MagicItem.json";
 
 /// The group of every variant. Without one a weapon that has no bonus, such as
 /// a `Vicious Weapon`, would count as "any simple weapon" for a new character.
-pub(super) const GROUP: &str = "magic item";
+pub(super) const GROUP: &str = MAGIC_ITEM;
 
 /// One variant on its way into the catalog.
 #[derive(Debug, PartialEq)]

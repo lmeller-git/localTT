@@ -19,6 +19,7 @@ use localtt_core::types::{
     ChallengeRating,
     Coins,
     DamageType,
+    Defences,
     DiceExpr,
     Ext,
     InlineItem,
@@ -79,6 +80,7 @@ use crate::reference::{
     },
     measures::{cost, digits, weight_oz},
     monster_attacks,
+    monster_text,
     snapshot::SourceSnapshot,
     spell_effect,
     spell_text::{ordinal_suffix, spell_components, spell_head},
@@ -337,6 +339,14 @@ impl Catalog {
         let armor_class = int32(record, file, "armor_class")?;
         let hit_points = int32(record, file, "hit_points")?;
 
+        let written = |key| optional_text(record, key).unwrap_or_default();
+        let defences = Defences {
+            vulnerabilities: written("damage_vulnerabilities"),
+            resistances: written("damage_resistances"),
+            immunities: written("damage_immunities"),
+            conditions: written("condition_immunities"),
+        };
+
         let mut description = String::new();
         let mut attacks = Vec::new();
         for key in [
@@ -366,14 +376,18 @@ impl Catalog {
             Mapped {
                 name,
                 kind: ContentKind::Monster,
+                data: ContentData::Monster(monster_text::complete(
+                    MonsterData {
+                        abilities,
+                        challenge_rating,
+                        armor_class,
+                        hit_points,
+                        attacks,
+                        defences,
+                    },
+                    &description,
+                )),
                 description,
-                data: ContentData::Monster(MonsterData {
-                    abilities,
-                    challenge_rating,
-                    armor_class,
-                    hit_points,
-                    attacks,
-                }),
                 item: ItemFacts::default(),
                 notes: Vec::new(),
             },

@@ -16,6 +16,7 @@ use localtt_core::types::{
     ClassLevel,
     Coins,
     DeathSaves,
+    Defences,
     DiceExpr,
     Effect,
     EffectId,
@@ -876,6 +877,9 @@ pub struct StatblockEdit {
     pub skills: Option<BTreeMap<Skill, SkillProficiency>>,
     /// Senses, free text.
     pub senses: Option<String>,
+    /// Damage resistances and the like, and condition immunities, replaced as
+    /// one box.
+    pub defences: Option<Defences>,
     /// Exhaustion level, at most 6.
     pub exhaustion: Option<u8>,
     /// Inspiration flag.

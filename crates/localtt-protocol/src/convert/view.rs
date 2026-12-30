@@ -76,6 +76,7 @@ impl From<StatblockView> for StatblockViewDto {
             creature_type: view.creature_type,
             size: view.size,
             senses: view.senses,
+            defences: view.defences,
             abilities: view.abilities,
             proficiencies: view.proficiencies.map(ProficienciesViewDto::from),
             hp: view.hp,

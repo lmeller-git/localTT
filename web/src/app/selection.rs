@@ -279,6 +279,7 @@ pub(super) fn SelectionBar(state: RwSignal<AppState>) -> impl IntoView {
                         </label>
                         <datalist id="conditions">
                             {CONDITIONS.map(|name| view! { <option value=name></option> }).collect_view()}
+                            <option value="Disease"></option>
                         </datalist>
                         <label class="amount">
                             <span>"Rounds"</span>
@@ -304,6 +305,19 @@ pub(super) fn SelectionBar(state: RwSignal<AppState>) -> impl IntoView {
                                 prop:value=move || status.get().maximum
                                 on:input=move |event| {
                                     status.update(|draft| draft.maximum = event_target_value(&event));
+                                }
+                            />
+                        </label>
+                        <label class="amount status-text">
+                            <span>"What it does"</span>
+                            <input
+                                type="text"
+                                name="status_text"
+                                data-testid="status-text"
+                                placeholder="resistance to fire damage"
+                                prop:value=move || status.get().text
+                                on:input=move |event| {
+                                    status.update(|draft| draft.text = event_target_value(&event));
                                 }
                             />
                         </label>

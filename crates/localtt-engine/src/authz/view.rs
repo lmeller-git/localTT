@@ -19,6 +19,7 @@ use localtt_core::types::{
     Clock,
     Coins,
     DeathSaves,
+    Defences,
     EntityId,
     EntityKind,
     Ext,
@@ -130,6 +131,9 @@ pub struct StatblockView {
     pub size: Option<Size>,
     /// Senses; gated by `ViewField::Identity`.
     pub senses: Option<String>,
+    /// Damage resistances and the like, and condition immunities; gated by
+    /// [`ViewField::Features`].
+    pub defences: Option<Defences>,
     /// Ability scores; gated by `ViewField::Abilities`.
     pub abilities: Option<Abilities>,
     /// Saves, skills, tools and languages; one gate each (section 5.3).
@@ -673,6 +677,9 @@ fn statblock_view(
         },
         size: identity.then_some(body.size),
         senses: identity.then(|| body.senses.clone()),
+        defences: visible
+            .contains(&ViewField::Features)
+            .then(|| body.defences.clone()),
         abilities: visible
             .contains(&ViewField::Abilities)
             .then_some(body.abilities),
@@ -933,6 +940,10 @@ mod tests {
             .size(Size::Small)
             .creature_type("TYPE")
             .senses("SENSES")
+            .defences(Defences {
+                resistances: "RESISTANCES".to_owned(),
+                ..Defences::default()
+            })
             .identity(Identity {
                 race: Some(RefOrText::Text("RACE".to_owned())),
                 background: Some(RefOrText::Text("BG".to_owned())),
@@ -1282,6 +1293,12 @@ mod tests {
             if let Some(EntityViewBody::Statblock(body)) = &view.body {
                 assert_eq!(body.exhaustion, 2, "the riders ride any body: {field:?}");
                 assert!(body.inspiration, "the riders ride any body: {field:?}");
+                let shown = body
+                    .defences
+                    .as_ref()
+                    .map(|defences| &*defences.resistances);
+                let known = (field == ViewField::Features).then_some("RESISTANCES");
+                assert_eq!(shown, known, "{field:?}");
             }
         }
     }

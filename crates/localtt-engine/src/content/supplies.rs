@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 /// Words that say nothing about which item is meant.
 const FILLERS: [&str; 8] = ["a", "an", "and", "for", "of", "or", "the", "with"];
 
+/// The [`ItemFacts::group`] of a magic item.
+pub const MAGIC_ITEM: &str = "magic item";
+
 /// What a source knows about an item beyond what a sheet keeps.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemFacts {

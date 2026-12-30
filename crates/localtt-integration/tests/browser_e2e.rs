@@ -3049,6 +3049,18 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("a sheet can be edited in the simple view")?;
 
+    // What protects somebody is a fact that affects play.
+    browser.click("[data-testid='edit-button']").await?;
+    browser
+        .fill("[data-testid='edit-resistances']", "poison")
+        .await?;
+    browser.click("[data-testid='edit-save']").await?;
+    browser
+        .wait_text("[data-testid='traits']", "poison")
+        .await
+        .context("the simple view shows the resistances")?;
+    browser.wait_idle().await?;
+
     // Every box of the paper sheet is there.
     browser
         .wait_count("[data-testid='saves'] [data-testid='check-row']", 6)
@@ -5391,13 +5403,28 @@ async fn burn_the_goblins(dm: &Browser, player: &Browser, invite_url: &str) -> a
         .await
         .context("a player can take it back")?;
 
-    // A monster attacks from its own sheet.
+    // A monster attacks from its own sheet, with a magical blade.
+    let aria = card_id(dm, "Aria").await?;
+    dm.click(&row(&aria, "initiative-open")).await?;
+    dm.click("[data-testid='edit-button']").await?;
+    dm.fill(
+        "[data-testid='edit-resistances']",
+        "poison; slashing from nonmagical attacks",
+    )
+    .await?;
+    dm.click("[data-testid='edit-save']").await?;
+    dm.wait_text("[data-testid='traits']", "poison; slashing")
+        .await?;
+    dm.wait_idle().await?;
     dm.click(&row(&first, "initiative-open")).await?;
     dm.click("[data-testid='aim']").await?;
+    dm.click("[data-testid='aim-magical']").await?;
     dm.click_text("[data-testid='aim-form'] label", "Aria")
         .await?;
     dm.click("[data-testid='aim-send']").await?;
     dm.wait_text("[data-testid='effect-step']", "+4 to hit")
+        .await?;
+    dm.wait_text("[data-testid='effect-step']", "(magical)")
         .await?;
     dm.wait_text(&effect_target(1, "effect-target-name"), "Aria")
         .await
@@ -5410,20 +5437,24 @@ async fn burn_the_goblins(dm: &Browser, player: &Browser, invite_url: &str) -> a
         .await
         .context("a natural 20 asks for double dice")?;
 
-    // Aria resists the poison and not the blade.
+    // Aria's sheet says that she resists the poison, and not this blade.
     dm.wait_idle().await?;
     for (index, rolled) in [(1, "9"), (2, "5")] {
         let number = format!("label.owed-number:nth-child({index}) input");
         dm.fill(&number, rolled).await?;
     }
     dm.click(enter).await?;
-    dm.click("[aria-label='Resistant, poison']").await?;
-    dm.wait_attr(
-        "[aria-label='Resistant, slashing']",
-        "aria-pressed",
-        "false",
-    )
-    .await?;
+    for (kind, resists) in [("poison", "true"), ("slashing", "false")] {
+        let switch = format!("[aria-label='Resistant, {kind}']");
+        dm.wait_attr(&switch, "aria-pressed", resists).await?;
+    }
+    dm.wait_text("[data-testid='defence-note']", "Damage resistances")
+        .await
+        .context("the DM sees why")?;
+    ensure!(
+        player.count("[data-testid='defence-note']").await? == 0,
+        "a player does not learn what a target resists"
+    );
     dm.wait_idle().await?;
     dm.click("[data-testid='effect-apply']").await?;
     dm.wait_text("[data-testid='initiative-row']", "16/27")

@@ -39,6 +39,7 @@ use crate::types::{
     Coins,
     Condition,
     DeathSaves,
+    Defences,
     DiceExpr,
     Entity,
     EntityBuilder,
@@ -377,6 +378,7 @@ impl StatblockBuilder {
             creature_type: None,
             size: Size::Medium,
             senses: String::new(),
+            defences: Defences::default(),
             proficiencies: Proficiencies::default(),
             hp: Hp {
                 max: 0,
@@ -578,6 +580,13 @@ impl StatblockBuilder {
     #[inline]
     pub fn senses(&mut self, text: impl Into<String>) -> &mut Self {
         self.body.senses = text.into();
+        self
+    }
+
+    /// Sets the damage resistances and the like, and the condition immunities.
+    #[inline]
+    pub fn defences(&mut self, defences: Defences) -> &mut Self {
+        self.body.defences = defences;
         self
     }
 

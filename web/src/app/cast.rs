@@ -278,7 +278,7 @@ fn AimSpell(
                     </label>
                 }
             });
-        let repeats = effects::repeats(&spell);
+        let repeats = spell.steps.first().is_some_and(effects::repeats);
         let send = move |_| {
             if let Some(command) = aim.command(&line, &effect) {
                 execute_command_then(state, command, move || {

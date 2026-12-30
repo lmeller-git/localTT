@@ -736,7 +736,7 @@ fn LeftFields(
     })
 }
 
-/// Free-text proficiencies, languages and senses.
+/// Free-text proficiencies, languages, senses and defences.
 #[component]
 fn TraitFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
     view! {
@@ -745,6 +745,10 @@ fn TraitFields(draft: RwSignal<SheetDraft>) -> impl IntoView {
         <DraftText draft label="Tools" testid="edit-tools" read=|d| &d.tools write=|d| &mut d.tools />
         <DraftText draft label="Languages" testid="edit-languages" read=|d| &d.languages write=|d| &mut d.languages />
         <DraftField draft label="Senses" testid="edit-senses" read=|d| &d.senses write=|d| &mut d.senses />
+        <DraftField draft label="Damage vulnerabilities" testid="edit-vulnerabilities" read=|d| &d.defences.vulnerabilities write=|d| &mut d.defences.vulnerabilities />
+        <DraftField draft label="Damage resistances" testid="edit-resistances" read=|d| &d.defences.resistances write=|d| &mut d.defences.resistances />
+        <DraftField draft label="Damage immunities" testid="edit-immunities" read=|d| &d.defences.immunities write=|d| &mut d.defences.immunities />
+        <DraftField draft label="Condition immunities" testid="edit-condition-immunities" read=|d| &d.defences.conditions write=|d| &mut d.defences.conditions />
     }
 }
 

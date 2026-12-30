@@ -310,6 +310,7 @@ pub fn title(plan: &MergePlanDto, part: &PartDto) -> String {
         PartDto::CreatureType => "Type",
         PartDto::Size => "Size",
         PartDto::Senses => "Senses",
+        PartDto::Defences => "Resistances and immunities",
         PartDto::Speed => "Speed",
         PartDto::Saves => "Saving throws",
         PartDto::Skills => "Skills",
@@ -405,6 +406,12 @@ fn boxes(part: &PartDto, sheet: &StatblockEntity) -> Option<Vec<SheetBox>> {
         PartDto::CreatureType => single(body.creature_type.clone().unwrap_or_default()),
         PartDto::Size => single(size_label(body.size)),
         PartDto::Senses => single(&body.senses),
+        PartDto::Defences => {
+            let boxes = body.defences.boxes();
+            Some(labels(
+                boxes.map(|(kind, text)| (kind.label(), text.to_owned())),
+            ))
+        }
         PartDto::Speed => single(speed_text(&body.speed)),
         PartDto::Saves => {
             let saves = body.proficiencies.saves.iter();

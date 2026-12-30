@@ -137,6 +137,13 @@ impl March {
             return Ok(Vec::new());
         }
         let content = materialize_content(traveller, env.reference())?;
+        let context = RulesContext {
+            now: end,
+            content: &content,
+        };
+        if rules::immunity_to(traveller, "exhaustion", &context).is_some() {
+            return Ok(Vec::new());
+        }
         let stat = StatKey::Known(KnownStat::Save(Ability::Constitution));
         let before = traveller.body.exhaustion;
         let mut lines = Vec::new();

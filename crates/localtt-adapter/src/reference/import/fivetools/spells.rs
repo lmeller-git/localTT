@@ -1,6 +1,6 @@
 //! Spells and creatures.
 
-use localtt_core::types::{Abilities, ChallengeRating};
+use localtt_core::types::{Abilities, ChallengeRating, Defences};
 use localtt_engine::content::{ContentData, ContentKind, ItemFacts, MonsterData};
 use serde_json::{Map, Value, json};
 
@@ -14,6 +14,7 @@ use crate::reference::{
         open5e::{Mapped, mapped_spell},
     },
     monster_attacks,
+    monster_text,
     spell_text::HIGHER_LEVELS,
 };
 
@@ -291,17 +292,22 @@ pub(super) fn monster(writer: Writer<'_>, record: &Value) -> Mapped {
         parts.append(&mut lines);
     }
 
+    let description = joined(parts.into_iter(), "\n\n");
     Mapped {
         name: field(record, "name").to_owned(),
         kind: ContentKind::Monster,
-        description: joined(parts.into_iter(), "\n\n"),
-        data: ContentData::Monster(MonsterData {
-            abilities,
-            challenge_rating,
-            armor_class,
-            hit_points,
-            attacks,
-        }),
+        data: ContentData::Monster(monster_text::complete(
+            MonsterData {
+                abilities,
+                challenge_rating,
+                armor_class,
+                hit_points,
+                attacks,
+                defences: Defences::default(),
+            },
+            &description,
+        )),
+        description,
         item: ItemFacts::default(),
         notes,
     }

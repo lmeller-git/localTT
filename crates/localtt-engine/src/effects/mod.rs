@@ -5,13 +5,15 @@
 //! from [`crate::services::effects`]. Both share the arithmetic here, so the DM
 //! cannot be shown something else than the rules say.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use localtt_core::types::{
     AmountKind,
     AnyEntity,
+    AttackQuality,
     D20Result,
     DamageType,
+    Defence,
     EffectAmount,
     EffectCheck,
     EffectId,
@@ -25,13 +27,14 @@ use localtt_core::types::{
     PlayerId,
     RolledAmount,
     StatKey,
+    damage_taken,
 };
 
 use crate::{
     authz,
     content::{ReferenceSource, materialize_content},
     error::EngineError,
-    rules::{self, RollHint, RulesContext},
+    rules::{self, DerivedDefence, RollHint, RulesContext},
     services,
     state::WorkingSet,
 };
@@ -113,6 +116,8 @@ pub struct EffectView {
     pub entity: Option<EntityId>,
     /// Display name.
     pub name: String,
+    /// Whether it is magical, silvered or adamantine, for the author and the DM.
+    pub qualities: BTreeSet<AttackQuality>,
     /// The step that waits.
     pub step: EffectStep,
     /// The steps after it, for the author and the DM.
@@ -149,9 +154,26 @@ pub struct EffectTargetView {
     pub landed: Option<bool>,
     /// What was rolled for it, before a save.
     pub amounts: Vec<RolledAmount>,
-    /// What the rules make of it. Only for the DM, and `None` while a roll or a
-    /// verdict is open.
+    /// What the creature has against the damage of the step, as far as its sheet
+    /// says. Only for the DM.
+    pub defences: Vec<DamageDefence>,
+    /// What its sheet says about damage that the rules cannot judge, such as
+    /// `"damage from spells"`. Only for the DM.
+    pub remarks: Vec<String>,
+    /// What the rules make of it, with the defences. Only for the DM, and `None`
+    /// while a roll or a verdict is open.
     pub result: Option<HpResult>,
+}
+
+/// What a creature has against the damage of one type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DamageDefence {
+    /// The damage type; `None` for damage without one.
+    pub damage_type: Option<DamageType>,
+    /// What counts; never empty.
+    pub defences: BTreeSet<Defence>,
+    /// Why, such as `"Damage resistances: fire (Ring of Warmth)"`.
+    pub because: Vec<String>,
 }
 
 /// An attack or a save, as one viewer may know it.
@@ -194,17 +216,20 @@ fn dm_view(
     sight: &Sight<'_>,
 ) -> Result<EffectView, EngineError> {
     let attacks = matches!(effect.step.check, EffectCheck::Attack { .. });
-    let mut armor = BTreeMap::new();
+    let hurts = attacks || deals_damage(effect);
+    let mut sheets = BTreeMap::new();
     let mut targets = Vec::with_capacity(effect.targets.len());
     for target in &effect.targets {
         let Some(name) = sight.name(target.entity)? else {
             continue;
         };
-        if attacks && !armor.contains_key(&target.entity) {
-            let class = armor_class(state, reference, target.entity)?;
-            armor.insert(target.entity, class);
+        if hurts && !sheets.contains_key(&target.entity) {
+            let sheet = Toughness::of(state, reference, target.entity)?;
+            sheets.insert(target.entity, sheet);
         }
-        let class = armor.get(&target.entity).copied().flatten();
+        let sheet = sheets.get(&target.entity);
+        let class = sheet.and_then(|sheet| sheet.armor_class);
+        let defences = sheet.map_or_else(Vec::new, |sheet| sheet.against(effect, target));
         targets.push(EffectTargetView {
             id: target.id,
             entity: target.entity,
@@ -213,7 +238,9 @@ fn dm_view(
             suggested: suggested(&effect.step, target, class),
             landed: target.landed,
             amounts: amounts_for(effect, target).unwrap_or_default().to_vec(),
-            result: result(effect, target),
+            result: result(effect, target, &defences),
+            defences,
+            remarks: sheet.map_or_else(Vec::new, Toughness::remarks),
         });
     }
     Ok(EffectView {
@@ -243,6 +270,8 @@ fn author_view(effect: &PendingEffect, sight: &Sight<'_>) -> Result<EffectView, 
             suggested: None,
             landed: target.landed.filter(|_| !saves),
             amounts: amounts_for(effect, target).unwrap_or_default().to_vec(),
+            defences: Vec::new(),
+            remarks: Vec::new(),
             result: None,
         });
     }
@@ -282,6 +311,8 @@ fn target_view(
             suggested: None,
             landed: None,
             amounts: Vec::new(),
+            defences: Vec::new(),
+            remarks: Vec::new(),
             result: None,
         });
     }
@@ -294,6 +325,7 @@ fn target_view(
     };
     Ok(Some(EffectView {
         entity: source,
+        qualities: BTreeSet::new(),
         step: EffectStep {
             check: effect.step.check,
             amounts: Vec::new(),
@@ -311,6 +343,7 @@ fn shell(effect: &PendingEffect, asks: Vec<AmountAsk>) -> EffectView {
         by: effect.by,
         entity: effect.entity,
         name: effect.name.clone(),
+        qualities: effect.qualities.clone(),
         step: effect.step.clone(),
         further: effect.further.clone(),
         asks,
@@ -328,26 +361,89 @@ fn roll_view(step: &EffectStep, target: &EffectTarget) -> Option<RollView> {
     }
 }
 
-/// The armor class on the sheet of `entity`; `None` when it is not a number.
-fn armor_class(
-    state: &dyn WorkingSet,
-    reference: &dyn ReferenceSource,
-    entity: EntityId,
-) -> Result<Option<i32>, EngineError> {
-    let Some(AnyEntity::Statblock(statblock)) = state.entity(entity)? else {
-        return Ok(None);
-    };
-    let content = materialize_content(&statblock, reference)?;
-    let context = RulesContext {
-        now: state.campaign().time_of(entity),
-        content: &content,
-    };
-    let sheet = rules::derive(&statblock, &context);
-    let value = sheet.values.get(&StatKey::Known(KnownStat::Ac));
-    Ok(match value.and_then(|value| value.effective.as_ref()) {
-        Some(OverrideValue::Int(class)) => Some(*class),
-        Some(OverrideValue::Bool(_) | OverrideValue::Text(_)) | None => None,
-    })
+/// What the sheet of a target says about being hit.
+#[derive(Default)]
+struct Toughness {
+    /// `None` when it is not a number.
+    armor_class: Option<i32>,
+    defences: Vec<DerivedDefence>,
+}
+
+impl Toughness {
+    fn of(
+        state: &dyn WorkingSet,
+        reference: &dyn ReferenceSource,
+        entity: EntityId,
+    ) -> Result<Self, EngineError> {
+        let Some(AnyEntity::Statblock(statblock)) = state.entity(entity)? else {
+            return Ok(Self::default());
+        };
+        let content = materialize_content(&statblock, reference)?;
+        let context = RulesContext {
+            now: state.campaign().time_of(entity),
+            content: &content,
+        };
+        let sheet = rules::derive(&statblock, &context);
+        let value = sheet.values.get(&StatKey::Known(KnownStat::Ac));
+        Ok(Self {
+            armor_class: match value.and_then(|value| value.effective.as_ref()) {
+                Some(OverrideValue::Int(class)) => Some(*class),
+                Some(OverrideValue::Bool(_) | OverrideValue::Text(_)) | None => None,
+            },
+            defences: sheet.defences,
+        })
+    }
+
+    /// What counts against the damage types of the step and of what was rolled
+    /// for `target`.
+    fn against(&self, effect: &PendingEffect, target: &EffectTarget) -> Vec<DamageDefence> {
+        let step = effect.step.amounts.iter();
+        let step = step.map(|amount| (amount.kind, amount.damage_type));
+        let rolled = amounts_for(effect, target).unwrap_or_default().iter();
+        let rolled = rolled.map(|amount| (amount.kind, amount.damage_type));
+        let types: BTreeSet<_> = step
+            .chain(rolled)
+            .filter(|(kind, _)| *kind == AmountKind::Damage)
+            .map(|(_, damage_type)| damage_type)
+            .collect();
+        let found = types.into_iter().map(|damage_type| {
+            let lines = self.defences.iter().filter_map(|line| {
+                let defence = line.against(damage_type, &effect.qualities)?;
+                Some((defence, said(line)))
+            });
+            let (defences, because): (Vec<_>, Vec<_>) = lines.unzip();
+            DamageDefence {
+                damage_type,
+                defences: defences.into_iter().collect(),
+                because,
+            }
+        });
+        found.filter(|found| !found.defences.is_empty()).collect()
+    }
+
+    fn remarks(&self) -> Vec<String> {
+        let unread = self.defences.iter().flat_map(|line| {
+            let texts = line.unread().into_iter();
+            texts.map(|text| format!("{}: {text}", line.kind.label()))
+        });
+        unread.collect()
+    }
+}
+
+/// A line about defences for people, such as `"Damage resistances: fire (Ring of
+/// Warmth)"`.
+fn said(line: &DerivedDefence) -> String {
+    let source = line.label.as_ref();
+    let source = source.map_or_else(String::new, |label| format!(" ({label})"));
+    format!("{}: {}{source}", line.kind.label(), line.text)
+}
+
+/// Whether the step, or what was rolled for it, takes hit points.
+fn deals_damage(effect: &PendingEffect) -> bool {
+    let planned = effect.step.amounts.iter().map(|amount| amount.kind);
+    let rolled = effect.shared.iter().flatten().map(|amount| amount.kind);
+    let mut kinds = planned.chain(rolled);
+    kinds.any(|kind| kind == AmountKind::Damage)
 }
 
 /// Whether all targets share the amounts of a step.
@@ -401,8 +497,13 @@ fn amounts_for<'a>(
     }
 }
 
-/// What the step does to `target`; `None` while a roll or a verdict is open.
-fn result(effect: &PendingEffect, target: &EffectTarget) -> Option<HpResult> {
+/// What the step does to `target` with these defences; `None` while a roll or a
+/// verdict is open.
+fn result(
+    effect: &PendingEffect,
+    target: &EffectTarget,
+    defences: &[DamageDefence],
+) -> Option<HpResult> {
     let mut result = HpResult {
         entity: target.entity,
         damage: 0,
@@ -414,16 +515,22 @@ fn result(effect: &PendingEffect, target: &EffectTarget) -> Option<HpResult> {
     if !landed && !half {
         return Some(result);
     }
+    let mut damage: BTreeMap<Option<DamageType>, i32> = BTreeMap::new();
     for amount in amounts_for(effect, target)? {
         let sum = match amount.kind {
-            AmountKind::Damage => &mut result.damage,
+            AmountKind::Damage => damage.entry(amount.damage_type).or_default(),
             AmountKind::Healing => &mut result.healing,
             AmountKind::TempHp => &mut result.temp_hp,
         };
         *sum = sum.saturating_add(amount.total);
     }
+    let parts = damage.into_iter().map(|(damage_type, total)| {
+        let mut known = defences.iter();
+        let known = known.find(|defence| defence.damage_type == damage_type);
+        (total, known.map(|known| &known.defences))
+    });
+    result.damage = damage_taken(parts, !landed);
     if !landed {
-        result.damage /= 2;
         result.healing = 0;
         result.temp_hp = 0;
     }
@@ -576,6 +683,7 @@ mod tests {
             by: PlayerId::new(),
             entity: None,
             name: "A test".to_owned(),
+            qualities: BTreeSet::new(),
             audience: Audience::Public,
             step: EffectStep {
                 check,
@@ -628,7 +736,7 @@ mod tests {
             rolled(AmountKind::TempHp, 5),
         ]);
         let of = |effect: &PendingEffect| {
-            let result = result(effect, &effect.targets[0]).expect("nothing is open");
+            let result = result(effect, &effect.targets[0], &[]).expect("nothing is open");
             (result.damage, result.healing, result.temp_hp)
         };
 
@@ -646,7 +754,7 @@ mod tests {
         // Arrange
         let mut effect = waiting(ATTACK, Some((25, Some(20))));
         assert!(asks(&effect).is_empty());
-        assert_eq!(result(&effect, &effect.targets[0]), None);
+        assert_eq!(result(&effect, &effect.targets[0], &[]), None);
 
         // Act
         effect.targets[0].landed = Some(true);
@@ -655,10 +763,10 @@ mod tests {
         let asked = asks(&effect);
         assert_eq!(asked[0].target, Some(effect.targets[0].id));
         assert_eq!(asked[0].dice[0].dice, dice_pool(4, 6));
-        assert_eq!(result(&effect, &effect.targets[0]), None);
+        assert_eq!(result(&effect, &effect.targets[0], &[]), None);
         effect.targets[0].amounts = Some(vec![rolled(AmountKind::Damage, 14)]);
         assert!(asks(&effect).is_empty());
-        let result = result(&effect, &effect.targets[0]).expect("all is known");
+        let result = result(&effect, &effect.targets[0], &[]).expect("all is known");
         assert_eq!(result.damage, 14);
     }
 
@@ -668,7 +776,7 @@ mod tests {
         effect.step.amounts.clear();
 
         assert!(asks(&effect).is_empty());
-        let result = result(&effect, &effect.targets[0]).expect("the save is known");
+        let result = result(&effect, &effect.targets[0], &[]).expect("the save is known");
         assert_eq!(result.damage, 0);
     }
 

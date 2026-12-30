@@ -31,8 +31,9 @@ pub(super) const DEADLY: u8 = 6;
 pub(super) struct Hunger {
     /// Days without food, with this one.
     days: u32,
-    /// How many of them it can bear.
-    bearable: u32,
+    /// How many of them it can bear; `None` for a creature that cannot be
+    /// exhausted.
+    bearable: Option<u32>,
 }
 
 impl Hunger {
@@ -77,7 +78,7 @@ impl Hunger {
 
     /// Whether the day costs a level of exhaustion.
     pub(super) fn starves(self) -> bool {
-        self.days > self.bearable
+        self.bearable.is_some_and(|bearable| self.days > bearable)
     }
 
     /// The line for the feed. It is written before the rest changes `eater`.
@@ -95,9 +96,11 @@ impl Hunger {
         } else {
             ""
         };
-        format!(
-            "{name} has no rations to eat{stays}: {days} {count} without food, {bearable} bearable"
-        )
+        let bearable = bearable.map_or_else(
+            || "cannot be exhausted".to_owned(),
+            |bearable| format!("{bearable} bearable"),
+        );
+        format!("{name} has no rations to eat{stays}: {days} {count} without food, {bearable}")
     }
 }
 
@@ -108,23 +111,26 @@ pub(super) fn end(statblock: &mut StatblockEntity) {
 }
 
 /// How many days without food do no harm: three and the Constitution modifier
-/// of the sheet, but at least one.
+/// of the sheet, but at least one. `None` when exhaustion does not harm it.
 fn bearable_days(
     statblock: &StatblockEntity,
     now: CampaignTime,
     reference: &dyn ReferenceSource,
-) -> Result<u32, EngineError> {
+) -> Result<Option<u32>, EngineError> {
     let content = materialize_content(statblock, reference)?;
     let context = RulesContext {
         now,
         content: &content,
     };
     let sheet = rules::derive(statblock, &context);
+    if sheet.defences.iter().any(|it| it.wards_off("exhaustion")) {
+        return Ok(None);
+    }
     let key = StatKey::Known(KnownStat::AbilityModifier(Ability::Constitution));
     let modifier = match sheet.values.get(&key).and_then(|it| it.effective.as_ref()) {
         Some(OverrideValue::Int(modifier)) => *modifier,
         Some(OverrideValue::Bool(_) | OverrideValue::Text(_)) | None => 0,
     };
     let days = 3_i32.saturating_add(modifier).max(1);
-    Ok(days.unsigned_abs())
+    Ok(Some(days.unsigned_abs()))
 }

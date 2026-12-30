@@ -20,6 +20,7 @@ use localtt_core::types::{
     ClassLevel,
     Coins,
     DeathSaves,
+    Defences,
     DiceExpr,
     Effect,
     EffectId,
@@ -133,6 +134,10 @@ pub struct StatblockEditDto {
     /// Senses, free text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub senses: Option<String>,
+    /// Damage resistances and the like, and condition immunities, replaced as
+    /// one box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defences: Option<Defences>,
     /// Exhaustion level, at most 6.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exhaustion: Option<u8>,

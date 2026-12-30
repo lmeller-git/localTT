@@ -15,6 +15,7 @@ use localtt_core::{
         ChallengeRating,
         DamageType,
         DeathSaves,
+        Defences,
         DiceExpr,
         Entity,
         EntityId,
@@ -452,6 +453,9 @@ pub struct StatusDraft {
     /// What it adds to the hit point maximum as entered, such as `-10`; empty
     /// for nothing.
     pub maximum: String,
+    /// What it does, as entered. The server reads resistances and immunities in
+    /// it, such as `resistance to fire damage`.
+    pub text: String,
 }
 
 impl StatusDraft {
@@ -476,11 +480,12 @@ impl StatusDraft {
         } else {
             StatusKind::Effect
         };
+        let text = self.text.trim();
         let status = StatusSpecDto {
             kind,
             name: name.to_owned(),
             reference: None,
-            text: None,
+            text: (!text.is_empty()).then(|| text.to_owned()),
             duration: self.duration(now)?,
             source: None,
             modifiers: self.modifiers()?,
@@ -574,6 +579,8 @@ pub struct CreatureDraft {
     pub text: String,
     /// The attacks of the reference entry, written on the sheet.
     pub attacks: Vec<MonsterAttackDto>,
+    /// The resistances and immunities of the reference entry.
+    pub defences: Defences,
 }
 
 impl Default for CreatureDraft {
@@ -589,6 +596,7 @@ impl Default for CreatureDraft {
             cr: None,
             text: String::new(),
             attacks: Vec::new(),
+            defences: Defences::default(),
         }
     }
 }
@@ -608,6 +616,7 @@ impl CreatureDraft {
         self.cr = Some(data.challenge_rating);
         self.text = entry.description.clone();
         self.attacks = data.attacks.clone();
+        self.defences = data.defences.clone();
         true
     }
 
@@ -646,6 +655,7 @@ impl CreatureDraft {
         builder.abilities(self.abilities).hp(hp, hp);
         builder.override_stat(stat_key("ac")?, OverrideValue::Int(ac));
         builder.notes(self.text.clone());
+        builder.defences(self.defences.clone());
         for attack in &self.attacks {
             builder.attack(&attack.name, Some(attack.bonus), &attack.damage, None);
         }
@@ -1019,6 +1029,7 @@ mod tests {
         let draft = StatusDraft {
             name: " prone ".to_owned(),
             rounds: "2".to_owned(),
+            text: " resistance to cold damage ".to_owned(),
             ..StatusDraft::default()
         };
 
@@ -1031,6 +1042,7 @@ mod tests {
         };
         assert_eq!(status.kind, StatusKind::Condition);
         assert_eq!(status.name, "prone");
+        assert_eq!(status.text.as_deref(), Some("resistance to cold damage"));
         assert_eq!(status.duration, timed(12));
     }
 

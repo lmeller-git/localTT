@@ -16,6 +16,7 @@ use crate::types::{
     CasterProgression,
     ChallengeRatingError,
     ClassLevelId,
+    Defences,
     EntityKind,
     FeatureEntry,
     InventoryEntry,
@@ -49,6 +50,9 @@ pub struct StatblockBody {
     pub size: Size,
     /// Senses, free text, display only.
     pub senses: String,
+    /// Damage resistances and the like, and condition immunities.
+    #[serde(default, skip_serializing_if = "Defences::is_empty")]
+    pub defences: Defences,
     /// Save, skill, armor, weapon and tool proficiencies, and languages.
     pub proficiencies: Proficiencies,
     /// Hit points.

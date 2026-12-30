@@ -13,6 +13,7 @@ use localtt_core::types::{
     Ability,
     CasterProgression,
     ChallengeRating,
+    Defences,
     Ext,
     FeatureCategory,
     InlineItem,
@@ -57,7 +58,7 @@ pub use spells::{
     SpellRollKind,
     cantrip_steps,
 };
-pub use supplies::{ItemFacts, ItemSummary, Supply, item_named, item_words, singular};
+pub use supplies::{ItemFacts, ItemSummary, MAGIC_ITEM, Supply, item_named, item_words, singular};
 
 /// Closed set of reference kinds (the `<kind>` segment of a `RefId`).
 ///
@@ -199,6 +200,9 @@ pub struct MonsterData {
     /// The attacks among its actions, in their order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attacks: Vec<MonsterAttack>,
+    /// Its resistances, vulnerabilities and immunities.
+    #[serde(default, skip_serializing_if = "Defences::is_empty")]
+    pub defences: Defences,
 }
 
 /// One attack of a monster, as an attack line on a sheet has it.
