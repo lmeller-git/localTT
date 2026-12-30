@@ -31,6 +31,7 @@ use super::{
     check::SheetCheck,
     detail::ExpandedOnly,
     edit::OverrideForm,
+    effects::AimAt,
     entries::{Features, ManualAttacks},
     giving::GiveCoins,
     inventory::{InventoryAddForm, InventoryRow},
@@ -47,6 +48,7 @@ use crate::{
     combat::{self, HpChange},
     commands::{self},
     editing::{self, ABILITIES},
+    effects,
     format,
     giving,
     trackers,
@@ -577,6 +579,14 @@ fn DerivedAttacks(
                 line.damage(expr, attack.damage_type)
             };
             let one_handed = rollable.then(|| damage_roll(&attack.damage));
+            let aim = |dice: &DiceExpr| {
+                let dice = combat::with_bonus(dice.clone(), attack.damage_bonus);
+                let damage = vec![effects::damage_of(dice, attack.damage_type)];
+                let name = attack.name.clone();
+                effects::attack(name, kind, attack.attack_bonus, shoots, damage)
+            };
+            let mut ways = vec![("one-handed", aim(&attack.damage))];
+            ways.extend(attack.versatile_damage.as_ref().map(|dice| ("two-handed", aim(dice))));
             let two_handed = attack
                 .versatile_damage
                 .as_ref()
@@ -658,6 +668,7 @@ fn DerivedAttacks(
                             <small class="attack-hint" data-testid="attack-hint">{hint}</small>
                         })}
                         {rollable.then(|| view! { <CriticalSwitch critical /> })}
+                        {rollable.then(|| view! { <AimAt state entity=entity_id ways /> })}
                     </div>
                 </div>
             }

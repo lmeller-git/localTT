@@ -14,6 +14,7 @@ mod debug;
 mod desk;
 mod detail;
 mod edit;
+mod effects;
 mod entities;
 mod entries;
 mod entry_form;
@@ -72,6 +73,7 @@ pub fn start() {
 fn App() -> impl IntoView {
     let state = RwSignal::new(AppState {
         detail: detail::Detail::stored(),
+        rolls: effects::stored_rolls(),
         ..AppState::default()
     });
     let token_input = RwSignal::new(String::new());

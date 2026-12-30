@@ -11,6 +11,7 @@ use super::{
     desk::Desk,
     detail::{ExpandedOnly, expanded},
     edit::PageDrafts,
+    effects::{self, EffectPanel, RollsButton, WaitingEffects},
     entities::{EntityDetail, SheetTabs},
     initiative::TurnLine,
     papers::PapersScreen,
@@ -89,6 +90,7 @@ pub(super) fn Shell(
     PageDrafts::provide();
     Selection::provide(state);
     screens::follow(state);
+    effects::roll_by_itself(state);
     let screen = Memo::new(move |_| state.with(|state| state.screen));
     let shortcuts = window_event_listener(leptos::ev::keydown, move |event| {
         if event.key() != "Escape" {
@@ -247,6 +249,7 @@ pub(super) fn Shell(
                         <button type="button" data-testid="theme-button" on:click=toggle_theme>
                             {move || theme.get().label()}
                         </button>
+                        {(!BUILDER).then(|| view! { <RollsButton state /> })}
                         {(!BUILDER)
                             .then(|| {
                                 view! {
@@ -285,6 +288,7 @@ pub(super) fn Shell(
             show_roster.get().then(|| view! { <RosterPanel state /> })
         }}
         <TurnLine state />
+        <WaitingEffects state />
         {move || match screen.get() {
             Screen::Papers => Some(view! { <PapersScreen state /> }.into_any()),
             Screen::Log => Some(view! { <FeedPanel state /> }.into_any()),
@@ -358,6 +362,7 @@ fn Overview(state: RwSignal<AppState>) -> impl IntoView {
     view! {
         <div class="layout" class:with-page=move || open.get()>
             <div class="table-column">
+                <EffectPanel state />
                 <BattlePanel state />
                 <Desk state />
                 <ExpandedOnly state><SelectionBar state /></ExpandedOnly>

@@ -22,6 +22,7 @@ use localtt_protocol::{
 use wasm_bindgen_futures::spawn_local;
 
 use super::{
+    effects::refresh_effects,
     session::{active, handle_error},
     state::{AppState, DebugLevel, is_thing},
 };
@@ -81,8 +82,23 @@ impl Sender {
             {
                 state.prompt_concentration(*entity, *amount);
             }
+            if let CommandDto::SettleEffect { results, .. } = command {
+                let hit = results.iter().filter(|result| result.damage > 0);
+                let hit: Vec<_> = hit
+                    .filter(|result| state.is_concentrating(result.entity))
+                    .collect();
+                for result in hit {
+                    state.prompt_concentration(result.entity, result.damage);
+                }
+            }
             state.note(format!("command applied ({events} events)"));
         });
+        if is_about_effects(command) {
+            refresh_effects(state, self.token.clone()).await;
+            if !active(state, &self.token) {
+                return Err(Stop::SessionEnded);
+            }
+        }
         Ok(applied)
     }
 
@@ -155,6 +171,21 @@ impl Sender {
         let events = outcome.executed.events.len();
         Ok((apply_outcome(self.state, outcome), events))
     }
+}
+
+/// Whether a command changes the effects that wait, so the next step of a form
+/// has to see them.
+const fn is_about_effects(command: &CommandDto) -> bool {
+    matches!(
+        command,
+        CommandDto::ProposeEffect { .. }
+            | CommandDto::AnswerEffect { .. }
+            | CommandDto::JudgeEffect { .. }
+            | CommandDto::AimEffect { .. }
+            | CommandDto::ExtendEffect { .. }
+            | CommandDto::SettleEffect { .. }
+            | CommandDto::WithdrawEffect { .. }
+    )
 }
 
 /// Runs `task` as the one busy period of the session.

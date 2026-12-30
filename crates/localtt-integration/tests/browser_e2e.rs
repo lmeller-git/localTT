@@ -423,6 +423,16 @@ async fn browser_casts_from_the_sheet() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_casts_at_targets() {
+    let mut journey = Journey::start("browser-targets", "Browser Targets")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = effects_on_targets(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_item_search_and_attack() {
     let mut journey = Journey::start("browser-item-attack", "Browser Item Attack")
         .await
@@ -583,6 +593,21 @@ async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
     browser.click("[data-testid='initiative-advance']").await?;
     browser.wait_idle().await?;
     check("a battle").await?;
+    browser.click("[data-testid='initiative-open']").await?;
+    browser.click_dom("[data-testid='aim']").await?;
+    browser.click_dom("[data-testid='target']").await?;
+    check("choosing whom to attack").await?;
+    browser.click_dom("[data-testid='aim-send']").await?;
+    browser.wait_count("[data-testid='aim-form']", 0).await?;
+    browser.click("[data-testid='detail-close']").await?;
+    browser.click("[data-testid='effect-then']").await?;
+    browser.click("[data-testid='effect-aim']").await?;
+    check("an attack that waits").await?;
+    browser.click("[data-testid='effect-withdraw']").await?;
+    browser
+        .wait_count("[data-testid='effects-panel']", 0)
+        .await?;
+    browser.wait_idle().await?;
     browser.click("[data-testid='initiative-select']").await?;
     check("a selection").await?;
 
@@ -5149,6 +5174,228 @@ async fn cast_from_the_sheet(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_attr("[data-testid='shell']", "data-error", "false")
         .await
         .context("the journey reports no errors")?;
+    Ok(())
+}
+
+/// A player casts at two goblins, and the DM applies what the table rolled.
+async fn effects_on_targets(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
+    let mut player = Browser::launch(journey.server().base_url()).await?;
+    let result = burn_the_goblins(dm, &player, &invite_url).await;
+    if result.is_err() {
+        player.capture_failure("browser-targets-player").await;
+    }
+    let shutdown = player.shutdown().await;
+    result?;
+    shutdown
+}
+
+/// The line of a target on the DM's card.
+fn effect_target(index: usize, testid: &str) -> String {
+    format!("[data-testid='effect-target']:nth-child({index}) [data-testid='{testid}']")
+}
+
+/// Ticks these creatures in the open list of targets.
+async fn pick_goblins(browser: &Browser, goblins: &[String]) -> anyhow::Result<()> {
+    for id in goblins {
+        browser
+            .click(&format!("[data-testid='target'][data-entity-id='{id}']"))
+            .await?;
+    }
+    Ok(())
+}
+
+async fn burn_the_goblins(dm: &Browser, player: &Browser, invite_url: &str) -> anyhow::Result<()> {
+    let panel = "[data-testid='effects-panel']";
+    let (number, enter) = ("[data-testid='owed-number']", "[data-testid='owed-enter']");
+    flows::create_character(
+        dm,
+        &Character::new("Aria")
+            .class("Wizard")
+            .level(5)
+            .max_hp(27)
+            .abilities("8,14,14,18,12,10"),
+    )
+    .await?;
+    for spell in ["Fire Bolt", "Cinder Fan"] {
+        add_spell(dm, spell).await?;
+    }
+    dm.click("[data-testid='share-summary']").await?;
+    dm.click("[data-testid='share-make-owner']").await?;
+    dm.wait_text("[data-testid='share-owner']", "Bea owns this")
+        .await?;
+    dm.wait_idle().await?;
+    dm.click("[data-testid='detail-close']").await?;
+    dm.click("[data-testid='battle-setup'] summary").await?;
+    dm.fill("[data-testid='initiative-add-value']", "40")
+        .await?;
+    dm.click("[data-testid='initiative-add']").await?;
+    dm.wait_count("[data-testid='initiative-row']", 1).await?;
+    flows::add_goblins_to_battle(dm, "2").await?;
+    dm.wait_count("[data-testid='initiative-row']", 3).await?;
+    let first = card_id(dm, "Goblin 1").await?;
+    let second = card_id(dm, "Goblin 2").await?;
+    let both = [first.clone(), second.clone()];
+    dm.click("[data-testid='initiative-advance']").await?;
+    dm.wait_idle().await?;
+    player.open(invite_url).await?;
+    player
+        .wait_attr("[data-testid='shell']", "data-state", "ready")
+        .await?;
+    let button =
+        |level: u8| format!("[data-testid='spell-row'][data-level='{level}'] button.spell-cast");
+
+    // One cast at two goblins: the slot is spent and the DM sees it.
+    player.click(&button(1)).await?;
+    player.wait_for("[data-testid='targets']").await?;
+    pick_goblins(player, &both).await?;
+    player.click("[data-testid='cast-now']").await?;
+    player
+        .wait_text("[data-testid='owed-text']", "For all: 3d6 fire")
+        .await
+        .context("the caster is asked for the damage")?;
+    player
+        .wait_text("[data-testid='slot-entry'][data-kind='spell-1']", "3/4")
+        .await?;
+    dm.wait_text(panel, "Cinder Fan")
+        .await
+        .context("the DM sees what is cast")?;
+    dm.wait_text("[data-testid='effect-open']", "2 targets are still open")
+        .await?;
+    dm.wait_text("[data-testid='effect-apply']", "Apply anyway")
+        .await?;
+
+    // Nothing rolls by itself: the DM types both saves, the player the damage.
+    dm.wait_count("[data-testid='owed']", 3).await?;
+    dm.fill(number, "3").await?;
+    dm.click(enter).await?;
+    dm.wait_count("[data-testid='owed']", 2).await?;
+    dm.wait_idle().await?;
+    dm.fill(number, "25").await?;
+    dm.click(enter).await?;
+    dm.wait_count("[data-testid='owed']", 1).await?;
+    dm.wait_idle().await?;
+    player.wait_idle().await?;
+    player.fill(number, "8").await?;
+    player.click(enter).await?;
+    player
+        .wait_text("[data-testid='effect-waits']", "Waiting for the DM")
+        .await
+        .context("the player has nothing left to roll")?;
+    dm.wait_text(&effect_target(1, "target-rolled"), "8 fire")
+        .await?;
+    dm.wait_attr(&effect_target(1, "share-all"), "aria-pressed", "true")
+        .await
+        .context("a failed save takes everything")?;
+    dm.wait_attr(&effect_target(2, "share-half"), "aria-pressed", "true")
+        .await
+        .context("a save takes half")?;
+    // The DM knows better: the first one resists.
+    dm.click(&effect_target(1, "share-half")).await?;
+    dm.click("[data-testid='effect-apply']").await?;
+    for goblin in &both {
+        dm.wait_text(&row(goblin, "overview-hp"), "3/7")
+            .await
+            .context("one press applies it to both")?;
+    }
+    dm.wait_count(panel, 0).await?;
+    player
+        .wait_count(panel, 0)
+        .await
+        .context("nothing waits any more")?;
+    dm.wait_idle().await?;
+
+    // An attack is two parts, and the targets stay the same.
+    player.click(&button(0)).await?;
+    player.wait_for("[data-testid='targets']").await?;
+    pick_goblins(player, &both[1..]).await?;
+    player.click("[data-testid='cast-now']").await?;
+    player
+        .wait_text("[data-testid='owed-text']", "Goblin 2: +7 to hit")
+        .await?;
+    player.wait_idle().await?;
+    player.fill(number, "24").await?;
+    player.click(enter).await?;
+    player
+        .wait_text("[data-testid='effect-waits']", "Waiting for the DM")
+        .await
+        .context("the DM says whether it hits")?;
+    dm.click("[data-testid='effect-judge']").await?;
+    player
+        .wait_text("[data-testid='owed-text']", "Goblin 2: 2d10 fire")
+        .await
+        .context("only a hit asks for damage")?;
+    player.wait_idle().await?;
+    player.fill(number, "2").await?;
+    player.click(enter).await?;
+
+    // The poison on the bolt goes on to whoever was hit.
+    dm.wait_idle().await?;
+    dm.click("[data-testid='effect-then']").await?;
+    dm.fill("[data-testid='step-dc']", "11").await?;
+    dm.fill("[data-testid='step-damage']", "2d6 poison").await?;
+    dm.click("[data-testid='step-add']").await?;
+    dm.wait_text(
+        "[data-testid='effect-next']",
+        "Then Constitution save, DC 11: 2d6 poison, for",
+    )
+    .await?;
+    dm.wait_text("[data-testid='effect-apply']", "Apply")
+        .await?;
+    dm.wait_idle().await?;
+    dm.click("[data-testid='effect-apply']").await?;
+    dm.wait_text(&row(&second, "overview-hp"), "1/7").await?;
+    dm.wait_text(
+        "[data-testid='effect-step']",
+        "Constitution save, DC 11: 2d6 poison",
+    )
+    .await?;
+    dm.wait_text(&effect_target(1, "effect-target-name"), "Goblin 2")
+        .await
+        .context("the next step asks the same target")?;
+    dm.wait_idle().await?;
+    dm.click("[data-testid='effect-withdraw']").await?;
+    player.wait_count(panel, 0).await?;
+    dm.wait_count(panel, 0).await?;
+    dm.wait_idle().await?;
+
+    // Rolling by itself is a choice.
+    dm.click_menu("rolls-button").await?;
+    ensure!(
+        dm.local_storage("localtt.rolls").await?.as_deref() == Some("monsters"),
+        "the browser remembers who rolls"
+    );
+    player.click(&button(1)).await?;
+    player.wait_for("[data-testid='targets']").await?;
+    pick_goblins(player, &both).await?;
+    player.click("[data-testid='cast-now']").await?;
+    dm.wait_text(panel, "For all: 3d6 fire").await?;
+    dm.wait_count("[data-testid='owed']", 1)
+        .await
+        .context("the saves of the goblins roll by themselves")?;
+    player.click("[data-testid='effect-withdraw']").await?;
+    dm.wait_count(panel, 0)
+        .await
+        .context("a player can take it back")?;
+
+    // A monster attacks from its own sheet.
+    dm.click(&row(&first, "initiative-open")).await?;
+    dm.click("[data-testid='aim']").await?;
+    dm.click_text("[data-testid='aim-form'] label", "Aria")
+        .await?;
+    dm.click("[data-testid='aim-send']").await?;
+    dm.wait_text("[data-testid='effect-step']", "+4 to hit")
+        .await?;
+    dm.wait_text(&effect_target(1, "effect-target-name"), "Aria")
+        .await
+        .context("the DM rolls for the goblin")?;
+    for browser in [dm, player] {
+        browser
+            .wait_attr("[data-testid='shell']", "data-error", "false")
+            .await?;
+    }
     Ok(())
 }
 

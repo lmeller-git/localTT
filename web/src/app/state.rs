@@ -20,6 +20,7 @@ use localtt_protocol::{
     ContentEntryDto,
     ContentSummaryDto,
     DiagnosticsDto,
+    EffectViewDto,
     EntityViewBodyDto,
     EntityViewDto,
     FeedEntryViewDto,
@@ -34,6 +35,7 @@ use localtt_protocol::{
 use super::{detail::Detail, popover::Popover};
 use crate::{
     combat,
+    effects::Rolls,
     format,
     format::RollSlipText,
     groups,
@@ -142,8 +144,14 @@ pub(super) struct AppState {
     pub(super) open_rolls: bool,
     /// The last roll made here.
     pub(super) last_roll: Option<RollSlipText>,
+    /// The effects on targets that wait and concern this person.
+    pub(super) effects: Vec<EffectViewDto>,
+    /// How often they were asked for.
+    pub(super) effects_asked: u64,
     /// Belongs to the browser, so it outlives the session.
     pub(super) detail: Detail,
+    /// Which rolls the browser leaves to the server; belongs to it as well.
+    pub(super) rolls: Rolls,
 }
 
 /// Whether documents of this kind open on the "Things" screen instead of as a sheet.
@@ -179,6 +187,7 @@ impl AppState {
         self.feed.clear();
         self.open_rolls = false;
         self.last_roll = None;
+        self.effects.clear();
         self.feed_trimmed_before = None;
         self.sources.clear();
         self.search_results.clear();

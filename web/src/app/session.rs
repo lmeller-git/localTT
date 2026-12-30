@@ -13,6 +13,7 @@ use web_sys::window;
 
 use super::{
     api::{load_detail, refresh_campaign, refresh_entities, refresh_feed, refresh_sheets},
+    effects::refresh_effects,
     roster::load_roster,
     screens,
     state::{AppState, DebugLevel, Session},
@@ -204,6 +205,7 @@ pub(super) async fn load_initial(state: RwSignal<AppState>, token: String) -> bo
                 }
             }
             spawn_local(refresh_sheets(state, token.clone()));
+            spawn_local(refresh_effects(state, token.clone()));
             if let Ok(sources) =
                 http::get::<endpoint::ReferenceSources>(endpoint::ReferenceSources::ROUTE, &token)
                     .await
@@ -241,6 +243,10 @@ pub(super) fn handle_stream_event(state: RwSignal<AppState>, token: String, even
     match event {
         StreamEventDto::EntityChanged { id } => {
             spawn_local(refresh_entities(state, token.clone()));
+            // Another armor class changes who is hit.
+            if state.with(|state| state.is_dm() && !state.effects.is_empty()) {
+                spawn_local(refresh_effects(state, token.clone()));
+            }
             if state.with(|state| state.is_open(id)) {
                 spawn_local(load_detail(state, token, id));
             }
@@ -251,6 +257,7 @@ pub(super) fn handle_stream_event(state: RwSignal<AppState>, token: String, even
         }
         StreamEventDto::CampaignChanged => {
             spawn_local(refresh_campaign(state, token.clone()));
+            spawn_local(refresh_effects(state, token.clone()));
             if state.with(|state| state.show_roster) {
                 spawn_local(load_roster(state, token));
             }

@@ -297,7 +297,7 @@ pub fn written_damage(line: &str) -> Option<DiceExpr> {
 }
 
 /// The longest start of `text` that is dice or a number, and what follows it.
-fn leading_dice(text: &str) -> Option<(DiceExpr, String)> {
+pub(crate) fn leading_dice(text: &str) -> Option<(DiceExpr, String)> {
     let words = text.split_whitespace().collect::<Vec<_>>();
     (1..=words.len()).rev().find_map(|end| {
         let expr = parse_dice(&words[..end].join(" ")).ok()?;
