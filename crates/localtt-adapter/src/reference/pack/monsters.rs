@@ -1,11 +1,12 @@
 //! Creatures of a pack.
 
-use localtt_core::types::{Abilities, ChallengeRating};
+use localtt_core::types::{Abilities, ChallengeRating, Defences};
 use localtt_engine::content::{ContentData, MonsterData};
 use serde::Deserialize;
 
 use crate::reference::{
     monster_attacks::attacks_in,
+    monster_text::complete,
     pack::{Common, common},
 };
 
@@ -34,20 +35,22 @@ enum RatingFacts {
     Text(String),
 }
 
-/// Reads a creature. Its attacks are read from the text.
+/// Reads a creature. Its attacks and defences are read from the text.
 pub(super) fn monster(facts: &str, description: &str) -> Result<(Common, ContentData), String> {
     let facts: MonsterFacts = toml::from_str(facts).map_err(|error| error.to_string())?;
     let common = common(facts.name, facts.replaces, facts.dm_only)?;
     let data = match (facts.ac, facts.hp, facts.abilities, facts.cr) {
         (None, None, None, None) => ContentData::Text,
         (Some(armor_class), Some(hit_points), Some(abilities), cr) => {
-            ContentData::Monster(MonsterData {
+            let creature = MonsterData {
                 abilities,
                 challenge_rating: rating(cr)?,
                 armor_class,
                 hit_points,
                 attacks: attacks_in(description),
-            })
+                defences: Defences::default(),
+            };
+            ContentData::Monster(complete(creature, description))
         }
         _ => {
             return Err(

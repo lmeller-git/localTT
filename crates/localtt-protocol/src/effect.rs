@@ -1,8 +1,13 @@
 //! Effects on targets: the rolls people give, and what each of them sees
 //! (`docs/engine.md`).
 
+use std::collections::BTreeSet;
+
 use localtt_core::types::{
+    AttackQuality,
     D20Result,
+    DamageType,
+    Defence,
     EffectAmount,
     EffectId,
     EffectStep,
@@ -105,6 +110,9 @@ pub struct EffectViewDto {
     pub entity: Option<EntityId>,
     /// Display name.
     pub name: String,
+    /// Whether it is magical, silvered or adamantine, for the author and the DM.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub qualities: BTreeSet<AttackQuality>,
     /// The step that waits.
     pub step: EffectStep,
     /// The steps after it, for the author and the DM.
@@ -148,10 +156,30 @@ pub struct EffectTargetViewDto {
     /// What was rolled for it, before a save.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub amounts: Vec<RolledAmount>,
-    /// What the rules make of it. Only for the DM, and absent while a roll or a
-    /// verdict is open.
+    /// What the creature has against the damage of the step, as far as its sheet
+    /// says. Only for the DM.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub defences: Vec<DamageDefenceDto>,
+    /// What its sheet says about damage that the rules cannot judge. Only for
+    /// the DM.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remarks: Vec<String>,
+    /// What the rules make of it, with the defences. Only for the DM, and absent
+    /// while a roll or a verdict is open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<HpResultDto>,
+}
+
+/// What a creature has against the damage of one type.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DamageDefenceDto {
+    /// The damage type; absent for damage without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage_type: Option<DamageType>,
+    /// What counts.
+    pub defences: BTreeSet<Defence>,
+    /// Why, such as `"Damage resistances: fire (Ring of Warmth)"`.
+    pub because: Vec<String>,
 }
 
 /// An attack or a save, as one viewer may know it.

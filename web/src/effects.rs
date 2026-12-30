@@ -9,8 +9,10 @@ use localtt_core::types::{
     Ability,
     AmountKind,
     AttackKind,
+    AttackQuality,
     D20Result,
     DamageType,
+    Defence,
     DiceExpr,
     Effect,
     EffectAmount,
@@ -18,9 +20,9 @@ use localtt_core::types::{
     EffectStep,
     EffectTargetId,
     EntityId,
-    InventoryEntryId,
     PlayerId,
     RolledAmount,
+    damage_taken,
 };
 use localtt_protocol::{
     AmountRollDto,
@@ -127,12 +129,12 @@ pub fn candidates(
 /// Whether a creature can be picked more than once, because every entry has a
 /// roll of its own.
 #[must_use]
-pub fn repeats(effect: &Effect) -> bool {
-    effect.steps.first().is_some_and(|step| match step.check {
+pub const fn repeats(step: &EffectStep) -> bool {
+    match step.check {
         EffectCheck::None { each } => each,
         EffectCheck::Attack { .. } => true,
         EffectCheck::Save { .. } => false,
-    })
+    }
 }
 
 /// A spell that is paid for as an effect on targets. `None` when it does
@@ -188,26 +190,47 @@ pub fn spell(name: &str, spell: &SpellEffect, ability: Option<Ability>) -> Optio
         let check = EffectCheck::None { each };
         steps.push(EffectStep { check, amounts });
     }
-    let name = name.to_owned();
-    (!steps.is_empty()).then_some(Effect { name, steps })
+    (!steps.is_empty()).then(|| Effect {
+        name: name.to_owned(),
+        qualities: BTreeSet::from([AttackQuality::Magical]),
+        steps,
+    })
 }
 
 /// An attack line as an effect on targets.
 #[must_use]
 pub fn attack(
     name: String,
-    kind: AttackKind,
-    bonus: i32,
-    ammunition: Option<InventoryEntryId>,
+    check: EffectCheck,
     amounts: Vec<EffectAmount>,
+    qualities: BTreeSet<AttackQuality>,
 ) -> Effect {
-    let check = EffectCheck::Attack {
-        kind,
-        bonus,
-        ammunition,
-    };
-    let steps = vec![EffectStep { check, amounts }];
-    Effect { name, steps }
+    Effect {
+        name,
+        qualities,
+        steps: vec![EffectStep { check, amounts }],
+    }
+}
+
+/// What a weapon is, such as `magical, silvered`; empty for plain steel.
+#[must_use]
+pub fn qualities_text(qualities: &BTreeSet<AttackQuality>) -> String {
+    let words: Vec<_> = qualities.iter().map(|quality| quality.as_str()).collect();
+    words.join(", ")
+}
+
+/// What the weapon of an effect is. Nothing for a spell, which is always
+/// magical.
+#[must_use]
+pub fn weapon_text(effect: &EffectViewDto) -> Option<String> {
+    let weapon = matches!(
+        effect.step.check,
+        EffectCheck::Attack {
+            kind: AttackKind::Melee | AttackKind::Ranged,
+            ..
+        }
+    );
+    (weapon && !effect.qualities.is_empty()).then(|| qualities_text(&effect.qualities))
 }
 
 /// The amounts of a written damage line such as `1d8+3 slashing plus 2d6 fire`.
@@ -567,74 +590,65 @@ pub fn step_text(step: &EffectStep) -> String {
 // What the DM makes of it
 // ---------------------------------------------------------------------------
 
-/// What a creature has against one damage type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Defence {
-    /// It takes nothing.
-    Immune,
-    /// It takes half, rounded down.
-    Resistant,
-    /// It takes twice as much.
-    Vulnerable,
-}
-
-impl Defence {
-    /// Every defence, from the least damage to the most.
-    pub const EVERY: [Self; 3] = [Self::Immune, Self::Resistant, Self::Vulnerable];
-
-    /// The button label.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Immune => "Immune",
-            Self::Resistant => "Resistant",
-            Self::Vulnerable => "Vulnerable",
-        }
-    }
-
-    const fn of(self, damage: i32) -> i32 {
-        match self {
-            Self::Immune => 0,
-            Self::Resistant => damage / 2,
-            Self::Vulnerable => damage.saturating_mul(2),
-        }
+/// The label of the switch for a defence.
+#[must_use]
+pub const fn defence_label(defence: Defence) -> &'static str {
+    match defence {
+        Defence::Immune => "Immune",
+        Defence::Resistant => "Resistant",
+        Defence::Vulnerable => "Vulnerable",
     }
 }
 
 /// What the DM decided about an effect beyond hits and saves.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Choices {
-    /// A creature has the same defence against every hit and every step.
-    defences: BTreeMap<(EntityId, Option<DamageType>), Defence>,
+    /// What the DM said against the sheet of a creature. It counts for every hit
+    /// and every step.
+    defences: BTreeMap<(EntityId, Option<DamageType>), BTreeSet<Defence>>,
     typed: HashMap<(EffectTargetId, AmountKind), i32>,
 }
 
 impl Choices {
-    /// The defence of a creature against a damage type.
+    /// What a target's creature has against a damage type: what the DM said,
+    /// otherwise what its sheet says.
     #[must_use]
-    pub fn defence(&self, entity: EntityId, kind: Option<DamageType>) -> Option<Defence> {
-        self.defences.get(&(entity, kind)).copied()
+    pub fn defences(
+        &self,
+        target: &EffectTargetViewDto,
+        kind: Option<DamageType>,
+    ) -> BTreeSet<Defence> {
+        let said = self.defences.get(&(target.entity, kind));
+        let mut written = target.defences.iter();
+        let written = written.find(|known| known.damage_type == kind);
+        said.or(written.map(|known| &known.defences))
+            .cloned()
+            .unwrap_or_default()
     }
 
-    /// Gives a target's creature a defence, or takes it back if it has that one.
+    /// Gives a target's creature a defence, or takes it away if it has it.
     /// Numbers that were typed for `targets`, which are all of the effect, no
     /// longer count for this creature.
     pub fn toggle(
         &mut self,
-        entity: EntityId,
+        target: &EffectTargetViewDto,
         kind: Option<DamageType>,
         defence: Defence,
         targets: &[EffectTargetViewDto],
     ) {
-        if self.defence(entity, kind) == Some(defence) {
-            self.defences.remove(&(entity, kind));
-        } else {
-            self.defences.insert((entity, kind), defence);
+        let mut defences = self.defences(target, kind);
+        if !defences.remove(&defence) {
+            defences.insert(defence);
         }
-        let hits = targets.iter().filter(|target| target.entity == entity);
+        self.defences.insert((target.entity, kind), defences);
+        let hits = targets.iter().filter(|hit| hit.entity == target.entity);
         for hit in hits {
             self.typed.remove(&(hit.id, AmountKind::Damage));
         }
+    }
+
+    fn overrules(&self, entity: EntityId) -> bool {
+        self.defences.keys().any(|(known, _)| *known == entity)
     }
 
     /// Sets a number for a target, whatever the rules say.
@@ -685,28 +699,40 @@ pub fn outcome(
     })
 }
 
-/// The damage with the defences of the creature. `None` when it has none, so
-/// that the number of the server counts.
-///
-/// The save comes first, as in the book, and each defence rounds for itself.
+/// The damage with the defences that the DM changed. `None` when the sheet of
+/// the creature counts, so the number of the server does too.
 fn damage_after(step: &EffectStep, target: &EffectTargetViewDto, choices: &Choices) -> Option<i32> {
+    if !choices.overrules(target.entity) {
+        return None;
+    }
     let half = matches!(step.check, EffectCheck::Save { half: true, .. });
-    let lands = |damage: i32| match reached(target) {
-        Some(true) => damage,
-        _ if half => damage / 2,
-        _ => 0,
-    };
-    let mut bare = 0_i32;
-    let mut defended = None;
-    for (kind, total) in damage_by_type(target) {
-        if let Some(defence) = choices.defence(target.entity, kind) {
-            let taken = defence.of(lands(total));
-            defended = Some(taken.saturating_add(defended.unwrap_or(0)));
-        } else {
-            bare = bare.saturating_add(total);
+    let lands = reached(target) == Some(true);
+    if !lands && !half {
+        return Some(0);
+    }
+    let parts: Vec<_> = damage_by_type(target)
+        .into_iter()
+        .map(|(kind, total)| (total, choices.defences(target, kind)))
+        .collect();
+    let parts = parts
+        .iter()
+        .map(|(total, defences)| (*total, Some(defences)));
+    Some(damage_taken(parts, !lands))
+}
+
+/// What the sheet of a target says about this damage: what counts, then what is
+/// left to the DM.
+#[must_use]
+pub fn defence_notes(target: &EffectTargetViewDto) -> Vec<String> {
+    let mut notes: Vec<String> = Vec::new();
+    for because in target.defences.iter().flat_map(|known| &known.because) {
+        if !notes.contains(because) {
+            notes.push(because.clone());
         }
     }
-    defended.map(|defended: i32| defended.saturating_add(lands(bare)))
+    let remarks = target.remarks.iter();
+    notes.extend(remarks.map(|remark| format!("{remark} (yours to judge)")));
+    notes
 }
 
 /// The damage that was rolled for a target, one total for each type in the
@@ -846,7 +872,13 @@ pub fn extra_dice(line: &str) -> Result<Vec<EffectAmount>, String> {
 #[cfg(test)]
 mod tests {
     use localtt_core::types::EffectId;
-    use localtt_protocol::{AmountAskDto, CastAttackDto, CastRollDto, CastSaveDto};
+    use localtt_protocol::{
+        AmountAskDto,
+        CastAttackDto,
+        CastRollDto,
+        CastSaveDto,
+        DamageDefenceDto,
+    };
 
     use super::*;
 
@@ -891,6 +923,8 @@ mod tests {
             suggested: None,
             landed: None,
             amounts: Vec::new(),
+            defences: Vec::new(),
+            remarks: Vec::new(),
             result: None,
         }
     }
@@ -901,6 +935,7 @@ mod tests {
             by: PlayerId::new(),
             entity: None,
             name: "Fireball".to_owned(),
+            qualities: BTreeSet::new(),
             step: EffectStep {
                 check,
                 amounts: vec![fire(8)],
@@ -958,7 +993,7 @@ mod tests {
         let steps = |effect: &SpellEffect, ability| {
             let effect = spell("Test", effect, ability).expect("it does something");
             let steps = effect.steps.iter().map(step_text);
-            (repeats(&effect), steps.collect::<Vec<_>>())
+            (repeats(&effect.steps[0]), steps.collect::<Vec<_>>())
         };
 
         // Act and assert
@@ -1235,30 +1270,78 @@ mod tests {
             result.expect("it is rolled").damage
         };
         let mut press = |defence, effect: &EffectViewDto| {
-            choices.toggle(id, fire, defence, &effect.targets);
+            choices.toggle(&effect.targets[0], fire, defence, &effect.targets);
             damage(effect, &choices)
         };
 
         // Act and assert
         let kinds = [(Some(DamageType::Slashing), 11), (fire, 13)];
         assert_eq!(damage_by_type(&effect.targets[0]), kinds);
-        let pressed = Defence::EVERY.map(|defence| press(defence, &effect));
-        assert_eq!(pressed, [11, 11 + 6, 11 + 26]);
-        assert_eq!(press(Defence::Vulnerable, &effect), 24, "pressed again");
+        for (defence, taken) in Defence::EVERY.into_iter().zip([11, 11 + 6, 11 + 26]) {
+            assert_eq!(press(defence, &effect), taken);
+            assert_eq!(press(defence, &effect), 24, "pressed again");
+        }
+        press(Defence::Vulnerable, &effect);
+        assert_eq!(press(Defence::Resistant, &effect), 11 + 12, "both count");
+        press(Defence::Vulnerable, &effect);
 
         // A save halves first, so a resisted type is halved twice.
         effect.targets[0].suggested = Some(false);
         effect.targets[0].result = Some(hit(id, 12));
-        assert_eq!(press(Defence::Resistant, &effect), 5 + 3);
+        assert_eq!(damage(&effect, &choices), 5 + 3);
         effect.targets[0].landed = Some(true);
         assert_eq!(damage(&effect, &choices), 11 + 6, "the DM says it failed");
         effect.step.check = ATTACK;
         effect.targets[0].landed = Some(false);
         effect.targets[0].result = Some(hit(id, 0));
         assert_eq!(damage(&effect, &choices), 0, "a miss stays a miss");
-        assert_eq!(choices.defence(id, None), None);
-        let labels = Defence::EVERY.map(Defence::label);
+        assert!(choices.defences(&effect.targets[0], None).is_empty());
+        let labels = Defence::EVERY.map(defence_label);
         assert_eq!(labels, ["Immune", "Resistant", "Vulnerable"]);
+    }
+
+    #[test]
+    fn the_sheet_says_what_counts_until_the_dm_says_otherwise() {
+        // Arrange: a devil that shrugs off fire, and the server knows it.
+        let fire = Some(DamageType::Fire);
+        let mut devil = target("Devil");
+        devil.suggested = Some(true);
+        devil.amounts = vec![burnt(10)];
+        devil.defences = vec![DamageDefenceDto {
+            damage_type: fire,
+            defences: BTreeSet::from([Defence::Immune]),
+            because: vec!["Damage immunities: fire".to_owned()],
+        }];
+        devil.remarks = vec!["Damage resistances: moonlight".to_owned()];
+        devil.result = Some(hit(devil.entity, 0));
+        let effect = waiting(SAVE, vec![devil]);
+        let devil = &effect.targets[0];
+        let damage = |choices: &Choices| outcome(&effect.step, devil, choices).map(|it| it.damage);
+        let mut choices = Choices::default();
+
+        // Act and assert
+        assert_eq!(choices.defences(devil, fire), [Defence::Immune].into());
+        assert_eq!(damage(&choices), Some(0));
+        choices.toggle(devil, fire, Defence::Immune, &effect.targets);
+        assert!(choices.defences(devil, fire).is_empty());
+        assert_eq!(damage(&choices), Some(10));
+        assert_eq!(
+            defence_notes(devil),
+            [
+                "Damage immunities: fire",
+                "Damage resistances: moonlight (yours to judge)",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_weapon_says_what_it_is_and_a_spell_need_not() {
+        let mut effect = waiting(ATTACK, vec![target("Orc")]);
+        assert_eq!(weapon_text(&effect), None);
+        effect.qualities = [AttackQuality::Silvered, AttackQuality::Magical].into();
+        assert_eq!(weapon_text(&effect).as_deref(), Some("magical, silvered"));
+        effect.step.check = SAVE;
+        assert_eq!(weapon_text(&effect), None);
     }
 
     #[test]
@@ -1272,7 +1355,7 @@ mod tests {
         let mut second = goblin.clone();
         second.id = EffectTargetId::new();
         let effect = waiting(ATTACK, vec![goblin, second]);
-        let (first, entity) = (effect.targets[0].id, effect.targets[0].entity);
+        let first = effect.targets[0].id;
         let damage = |choices: &Choices| {
             let results = effect.targets.iter();
             let results = results.map(|target| outcome(&effect.step, target, choices));
@@ -1286,7 +1369,12 @@ mod tests {
         choices.write(first, AmountKind::Damage, 3);
         assert_eq!(damage(&choices), [3, 10]);
         let fire = Some(DamageType::Fire);
-        choices.toggle(entity, fire, Defence::Resistant, &effect.targets);
+        choices.toggle(
+            &effect.targets[0],
+            fire,
+            Defence::Resistant,
+            &effect.targets,
+        );
         assert_eq!(damage(&choices), [5, 5], "it resists every hit");
         choices.write(first, AmountKind::Damage, 4);
         choices.forget(first);

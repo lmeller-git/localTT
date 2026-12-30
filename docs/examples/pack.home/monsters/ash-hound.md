@@ -13,6 +13,8 @@ abilities = { str = 14, dex = 15, con = 12, int = 3, wis = 12, cha = 6 }
 
 **Skills** Perception +3, Stealth +4
 
+**Damage Immunities** fire
+
 **Senses** passive Perception 13
 
 **Keen Smell.** The hound has advantage on Wisdom (Perception) checks that rely on smell.

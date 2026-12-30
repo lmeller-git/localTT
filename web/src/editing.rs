@@ -18,6 +18,7 @@ use localtt_core::types::{
     ClassLevelId,
     Coins,
     ContentRef,
+    Defences,
     EntityId,
     Ext,
     FeatureCategory,
@@ -332,6 +333,8 @@ pub struct SheetDraft {
     pub skills: BTreeMap<Skill, SkillProficiency>,
     /// Senses, free text.
     pub senses: String,
+    /// What damage and conditions do to it, as text.
+    pub defences: Defences,
     /// Session notes.
     pub notes: String,
     /// Whether the character has inspiration.
@@ -404,6 +407,7 @@ impl SheetDraft {
                 .and_then(|proficiencies| proficiencies.skills.clone())
                 .unwrap_or_default(),
             senses: stats.senses.clone().unwrap_or_default(),
+            defences: stats.defences.clone().unwrap_or_default(),
             notes: stats.notes.clone().unwrap_or_default(),
             inspiration: stats.inspiration,
             left: stats
@@ -479,6 +483,9 @@ impl SheetDraft {
         }
         if self.senses != original.senses {
             edit.senses = Some(self.senses.clone());
+        }
+        if self.defences != original.defences {
+            edit.defences = Some(self.defences.clone());
         }
         if self.inspiration != original.inspiration {
             edit.inspiration = Some(self.inspiration);
@@ -998,6 +1005,7 @@ mod tests {
             "speed": { "walk_ft": 30, "fly_ft": 60, "hover": true },
             "overrides": { "ac": 17 },
             "senses": "darkvision",
+            "defences": { "resistances": "fire" },
             "notes": "Owes Borin 5 gp",
             "exhaustion": 0,
             "inspiration": false,
@@ -1035,6 +1043,7 @@ mod tests {
         changed.max_hp = "33".to_owned();
         changed.levels[0].level = "6".to_owned();
         changed.speed.walk = "25".to_owned();
+        changed.defences.conditions = "charmed".to_owned();
 
         let edit = only_edit(
             changed
@@ -1046,6 +1055,11 @@ mod tests {
         assert_eq!(edit.levels.expect("levels changed")[0].level, 6);
         let speed = edit.speed.expect("the speed changed");
         assert_eq!((speed.walk_ft, speed.fly_ft), (25, Some(60)));
+        let defences = edit.defences.expect("the defences changed");
+        assert_eq!(
+            (&*defences.resistances, &*defences.conditions),
+            ("fire", "charmed")
+        );
         assert_eq!(edit.abilities, None);
         assert_eq!(edit.saves, None);
     }

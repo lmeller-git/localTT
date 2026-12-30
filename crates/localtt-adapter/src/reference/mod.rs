@@ -31,6 +31,7 @@ mod fixture;
 mod index;
 mod measures;
 mod monster_attacks;
+mod monster_text;
 mod pack;
 mod replace;
 mod selection;

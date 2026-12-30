@@ -122,6 +122,7 @@ pub(super) fn propose_effect_command(
         by: actor,
         entity: proposal.entity,
         name: name.to_owned(),
+        qualities: proposal.effect.qualities.clone(),
         audience: proposal.audience.unwrap_or(default),
         step: first.clone(),
         further: further.to_vec(),
@@ -1031,6 +1032,7 @@ mod tests {
             entity,
             effect: Effect {
                 name: " Test ".to_owned(),
+                qualities: BTreeSet::new(),
                 steps,
             },
             targets: targets.to_vec(),
@@ -1159,6 +1161,7 @@ mod tests {
             let command = Command::ProposeEffect {
                 entity: None,
                 effect: Effect {
+                    qualities: BTreeSet::new(),
                     name,
                     steps: vec![save(Vec::new())],
                 },

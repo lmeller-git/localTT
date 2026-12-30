@@ -172,7 +172,8 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
 ### 3.5 Statblock body
 
 - `StatblockBody`: `profile` (Character/Creature), `identity`, `abilities`,
-  `levels`, `cr`, `creature_type`, `size`, `senses`, `proficiencies`, `hp`,
+  `levels`, `cr`, `creature_type`, `size`, `senses`, `defences` (four boxes of text, schema
+  `1.17`), `proficiencies`, `hp`,
   `speed`, `death_saves`, `exhaustion`, `inspiration`, `coins`, `overrides`,
   `resources`, `spellcasting`, `inventory`, `attacks`, `features`, `statuses`,
   `notes`, `biography`. Character-only and creature-only sections are optional data, not

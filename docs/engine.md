@@ -463,6 +463,32 @@ creature; statuses, sheets and rolls use it.
 someone who is paused. Everything else works on them. The feed keeps the order in which
 things were played, so its in-game times can jump back.
 
+### 3.15 Resistances and immunities
+
+`StatblockBody.defences` has the four boxes of a stat block as text: damage vulnerabilities,
+resistances and immunities, and condition immunities. `DerivedSheet.defences` reads them and
+what else protects the creature, each line with its source (`ENG-107`):
+
+- its features: their own text, else the section of the race, class or subclass with that name;
+- items that it uses, and is attuned to where they ask for it: their description. A type that
+  the text leaves open ("one damage type") comes from the notes of the entry, such as `fire`;
+- its statuses: their text, such as `resistance to fire damage`. Petrified and Rage need none.
+
+`DerivedDefence::against` says what a line means for a damage type and the `AttackQuality` of
+the hit: magical, silvered, adamantine. `from nonmagical attacks`, `that aren't silvered` and
+`all damage except force` are read. A part with any other word covers nothing and is a
+remark for the DM; two SRD monsters have one. Grants with a condition ("while you are below
+half your hit points") are not read either.
+
+`DerivedAttack.qualities` comes from the weapon and its ammunition: a magic item, a bonus of
+its own, attunement, or the words `magical`, `silvered` or `adamantine` in its name or notes.
+An unidentified weapon gives nothing away. A written attack line says it in the damage, such
+as `1d8+3 slashing (magical)`. Spells are always magical.
+
+A status that the creature is immune to is put on it all the same, with the warning `Immune`;
+so is exhaustion. Diseases are statuses whose name says so. Whoever is immune to exhaustion
+takes none from hunger, and rolls no saves on a forced march.
+
 ## 4. Dice
 
 ### 4.1 Grammar
@@ -739,7 +765,8 @@ An effect (`ENG-106`) is a spell, an attack, a trap or a potion that hits creatu
 in the campaign document until the DM applies it. The engine gets **a list of creatures,
 never a place or a shape**; a map can fill that list later.
 
-An `Effect` has a name and one to eight steps. A step has amounts (damage with a type,
+An `Effect` has a name, one to eight steps, and says whether it is magical, silvered or
+adamantine. A step has amounts (damage with a type,
 healing, temporary hit points) and one check:
 
 | `EffectCheck` | Amounts | Reaches a target when |
@@ -765,9 +792,12 @@ The commands, in the order of play:
 `AimEffect` replaces the targets and keeps the rolls of whoever stays. `ExtendEffect` adds a
 step, such as the poison of a bite. `WithdrawEffect` ends the effect without a result.
 
-- The view has a suggested result: half is rounded down per hit, over all its damage.
-  Resistance is for the DM, who may send any number. The browser works out what the DM
-  says a creature resists, for each damage type and after the save.
+- The view has a suggested result (`damage_taken`). A save halves first. Then each damage type
+  that the target has something against counts alone: a resistance halves it, a vulnerability
+  doubles it after that, an immunity leaves nothing, each once. The rest is halved together.
+  Every half is rounded down.
+- What a target has against the damage (section 3.15) and why goes to the DM only. The DM may
+  say otherwise for each damage type in the browser, and may send any number.
 - Too many targets for a spell is not checked.
 - `Malformed`: no steps, no targets, one creature twice where the amounts are shared, a step
   with neither amounts nor a check, a name over 200 characters, a paper or the chest as a
@@ -788,7 +818,8 @@ step, such as the poison of a bite. `WithdrawEffect` ends the effect without a r
 | Attacks and amounts | all | all | no |
 | Saves | all | of their creatures; else `Secret` | their own |
 | Verdict | all | on their attacks | no |
-| Suggestion and result | yes | no | no |
+| Qualities of the attack | yes | yes | no |
+| Defences, suggestion and result | yes | no | no |
 
 To see a creature is to have a visible row for it in one's battle, or read access to it. A
 target that the actor cannot see answers `NotFound`, like one that does not exist.

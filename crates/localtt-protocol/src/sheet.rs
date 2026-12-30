@@ -5,12 +5,14 @@
 //! client can show computed values and their sources without coupling to the
 //! engine's Rust types.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use localtt_core::types::{
     Ability,
     AttackEntryId,
+    AttackQuality,
     DamageType,
+    DefenceKind,
     DiceExpr,
     EntityId,
     FeatureEntryId,
@@ -54,6 +56,22 @@ pub struct DerivedSheetDto {
     /// Equipped weapon attacks in inventory order.
     #[serde(default)]
     pub attacks: Vec<DerivedAttackDto>,
+    /// What protects the entity or hurts it more, its own boxes first.
+    #[serde(default)]
+    pub defences: Vec<DerivedDefenceDto>,
+}
+
+/// One line about what protects a creature, or what hurts it more.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DerivedDefenceDto {
+    /// The box of a stat block it belongs in.
+    pub kind: DefenceKind,
+    /// The text, such as `"cold, fire"`.
+    pub text: String,
+    /// The feature, item or status that gives it; absent for the box on the
+    /// sheet itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// One derived stat.
@@ -222,6 +240,9 @@ pub struct DerivedAttackDto {
     /// What the weapon shoots, when the inventory lists any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ammunition: Option<AmmunitionDto>,
+    /// Whether it is magical, silvered or adamantine.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub qualities: BTreeSet<AttackQuality>,
     /// Net advantage or disadvantage from attack contributions.
     pub hint: RollHintDto,
     /// The attack-bonus contributions in application order.

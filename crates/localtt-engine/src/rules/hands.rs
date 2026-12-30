@@ -121,6 +121,7 @@ mod tests {
                     InventoryItem::Inline(item) => Some(item),
                     InventoryItem::Ref(_) => None,
                 },
+                magical: false,
                 usable: true,
             })
             .collect();

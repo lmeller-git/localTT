@@ -436,20 +436,17 @@ mod tests {
     fn a_pdf_carries_the_whole_file() {
         let campaign = CampaignId::new();
         let changed = CharacterFile::from_campaign(aria(), campaign, now()).changed(aria(), now());
-        for file in [
-            CharacterFile::new(aria(), now()),
-            CharacterFile::from_campaign(aria(), campaign, now()),
-            CharacterFile::from_campaign(aria(), campaign, now()).before_merging(
-                aria(),
-                now(),
-                FileId::new(),
-            ),
-            changed,
-        ] {
+        let survives = |file: CharacterFile| {
             let read = from_pdf(&to_pdf(&file));
 
             assert_eq!(read, Ok(Some(ReadCharacter { file, newer: false })));
-        }
+        };
+
+        survives(CharacterFile::new(aria(), now()));
+        survives(CharacterFile::from_campaign(aria(), campaign, now()));
+        let merged = CharacterFile::from_campaign(aria(), campaign, now());
+        survives(merged.before_merging(aria(), now(), FileId::new()));
+        survives(changed);
     }
 
     #[test]

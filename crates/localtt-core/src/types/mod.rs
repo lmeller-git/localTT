@@ -7,6 +7,7 @@
 
 mod acl;
 mod campaign;
+mod defences;
 mod dice;
 mod effects;
 mod entity;
@@ -36,6 +37,7 @@ pub use self::{
         Role,
         TokenHash,
     },
+    defences::{AttackQuality, Defence, DefenceKind, Defences, damage_taken},
     dice::{DiceExpr, DiceResult, DieResult, Keep, Roll, RollContext, RollKind, TermResult},
     effects::{
         AmountKind,

@@ -196,6 +196,10 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-22: schema `1.17` adds `defences` to the sheet and `qualities` to effects.** -- See
+  `ENG-107`. Both are left out when empty. An older build ignores them. Creatures that were
+  added before have empty boxes; the DM fills them in under "Edit" or adds the creature
+  again. -- Accepted (2026-12-30).
 - **DATA-21: schema `1.16` adds `effects` to the campaign.** -- See `ENG-106`. It is written only
   while something waits. An older build opens the campaign and forgets what waits, so apply
   or discard it before going back to one. -- Accepted (2026-12-30).
@@ -243,6 +247,18 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-107: resistances are the text of the stat block, and the engine reads it (schema
+  `1.17`).** -- A sheet and a book print "bludgeoning, piercing, and slashing from nonmagical
+  attacks that aren't silvered", so the box holds just that, like the proficiencies
+  (`ENG-84`), and 160 SRD monsters and every pack fill it without a new format. Features,
+  items and statuses already carry their text as well, so a dwarf, a ring of warmth or a
+  Stoneskin typed as a status counts without marking it anywhere. The text is read when the
+  sheet is derived and never stored as numbers: whoever corrects it sees the result at once.
+  A modifier for it was the alternative; it would need a stat key per damage type and quality,
+  and somebody to write it for every item. What does not read is never guessed but shown to
+  the DM. The result fills in the switches of `ENG-106`, which the DM can still turn. An
+  immunity to a condition warns and never blocks. Players do not learn what a target
+  resists. -- Accepted (2026-12-30).
 - **ENG-106: a spell or an attack on targets waits in the campaign until the DM applies it
   (schema `1.16`).** -- A cast rolled its dice and stopped there, and the DM did the saves,
   the halving and the typing. Players still never change a monster: they say what hits whom

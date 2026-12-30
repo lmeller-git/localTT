@@ -27,10 +27,12 @@ impl SchemaVersion {
     /// copied from. `1.12` adds items wielded with both hands. `1.13` adds
     /// how much ammunition was shot. `1.14` adds the groups of a split party. `1.15`
     /// adds the party chest.
-    /// `1.16` adds the effects that wait for rolls or for the DM.
+    /// `1.16` adds the effects that wait for rolls or for the DM. `1.17` adds
+    /// resistances, vulnerabilities and immunities, and whether an effect is magical,
+    /// silvered or adamantine.
     pub const CURRENT: Self = Self {
         major: 1,
-        minor: 16,
+        minor: 17,
     };
 
     /// True when this build may load `file`: same or older major.

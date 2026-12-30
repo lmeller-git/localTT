@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use leptos::prelude::*;
 use localtt_core::types::{
     AmountKind,
+    AttackQuality,
     DamageType,
+    Defence,
     Effect as Spec,
     EffectCheck,
     EffectId,
@@ -38,7 +40,7 @@ use crate::{
     check::ability_name,
     commands,
     editing::ABILITIES,
-    effects::{self, Choices, Defence, Owed, OwedKey, OwedWhat, Roller, Rolls, StepDraft},
+    effects::{self, Choices, Owed, OwedKey, OwedWhat, Roller, Rolls, StepDraft},
     format,
     http,
     url::Screen,
@@ -326,13 +328,19 @@ pub(super) fn AimAt(
         view! { <option value=index.to_string()>{*label}</option> }
     });
     let options = StoredValue::new((ways.len() > 1).then(|| options.collect_view()));
+    let qualities = RwSignal::new(
+        ways.first()
+            .map(|(_, attack)| attack.qualities.clone())
+            .unwrap_or_default(),
+    );
     let ways = StoredValue::new(ways);
     let send = move |_| {
         let chosen = way.get_untracked();
-        let Some(attack) = ways.with_value(|ways| ways.get(chosen).map(|(_, it)| it.clone()))
+        let Some(mut attack) = ways.with_value(|ways| ways.get(chosen).map(|(_, it)| it.clone()))
         else {
             return;
         };
+        attack.qualities = qualities.get_untracked();
         let command = effects::propose(entity, attack, targets.get_untracked());
         execute_command_then(state, command, move || {
             let _ = targets.try_set(Vec::new());
@@ -369,6 +377,31 @@ pub(super) fn AimAt(
                                 </select>
                             }
                         })}
+                    <span class="aim-qualities" role="group" aria-label="The weapon is">
+                        {AttackQuality::EVERY
+                            .map(|quality| {
+                                let is = move || qualities.with(|known| known.contains(&quality));
+                                let press = move |_| {
+                                    qualities
+                                        .update(|known| {
+                                            if !known.remove(&quality) {
+                                                known.insert(quality);
+                                            }
+                                        });
+                                };
+                                view! {
+                                    <button
+                                        type="button"
+                                        data-testid=format!("aim-{}", quality.as_str())
+                                        aria-pressed=move || is().to_string()
+                                        on:click=press
+                                    >
+                                        {quality.as_str()}
+                                    </button>
+                                }
+                            })
+                            .collect_view()}
+                    </span>
                     <button
                         type="button"
                         class="primary"
@@ -490,7 +523,14 @@ fn CardHead(state: RwSignal<AppState>, effect: Memo<Option<EffectViewDto>>) -> i
         Some((name, from))
     });
     let step = Memo::new(move |_| {
-        effect.with(|effect| effect.as_ref().map(|it| effects::step_text(&it.step)))
+        effect.with(|effect| {
+            let effect = effect.as_ref()?;
+            let step = effects::step_text(&effect.step);
+            Some(match effects::weapon_text(effect) {
+                Some(weapon) => format!("{step} ({weapon})"),
+                None => step,
+            })
+        })
     });
     let further = Memo::new(move |_| {
         effect.with(|effect| {
@@ -1072,12 +1112,9 @@ fn Aim(
     let targets = RwSignal::new(start);
     let repeats = Signal::derive(move || {
         effect.with(|effect| {
-            effect.as_ref().is_some_and(|effect| {
-                effects::repeats(&Spec {
-                    name: String::new(),
-                    steps: vec![effect.step.clone()],
-                })
-            })
+            effect
+                .as_ref()
+                .is_some_and(|effect| effects::repeats(&effect.step))
         })
     });
     let save = move |_| {
@@ -1188,21 +1225,31 @@ fn TargetLine(
             })
         })
     });
-    let damage_types = Memo::new(move |_| {
-        target.with(|target| {
-            let target = target.as_ref()?;
-            Some((target.entity, effects::damage_by_type(target)))
-        })
-    });
+    let damage_types =
+        Memo::new(move |_| target.with(|target| target.as_ref().map(effects::damage_by_type)));
     // One line of switches for each damage type, because a creature can resist
     // the fire of a burning sword and not the blade.
     let defences = move || {
-        damage_types.get().map(|(entity, types)| {
+        damage_types.get().map(|types| {
             types
                 .into_iter()
-                .map(|(kind, total)| view! { <Defences effect choices entity kind total /> })
+                .map(|(kind, total)| view! { <Defences effect target choices kind total /> })
                 .collect_view()
         })
+    };
+    let notes = Memo::new(move |_| {
+        target.with(|target| {
+            target
+                .as_ref()
+                .map(effects::defence_notes)
+                .unwrap_or_default()
+        })
+    });
+    let notes = move || {
+        let notes = notes.get().into_iter();
+        notes
+            .map(|note| view! { <small data-testid="defence-note">{note}</small> })
+            .collect_view()
     };
     let name = move || target.with(|target| target.as_ref().map(|it| it.name.clone()));
     let kinds = Memo::new(move |_| {
@@ -1257,6 +1304,7 @@ fn TargetLine(
             {verdict}
             {boxes}
             {defences}
+            {notes}
         </li>
     }
 }
@@ -1266,23 +1314,35 @@ fn TargetLine(
 #[component]
 fn Defences(
     effect: Memo<Option<EffectViewDto>>,
+    target: Memo<Option<EffectTargetViewDto>>,
     choices: RwSignal<Choices>,
-    entity: EntityId,
     kind: Option<DamageType>,
     total: i32,
 ) -> impl IntoView {
     let word = effects::kind_text(AmountKind::Damage, kind);
+    let current = Memo::new(move |_| {
+        target.with(|target| {
+            let target = target.as_ref()?;
+            Some(choices.with(|choices| choices.defences(target, kind)))
+        })
+    });
     let buttons = Defence::EVERY.map(|defence| {
-        let has = move || choices.with(|choices| choices.defence(entity, kind) == Some(defence));
+        let has =
+            move || current.with(|known| known.as_ref().is_some_and(|it| it.contains(&defence)));
         let press = move |_| {
             effect.with_untracked(|effect| {
                 let targets = effect.as_ref().map(|effect| &effect.targets[..]);
-                choices.update(|choices| {
-                    choices.toggle(entity, kind, defence, targets.unwrap_or_default());
+                target.with_untracked(|target| {
+                    let Some(target) = target else {
+                        return;
+                    };
+                    choices.update(|choices| {
+                        choices.toggle(target, kind, defence, targets.unwrap_or_default());
+                    });
                 });
             });
         };
-        let label = defence.label();
+        let label = effects::defence_label(defence);
         view! {
             <button
                 type="button"

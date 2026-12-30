@@ -3,11 +3,12 @@
 //! One line per equipped, usable, damage-dealing weapon, staged through the
 //! same contribution pipeline as every other derived value.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use localtt_core::types::{
     Ability,
     AttackKind,
+    AttackQuality,
     DamageType,
     DiceExpr,
     InventoryEntryId,
@@ -74,6 +75,9 @@ pub struct DerivedAttack {
     pub shield_in_the_way: bool,
     /// What the weapon shoots, when the inventory lists any.
     pub ammunition: Option<Ammunition>,
+    /// Whether it is magical, silvered or adamantine, by the weapon and by what
+    /// it shoots. An unidentified item is only what its look says.
+    pub qualities: BTreeSet<AttackQuality>,
     /// Net advantage or disadvantage from attack contributions.
     pub hint: RollHint,
     /// The attack-bonus contributions in application order.
@@ -148,6 +152,16 @@ pub(super) fn derive(
             Some(versatile) if both_hands => (versatile, None),
             versatile => (damage, versatile.clone()),
         };
+        let ammunition = weapon
+            .tags
+            .contains(&WeaponTag::Ammunition)
+            .then(|| ammunition::find(&item.name, items))
+            .flatten();
+        let shot = ammunition.as_ref().and_then(|shot| {
+            let mut sources = items.iter();
+            sources.find(|source| source.entry.id == shot.entry)
+        });
+        let sources = [Some(source), shot].into_iter().flatten();
         attacks.push(DerivedAttack {
             entry: source.entry.id,
             name: source.entry.known_name().to_owned(),
@@ -164,16 +178,25 @@ pub(super) fn derive(
                 && (both_hands
                     || weapon.tags.contains(&WeaponTag::TwoHanded)
                     || weapon.versatile_damage.is_some()),
-            ammunition: weapon
-                .tags
-                .contains(&WeaponTag::Ammunition)
-                .then(|| ammunition::find(&item.name, items))
-                .flatten(),
+            qualities: sources.flat_map(qualities).collect(),
+            ammunition,
             hint: staged.hint.unwrap_or(RollHint::Normal),
             breakdown: staged.breakdown,
         });
     }
     attacks
+}
+
+/// What a weapon or its ammunition is, by its name, its notes and whether it is
+/// a magic item.
+fn qualities(source: &collect::ItemSource<'_>) -> BTreeSet<AttackQuality> {
+    let entry = source.entry;
+    let mut found = AttackQuality::named_in(&entry.notes);
+    found.append(&mut AttackQuality::named_in(entry.known_name()));
+    if source.magical && entry.unidentified.is_none() {
+        found.insert(AttackQuality::Magical);
+    }
+    found
 }
 
 /// Selects the attack kind: an ammunition weapon is ranged, everything else is
@@ -264,6 +287,7 @@ mod tests {
             InventoryEntryId,
             InventoryItem,
             ItemKind,
+            ItemLook,
             ItemProperties,
             ItemState,
             Modifier,
@@ -614,6 +638,74 @@ mod tests {
             Ability::Strength,
             "a finesse tie keeps Strength"
         );
+    }
+
+    #[test]
+    fn an_attack_says_what_the_weapon_and_its_arrow_are() {
+        // Arrange
+        let bow = weapon(
+            Some(dice_pool(1, 8)),
+            Some(DamageType::Piercing),
+            None,
+            None,
+            vec![WeaponTag::Ammunition],
+        );
+        let mut archer = character(abilities(8, 16), 5);
+        archer.item(
+            inline("Longbow", ItemKind::Weapon, Some(bow)),
+            1,
+            ItemState::Equipped,
+            false,
+        );
+        let mut entity = hero(archer);
+        let qualities = |entity: &StatblockEntity| {
+            let attack = derive_sheet(entity).attacks.remove(0);
+            Vec::from_iter(attack.qualities)
+        };
+
+        // Act and assert
+        assert!(qualities(&entity).is_empty());
+
+        entity.body.inventory[0].notes = "adamantine tips".to_owned();
+        assert_eq!(qualities(&entity), [AttackQuality::Adamantine]);
+
+        let mut arrows = entity.body.inventory[0].clone();
+        arrows.id = InventoryEntryId::new();
+        arrows.item = inline("Silvered arrows", ItemKind::Gear, None);
+        arrows.notes.clear();
+        entity.body.inventory.push(arrows);
+        let both = [AttackQuality::Silvered, AttackQuality::Adamantine];
+        assert_eq!(qualities(&entity), both);
+    }
+
+    #[test]
+    fn a_magic_weapon_is_magical_unless_nobody_knows_it() {
+        let magic: [fn(&mut InlineItem); 3] = [
+            |sword| sword.requires_attunement = true,
+            |sword| sword.description = "You swing this magic weapon.".to_owned(),
+            |sword| {
+                if let Some(ItemProperties::Weapon(weapon)) = &mut sword.properties {
+                    weapon.bonus = 1;
+                }
+            },
+        ];
+        for change in magic {
+            let mut sword = srd_longsword();
+            change(&mut sword);
+            let mut builder = character(abilities(16, 12), 5);
+            builder.item(InventoryItem::Inline(sword), 1, ItemState::Equipped, false);
+            let mut entity = hero(builder);
+
+            let known = derive_sheet(&entity).attacks.remove(0).qualities;
+            entity.body.inventory[0].unidentified = Some(ItemLook {
+                name: "Old sword".to_owned(),
+                text: String::new(),
+            });
+            let unknown = derive_sheet(&entity).attacks.remove(0).qualities;
+
+            assert_eq!(Vec::from_iter(known), [AttackQuality::Magical]);
+            assert!(unknown.is_empty());
+        }
     }
 
     #[test]

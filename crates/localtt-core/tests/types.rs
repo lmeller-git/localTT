@@ -37,6 +37,7 @@ use localtt_core::types::{
     ContentRef,
     DamageType,
     DeathSaves,
+    Defences,
     DiceExpr,
     DieResult,
     Entity,
@@ -162,6 +163,10 @@ fn sample_statblock() -> StatblockBody {
         },
         size: Size::Medium,
         senses: "darkvision 60 ft.".to_owned(),
+        defences: Defences {
+            resistances: "poison".to_owned(),
+            ..Defences::default()
+        },
         proficiencies: Proficiencies {
             saves: BTreeSet::from([Ability::Intelligence, Ability::Wisdom]),
             skills: BTreeMap::from([
@@ -502,7 +507,7 @@ fn pc_round_trips_and_pins_the_json_shape() {
     // Header.
     assert_eq!(value["kind"], json!("pc"));
     assert_eq!(value["rev"], json!(3));
-    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 16}));
+    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 17}));
     assert_eq!(
         value["ext"]["com.example.tracker"]["quest"],
         json!("open the vault")
@@ -839,7 +844,7 @@ fn schema_version_gate_is_major_only() {
         SchemaVersion::CURRENT,
         SchemaVersion {
             major: 1,
-            minor: 16
+            minor: 17
         }
     );
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 1, minor: 9 }));

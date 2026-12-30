@@ -23,7 +23,7 @@ use localtt_core::types::{
 };
 
 use crate::{
-    content::{ContentData, ContentKind},
+    content::{ContentData, ContentKind, MAGIC_ITEM},
     error::{ElementRef, Warning, WarningCode},
     rules::{
         ContributionSource,
@@ -54,6 +54,8 @@ pub(super) struct ItemSource<'a> {
     pub(super) entry: &'a InventoryEntry,
     /// The item definition; `None` when a reference did not resolve.
     pub(super) item: Option<&'a InlineItem>,
+    /// Whether it is a magic item, as far as its source or its rules say.
+    pub(super) magical: bool,
     /// Whether the entry's quantity lets it contribute (see `docs/engine.md` section 3).
     pub(super) usable: bool,
 }
@@ -168,6 +170,7 @@ impl<'a> Collector<'a> {
             self.items.push(ItemSource {
                 entry,
                 item,
+                magical: item.is_some_and(|item| is_magical(entry, item, ctx)),
                 usable,
             });
             let Some(item) = item else {
@@ -451,6 +454,24 @@ fn decide(
         }
     }
     outcome
+}
+
+/// Whether an item is magical: its source lists it among the magic items, it
+/// needs attunement, it is a +1 weapon, or its text calls it so.
+fn is_magical(entry: &InventoryEntry, item: &InlineItem, ctx: &RulesContext<'_>) -> bool {
+    let listed = match &entry.item {
+        InventoryItem::Ref(reference) => ctx
+            .content
+            .get(&reference.id)
+            .is_some_and(|content| content.item.group == MAGIC_ITEM),
+        InventoryItem::Inline(_) => false,
+    };
+    let better =
+        matches!(&item.properties, Some(ItemProperties::Weapon(weapon)) if weapon.bonus > 0);
+    let called = ["this magic ", "This magic "]
+        .iter()
+        .any(|words| item.description.contains(words));
+    listed || better || item.requires_attunement || called
 }
 
 /// Every roll that uses Strength or Dexterity.

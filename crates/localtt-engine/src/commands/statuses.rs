@@ -14,7 +14,9 @@ use localtt_core::types::{
 
 use super::{CommandEnv, StatusSpec, Transition, load_creature, load_statblock, one_upsert, stamp};
 use crate::{
+    content::{ReferenceSource, materialize_content},
     error::{ElementRef, EngineError, Warning, WarningCode},
+    rules::{self, RulesContext},
     state::WorkingSet,
 };
 
@@ -55,6 +57,14 @@ pub(super) fn add_status_command(
             element: None,
         });
     }
+    if spec.kind != StatusKind::Concentration {
+        warnings.extend(immunity_warning(
+            &statblock,
+            &spec.name,
+            now,
+            env.reference(),
+        )?);
+    }
     statblock.body.statuses.push(Status {
         id: env.new_id(),
         kind: spec.kind,
@@ -69,6 +79,33 @@ pub(super) fn add_status_command(
     let mut document = AnyEntity::from(statblock);
     stamp(&mut document, env.now());
     Ok(one_upsert(document, warnings))
+}
+
+/// The warning about a status that `statblock` is immune to; `None` when it is
+/// not. The status is put on the sheet all the same.
+pub(super) fn immunity_warning(
+    statblock: &StatblockEntity,
+    status: &str,
+    now: CampaignTime,
+    reference: &dyn ReferenceSource,
+) -> Result<Option<Warning>, EngineError> {
+    let content = materialize_content(statblock, reference)?;
+    let context = RulesContext {
+        now,
+        content: &content,
+    };
+    let immunity = rules::immunity_to(statblock, status, &context);
+    Ok(immunity.map(|immunity| {
+        let by = immunity
+            .label
+            .map_or_else(String::new, |label| format!(" by {label}"));
+        Warning {
+            code: WarningCode::Immune,
+            message: format!("{} is immune{by}: {status}", statblock.name),
+            entity: Some(statblock.id),
+            element: None,
+        }
+    }))
 }
 
 /// A concentration status is active while the soft-expiry predicate

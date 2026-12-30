@@ -34,6 +34,7 @@ use krilla::{
 use localtt_core::types::{
     AttackKind,
     Biography,
+    DefenceKind,
     FeatureCategory,
     Formula,
     Hp,
@@ -54,7 +55,7 @@ use localtt_core::types::{
 };
 use localtt_engine::{
     content::{ContentData, ContentFault, ReferenceSource, SpellData},
-    rules::{DerivedAttack, DerivedSheet, RollHint, WeaponProficiency},
+    rules::{DerivedAttack, DerivedDefence, DerivedSheet, RollHint, WeaponProficiency},
 };
 
 /// The width of the column with abilities and skills.
@@ -155,7 +156,7 @@ fn lay_out(printed: &Printed<'_>, fonts: &Fonts) -> Vec<Vec<Mark>> {
     let mut flow = Flow::new(fonts, first_page, [side, main]);
     abilities(&mut flow, printed);
     skills(&mut flow, printed);
-    let training = training(&printed.character.body);
+    let training = training(printed);
     let beside = flow.fits(training_height(&flow, &training));
     if beside {
         lines(&mut flow, TRAINING, &training);
@@ -380,9 +381,10 @@ fn right_aligned(fonts: &Fonts, style: Style, text: &str, at: (f32, f32), marks:
 
 const TRAINING: &str = "Proficiencies";
 
-fn training(body: &StatblockBody) -> Vec<(&'static str, String)> {
+fn training(printed: &Printed<'_>) -> Vec<(&'static str, String)> {
+    let body = &printed.character.body;
     let training = &body.proficiencies;
-    filled([
+    let mut lines: Vec<_> = filled([
         ("Armor", Some(training.armor.clone())),
         ("Weapons", Some(training.weapons.clone())),
         ("Tools", Some(training.tools.clone())),
@@ -390,7 +392,22 @@ fn training(body: &StatblockBody) -> Vec<(&'static str, String)> {
         ("Senses", Some(body.senses.clone())),
         ("Other speeds", Some(labels::other_speeds(&body.speed))),
     ])
-    .collect()
+    .collect();
+    let defences = &printed.sheet.defences;
+    lines.extend(filled(
+        DefenceKind::EVERY.map(|kind| (kind.label(), Some(defence_texts(defences, kind)))),
+    ));
+    lines
+}
+
+/// What the sheet has of one kind, with where it comes from.
+fn defence_texts(defences: &[DerivedDefence], kind: DefenceKind) -> String {
+    let lines = defences.iter().filter(|line| line.kind == kind);
+    let texts = lines.map(|line| match &line.label {
+        Some(label) => format!("{} ({label})", line.text),
+        None => line.text.clone(),
+    });
+    texts.collect::<Vec<_>>().join("; ")
 }
 
 fn training_height(flow: &Flow<'_>, training: &[(&'static str, String)]) -> f32 {
@@ -1097,6 +1114,11 @@ mod tests {
             source: None,
             modifiers: Vec::new(),
         }];
+        let mut raging = body.statuses[0].clone();
+        raging.id = StatusId::new();
+        raging.name = "Raging".to_owned();
+        body.statuses.push(raging);
+        body.defences.vulnerabilities = "thunder; cold".to_owned();
         body.resources = vec![
             resource("Channel Divinity", ResourceKind::Feature, 1, 0),
             resource("Healing pool", ResourceKind::Feature, 40, 25),
@@ -1140,6 +1162,9 @@ mod tests {
                 "34500",
                 "31 / 38",
                 "Common, Elvish, Celestial",
+                "Damage vulnerabilities",
+                "thunder; cold",
+                "(Raging)",
                 "fly 60 ft",
                 "Hit dice, d8",
                 "Longsword +1",

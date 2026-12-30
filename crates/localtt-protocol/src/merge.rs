@@ -94,6 +94,8 @@ pub enum PartDto {
     Size,
     /// The senses.
     Senses,
+    /// The resistances, vulnerabilities and immunities.
+    Defences,
     /// The speeds.
     Speed,
     /// The saving throw proficiencies.

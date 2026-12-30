@@ -6,6 +6,7 @@ use localtt_core::types::{
     AttackKind,
     DamageType,
     DiceExpr,
+    EffectCheck,
     EntityId,
     EntityKind,
     InventoryEntry,
@@ -187,7 +188,16 @@ pub(super) fn StatblockPanel(
         })
     });
     let traits = Memo::new(move |_| {
-        stats.with(|stats| stats.as_ref().map(format::trait_lines).unwrap_or_default())
+        stats.with(|stats| {
+            let Some(stats) = stats else {
+                return Vec::new();
+            };
+            let mut lines = format::trait_lines(stats);
+            lines.extend(sheet.with(|sheet| {
+                format::defence_lines(stats, sheet.as_ref().map(|sheet| &sheet.sheet))
+            }));
+            lines
+        })
     });
     let story = Memo::new(move |_| {
         stats.with(|stats| {
@@ -583,7 +593,12 @@ fn DerivedAttacks(
                 let dice = combat::with_bonus(dice.clone(), attack.damage_bonus);
                 let damage = vec![effects::damage_of(dice, attack.damage_type)];
                 let name = attack.name.clone();
-                effects::attack(name, kind, attack.attack_bonus, shoots, damage)
+                let check = EffectCheck::Attack {
+                    kind,
+                    bonus: attack.attack_bonus,
+                    ammunition: shoots,
+                };
+                effects::attack(name, check, damage, attack.qualities.clone())
             };
             let mut ways = vec![("one-handed", aim(&attack.damage))];
             ways.extend(attack.versatile_damage.as_ref().map(|dice| ("two-handed", aim(dice))));
@@ -622,6 +637,8 @@ fn DerivedAttacks(
                 RollHintDto::Disadvantage => Some("disadvantage"),
                 RollHintDto::Normal => None,
             };
+            let qualities = (!attack.qualities.is_empty())
+                .then(|| effects::qualities_text(&attack.qualities));
             let untrained = attack.proficiency == WeaponProficiencyDto::Missing;
             view! {
                 <div
@@ -652,6 +669,9 @@ fn DerivedAttacks(
                         })}
                         {ammunition.map(|line| view! {
                             <small data-testid="attack-ammunition">{line}</small>
+                        })}
+                        {qualities.map(|line| view! {
+                            <small data-testid="attack-qualities">{line}</small>
                         })}
                         {untrained.then(|| view! {
                             <small

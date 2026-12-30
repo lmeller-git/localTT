@@ -7,6 +7,7 @@ use localtt_core::types::{
     Biography,
     CampaignTime,
     ClassLevel,
+    DefenceKind,
     DiceExpr,
     EntityKind,
     FeatureCategory,
@@ -33,6 +34,8 @@ use localtt_protocol::{
     AmmunitionDto,
     ContributionDto,
     ContributionOpDto,
+    DerivedDefenceDto,
+    DerivedSheetDto,
     DerivedValueDto,
     ElementRefDto,
     EntityViewDto,
@@ -508,6 +511,34 @@ pub fn trait_lines(stats: &StatblockViewDto) -> Vec<PaperLine> {
         ("Senses", stats.senses.clone()),
         ("Other speeds", stats.speed.as_ref().map(other_speeds)),
     ])
+}
+
+/// What protects a creature, one line for each kind.
+///
+/// The derived `sheet` also knows what its features, items and statuses add.
+/// Without one the boxes of the stat block have to do.
+#[must_use]
+pub fn defence_lines(stats: &StatblockViewDto, sheet: Option<&DerivedSheetDto>) -> Vec<PaperLine> {
+    let text = |kind| match sheet {
+        Some(sheet) => {
+            let lines = sheet.defences.iter().filter(|line| line.kind == kind);
+            let texts: Vec<_> = lines.map(defence_text).collect();
+            Some(texts.join("; "))
+        }
+        None => stats
+            .defences
+            .as_ref()
+            .map(|defences| defences.text(kind).to_owned()),
+    };
+    filled(DefenceKind::EVERY.map(|kind| (kind.label(), text(kind))))
+}
+
+/// A defence and where it comes from, such as `cold (Ring of Warmth)`.
+fn defence_text(line: &DerivedDefenceDto) -> String {
+    match &line.label {
+        Some(label) => format!("{} ({label})", line.text),
+        None => line.text.clone(),
+    }
 }
 
 fn filled<const N: usize>(lines: [(&'static str, Option<String>); N]) -> Vec<PaperLine> {
@@ -1015,6 +1046,7 @@ mod tests {
                 hit_dice: BTreeMap::new(),
                 warnings: Vec::new(),
                 attacks: Vec::new(),
+                defences: Vec::new(),
             },
         };
 
@@ -1304,6 +1336,48 @@ mod tests {
                 ("Languages", "Common, Elvish".to_owned()),
                 ("Other speeds", "fly 60 ft (hover), swim 20 ft".to_owned()),
             ]
+        );
+    }
+
+    #[test]
+    fn the_sheet_says_what_protects_and_where_it_comes_from() {
+        let stats: StatblockViewDto = serde_json::from_value(serde_json::json!({
+            "defences": { "resistances": "fire", "conditions": "poisoned" },
+            "exhaustion": 0,
+            "inspiration": false,
+        }))
+        .expect("the statblock parses");
+        let line = |kind, text: &str, label: Option<&str>| DerivedDefenceDto {
+            kind,
+            text: text.to_owned(),
+            label: label.map(str::to_owned),
+        };
+        let mut sheet: DerivedSheetDto = serde_json::from_value(serde_json::json!({
+            "values": {},
+            "resources": {},
+            "slots": { "spell": {}, "pact": null },
+            "hit_dice": {},
+            "warnings": [],
+        }))
+        .expect("the sheet parses");
+        sheet.defences = vec![
+            line(DefenceKind::Resistance, "fire", None),
+            line(DefenceKind::Resistance, "cold", Some("Ring of Warmth")),
+        ];
+
+        assert_eq!(
+            written(defence_lines(&stats, None)),
+            [
+                ("Damage resistances", "fire".to_owned()),
+                ("Condition immunities", "poisoned".to_owned()),
+            ]
+        );
+        assert_eq!(
+            written(defence_lines(&stats, Some(&sheet))),
+            [(
+                "Damage resistances",
+                "fire; cold (Ring of Warmth)".to_owned()
+            )]
         );
     }
 

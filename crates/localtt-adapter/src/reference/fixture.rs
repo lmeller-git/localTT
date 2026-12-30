@@ -13,6 +13,7 @@ use localtt_core::types::{
     ChallengeRating,
     Coins,
     DamageType,
+    Defences,
     DiceExpr,
     Ext,
     FeatureCategory,
@@ -474,6 +475,7 @@ fn catalog_entries() -> Vec<ContentEntry> {
                     bonus: 4,
                     damage: "1d6 + 2 slashing plus 1d4 poison".to_owned(),
                 }],
+                defences: Defences::default(),
             }),
         ),
         entry(

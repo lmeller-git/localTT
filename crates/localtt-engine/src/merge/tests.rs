@@ -329,6 +329,20 @@ fn an_item_is_merged_field_by_field() {
 }
 
 #[test]
+fn defences_are_one_question() {
+    let mut versions = Versions::new();
+    versions.ours.body.defences.resistances = "fire".to_owned();
+    versions.file.body.defences.resistances = "cold".to_owned();
+    versions.file.body.defences.conditions = "charmed".to_owned();
+
+    let (_, plan) = versions.undecided();
+    let merged = versions.answered([Part::Defences]);
+
+    assert_eq!(plan.questions, parts([Part::Defences]));
+    assert_eq!(merged.body.defences, versions.file.body.defences);
+}
+
+#[test]
 fn without_a_shared_version_every_difference_is_a_question() {
     let mut versions = Versions::new();
     versions.shared = None;

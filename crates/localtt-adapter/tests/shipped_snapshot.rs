@@ -12,13 +12,20 @@ use localtt_core::{
     types::{
         Abilities,
         ArmorProperties,
+        AttackQuality,
         CampaignTime,
         ContentRef,
         DamageType,
         DiceExpr,
         EntityId,
         EntityKind,
+        Ext,
+        FeatureCategory,
+        FeatureEntry,
+        FeatureEntryId,
         InlineItem,
+        InventoryEntry,
+        InventoryEntryId,
         InventoryItem,
         ItemKind,
         ItemProperties,
@@ -28,6 +35,7 @@ use localtt_core::{
         RefId,
         RefOrText,
         ShieldProperties,
+        StatblockEntity,
         WeaponCategory,
         WeaponProperties,
         WeaponTag,
@@ -40,6 +48,7 @@ use localtt_engine::{
         ClassData,
         ClassFeatureKind,
         ContentData,
+        ContentEntry,
         ContentKind,
         EquipmentLine,
         MonsterData,
@@ -49,7 +58,7 @@ use localtt_engine::{
     },
     dice,
     error::WarningCode,
-    rules::{PactSlots, RulesContext, derive},
+    rules::{DerivedSheet, PactSlots, RulesContext, derive},
 };
 
 /// The shipped data root with the committed `srd2014` namespace.
@@ -973,4 +982,213 @@ fn the_snapshot_has_every_chapter_of_the_rules() {
         let entry = entry.unwrap_or_else(|| panic!("{chapter} is missing"));
         assert!(entry.description.len() > 500, "{chapter}");
     }
+}
+
+/// Every entry of one kind.
+fn all_of(source: &IndexedSources, kind: ContentKind) -> Vec<ContentEntry> {
+    let list = source.list(kind).expect("the source lists");
+    list.iter()
+        .map(|summary| {
+            let entry = source.get(&summary.id).expect("a lookup");
+            entry.expect("a listed entry is there")
+        })
+        .collect()
+}
+
+fn unarmed(kind: EntityKind) -> StatblockEntity {
+    let mut builder = StatblockBuilder::character();
+    builder.abilities(Abilities::all(10)).hp(10, 10);
+    builder
+        .build_entity(kind, EntityId::new(), "Tester", PlayerId::new())
+        .expect("the sheet builds")
+}
+
+/// What `sheet` has with the entries it refers to.
+fn derived(sheet: &StatblockEntity, entries: &[&ContentEntry]) -> DerivedSheet {
+    let entries = entries.iter();
+    let content = entries.map(|entry| (entry.id.clone(), (*entry).clone()));
+    let context = RulesContext {
+        now: CampaignTime::from_seconds(0),
+        content: &content.collect(),
+    };
+    derive(sheet, &context)
+}
+
+/// The defences of a sheet as `kind: text`.
+fn defences(sheet: &DerivedSheet) -> String {
+    let lines = sheet.defences.iter();
+    let lines = lines.map(|line| format!("{:?}: {}", line.kind, line.text));
+    lines.collect::<Vec<_>>().join("; ")
+}
+
+#[test]
+fn worn_items_give_the_defences_in_their_text() {
+    let source = shipped();
+    let mut found = BTreeMap::new();
+    for item in all_of(&source, ContentKind::Item) {
+        let mut wearer = unarmed(EntityKind::Pc);
+        wearer.body.inventory.push(InventoryEntry {
+            id: InventoryEntryId::new(),
+            item: InventoryItem::Ref(ContentRef {
+                id: item.id.clone(),
+                name: item.name.clone(),
+            }),
+            qty: 1,
+            state: ItemState::Equipped,
+            attuned: true,
+            notes: "fire".to_owned(),
+            unidentified: None,
+            shot: 0,
+        });
+        let given = defences(&derived(&wearer, &[&item]));
+        if !given.is_empty() {
+            let name = item.name.split(" (").next().unwrap_or_default();
+            found.insert(name.to_owned(), given);
+        }
+    }
+
+    // "fire" is what the notes choose where the text leaves the type open.
+    let expected = [
+        ("Armor of Invulnerability", "Resistance: nonmagical damage"),
+        ("Armor of Resistance", "Resistance: fire"),
+        ("Armor of Vulnerability", "Resistance: fire"),
+        ("Boots of the Winterlands", "Resistance: cold"),
+        ("Brooch of Shielding", "Resistance: force"),
+        ("Cloak of Arachnida", "Resistance: poison"),
+        ("Dragon Scale Mail", "Resistance: fire"),
+        ("Frost Brand", "Resistance: fire"),
+        ("Periapt of Health", "Condition: disease"),
+        (
+            "Periapt of Proof against Poison",
+            "Condition: poisoned; Immunity: poison",
+        ),
+        ("Ring of Resistance", "Resistance: fire"),
+        ("Ring of Warmth", "Resistance: cold"),
+        ("Staff of Fire", "Resistance: fire"),
+        ("Staff of Frost", "Resistance: cold"),
+    ];
+    let expected = expected.map(|(name, given)| (name.to_owned(), given.to_owned()));
+    assert_eq!(found, BTreeMap::from(expected));
+}
+
+#[test]
+fn features_give_the_defences_in_their_text() {
+    let source = shipped();
+    let mut found = Vec::new();
+    for kind in [ContentKind::Race, ContentKind::Class, ContentKind::Subclass] {
+        for entry in all_of(&source, kind) {
+            let names: Vec<String> = match &entry.data {
+                ContentData::Race(race) => race.traits.clone(),
+                ContentData::Class(ClassData { features, .. })
+                | ContentData::Subclass(SubclassData { features, .. }) => features
+                    .iter()
+                    .map(|feature| feature.name.clone())
+                    .collect(),
+                other => panic!("{} is {other:?}", entry.name),
+            };
+            let mut sheet = unarmed(EntityKind::Pc);
+            sheet.body.features = names
+                .into_iter()
+                .map(|name| FeatureEntry {
+                    id: FeatureEntryId::new(),
+                    category: FeatureCategory::Class,
+                    name: if name == "Draconic Ancestry" {
+                        "Draconic Ancestry: Silver (cold)".to_owned()
+                    } else {
+                        name
+                    },
+                    reference: Some(entry.id.clone()),
+                    text: None,
+                    resource_id: None,
+                    modifiers: Vec::new(),
+                    ext: Ext::default(),
+                })
+                .collect();
+            for line in derived(&sheet, &[&entry]).defences {
+                let label = line.label.expect("a feature gave it");
+                found.push(format!("{label} | {:?}: {}", line.kind, line.text));
+            }
+        }
+    }
+
+    found.sort();
+    let expected = [
+        "Damage Resistance | Resistance: cold",
+        "Divine Health | Condition: disease",
+        "Dwarven Resilience | Resistance: poison",
+        "Hellish Resistance | Resistance: fire",
+        "Nature's Ward | Condition: disease, poisoned",
+        "Nature's Ward | Immunity: poison",
+        "Purity of Body | Condition: disease, poisoned",
+        "Purity of Body | Immunity: poison",
+    ];
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn every_shipped_monster_defence_reads_but_for_two() {
+    let source = shipped();
+    let mut unread = Vec::new();
+    let mut defended = 0;
+    let mut magical = 0;
+    for entry in all_of(&source, ContentKind::Monster) {
+        let ContentData::Monster(monster) = &entry.data else {
+            panic!("{} is a monster", entry.name);
+        };
+        defended += usize::from(!monster.defences.is_empty());
+        let mut attacks = monster.attacks.iter();
+        magical += usize::from(attacks.any(|attack| attack.damage.ends_with(" (magical)")));
+        let mut sheet = unarmed(EntityKind::Monster);
+        sheet.body.defences = monster.defences.clone();
+        for line in derived(&sheet, &[]).defences {
+            let texts = line.unread().into_iter();
+            unread.extend(texts.map(|text| format!("{}: {text}", entry.name)));
+        }
+    }
+
+    unread.sort();
+    let expected = [
+        "Archmage: damage from spells",
+        "Rakshasa: piercing from magic weapons wielded by good creatures",
+    ];
+    assert_eq!(unread, expected);
+    assert_eq!((defended, magical), (160, 16));
+}
+
+#[test]
+fn magic_weapons_are_magical_and_others_are_not() {
+    let source = shipped();
+    let mut wrong = Vec::new();
+    for item in all_of(&source, ContentKind::Item) {
+        let ContentData::Item(InlineItem {
+            properties: Some(ItemProperties::Weapon(_)),
+            ..
+        }) = &item.data
+        else {
+            continue;
+        };
+        let mut sheet = unarmed(EntityKind::Pc);
+        sheet.body.inventory.push(InventoryEntry {
+            id: InventoryEntryId::new(),
+            item: InventoryItem::Ref(ContentRef {
+                id: item.id.clone(),
+                name: item.name.clone(),
+            }),
+            qty: 1,
+            state: ItemState::Equipped,
+            attuned: false,
+            notes: String::new(),
+            unidentified: None,
+            shot: 0,
+        });
+        for attack in derived(&sheet, &[&item]).attacks {
+            let magical = attack.qualities.contains(&AttackQuality::Magical);
+            let ordinary = item.item.group.ends_with(" weapon");
+            if magical == ordinary {
+                wrong.push(format!("{} {magical} {}", item.name, item.item.group));
+            }
+        }
+    }
+
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

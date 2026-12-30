@@ -190,6 +190,8 @@ pub enum WarningCode {
     /// The rules let the creature die, such as by the sixth level of
     /// exhaustion; nothing on the sheet changes by itself.
     Deadly,
+    /// A status was put on a creature that is immune to it.
+    Immune,
     /// A class level named a class the static tables do not model.
     UnmodeledClass,
     /// A cast asked for concentration on a resolved spell that does not

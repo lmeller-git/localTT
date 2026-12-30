@@ -1472,6 +1472,7 @@ mod tests {
                 hit_dice: BTreeMap::new(),
                 warnings: Vec::new(),
                 attacks: Vec::new(),
+                defences: Vec::new(),
             },
             plan: CreationPlanDto::default(),
         };

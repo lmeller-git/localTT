@@ -92,6 +92,8 @@ pub enum Part {
     Size,
     /// The senses.
     Senses,
+    /// The resistances, vulnerabilities and immunities.
+    Defences,
     /// The speeds.
     Speed,
     /// The saving throw proficiencies.
@@ -408,6 +410,10 @@ impl Merger<'_> {
             Place::alone(Part::CreatureType) => creature_type;
             Place::alone(Part::Size) => size;
             Place::alone(Part::Senses) => senses;
+            Place::alone(Part::Defences) => defences.vulnerabilities;
+            Place::alone(Part::Defences) => defences.resistances;
+            Place::alone(Part::Defences) => defences.immunities;
+            Place::alone(Part::Defences) => defences.conditions;
             Place::alone(Part::Speed) => speed;
             Place::of_level(Part::Saves) => proficiencies.saves;
             Place::of_level(Part::Proficiencies) => proficiencies.armor;

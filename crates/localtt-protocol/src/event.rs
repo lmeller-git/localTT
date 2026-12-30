@@ -86,6 +86,8 @@ pub enum WarningCodeDto {
     ArmorProficiency,
     /// The rules let the creature die.
     Deadly,
+    /// A status was put on a creature that is immune to it.
+    Immune,
     /// An equipped item needs attunement and has none.
     NotAttuned,
     /// An inventory entry with non-positive quantity was skipped.
