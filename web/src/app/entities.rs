@@ -2,24 +2,26 @@
 
 use leptos::prelude::*;
 use localtt_core::types::{EntityId, EntityKind, HandoutContent, InventoryItem, Profile};
-use localtt_protocol::{CommandDto, EntityViewBodyDto};
+use localtt_protocol::EntityViewBodyDto;
 
 use super::{
     alone,
-    api::{execute_command, select_entity},
+    api::{execute_command, select_entity, session_context},
+    chest::ChestPanel,
     edit::{DeleteButton, EditForm, PageDrafts},
     export::{LeftOutList, SavePdf},
     files::FileSection,
+    giving::GiveLoot,
     import::ImportList,
     inventory::ItemName,
     level_up::LevelUpForm,
     merge::UpdateForm,
     share::SharePanel,
     sheet::StatblockPanel,
-    state::{AppState, is_paper},
+    state::{AppState, is_thing},
     text::{entity_text, typed_text},
 };
-use crate::{BUILDER, format};
+use crate::{BUILDER, commands::PageDraft, format, holdings};
 
 /// A player's sheets side by side, when there is more than one to pick from.
 #[component]
@@ -29,7 +31,7 @@ pub(super) fn SheetTabs(state: RwSignal<AppState>) -> impl IntoView {
             state
                 .entities
                 .iter()
-                .filter(|entity| !is_paper(entity.kind))
+                .filter(|entity| !is_thing(entity.kind))
                 .map(|entity| (entity.id, format::entity_name(entity)))
                 .collect::<Vec<_>>()
         })
@@ -69,6 +71,7 @@ pub(super) fn SheetTabs(state: RwSignal<AppState>) -> impl IntoView {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DetailBody {
     Statblock,
+    Chest,
     Note,
     Handout,
     Hidden,
@@ -98,7 +101,11 @@ pub(super) fn EntityDetail(
                 (
                     entity.id,
                     entity.writable,
-                    DetailBody::from(entity.body.as_ref()),
+                    if entity.kind == EntityKind::Chest {
+                        DetailBody::Chest
+                    } else {
+                        DetailBody::from(entity.body.as_ref())
+                    },
                 )
             })
         })
@@ -107,6 +114,49 @@ pub(super) fn EntityDetail(
         frame.get().map(
             |(entity_id, writable, body)| view! { <EntityPage state entity_id writable body /> },
         )
+    }
+}
+
+/// Lets a player write somebody else's paper into their own notes.
+#[component]
+fn CopyText(state: RwSignal<AppState>, entity_id: EntityId) -> impl IntoView {
+    let text = Memo::new(move |_| {
+        state.with(|state| {
+            let viewer = state.campaign.as_ref()?.viewer;
+            if state.is_dm() {
+                return None;
+            }
+            holdings::copyable(state.entity(entity_id)?, viewer)
+        })
+    });
+    let copy = move |_| {
+        let (Some((name, text)), Some((actor, ruleset))) =
+            (text.get_untracked(), session_context(state))
+        else {
+            return;
+        };
+        let draft = PageDraft {
+            name,
+            text,
+            ..PageDraft::default()
+        };
+        match draft.command(actor, &ruleset) {
+            Ok(command) => execute_command(state, command),
+            Err(message) => state.update(|state| state.fail(message)),
+        }
+    };
+    view! {
+        <Show when=move || text.with(Option::is_some)>
+            <button
+                type="button"
+                data-testid="copy-paper"
+                title="Makes a note of your own with this text"
+                disabled=move || state.with(|state| state.busy)
+                on:click=copy
+            >
+                "Copy into my notes"
+            </button>
+        </Show>
     }
 }
 
@@ -126,23 +176,33 @@ fn EntityPage(
             if BUILDER {
                 return Some(format::kind_label(entity.kind).to_owned());
             }
-            let owner = state.with(|state| {
-                state.campaign.as_ref().map_or_else(
-                    || entity.owner.to_string(),
-                    |campaign| format::player_name(entity.owner, &campaign.roster),
-                )
-            });
-            Some(format!("{} / {owner}", format::kind_label(entity.kind)))
+            if body == DetailBody::Chest {
+                return Some("Everyone can put things in and take them out.".to_owned());
+            }
+            state.with(|state| {
+                let campaign = state.campaign.as_ref()?;
+                if is_thing(entity.kind) {
+                    // Who manages it sees the readers in the share panel below.
+                    let about = if entity.acl.is_some() {
+                        holdings::origin(campaign, entity)
+                    } else {
+                        holdings::access(campaign, entity)
+                    };
+                    return Some(about);
+                }
+                let owner = format::player_name(entity.owner, &campaign.roster);
+                Some(format!("{} / {owner}", format::kind_label(entity.kind)))
+            })
         })
     };
     let hidden = Memo::new(move |_| {
         entity.with(|entity| entity.as_ref().map_or(0, |entity| entity.hidden.len()))
     });
-    let editable = writable && body != DetailBody::Hidden;
+    let editable = writable && !matches!(body, DetailBody::Hidden | DetailBody::Chest);
     let editing = RwSignal::new(editable && PageDrafts::holds(entity_id));
     let levelling = RwSignal::new(false);
     let levels = Memo::new(move |_| {
-        writable
+        editable
             && state.with(|state| {
                 state.statblock(entity_id).is_some_and(|stats| {
                     let lines = stats.levels.as_deref().unwrap_or_default();
@@ -166,12 +226,13 @@ fn EntityPage(
         DetailBody::Statblock => "detail-body paper-sheet",
         DetailBody::Note => "detail-body paper-note",
         DetailBody::Handout => "detail-body paper-letter",
-        DetailBody::Hidden => "detail-body",
+        DetailBody::Chest | DetailBody::Hidden => "detail-body",
     };
     let content = match body {
         DetailBody::Statblock => {
             view! { <StatblockPanel state entity_id writable entity /> }.into_any()
         }
+        DetailBody::Chest => view! { <ChestPanel state entity_id /> }.into_any(),
         DetailBody::Note => {
             let text = move || {
                 entity.with(|entity| match entity.as_ref()?.body.as_ref()? {
@@ -201,7 +262,7 @@ fn EntityPage(
                 HandoutContent::Item { item } => Some(
                     view! {
                         <p class="written">{format::item_name(&InventoryItem::Inline(item))}</p>
-                        {is_dm.get().then(|| view! { <GiveHandoutForm state handout=entity_id /> })}
+                        {is_dm.get().then(|| view! { <GiveLoot state handout=entity_id there=1 /> })}
                     }
                     .into_any(),
                 ),
@@ -222,7 +283,7 @@ fn EntityPage(
                             <p data-testid="loot">{name} " x" {qty}</p>
                             {look}
                             {text}
-                            {is_dm.get().then(|| view! { <GiveHandoutForm state handout=entity_id /> })}
+                            {is_dm.get().then(|| view! { <GiveLoot state handout=entity_id there=qty /> })}
                         }
                         .into_any(),
                     )
@@ -286,12 +347,13 @@ fn EntityPage(
                     <SavePdf state entity_id left_out />
                     {alone::duplicate(state, entity_id)}
                 </Show>
+                <CopyText state entity_id />
                 {move || {
                     manages.get().then(|| view! { <DeleteButton state entity_id /> })
                 }}
             </div>
             {move || {
-                (manages.get() && !BUILDER).then(|| view! { <SharePanel state entity_id /> })
+                (manages.get() && !BUILDER && body != DetailBody::Chest).then(|| view! { <SharePanel state entity_id /> })
             }}
             <LeftOutList left_out />
             <ImportList state entity_id />
@@ -304,87 +366,5 @@ fn EntityPage(
             {(body != DetailBody::Hidden && !BUILDER)
                 .then(|| view! { <FileSection state entity_id writable entity editing /> })}
         </article>
-    }
-}
-
-#[component]
-pub(super) fn GiveHandoutForm(state: RwSignal<AppState>, handout: EntityId) -> impl IntoView {
-    let recipient = RwSignal::new(0usize);
-    let recipients = Memo::new(move |_| {
-        state.with(|state| {
-            state
-                .entities
-                .iter()
-                .filter(|entity| {
-                    entity.id != handout
-                        && matches!(entity.body, Some(EntityViewBodyDto::Statblock(_)))
-                })
-                .map(|entity| (entity.id, format::entity_name(entity)))
-                .collect::<Vec<_>>()
-        })
-    });
-    let submit = move |event: leptos::ev::SubmitEvent| {
-        event.prevent_default();
-        let list = recipients.get();
-        let Some((recipient_id, _)) = list.get(recipient.get()).or_else(|| list.first()) else {
-            state.update(|state| state.fail("there is no statblock to receive the item"));
-            return;
-        };
-        execute_command(
-            state,
-            CommandDto::GiveHandout {
-                handout,
-                recipient: *recipient_id,
-                expected_rev: None,
-            },
-        );
-    };
-
-    view! {
-        <section class="give" data-testid="give-panel">
-            <h3>"Give"</h3>
-            {move || {
-                let list = recipients.get();
-                if list.is_empty() {
-                    view! { <p class="muted" data-testid="give-empty">"No visible statblock can receive this item."</p> }.into_any()
-                } else {
-                    view! {
-                        <form class="command-form inline" data-testid="give-form" on:submit=submit>
-                            <select
-                                name="recipient"
-                                aria-label="Who gets it"
-                                data-testid="give-recipient"
-                                prop:value=move || recipient.get().to_string()
-                                on:change=move |event| {
-                                    if let Ok(index) = event_target_value(&event).parse() {
-                                        recipient.set(index);
-                                    }
-                                }
-                            >
-                                {move || {
-                                    recipients.get()
-                                        .into_iter()
-                                        .enumerate()
-                                        .map(|(index, (_, name))| {
-                                            view! {
-                                                <option value=index.to_string()>{name}</option>
-                                            }
-                                        })
-                                        .collect_view()
-                                }}
-                            </select>
-                            <button
-                                type="submit"
-                                data-testid="give-button"
-                                disabled=move || state.with(|state| state.busy)
-                            >
-                                "Give item"
-                            </button>
-                        </form>
-                    }
-                    .into_any()
-                }
-            }}
-        </section>
     }
 }

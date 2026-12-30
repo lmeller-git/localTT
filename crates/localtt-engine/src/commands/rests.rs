@@ -26,7 +26,7 @@ use super::{
     consumption::{self, Meal},
     groups,
     hunger::{self, Hunger},
-    load_statblock,
+    load_creature,
     maxima::{Maxima, no_maximum},
     one_upsert,
     stamp,
@@ -114,7 +114,7 @@ pub(super) fn table_rest_command(
         .into_iter()
         .map(|entity| {
             groups::require_playing(state.campaign(), entity)?;
-            Ok((entity, load_statblock(state, entity, None)?))
+            Ok((entity, load_creature(state, entity, None)?))
         })
         .collect::<Result<Vec<_>, EngineError>>()?;
     let old = state.campaign().clock.now_s;
@@ -202,7 +202,7 @@ fn rest_command(
         advance_seconds,
         expected_rev,
     } = command;
-    let target = load_statblock(state, entity, expected_rev)?;
+    let target = load_creature(state, entity, expected_rev)?;
     if advance_seconds.is_some_and(|seconds| seconds < 0) {
         return Err(EngineError::Malformed {
             reason: format!("rest advance {advance_seconds:?} is negative"),

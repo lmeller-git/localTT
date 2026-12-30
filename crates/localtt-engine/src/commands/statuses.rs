@@ -12,7 +12,7 @@ use localtt_core::types::{
     StatusKind,
 };
 
-use super::{CommandEnv, StatusSpec, Transition, load_statblock, one_upsert, stamp};
+use super::{CommandEnv, StatusSpec, Transition, load_creature, load_statblock, one_upsert, stamp};
 use crate::{
     error::{ElementRef, EngineError, Warning, WarningCode},
     state::WorkingSet,
@@ -44,7 +44,7 @@ pub(super) fn add_status_command(
     expected_rev: Option<u64>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
-    let mut statblock = load_statblock(state, entity, expected_rev)?;
+    let mut statblock = load_creature(state, entity, expected_rev)?;
     let now = state.campaign().time_of(entity);
     let mut warnings = Vec::new();
     if spec.kind == StatusKind::Concentration && has_active_concentration(&statblock, now) {

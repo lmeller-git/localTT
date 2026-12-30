@@ -20,7 +20,7 @@ use super::{
     Transition,
     cap_feed,
     casting::{concentration_ends, take_concentration},
-    load_statblock,
+    load_creature,
     one_upsert,
     stamp,
     stamped_with_feed,
@@ -119,7 +119,7 @@ pub(super) fn apply_damage_command(
     expected_rev: Option<u64>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
-    let mut statblock = load_statblock(state, entity, expected_rev)?;
+    let mut statblock = load_creature(state, entity, expected_rev)?;
     // The prelude runs before request validation (5.4): a missing target is
     // `NotFound` even when the amount is also negative.
     if amount < 0 {
@@ -187,7 +187,7 @@ pub(super) fn heal_command(
     expected_rev: Option<u64>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
-    let mut statblock = load_statblock(state, entity, expected_rev)?;
+    let mut statblock = load_creature(state, entity, expected_rev)?;
     if amount < 0 {
         return Err(EngineError::Malformed {
             reason: format!("healing amount {amount} is negative"),
@@ -209,7 +209,7 @@ pub(super) fn set_temp_hp_command(
     expected_rev: Option<u64>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
-    let mut statblock = load_statblock(state, entity, expected_rev)?;
+    let mut statblock = load_creature(state, entity, expected_rev)?;
     if amount < 0 {
         return Err(EngineError::Malformed {
             reason: format!("temp hit points {amount} are negative"),
@@ -230,7 +230,7 @@ pub(super) fn set_death_saves_command(
     expected_rev: Option<u64>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
-    let mut statblock = load_statblock(state, entity, expected_rev)?;
+    let mut statblock = load_creature(state, entity, expected_rev)?;
     if value.successes > 3 || value.failures > 3 {
         return Err(EngineError::Malformed {
             reason: format!(

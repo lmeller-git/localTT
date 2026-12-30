@@ -39,7 +39,7 @@ pub struct AttachedFile {
     pub size: u64,
 }
 
-/// The eight kinds of entity.
+/// The nine kinds of entity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EntityKind {
@@ -55,13 +55,15 @@ pub enum EntityKind {
     Npc,
     /// Monster from a content pack.
     Monster,
+    /// What the party carries together; only the inventory and the coins count.
+    Chest,
     /// Session note.
     Note,
     /// Handout.
     Handout,
 }
 
-/// The three body families; six entity kinds share the statblock family.
+/// The three body families; seven entity kinds share the statblock family.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BodyKind {
@@ -84,9 +86,25 @@ impl EntityKind {
             | Self::Summon
             | Self::Familiar
             | Self::Npc
-            | Self::Monster => BodyKind::Statblock,
+            | Self::Monster
+            | Self::Chest => BodyKind::Statblock,
             Self::Note => BodyKind::Note,
             Self::Handout => BodyKind::Handout,
+        }
+    }
+
+    /// Whether it is a character or a creature, which can fight, rest and be hurt.
+    #[must_use]
+    #[inline]
+    pub const fn is_creature(self) -> bool {
+        match self {
+            Self::Pc
+            | Self::Companion
+            | Self::Summon
+            | Self::Familiar
+            | Self::Npc
+            | Self::Monster => true,
+            Self::Chest | Self::Note | Self::Handout => false,
         }
     }
 }
@@ -738,6 +756,7 @@ enum AnyEntityWire {
     Familiar(EntityWire<StatblockBody>),
     Npc(EntityWire<StatblockBody>),
     Monster(EntityWire<StatblockBody>),
+    Chest(EntityWire<StatblockBody>),
     Note(EntityWire<NoteBody>),
     Handout(EntityWire<HandoutBody>),
 }
@@ -772,6 +791,7 @@ impl<'de> Deserialize<'de> for AnyEntity {
             AnyEntityWire::Familiar(w) => Self::Statblock(assemble(w, EntityKind::Familiar)?),
             AnyEntityWire::Npc(w) => Self::Statblock(assemble(w, EntityKind::Npc)?),
             AnyEntityWire::Monster(w) => Self::Statblock(assemble(w, EntityKind::Monster)?),
+            AnyEntityWire::Chest(w) => Self::Statblock(assemble(w, EntityKind::Chest)?),
             AnyEntityWire::Note(w) => Self::Note(assemble(w, EntityKind::Note)?),
             AnyEntityWire::Handout(w) => Self::Handout(assemble(w, EntityKind::Handout)?),
         })
@@ -813,17 +833,17 @@ pub enum HandoutContent {
         /// The text.
         text: String,
     },
-    /// The item lands in the recipient's inventory as their own copy.
+    /// The item moves into the recipient's inventory, and the handout goes.
     Item {
         /// The item definition.
         item: InlineItem,
     },
     /// Treasure prepared for the party: an item, linked or written out, that
-    /// lands in the recipient's inventory as their own copy.
+    /// moves into the recipient's inventory, and the handout goes.
     Loot {
         /// The item.
         item: InventoryItem,
-        /// How many one recipient gets.
+        /// How many there are.
         qty: i32,
         /// What players see instead of the item, until the DM identifies it.
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1350,6 +1350,7 @@ mod tests {
                 Command::GiveHandout {
                     handout: EntityId::new(),
                     recipient: id,
+                    qty: None,
                     expected_rev: None,
                 },
                 Requirement::Dm,

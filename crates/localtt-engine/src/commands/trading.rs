@@ -27,6 +27,7 @@ use super::{
     Event,
     ItemMove,
     Transition,
+    inventory,
     load_statblock,
     load_target,
     one_upsert,
@@ -100,13 +101,7 @@ pub(super) fn transfer_items_command(
         });
     };
     let recipient = recipient_seat(state.campaign(), transfer.recipient)?;
-    check_recipient_rules(
-        state.campaign(),
-        actor,
-        recipient,
-        transfer.destination,
-        "items",
-    )?;
+    check_recipient_rules(state, actor, recipient, transfer.destination, "items")?;
 
     let destination = resolve_destination(state, recipient, transfer.destination)?;
     if destination == transfer.source {
@@ -158,13 +153,7 @@ pub(super) fn transfer_coins_command(
         });
     };
     let recipient = recipient_seat(state.campaign(), transfer.recipient)?;
-    check_recipient_rules(
-        state.campaign(),
-        actor,
-        recipient,
-        transfer.destination,
-        "coins",
-    )?;
+    check_recipient_rules(state, actor, recipient, transfer.destination, "coins")?;
 
     let destination = resolve_destination(state, recipient, transfer.destination)?;
     if destination == transfer.source {
@@ -322,15 +311,15 @@ fn recipient_seat(campaign: &Campaign, player: PlayerId) -> Result<&Player, Engi
 }
 
 /// Rejects a non-DM recipient that is not a player, or a non-DM explicit
-/// destination.
+/// destination. Everyone may put things into the party chest.
 fn check_recipient_rules(
-    campaign: &Campaign,
+    state: &dyn WorkingSet,
     actor: PlayerId,
     recipient: &Player,
     destination: Option<EntityId>,
     asset: &str,
 ) -> Result<(), EngineError> {
-    if authz::dm(campaign, actor) {
+    if authz::dm(state.campaign(), actor) || is_chest(state, destination)? {
         return Ok(());
     }
     if recipient.role != Role::Player {
@@ -344,6 +333,14 @@ fn check_recipient_rules(
         });
     }
     Ok(())
+}
+
+fn is_chest(state: &dyn WorkingSet, id: Option<EntityId>) -> Result<bool, EngineError> {
+    let Some(id) = id else {
+        return Ok(false);
+    };
+    let document = state.entity(id)?;
+    Ok(document.is_some_and(|document| document.kind() == EntityKind::Chest))
 }
 
 /// Resolves the destination statblock: the pinned id, or the recipient's
@@ -423,8 +420,8 @@ fn validate_moves(source: &StatblockEntity, moves: &[ItemMove]) -> Result<(), En
 }
 
 /// Applies a validated batch in move order: full moves remove the source line,
-/// partial moves decrement it, and every destination line is fresh, carried,
-/// unattuned and owns a new nested resource id.
+/// partial moves decrement it, and what arrives is carried, unattuned and owns a
+/// new nested resource id.
 fn apply_moves(
     source: &mut StatblockEntity,
     destination: &mut StatblockEntity,
@@ -451,7 +448,7 @@ fn apply_moves(
         } else {
             source.body.inventory[index].qty -= line.qty;
         }
-        destination.body.inventory.push(InventoryEntry {
+        let received = InventoryEntry {
             id: env.new_id(),
             item,
             qty: line.qty,
@@ -460,7 +457,8 @@ fn apply_moves(
             notes,
             unidentified,
             shot: 0,
-        });
+        };
+        inventory::receive(&mut destination.body.inventory, received);
     }
 }
 
@@ -1115,5 +1113,46 @@ mod tests {
         );
         assert_eq!(source_sheet.rev, 0);
         assert_eq!(destination_sheet.rev, 0);
+    }
+
+    #[test]
+    fn everyone_moves_things_in_and_out_of_the_chest() {
+        let (campaign, dm, aria, _bram) = party();
+        let coins = |gp| Coins {
+            gp,
+            ..Coins::default()
+        };
+        let pc = purse(aria, EntityKind::Pc, coins(5));
+        let chest = purse(dm, EntityKind::Chest, Coins::default());
+        let (pc_id, chest_id) = (pc.id(), chest.id());
+        let state = state_with(campaign, vec![pc, chest]);
+        let transfer = |source, recipient, destination, gp| CoinTransfer {
+            source,
+            amount: coins(gp),
+            recipient,
+            destination,
+            expected_source_rev: None,
+            expected_destination_rev: None,
+        };
+
+        let into = transfer_coins_command(
+            &state,
+            transfer(pc_id, dm, Some(chest_id), 4),
+            Some(aria),
+            &mut FixedEnv,
+        )
+        .expect("a player puts coins into the chest");
+        let state = state_with(state.campaign().clone(), into.upserts.clone());
+        let out = transfer_coins_command(
+            &state,
+            transfer(chest_id, aria, None, 1),
+            Some(aria),
+            &mut FixedEnv,
+        )
+        .expect("and takes some out");
+
+        assert_eq!(coins_of(&into, chest_id), coins(4));
+        assert_eq!(coins_of(&out, chest_id), coins(3));
+        assert_eq!(coins_of(&out, pc_id), coins(2));
     }
 }

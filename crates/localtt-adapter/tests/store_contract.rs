@@ -941,6 +941,7 @@ fn kind_slug(kind: EntityKind) -> String {
         EntityKind::Familiar => "familiar",
         EntityKind::Npc => "npc",
         EntityKind::Monster => "monster",
+        EntityKind::Chest => "chest",
         EntityKind::Note => "note",
         EntityKind::Handout => "handout",
     }

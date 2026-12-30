@@ -484,6 +484,9 @@ fn set_kind_keeps_the_body_family_and_rejects_others() {
 fn kind_and_body_families_agree() {
     assert_eq!(EntityKind::Pc.body_kind(), BodyKind::Statblock);
     assert_eq!(EntityKind::Familiar.body_kind(), BodyKind::Statblock);
+    assert_eq!(EntityKind::Chest.body_kind(), BodyKind::Statblock);
+    assert!(EntityKind::Familiar.is_creature() && !EntityKind::Chest.is_creature());
+    assert!(!EntityKind::Note.is_creature());
     assert_eq!(EntityKind::Note.body_kind(), BodyKind::Note);
     assert_eq!(EntityKind::Handout.body_kind(), BodyKind::Handout);
     assert_eq!(StatblockBody::BODY_KIND, BodyKind::Statblock);
@@ -499,7 +502,7 @@ fn pc_round_trips_and_pins_the_json_shape() {
     // Header.
     assert_eq!(value["kind"], json!("pc"));
     assert_eq!(value["rev"], json!(3));
-    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 14}));
+    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 15}));
     assert_eq!(
         value["ext"]["com.example.tracker"]["quest"],
         json!("open the vault")
@@ -836,7 +839,7 @@ fn schema_version_gate_is_major_only() {
         SchemaVersion::CURRENT,
         SchemaVersion {
             major: 1,
-            minor: 14
+            minor: 15
         }
     );
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 1, minor: 9 }));
@@ -1102,6 +1105,7 @@ fn any_entity_round_trips_every_kind() {
         EntityKind::Familiar,
         EntityKind::Npc,
         EntityKind::Monster,
+        EntityKind::Chest,
     ] {
         let entity = Entity::builder(kind, EntityId::new(), "Kind", owner, sample_statblock())
             .build()

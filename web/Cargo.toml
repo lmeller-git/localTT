@@ -32,6 +32,11 @@ builder = [
   "localtt-protocol/engine",
 ]
 
+# The names of nested view types alone are over 1 GB of debug information, and a
+# browser does not load a module that large. Lines are enough for a backtrace.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = "s"
 lto = true

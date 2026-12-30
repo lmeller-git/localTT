@@ -8,6 +8,7 @@ use localtt_core::types::{
     AnyEntity,
     Audience,
     Campaign,
+    EntityKind,
     FeedEntry,
     PlayerId,
     Role,
@@ -72,7 +73,8 @@ pub(super) fn resolve(campaign: &Campaign, entity: &AnyEntity, viewer: PlayerId)
         return None;
     }
     let manage = dm(campaign, viewer) || entity.owner() == viewer;
-    let mut write = manage;
+    // The chest is the party's, so everyone may put things in and take them out.
+    let mut write = manage || entity.kind() == EntityKind::Chest;
     let mut visible = BTreeSet::new();
     for entry in entity.acl() {
         if entry.player != viewer {

@@ -975,6 +975,17 @@ async fn handout_give(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the handout is given to the only statblock")?;
     browser.wait_idle().await?;
+    browser
+        .wait_text("[data-testid='holder']", "Longsword +1")
+        .await
+        .context("the item is listed under who has it now")?;
+    ensure!(
+        browser
+            .count("[data-testid='items'] [data-testid='entity-row']")
+            .await?
+            == 0,
+        "what was given away is still there to give"
+    );
 
     flows::show_screen(browser, "home").await?;
     browser
@@ -1118,10 +1129,73 @@ async fn give_and_take(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
     player.wait_idle().await?;
     open(player, "Aria").await?;
     player
-        .wait_count("[data-testid='inventory-row']", 2)
+        .wait_text(item, "x3")
         .await
-        .context("the rope reaches the player's character")?;
-    Ok(())
+        .context("the rope joins the others on the player's character")?;
+    use_the_party_chest(dm, player).await
+}
+
+/// The DM starts the chest; Bea puts a rope and coins in and takes one back out.
+async fn use_the_party_chest(dm: &Browser, player: &Browser) -> anyhow::Result<()> {
+    let coins = "[data-testid='coins']";
+    // A sheet stays open behind this screen, with controls of the same names.
+    let on_page = |part: &str| format!("[data-testid='paper-panel'] [data-testid='{part}']");
+    let item = on_page("inventory-section");
+    flows::open_new(dm, "new-chest").await?;
+    dm.wait_text(&on_page("entity-name"), "Party chest")
+        .await
+        .context("the new chest opens")?;
+    let chest = dm
+        .optional_attr(&on_page("entity-detail"), "data-entity-id")
+        .await?
+        .context("the chest exposes its id")?;
+    ensure!(
+        dm.count(&on_page("edit-button")).await? == 0,
+        "a chest has no sheet to edit"
+    );
+    dm.click_menu("menu-new-button").await?;
+    dm.wait_count("[data-testid='new-chest']", 0)
+        .await
+        .context("a party has one chest")?;
+    dm.click("[data-testid='popover-close']").await?;
+
+    player
+        .click("[data-testid='inventory-edit'] summary")
+        .await?;
+    player
+        .wait_text("[data-testid='item-give']", "Party chest")
+        .await
+        .context("the player can give to the chest")?;
+    player.click("[data-testid='item-give-button']").await?;
+    player.wait_idle().await?;
+    player.click("[data-testid='coins-give'] summary").await?;
+    player.fill("[data-testid='give-gp']", "2").await?;
+    player.click("[data-testid='coins-give-button']").await?;
+    player.wait_text(coins, "3").await?;
+    player.wait_idle().await?;
+
+    dm.wait_text(&item, "Silk Rope")
+        .await
+        .context("the rope is in the chest")?;
+    flows::show_screen(player, "papers").await?;
+    player
+        .click(&format!("[data-testid='holder'][data-entity-id='{chest}']"))
+        .await?;
+    player.wait_text(&item, "Silk Rope").await?;
+    ensure!(
+        player.count(&on_page("share")).await? == 0
+            && player.count(&on_page("inventory-use")).await? == 0,
+        "the chest offers what only a character can do"
+    );
+    player
+        .click(&format!("{} summary", on_page("inventory-edit")))
+        .await?;
+    player.click(&on_page("item-give-button")).await?;
+    player
+        .wait_count(&on_page("inventory-row"), 0)
+        .await
+        .context("the rope comes out again, to the one who took it")?;
+    player.wait_idle().await
 }
 
 /// The DM adds a wand nobody has identified; its player uses it in a second
@@ -1401,15 +1475,32 @@ async fn share_and_withdraw(
         "an editor cannot share further"
     );
 
+    // Words can be copied down, and the copy is the player's own.
+    player.click("[data-testid='copy-paper']").await?;
+    player
+        .wait_text("[data-testid='share-summary']", "Share with...")
+        .await
+        .context("the copy opens as a private note of the player's own")?;
+    ensure!(
+        player.count("[data-testid='copy-paper']").await? == 0,
+        "one's own note needs no copy"
+    );
+    flows::show_screen(player, "papers").await?;
+    player
+        .click_text("[data-testid='entity-row']", "Handout from")
+        .await?;
+    player
+        .wait_text("[data-testid='entity-detail']", "shared with you")
+        .await?;
+
     // Withdrawing: the letter leaves the player's screen.
     dm.click("[data-testid='share-none']").await?;
     dm.wait_text("[data-testid='share-summary']", "Share with...")
         .await?;
     player
-        .wait_count("[data-testid='entity-row']", 0)
+        .wait_count("[data-testid='entity-row']", 1)
         .await
-        .context("the letter leaves the player's list")?;
-    player.wait_for("[data-testid='papers-empty']").await?;
+        .context("the letter leaves the player's list, and the copy stays")?;
 
     // An item handout can be shown without offering the DM's give form.
     flows::show_screen(dm, "papers").await?;

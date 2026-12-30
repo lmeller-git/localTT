@@ -42,6 +42,92 @@ fn RecipientSelect(recipients: Memo<Vec<Recipient>>, key: RwSignal<String>) -> i
     }
 }
 
+/// The recipient that is picked when the form appears.
+fn first_choice(state: RwSignal<AppState>, recipients: Memo<Vec<Recipient>>) -> String {
+    let viewer = state.with_untracked(|state| Some(state.campaign.as_ref()?.viewer));
+    viewer.map_or_else(String::new, |viewer| {
+        recipients.with_untracked(|list| giving::assumed(list, viewer))
+    })
+}
+
+/// Hands out a prepared item, all of it or a part.
+#[component]
+pub(super) fn GiveLoot(
+    state: RwSignal<AppState>,
+    handout: EntityId,
+    /// How many there are.
+    there: i32,
+) -> impl IntoView {
+    let qty = RwSignal::new(there.to_string());
+    let key = RwSignal::new(String::new());
+    let recipients = Memo::new(move |_| {
+        state.with(|state| {
+            state.campaign.as_ref().map_or_else(Vec::new, |campaign| {
+                giving::recipients(campaign, &state.entities, handout)
+            })
+        })
+    });
+    let none = Memo::new(move |_| recipients.with(Vec::is_empty));
+    let submit = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        let command = recipients.with_untracked(|list| {
+            let to = giving::chosen(list, &key.get_untracked())?;
+            giving::give_loot(handout, &qty.get_untracked(), to)
+        });
+        match command {
+            Ok(command) => execute_command(state, command),
+            Err(message) => state.update(|state| state.fail(message)),
+        }
+    };
+    let form = move || {
+        view! {
+            <form class="command-form give-line" data-testid="give-loot" on:submit=submit>
+                {(there > 1)
+                    .then(|| {
+                        view! {
+                            <label class="narrow">
+                                <span>"How many"</span>
+                                <input
+                                    type="number"
+                                    data-testid="give-qty"
+                                    min="1"
+                                    max=there.to_string()
+                                    prop:value=move || qty.get()
+                                    on:input=move |event| qty.set(event_target_value(&event))
+                                />
+                            </label>
+                        }
+                    })}
+                <RecipientSelect recipients key />
+                <button
+                    type="submit"
+                    data-testid="give-button"
+                    disabled=move || state.with(|state| state.busy)
+                >
+                    "Give"
+                </button>
+            </form>
+        }
+    };
+    view! {
+        <section class="give" data-testid="give-panel">
+            <h3>"Give"</h3>
+            <Show
+                when=move || !none.get()
+                fallback=|| {
+                    view! {
+                        <p class="muted" data-testid="give-empty">
+                            "There is nobody to give it to yet."
+                        </p>
+                    }
+                }
+            >
+                {form}
+            </Show>
+        </section>
+    }
+}
+
 /// Gives some or all of one inventory line; nothing without a recipient.
 #[component]
 pub(super) fn GiveItem(
@@ -51,7 +137,7 @@ pub(super) fn GiveItem(
     recipients: Memo<Vec<Recipient>>,
 ) -> impl IntoView {
     let qty = RwSignal::new("1".to_owned());
-    let key = RwSignal::new(String::new());
+    let key = RwSignal::new(first_choice(state, recipients));
     let some = Memo::new(move |_| recipients.with(|list| !list.is_empty()));
     let submit = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();

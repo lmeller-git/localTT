@@ -159,6 +159,7 @@ fn items_edits_and_a_given_handout_survive_a_store_reopen() {
             &Command::GiveHandout {
                 handout: handout_id,
                 recipient: character_id,
+                qty: None,
                 expected_rev: Some(2),
             },
         )
@@ -189,10 +190,11 @@ fn items_edits_and_a_given_handout_survive_a_store_reopen() {
         character.body.inventory[1].item,
         localtt_core::types::InventoryItem::Inline(inline("Potion of Healing"))
     );
-    let handout = loaded
-        .entities
-        .iter()
-        .find(|entity| entity.id() == handout_id)
-        .expect("the handout is stored");
-    assert_eq!(handout.rev(), 1);
+    assert!(
+        loaded
+            .entities
+            .iter()
+            .all(|entity| entity.id() != handout_id),
+        "what was given is with the character now"
+    );
 }

@@ -282,10 +282,12 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::GiveHandout {
                 handout,
                 recipient,
+                qty,
                 expected_rev,
             } => Ok(Self::GiveHandout {
                 handout,
                 recipient,
+                qty,
                 expected_rev,
             }),
             CommandDto::TransferItems {

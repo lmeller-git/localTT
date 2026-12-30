@@ -196,6 +196,9 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-20: schema `1.15` adds the entity kind `chest`.** -- See `ENG-105`. An older build
+  does not know the kind and cannot read a campaign with a chest, so take the things out and
+  delete it before going back to one. -- Accepted (2026-12-29).
 - **DATA-19: schema `1.14` adds `split` to the campaign.** -- See `ENG-103`. It is written only
   while the party is split. An older build opens the campaign and forgets the groups that
   wait, with their clocks and battles, so meet again before going back to one.
@@ -237,6 +240,23 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-105: the party chest is a kind of entity that every member may write to (schema `1.15`).**
+  -- Tents and shared treasure sat on somebody's sheet or on an NPC called "Chest" that the
+  DM had to share with everyone. The chest reuses the statblock body, so items, coins, files
+  and transfers work without new code; what only a creature can do refuses it. Write access
+  comes from the kind and not from grants, so a player who joins later has it too. The DM's
+  seat owns it, so only the DM can delete it, and there is one, so no command has to say
+  which. Nobody eats from it by themselves: rations have to be taken out first. Picks up
+  "shared chests and wallets" and, for the chest alone, "player-chosen destinations" from
+  PROC-8. -- Accepted (2026-12-29).
+- **ENG-104: an item is a thing and moves, writing can be copied.** -- Giving a handout left it
+  behind, so one ring could be given to everyone. Now the item leaves the handout, a part of
+  it if wanted, and the empty handout is removed. More of the same joins one inventory line,
+  or giving arrows one by one would leave a line for each. Notes and letters stay shared
+  documents, because at a table one can copy the words down; a reader does that with one
+  press and gets a note of their own. "Give an item" for several selected people still makes
+  one for each, because that is new treasure. Replaces the part of ENG-33 about handouts.
+  -- Accepted (2026-12-29).
 - **ENG-103: a split party has one clock that runs and others that stand still.** -- Half the
   party fights while the other half climbs a wall, and the DM plays them in turns. Every
   command that lets time pass already works on one clock and one battle, so the group that is

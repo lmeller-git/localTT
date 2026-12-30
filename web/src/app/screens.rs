@@ -12,7 +12,7 @@ use web_sys::window;
 
 use super::{
     api::visit,
-    state::{AppState, is_paper},
+    state::{AppState, is_thing},
 };
 use crate::{
     BUILDER,
@@ -197,7 +197,7 @@ fn remember_read(state: RwSignal<AppState>) {
             state.selected.filter(|id| {
                 state
                     .entity(*id)
-                    .is_some_and(|entity| is_paper(entity.kind))
+                    .is_some_and(|entity| is_thing(entity.kind))
             })
         })
     });
@@ -263,7 +263,7 @@ pub(super) fn ScreenTabs(state: RwSignal<AppState>) -> impl IntoView {
                     Screen::Home if is_dm.get() => "Overview",
                     Screen::Home => "Sheet",
                     Screen::Reference => "Reference",
-                    Screen::Papers => "Papers",
+                    Screen::Papers => "Things",
                     Screen::Log => "Log",
                 }}
                 {move || {

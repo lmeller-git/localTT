@@ -73,7 +73,7 @@ These came out of the discussion and should guide every trade-off.
 3. **Store base data and sparse overrides; derive everything else.** Derived values are never persisted. A displayed value is `override ?? computed`. The UI should be able to show both ("AC 18, computed 16") and offer a reset.
 4. **Content is data, homebrew is just more data.** Items and features can be pure text (name + description) with zero mechanics. Mechanics (modifiers, resources) are optional additions. Official and homebrew content share the same shape.
 5. **Edition lives in data plus a few hooks.** 2014 is the only ruleset implemented, but every entity carries a ruleset ID and edition-specific behavior sits behind a small, explicit hooks interface.
-6. **One entity model, many kinds.** PCs, companions, summons, familiars, NPCs, monsters, notes and handouts are all *entities* with an owner and an ACL. A player owns any number of entities.
+6. **One entity model, many kinds.** PCs, companions, summons, familiars, NPCs, monsters, the party chest, notes and handouts are all *entities* with an owner and an ACL. A player owns any number of entities.
 7. **Permissions are enforced at exactly one egress point.** A single function, `view_of(entity, viewer)`, decides what any viewer sees. Every REST response and every WebSocket event passes through it.
 8. **The DM host is the single source of truth.** No distributed state, no player-side copies to reconcile. Players can export their own sheet as a backup.
 9. **Server-authoritative rolls and commands, intent-based writes.** Clients send intents (`spend_slot`, `apply_damage`), not whole documents, so simultaneous edits (DM damages a PC while the player spends a slot) do not clobber each other.
@@ -135,7 +135,7 @@ There is exactly one DM slot (co-DM is a possible later extension, §9).
 ```
 Entity
   id: EntityId
-  kind: Pc | Companion | Summon | Familiar | Npc | Monster | Note | Handout
+  kind: Pc | Companion | Summon | Familiar | Npc | Monster | Chest | Note | Handout
   ruleset: RulesetId                    // present from day one
   name
   owner: PlayerId                       // DM-owned entities are owned by the DM's PlayerId
@@ -261,7 +261,9 @@ References are namespaced strings of the form `<source>:<kind>/<slug>`, e.g. `sr
 ### 4.9 Notes and handouts
 
 - `Note`: markdown body with an ACL. DM notes are private by default.
-- `Handout`: either free text or an item definition. A DM can **share** it (read-only via ACL) or **give** it (a copy lands in a player's inventory and becomes theirs, editable). Give is the default; read-only sharing is an explicit ACL grant (`BLD-5`/`ENG-33`).
+- `Handout`: either free text or an item definition. A DM can **share** it (read-only via ACL) or **give** an item: it moves into an inventory, and the handout is gone with the last one.
+- **An item is a thing, writing can be copied.** An item is in exactly one place: with a creature, in the party chest, or not handed out yet. Notes and letters can be shared with many, and a reader may copy the text into a note of their own (`ENG-104`).
+- `Chest`: what the party carries together. There is at most one, every member may write to it, and it belongs to nobody in particular (`ENG-105`).
 
 ---
 
@@ -519,7 +521,7 @@ co-DM or spectator roles, no mixed rulesets, and hit point maxima are typed in.
 
 Closed by implementation and recorded in the decision log: reference vendoring
 (`CONTENT-4`), DM identity persistence (M5 DM key), the default roll audience
-(`RollerAndDm`), handouts as copies (`BLD-5`/`ENG-33`), override display
+(`RollerAndDm`), items that move and writing that is copied (`ENG-104`), override display
 (the engine returns computed and override values), and the plain
 non-automated initiative list (`ENG-58`).
 

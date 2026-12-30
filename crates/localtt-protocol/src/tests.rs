@@ -474,12 +474,14 @@ fn command_golden_json_covers_every_variant() {
         CommandDto::GiveHandout {
             handout: entity,
             recipient: recipient_id(),
+            qty: Some(2),
             expected_rev: Some(5),
         },
         json!({
             "type": "give_handout",
             "handout": entity,
             "recipient": recipient_id(),
+            "qty": 2,
             "expected_rev": 5
         }),
     );
@@ -1258,11 +1260,13 @@ fn every_known_command_maps_to_its_engine_variant() {
         CommandDto::GiveHandout {
             handout: entity,
             recipient: recipient_id(),
+            qty: Some(2),
             expected_rev: Some(5),
         },
         Command::GiveHandout {
             handout: entity,
             recipient: recipient_id(),
+            qty: Some(2),
             expected_rev: Some(5),
         }
     );

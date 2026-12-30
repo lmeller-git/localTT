@@ -225,8 +225,17 @@ fn transition_of(
         Command::GiveHandout {
             handout,
             recipient,
+            qty,
             expected_rev,
-        } => inventory::give_handout_command(state, *handout, *recipient, *expected_rev, env),
+        } => {
+            let gift = inventory::Gift {
+                handout: *handout,
+                recipient: *recipient,
+                qty: *qty,
+                expected_rev: *expected_rev,
+            };
+            inventory::give_handout_command(state, &gift, env)
+        }
         Command::TransferItems {
             source,
             moves,

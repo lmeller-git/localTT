@@ -397,12 +397,17 @@ pub enum CommandDto {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,
     },
-    /// Copies a handout's item into a recipient's inventory; a DM command.
+    /// Moves a handout's item into a recipient's inventory; a DM command.
+    ///
+    /// With the last one the handout is gone.
     GiveHandout {
         /// The handout to give.
         handout: EntityId,
-        /// The statblock receiving the copy.
+        /// The statblock receiving the item.
         recipient: EntityId,
+        /// How many to give; all of them without a number.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        qty: Option<i32>,
         /// Optional compare-and-swap on the recipient's revision.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,

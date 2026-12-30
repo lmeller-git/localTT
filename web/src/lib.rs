@@ -19,6 +19,7 @@ pub mod files;
 pub mod format;
 pub mod giving;
 pub mod groups;
+pub mod holdings;
 pub mod import;
 pub mod level_up;
 pub mod markup;

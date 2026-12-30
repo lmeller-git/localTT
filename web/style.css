@@ -2008,6 +2008,15 @@ button.danger {
   display: none;
 }
 
+.holder {
+  justify-content: flex-start;
+  padding: 0.35rem 0.4rem;
+}
+
+.holder > .entity-name {
+  margin-bottom: 0.1rem;
+}
+
 .rest-form {
   display: grid;
   gap: 0.5rem;
@@ -3549,6 +3558,7 @@ button.clock {
   color: var(--paper);
   font-size: 0.75rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .screen-head {

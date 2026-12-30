@@ -25,10 +25,11 @@ impl SchemaVersion {
     /// own bonus. `1.9` adds the files attached to an entity. `1.10` adds
     /// whether a weapon is simple or martial. `1.11` adds the document an entity was
     /// copied from. `1.12` adds items wielded with both hands. `1.13` adds
-    /// how much ammunition was shot. `1.14` adds the groups of a split party.
+    /// how much ammunition was shot. `1.14` adds the groups of a split party. `1.15`
+    /// adds the party chest.
     pub const CURRENT: Self = Self {
         major: 1,
-        minor: 14,
+        minor: 15,
     };
 
     /// True when this build may load `file`: same or older major.

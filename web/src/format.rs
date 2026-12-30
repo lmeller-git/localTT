@@ -58,6 +58,7 @@ pub fn kind_label(kind: EntityKind) -> &'static str {
         EntityKind::Familiar => "Familiar",
         EntityKind::Npc => "NPC",
         EntityKind::Monster => "Monster",
+        EntityKind::Chest => "Party chest",
         EntityKind::Note => "Note",
         EntityKind::Handout => "Handout",
     }
