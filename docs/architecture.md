@@ -98,7 +98,7 @@ production, and the home of the end-to-end scenario suite.
   feature), `load` (the one document pipeline: schema gate, migrations, parse),
   `reference/` (snapshot reader, index, aliases; `FixtureSource` under `testing`
   and the Open5e converter under `convert`), `rng` (`ChaChaRng`).
-- **protocol**: `command`, `event`, `outcome`, `content`, `sheet`, `view`, `health`,
+- **protocol**: `command`, `effect`, `event`, `outcome`, `content`, `sheet`, `view`, `health`,
   `diagnostics`, `roster`, `error`, `endpoint` (the typed route table); DTOs only,
   plus `convert/` (the engine conversions, behind the `engine` feature).
 - **server**: `app` (actor and `AppHandle`), `compose` (`open_session`,
@@ -309,6 +309,7 @@ auth failures and unknown API paths.
 | `GET /api/v1/entities/{id}/sheet` | derived sheet |
 | `GET /api/v1/entities/{id}/check` | `SheetCheckDto`: how a character compares with the rules; the access of the derived sheet |
 | `POST /api/v1/entities/{id}/cast/plan` | `CastDto`; answers `CastPlanDto`: what casting a spell takes and what the sheet has for it; stores nothing; the access of the derived sheet |
+| `GET /api/v1/effects` | `EffectViewDto` list: the effects on targets that wait and concern the viewer, as they may see them |
 | `POST /api/v1/entities/{id}/level-up` | `LevelUpDto`; answers `LevelUpPlanDto`: what one more level with these choices would change and what is still to choose; stores nothing; the access of the derived sheet |
 | `POST /api/v1/entities/{id}/update/plan` | `CharacterUpdateDto`, up to 5 MB; answers `MergePlanDto`: what a character from a file would change and what is to decide; stores nothing |
 | `POST /api/v1/entities/{id}/update` | `UpdateCharacterRequest`, up to 5 MB; updates the character and attaches the version before as `Before the update.pdf` |

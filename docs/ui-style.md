@@ -57,6 +57,18 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Casting opens under the spell** (`app/cast.rs`). The lowest slot that is left and the likely
   material are chosen already, so a spell takes two presses. What is missing is listed in
   amber, and the button then says "anyway"; it never blocks.
+- **Whom it hits is a list to tick** (`TargetPicker` in `app/effects.rs`): in the cast form,
+  under "Attack..." on an attack line, and when the DM changes the targets. It holds ids and
+  knows nothing of where they come from. Without a tick everything works as before.
+- **Whoever owes a roll gets a line for it** (`OwedRoll`): the number box and "Enter" first,
+  "Roll" after it. Players find it under the turn line on every screen. For the DM the panel
+  sits above the battle with one line per target; elsewhere, and when a sheet covers the
+  overview, a line leads there.
+- **What the dice suggest is dashed, what the DM said is filled.** "Apply" says in amber how
+  many targets are open and becomes "Apply anyway". It is the only filled button of the card,
+  after "Hits and misses as rolled".
+- **"Rolls" in the menu** chooses what the browser leaves to the server: nothing, the saves of
+  the DM's creatures, or everything one is asked for. A new form with a roll follows it.
 - **What a spell rolls stands in the same form**, for the slot that is chosen: to hit, damage,
   healing, each a dotted number. It rolls before the cast too, for a spell that lasts, and
   after the cast the form stays with just these until "Done". The text about higher slots
@@ -84,7 +96,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **A critical hit** is a switch on the attack line: a natural 20 sets it, the next damage roll doubles the dice and clears it.
 - **Every roll shows its result on the page** in the roll slip, whatever screen is open. The log is for looking back.
 - Light is day, candles, or game time, which follows the campaign clock and its dawn hour.
-- **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). The guided forms for a new character and a level-up (`PROC-11`) and casting a spell (`PROC-12`) are in both. Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view.
+- **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). The guided forms for a new character and a level-up (`PROC-11`) and casting a spell (`PROC-12`) are in both. Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view, except a roll that another person waits for (`PROC-15`).
 - **The character builder is the same client** (`ARCH-50`), so change a screen once for both. Where
   they differ, ask `BUILDER`; what only the builder shows is in `app/alone.rs`. It leaves out what
   needs a server or other people: papers, log, clock, sharing, attached files, signing out.
@@ -96,7 +108,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - Sharing sits on the document itself, one row per player with the access spelled out. Only the owner and the DM see it.
 - Deleting takes a second click on a question that names what goes. Offer bulk deletion only for creatures outside the battle.
 - Every control has a name: a label, its own text, or `aria-label`. A placeholder is not one. Nothing scrolls the page sideways at 360 pixels. `just e2e` checks both.
-- Do not show a control that implies state the engine does not keep. If the app only counts, label it as counting ("Spend 1", not "Cast"). "Cast" on a spell checks and spends what the spell takes; its effect stays with the table.
+- Do not show a control that implies state the engine does not keep. If the app only counts, label it as counting ("Spend 1", not "Cast"). "Cast" on a spell checks and spends what the spell takes; its effect stays with the table unless targets are ticked.
 - Single-key shortcuts must not fire while a form control has focus. Name them in the button's `title`.
 
 ## Limits

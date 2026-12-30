@@ -1,5 +1,5 @@
 //! Effects on targets: the rolls that are owed, and what they come to
-//! (RFC-0007).
+//! (`docs/engine.md`, section 4.11).
 //!
 //! The commands that change an effect are in [`crate::commands`]; the views come
 //! from [`crate::services::effects`]. Both share the arithmetic here, so the DM

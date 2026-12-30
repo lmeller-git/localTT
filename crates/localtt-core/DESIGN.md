@@ -114,8 +114,8 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
 ### 3.3 Campaign and players
 
 - `Campaign`: `id`, `name`, `schema_version`, `default_ruleset`, `clock`,
-  `settings`, `initiative`, `split`, `players: Vec<Player>`, `ext`. The player roster
-  lives on the campaign document.
+  `settings`, `initiative`, `split`, `effects`, `players: Vec<Player>`, `ext`. The player
+  roster lives on the campaign document.
 - `Split { playing: PlayGroup, paused: Vec<PausedGroup> }` (schema `1.14`, absent = together)
   holds the groups of a split party. `clock` and `initiative` belong to the one that is
   played; a `PausedGroup` has its own. `Campaign::time_of` answers for one creature.
@@ -127,6 +127,10 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   order wraps back to the first entry. The queue carries no automation. The
   field was added in schema `1.1`; older `1.0` documents load with an empty
   queue.
+- `effects: Vec<PendingEffect>` (schema `1.16`, absent = none) are spells and attacks that
+  wait for rolls or for the DM. Each holds its author, the step that is played with its
+  targets and rolls, and the `further` steps. The rules are in the engine (`docs/engine.md`
+  section 4.11).
 - `Clock { now_s: CampaignTime }`. Rounds, and the in-game calendar (day, week,
   time of day), are derived from `now_s`, never stored.
 - `CampaignSettings { player_roll_audience_default, feed_capacity, dawn_hour }`.

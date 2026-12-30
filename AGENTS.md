@@ -221,7 +221,6 @@ Dependency direction: `server` -> `protocol`, `engine`, `adapter`, `core`; `web`
 - Task-specific instruction files and skills may live in a repo-local directory (`.opencode/skills/`). Link them, don't repeat them.
 - Keep this file terse: only deltas, short imperative bullets, links instead of duplication.
 - Product intent and design invariants: [`RFC-0001-localtt.md`](RFC-0001-localtt.md).
-- Next design, not built yet: [`RFC-0007-effects-on-targets.md`](RFC-0007-effects-on-targets.md).
 - As-built architecture: [`docs/architecture.md`](docs/architecture.md).
 - Engine contract (commands, rules, dice, authorization, reads): [`docs/engine.md`](docs/engine.md).
 - Decision rationale and history: [`docs/decisions.md`](docs/decisions.md).

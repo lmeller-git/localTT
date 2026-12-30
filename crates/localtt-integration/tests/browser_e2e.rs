@@ -599,7 +599,14 @@ async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
     check("choosing whom to attack").await?;
     browser.click_dom("[data-testid='aim-send']").await?;
     browser.wait_count("[data-testid='aim-form']", 0).await?;
-    browser.click("[data-testid='detail-close']").await?;
+    // The sheet covers the overview here, so a line leads back to it.
+    browser
+        .click("[data-testid='effects-open']")
+        .await
+        .context("the page says that an attack waits")?;
+    browser
+        .wait_count("[data-testid='detail-panel']", 0)
+        .await?;
     browser.click("[data-testid='effect-then']").await?;
     browser.click("[data-testid='effect-aim']").await?;
     check("an attack that waits").await?;
@@ -5391,6 +5398,13 @@ async fn burn_the_goblins(dm: &Browser, player: &Browser, invite_url: &str) -> a
     dm.wait_text(&effect_target(1, "effect-target-name"), "Aria")
         .await
         .context("the DM rolls for the goblin")?;
+    dm.fill(number, "24").await?;
+    dm.click("[data-testid='owed-natural']").await?;
+    dm.click(enter).await?;
+    dm.click("[data-testid='effect-judge']").await?;
+    dm.wait_text(&effect_target(1, "owed"), "2d6+2 slashing")
+        .await
+        .context("a natural 20 asks for double dice")?;
     for browser in [dm, player] {
         browser
             .wait_attr("[data-testid='shell']", "data-error", "false")

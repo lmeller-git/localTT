@@ -3606,6 +3606,13 @@ div.turn > button {
   margin-left: auto;
 }
 
+/* Says what the overview would, while a sheet covers it. */
+@media (min-width: 1101px) {
+  div.turn.if-narrow {
+    display: none;
+  }
+}
+
 .reference {
   display: grid;
   grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
@@ -3799,6 +3806,10 @@ div.turn > button {
 /* Effects on targets */
 .effects {
   margin-bottom: 0.8rem;
+  scroll-margin-top: calc(var(--bar) + 1rem);
+}
+
+[data-testid="effects-line"] {
   scroll-margin-top: calc(var(--bar) + 1rem);
 }
 

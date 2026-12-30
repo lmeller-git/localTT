@@ -196,6 +196,9 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-21: schema `1.16` adds `effects` to the campaign.** -- See `ENG-106`. It is written only
+  while something waits. An older build opens the campaign and forgets what waits, so apply
+  or discard it before going back to one. -- Accepted (2026-12-30).
 - **DATA-20: schema `1.15` adds the entity kind `chest`.** -- See `ENG-105`. An older build
   does not know the kind and cannot read a campaign with a chest, so take the things out and
   delete it before going back to one. -- Accepted (2026-12-29).
@@ -240,6 +243,18 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-106: a spell or an attack on targets waits in the campaign until the DM applies it
+  (schema `1.16`).** -- A cast rolled its dice and stopped there, and the DM did the saves,
+  the halving and the typing. Players still never change a monster: they say what hits whom
+  and roll, and one press of the DM applies all of it. An attack goes as in the book, with
+  the verdict of the DM between the two rolls, and the targets stay through every step. The
+  engine suggests the result and the DM can send any other, so resistance needs no data.
+  Healing goes the same way. What waits is stored, or a restart would lose the damage of a
+  paid spell. Targets are a list of creatures and never an area: a battlemap or an agent
+  fills the same list. The feed gets one line without totals. Applying is one command,
+  because one press must not stop halfway; that and the doubled dice of a critical hit take
+  "atomic multi-target damage" and "critical hits" off the dropped list of PROC-8. The
+  switch of ARCH-46 stays for rolls without a target. -- Accepted (2026-12-30).
 - **ENG-105: the party chest is a kind of entity that every member may write to (schema `1.15`).**
   -- Tents and shared treasure sat on somebody's sheet or on an NPC called "Chest" that the
   DM had to share with everyone. The chest reuses the statblock body, so items, coins, files
@@ -1612,6 +1627,13 @@ Design and rationale: the approved content design; the as-built pipeline is in
   Players may create entities without DM approval; an entity uses the campaign's
   ruleset, with no mixing; maximum hit points are typed in, not computed; a rest
   moves the clock only when asked. -- Accepted (2026-12-26).
+- **PROC-15: targets and the rolls they ask for are in both views.** -- Naming whom one hits and
+  rolling is what a table does anyway. The list is optional: without it a cast or an attack
+  works as before. A roll that somebody owes also shows in the simple view, although a flow
+  that asks must not start there, because another person waits for it. "Rolls" in the menu
+  belongs to the browser, as the view does; the server rolls only what a browser asks for.
+  It starts with asking for every number (`PROC-14`). Widens PROC-12 to attacks.
+  -- Accepted (2026-12-30).
 - **PROC-14: a roll is asked for, and the app rolls only when a person chose that.** -- People
   bring dice to the table and want to use them. Every form that needs a roll therefore has a
   box for the number and a button that rolls instead; a setting can press that button for

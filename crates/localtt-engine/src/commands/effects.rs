@@ -1,5 +1,5 @@
 //! Effects on targets: starting one, its rolls, the verdict and what it does
-//! (RFC-0007).
+//! (`docs/engine.md`, section 4.11).
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -1629,5 +1629,51 @@ mod tests {
             .expect("the player leaves");
 
         assert_eq!(world.only().by, world.dm);
+    }
+
+    #[test]
+    fn who_saves_does_not_learn_of_an_unseen_source() {
+        // Arrange: the first ogre is in ambush and breathes on Ada and the other one.
+        let mut world = World::new();
+        let mut campaign = world.state.campaign().clone();
+        campaign.initiative.entries[1].hidden = true;
+        world.state.apply(&StatePatch {
+            campaign: Some(&campaign),
+            upserts: Vec::new(),
+            removals: Vec::new(),
+            feed_appends: Vec::new(),
+            feed_keep_from: None,
+        });
+        let save = EffectCheck::Save {
+            ability: Ability::Dexterity,
+            dc: 12,
+            half: true,
+        };
+        let [ambusher, other] = world.ogres;
+        let breath = vec![EffectStep {
+            check: save,
+            amounts: vec![damage(2, 6)],
+        }];
+        let command = proposal(Some(ambusher), breath, &[world.ada, other]);
+        world.act(world.dm, &command, &[]).expect("the DM may");
+        let seen_by = |viewer| {
+            let effects = crate::services::effects(&world.state, &EmptyReference, viewer);
+            let [effect] = &effects.expect("a member reads")[..] else {
+                panic!("one effect waits");
+            };
+            effect.clone()
+        };
+
+        // Act
+        let (hers, all) = (seen_by(world.player), seen_by(world.dm));
+
+        // Assert
+        assert_eq!(hers.entity, None);
+        assert_eq!(hers.step.check, save);
+        assert!(hers.step.amounts.is_empty());
+        let names: Vec<_> = hers.targets.iter().map(|target| &target.name).collect();
+        assert_eq!(names, ["Ada"]);
+        assert_eq!(all.entity, Some(ambusher));
+        assert_eq!(all.targets.len(), 2);
     }
 }

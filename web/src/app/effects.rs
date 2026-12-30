@@ -183,13 +183,15 @@ fn key_of(answer: &EffectAnswerDto) -> OwedKey {
 /// be far below.
 pub(super) fn show_waiting() {
     request_animation_frame(|| {
-        let document = window().and_then(|window| window.document());
-        let panel = document.and_then(|document| {
-            let found = document.query_selector("[data-testid='effects-panel']");
-            found.ok().flatten()
-        });
-        if let Some(panel) = panel {
-            panel.scroll_into_view();
+        let Some(document) = window().and_then(|window| window.document()) else {
+            return;
+        };
+        // Only one of them is on the page at a time.
+        for place in ["effects-line", "effects-panel"] {
+            let found = document.query_selector(&format!("[data-testid='{place}']"));
+            if let Ok(Some(place)) = found {
+                place.scroll_into_view();
+            }
         }
     });
 }
@@ -201,6 +203,13 @@ fn slip_label(name: String, count: usize) -> String {
     } else {
         name
     }
+}
+
+/// Whether an open sheet covers the overview, as `style.css` says.
+fn is_narrow() -> bool {
+    let query =
+        window().and_then(|window| window.match_media("(max-width: 1100px)").ok().flatten());
+    query.is_some_and(|query| query.matches())
 }
 
 /// Gives rolls and shows the first one that the server made under `label`.
@@ -382,16 +391,28 @@ pub(super) fn AimAt(
 pub(super) fn WaitingEffects(state: RwSignal<AppState>) -> impl IntoView {
     let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
     let ids = effect_ids(state);
+    // Names what waits, and whether only a sheet hides it: on a narrow screen
+    // that covers the overview.
     let elsewhere = Memo::new(move |_| {
-        state
-            .with(|state| state.is_dm() && state.screen != Screen::Home)
-            .then(|| {
-                state.with(|state| {
-                    let names = state.effects.iter().map(|effect| effect.name.clone());
-                    names.collect::<Vec<_>>().join(", ")
-                })
-            })
+        state.with(|state| {
+            let covered = state.screen == Screen::Home;
+            if !state.is_dm() || (covered && state.sheet_id().is_none()) {
+                return None;
+            }
+            let names = state.effects.iter().map(|effect| effect.name.clone());
+            let names = names.collect::<Vec<_>>().join(", ");
+            (!names.is_empty()).then_some((names, covered))
+        })
     });
+    let show = move |_| {
+        state.update(|state| {
+            state.go(Screen::Home);
+            if is_narrow() {
+                state.close();
+            }
+        });
+        show_waiting();
+    };
     view! {
         <Show when=move || !is_dm.get() && !ids.with(Vec::is_empty)>
             <section class="panel effects" data-testid="effects-panel">
@@ -405,15 +426,14 @@ pub(super) fn WaitingEffects(state: RwSignal<AppState>) -> impl IntoView {
         {move || {
             elsewhere
                 .get()
-                .filter(|names| !names.is_empty())
-                .map(|names| {
+                .map(|(names, covered)| {
                     view! {
-                        <div class="panel turn" data-testid="effects-line">
+                        <div class="panel turn" class:if-narrow=covered data-testid="effects-line">
                             <strong>{format!("Waiting: {names}")}</strong>
                             <button
                                 type="button"
                                 data-testid="effects-open"
-                                on:click=move |_| state.update(|state| state.go(Screen::Home))
+                                on:click=show
                             >
                                 "Show"
                             </button>
@@ -822,7 +842,8 @@ fn OwedRoll(
             ..
         }
     );
-    let several = labels.len() > 1;
+    // Without a title the boxes have to say which dice, doubled or not.
+    let named = labels.len() > 1 || !(titled || is_check);
     let label = format!("{name}, {}", owed.text);
     let text = owed.text.clone();
     let title = text.clone();
@@ -849,7 +870,7 @@ fn OwedRoll(
         let described = format!("{title}, {label}");
         view! {
             <label class="owed-number">
-                {several.then(|| view! { <span>{label}</span> })}
+                {named.then(|| view! { <span>{label}</span> })}
                 <input
                     type="number"
                     data-testid="owed-number"
