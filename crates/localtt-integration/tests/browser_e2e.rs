@@ -832,6 +832,41 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("both legs are one day")?;
 
+    // The hours past the eighth wait for the dice of whoever walked.
+    browser
+        .wait_text("[data-testid='effect-card']", "Constitution save, DC 11")
+        .await
+        .context("the ninth hour asks for a save")?;
+    browser.wait_idle().await?;
+    browser.fill("[data-testid='owed-number']", "10").await?;
+    browser.click("[data-testid='owed-enter']").await?;
+    browser
+        .wait_text("[data-testid='target-exhaustion']", "1 level of exhaustion")
+        .await
+        .context("10 is too low")?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='effect-apply']").await?;
+    browser
+        .wait_text("[data-testid='effect-step']", "DC 12")
+        .await
+        .context("the tenth hour follows for whoever walks on")?;
+    browser.wait_idle().await?;
+    browser.fill("[data-testid='owed-number']", "12").await?;
+    browser.click("[data-testid='owed-enter']").await?;
+    browser
+        .wait_text("[data-testid='effect-target-roll']", "12")
+        .await?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='effect-apply']").await?;
+    browser
+        .wait_count("[data-testid='effect-card']", 0)
+        .await
+        .context("the march is over")?;
+    browser
+        .wait_for("[data-testid='exhaustion-text']")
+        .await
+        .context("one of two saves failed")?;
+
     // One ration is left for two nights.
     let sleep = async || -> anyhow::Result<()> {
         browser.wait_idle().await?;
@@ -2822,11 +2857,13 @@ async fn fill_paper_boxes(browser: &Browser) -> anyhow::Result<()> {
     // The class brings its hit dice, and a level more brings one more.
     let dice = "[data-testid='slot-entry'][data-kind='hit-10']";
     browser.wait_text(dice, "3/3").await?;
-    browser.click("[data-testid='hit-die-roll']").await?;
+    browser.click("[data-testid='hit-die-spend']").await?;
+    browser.fill("[data-testid='hit-die-shown']", "7").await?;
+    browser.click("[data-testid='hit-die-enter']").await?;
     browser
         .wait_text("[data-testid='roll-slip']", "Hit die d10")
         .await
-        .context("a hit die is rolled")?;
+        .context("the die that somebody rolled counts")?;
     browser
         .wait_text(dice, "2/3")
         .await
@@ -2959,6 +2996,14 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
     browser
         .click("[data-testid='battle-setup'] summary")
         .await?;
+    // The app does not roll unless it is told to.
+    browser.click("[data-testid='initiative-pick']").await?;
+    browser.click("[data-testid='initiative-add']").await?;
+    browser
+        .wait_text("[data-testid='error']", "type the initiative of Borin")
+        .await
+        .context("a missing number is asked for")?;
+    browser.click("[data-testid='error-dismiss']").await?;
     browser
         .fill("[data-testid='initiative-add-value']", "40")
         .await?;
@@ -3238,11 +3283,14 @@ async fn dm_battle(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text("[data-testid='concentration-prompt']", "DC 12")
         .await
         .context("damage asks for a concentration save")?;
-    browser.click("[data-testid='concentration-roll']").await?;
     browser
-        .wait_text("[data-testid='concentration-prompt']", "against DC 12")
+        .fill("[data-testid='concentration-total']", "9")
+        .await?;
+    browser.click("[data-testid='concentration-enter']").await?;
+    browser
+        .wait_text("[data-testid='concentration-prompt']", "9 against DC 12")
         .await
-        .context("the save is rolled against the DC")?;
+        .context("the save of the player counts against the DC")?;
     browser.click("[data-testid='concentration-end']").await?;
     browser
         .wait_count(&row(&borin, "status-chip"), 0)
@@ -5460,12 +5508,43 @@ async fn burn_the_goblins(dm: &Browser, player: &Browser, invite_url: &str) -> a
     dm.wait_text("[data-testid='initiative-row']", "16/27")
         .await
         .context("half of the poison and all of the slashing")?;
+    march(dm, player).await?;
     for browser in [dm, player] {
         browser
             .wait_attr("[data-testid='shell']", "data-error", "false")
             .await?;
     }
     Ok(())
+}
+
+/// Everybody walks for nine hours. The player gives their own save, and the DM's
+/// creatures roll by themselves, as the DM chose before.
+async fn march(dm: &Browser, player: &Browser) -> anyhow::Result<()> {
+    dm.wait_idle().await?;
+    dm.show_detail("expanded").await?;
+    dm.click("[data-testid='clock']").await?;
+    dm.fill("[data-testid='travel-hours']", "9").await?;
+    dm.click("[data-testid='travel-button']").await?;
+    player
+        .wait_text(
+            "[data-testid='owed-text']",
+            "Aria: Constitution save, DC 11",
+        )
+        .await
+        .context("the player is asked on their own screen")?;
+    dm.wait_count("[data-testid='owed']", 1)
+        .await
+        .context("only the player still has to roll")?;
+    player.wait_idle().await?;
+    player.fill("[data-testid='owed-number']", "10").await?;
+    player.click("[data-testid='owed-enter']").await?;
+    dm.wait_count("[data-testid='owed']", 0).await?;
+    dm.wait_idle().await?;
+    dm.click("[data-testid='effect-apply']").await?;
+    player
+        .wait_for("[data-testid='exhaustion-text']")
+        .await
+        .context("10 is too low for a DC of 11")
 }
 
 async fn equip_from_search(browser: &Browser, query: &str, name: &str) -> anyhow::Result<()> {

@@ -15,7 +15,6 @@ use localtt_core::types::{
     EffectTargetId,
     EntityId,
     PlayerId,
-    Role,
 };
 use localtt_protocol::{
     CommandDto,
@@ -81,15 +80,11 @@ fn as_roller<T>(state: &AppState, read: impl FnOnce(&Roller<'_>) -> T) -> Option
     let campaign = state.campaign.as_ref()?;
     let is_dm = state.is_dm();
     let plays = |id: EntityId| {
-        state.entity(id).is_some_and(|entity| {
-            if is_dm {
-                let mut seats = campaign.roster.iter();
-                let owner = seats.find(|seat| seat.id == entity.owner);
-                owner.is_none_or(|seat| seat.role == Role::Dm)
-            } else {
-                entity.writable
-            }
-        })
+        if is_dm {
+            state.is_monster(id)
+        } else {
+            state.entity(id).is_some_and(|entity| entity.writable)
+        }
     };
     Some(read(&Roller {
         id: campaign.viewer,
@@ -112,7 +107,7 @@ pub(super) fn RollsButton(state: RwSignal<AppState>) -> impl IntoView {
         <button
             type="button"
             data-testid="rolls-button"
-            title="Which rolls for spells and attacks on targets this browser leaves to the app"
+            title="Which rolls this browser leaves to the app without asking"
             on:click=change
         >
             {move || state.with(|state| state.rolls.label(state.is_dm()))}
@@ -1245,6 +1240,12 @@ fn TargetLine(
                 .unwrap_or_default()
         })
     });
+    let tires = move || {
+        let levels = result.with(|result| result.as_ref().map(|result| result.exhaustion));
+        levels.filter(|levels| *levels > 0).map(|levels| {
+            view! { <span data-testid="target-exhaustion">{effects::exhaustion_text(levels)}</span> }
+        })
+    };
     let notes = move || {
         let notes = notes.get().into_iter();
         notes
@@ -1303,6 +1304,7 @@ fn TargetLine(
             {entry.map(|entry| view! { <OwedRolls state effect shown=Shown::Of(entry) /> })}
             {verdict}
             {boxes}
+            {tires}
             {defences}
             {notes}
         </li>

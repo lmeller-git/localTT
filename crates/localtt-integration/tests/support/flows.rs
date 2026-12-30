@@ -256,7 +256,7 @@ pub(crate) async fn add_goblins_to_battle(browser: &Browser, count: &str) -> any
         .context("the entry fills the form")?;
     browser.fill(&setup("creature-count"), count).await?;
     browser
-        .click(&setup("create-creature-button"))
+        .click(&setup("create-creature-roll"))
         .await
         .context("the goblins are submitted")?;
     browser.wait_idle().await

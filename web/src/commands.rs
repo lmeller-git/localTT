@@ -989,6 +989,41 @@ pub fn set_initiative_command(
     })
 }
 
+/// The initiative that somebody typed for `name`; `None` leaves it to the app,
+/// which only happens when `rolls` allows it.
+///
+/// # Errors
+///
+/// A display message when the box is empty and nobody asked for a roll, or when
+/// it holds no whole number.
+pub fn typed_initiative(raw: &str, rolls: bool, name: &str) -> Result<Option<i32>, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return if rolls {
+            Ok(None)
+        } else {
+            Err(format!(
+                "type the initiative of {name}, or let the app roll it"
+            ))
+        };
+    }
+    raw.parse()
+        .map(Some)
+        .map_err(|_| format!("the initiative of {name} is not a whole number"))
+}
+
+/// What a person typed for a die with `sides`.
+///
+/// # Errors
+///
+/// A display message when the die cannot show that.
+pub fn die_shows(sides: i32, raw: &str) -> Result<i32, String> {
+    let number = raw.trim().parse::<i32>().ok();
+    number
+        .filter(|number| (1..=sides).contains(number))
+        .ok_or_else(|| format!("a d{sides} shows 1 to {sides}"))
+}
+
 /// Builds a participant-removal command.
 #[must_use]
 #[inline]
@@ -1826,6 +1861,34 @@ mod tests {
             parse_amount("1000001"),
             Err("amount must be between 0 and 1000000".to_owned())
         );
+    }
+
+    #[test]
+    fn an_initiative_is_asked_for_unless_the_app_may_roll() {
+        assert_eq!(typed_initiative(" 14 ", false, "Aria"), Ok(Some(14)));
+        assert_eq!(typed_initiative("14", true, "Aria"), Ok(Some(14)));
+        assert_eq!(typed_initiative(" ", true, "Aria"), Ok(None));
+        for (raw, rolls) in [("", false), ("fast", false), ("fast", true)] {
+            let refused = typed_initiative(raw, rolls, "Aria");
+            assert!(
+                refused.is_err_and(|message| message.contains("Aria")),
+                "{raw}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_die_shows_one_of_its_sides() {
+        for (raw, shown) in [
+            ("1", Some(1)),
+            (" 8 ", Some(8)),
+            ("9", None),
+            ("0", None),
+            ("", None),
+        ] {
+            assert_eq!(die_shows(8, raw).ok(), shown, "{raw}");
+        }
+        assert_eq!(die_shows(8, "9"), Err("a d8 shows 1 to 8".to_owned()));
     }
 
     #[test]

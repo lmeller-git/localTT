@@ -329,6 +329,7 @@ fn spend_hit_die(entity: EntityId, resource: ResourceId) -> Command {
         entity,
         resource,
         expected_rev: None,
+        roll: None,
     }
 }
 

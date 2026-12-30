@@ -372,7 +372,7 @@ async fn open_battle(browser: &Browser, scenario: &mut Scenario) -> anyhow::Resu
         .click("[data-testid='battle-setup'] summary")
         .await?;
     browser.click("[data-testid='initiative-party']").await?;
-    browser.click("[data-testid='initiative-add']").await?;
+    browser.click("[data-testid='initiative-roll']").await?;
     browser
         .wait_count("[data-testid='initiative-row']", 3)
         .await

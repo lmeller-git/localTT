@@ -85,8 +85,10 @@ pub(super) enum Session {
 pub(super) struct ConcentrationPrompt {
     pub(super) entity: EntityId,
     pub(super) dc: i32,
-    /// The rolled save, once there is one.
+    /// The save, once somebody rolled it.
     pub(super) rolled: Option<i32>,
+    /// Whether the app was already told to roll it by itself.
+    pub(super) tried: bool,
 }
 
 #[derive(Clone, Default)]
@@ -289,6 +291,24 @@ impl AppState {
         self.entities.iter().find(|entity| entity.id == id)
     }
 
+    /// Whether a creature is the DM's own and not a player's.
+    pub(super) fn is_monster(&self, id: EntityId) -> bool {
+        let Some(campaign) = &self.campaign else {
+            return false;
+        };
+        self.entity(id).is_some_and(|entity| {
+            let mut seats = campaign.roster.iter();
+            let owner = seats.find(|seat| seat.id == entity.owner);
+            owner.is_none_or(|seat| seat.role == Role::Dm)
+        })
+    }
+
+    /// Whether this browser rolls for a creature without asking, because its DM
+    /// chose that.
+    pub(super) fn rolls_by_itself(&self, id: EntityId) -> bool {
+        self.is_dm() && self.rolls.for_monsters() && self.is_monster(id)
+    }
+
     /// The visible statblock of one entity.
     pub(super) fn statblock(&self, id: EntityId) -> Option<&StatblockViewDto> {
         match self.entity(id)?.body.as_ref()? {
@@ -403,6 +423,7 @@ impl AppState {
             entity,
             dc: combat::concentration_dc(damage),
             rolled: None,
+            tried: false,
         });
     }
 

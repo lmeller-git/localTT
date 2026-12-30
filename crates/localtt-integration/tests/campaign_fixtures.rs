@@ -10,6 +10,7 @@ use localtt_adapter::store::{ExportBundle, MemoryStore, decode_bundle, import_in
 use localtt_core::{
     builders::literal::dice_pool,
     types::{
+        Ability,
         AmountKind,
         AttackKind,
         AttackQuality,
@@ -103,8 +104,19 @@ fn fire_bolt(party: &Party) -> PendingEffect {
                 damage_type: Some(DamageType::Fire),
                 dice: dice_pool(1, 10),
             }],
+            exhaustion: 0,
+            everybody: false,
         },
-        further: Vec::new(),
+        further: vec![EffectStep {
+            check: EffectCheck::Save {
+                ability: Ability::Constitution,
+                dc: 11,
+                half: false,
+            },
+            amounts: Vec::new(),
+            exhaustion: 1,
+            everybody: true,
+        }],
         shared: None,
         targets: vec![EffectTarget {
             id: EffectTargetId::from_uuid(Uuid::from_u128(0xEF1)),

@@ -433,10 +433,11 @@ creatures that go under their own power, 1 to 24 hours, and optionally the numbe
 The clock moves once, with expiries and dawn recharges. One unknown creature refuses it.
 
 Each creature has a status `Travelled: 6 hours` until its next long rest
-(`localtt_core::tally`). For every hour past the eighth it makes a `save.con` against
-`10 + 1` per hour past the eighth, and a failure is a level of exhaustion. The saves are
-rolled in order, so a level counts for the next one, and stop at the sixth. They are
-ordinary rolls in the feed for the owner and the DM; a `Hint` names the new level.
+(`localtt_core::tally`). For every hour past the eighth it owes a `save.con` against
+`10 + 1` per hour past the eighth, and a failure is a level of exhaustion. The engine rolls
+none of them (`PROC-14`): they wait as an effect "Forced march" (section 4.11) with one step
+for each hour, so a level counts for the next save. Creatures that start with different hours
+behind them get an effect each. Whoever is immune to exhaustion or has six levels owes none.
 
 `saves` replaces the number that the hours ask for: more for hours of swimming, 0 for a
 cart, whose hours are then not counted. Distance, pace, terrain and mounts are not modelled.
@@ -487,7 +488,7 @@ as `1d8+3 slashing (magical)`. Spells are always magical.
 
 A status that the creature is immune to is put on it all the same, with the warning `Immune`;
 so is exhaustion. Diseases are statuses whose name says so. Whoever is immune to exhaustion
-takes none from hunger, and rolls no saves on a forced march.
+takes none from hunger, and owes no saves on a forced march.
 
 ## 4. Dice
 
@@ -617,8 +618,8 @@ the new one from the `StatusSpec`. `EndConcentration` removes every
 concentration status. Each replaced or ended status appends a
 `ConcentrationEnded` feed entry.
 
-`SpendHitDie` reads the CON modifier through `rules::derive`, rolls the die,
-heals `max(0, total)`, allows overspending with a warning, and appends a roll
+`SpendHitDie` reads the CON modifier through `rules::derive`, takes the number that a person
+gives in `roll` or rolls the die, heals `max(0, total)`, allows overspending with a warning, and appends a roll
 feed entry. A long rest regains `max(1, max / 2)` hit dice per hit-die pool.
 
 `ApplyDamage` appends a concentration-save hint when the entity has an
@@ -789,6 +790,10 @@ The commands, in the order of play:
    DM names, under a new id. A second press therefore finds `EffectNotFound` and hurts nobody
    twice. There is no revision check on the targets, because damage is relative.
 
+A step can also cost levels of `exhaustion`, which are not rolled and stop at the sixth; an
+immunity to exhaustion makes the suggestion 0. A step for `everybody` follows whether or not
+the one before reached a target; the browser ticks everyone for it.
+
 `AimEffect` replaces the targets and keeps the rolls of whoever stays. `ExtendEffect` adds a
 step, such as the poison of a bite. `WithdrawEffect` ends the effect without a result.
 
@@ -800,7 +805,7 @@ step, such as the poison of a bite. `WithdrawEffect` ends the effect without a r
   say otherwise for each damage type in the browser, and may send any number.
 - Too many targets for a spell is not checked.
 - `Malformed`: no steps, no targets, one creature twice where the amounts are shared, a step
-  with neither amounts nor a check, a name over 200 characters, a paper or the chest as a
+  with neither amounts, exhaustion nor a check, more than 6 levels, a name over 200 characters, a paper or the chest as a
   target, a negative result, somebody named for a further step that does not exist.
   `TooLarge`: over 64 targets, 8 steps, 8 amounts or 50 effects.
 - Deleting a creature takes it off the targets, and the last one ends the effect. Removing a

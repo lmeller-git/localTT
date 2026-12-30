@@ -96,6 +96,9 @@ pub struct HpResultDto {
     /// The temporary hit points it gets.
     #[serde(default)]
     pub temp_hp: i32,
+    /// The levels of exhaustion it gets.
+    #[serde(default)]
+    pub exhaustion: u8,
 }
 
 /// An effect that waits, as one viewer may know it.

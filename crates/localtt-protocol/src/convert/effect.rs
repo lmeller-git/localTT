@@ -82,6 +82,7 @@ impl From<HpResultDto> for HpResult {
             damage: dto.damage,
             healing: dto.healing,
             temp_hp: dto.temp_hp,
+            exhaustion: dto.exhaustion,
         }
     }
 }
@@ -94,6 +95,7 @@ impl From<HpResult> for HpResultDto {
             damage: result.damage,
             healing: result.healing,
             temp_hp: result.temp_hp,
+            exhaustion: result.exhaustion,
         }
     }
 }

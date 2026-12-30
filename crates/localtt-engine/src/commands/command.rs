@@ -572,8 +572,8 @@ pub enum Command {
         rations: bool,
     },
     /// A leg of travel at the table: the clock moves once, and everyone named
-    /// saves against exhaustion for the hours past the eighth since their last
-    /// long rest; a DM command.
+    /// owes a save against exhaustion for every hour past the eighth since their
+    /// last long rest. The saves wait as an effect; a DM command.
     Travel {
         /// Who travels under their own power; repeated ids count once.
         entities: Vec<EntityId>,
@@ -762,7 +762,7 @@ pub enum Command {
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
     },
-    /// Spends one hit die and rolls its healing; the actor comes from
+    /// Spends one hit die and heals by it and the Constitution modifier; the actor comes from
     /// [`Executor::execute_as`].
     ///
     /// [`Executor::execute_as`]: crate::executor::Executor::execute_as
@@ -773,6 +773,8 @@ pub enum Command {
         resource: ResourceId,
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
+        /// What the die shows; absent lets the engine roll it.
+        roll: Option<i32>,
     },
     /// Adds a player seat to the campaign; a DM command.
     ///

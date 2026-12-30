@@ -569,6 +569,8 @@ pub struct CreatureDraft {
     pub max_hp: String,
     /// How many copies to create, as entered.
     pub count: String,
+    /// What they rolled for their place in the battle, as entered.
+    pub initiative: String,
     /// Whether these are named characters instead of monsters.
     pub npc: bool,
     /// Ability scores; ten each until a reference entry fills them.
@@ -591,6 +593,7 @@ impl Default for CreatureDraft {
             ac: "12".to_owned(),
             max_hp: "10".to_owned(),
             count: "1".to_owned(),
+            initiative: String::new(),
             npc: false,
             abilities: Abilities::all(10),
             cr: None,

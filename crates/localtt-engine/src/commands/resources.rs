@@ -40,6 +40,7 @@ use crate::{
     content::materialize_content,
     dice,
     error::{ElementRef, EngineError, Warning, WarningCode},
+    ports::rng::Rng,
     rules::{self, RollHint, RollParts, RulesContext},
     state::WorkingSet,
 };
@@ -333,17 +334,51 @@ fn validate_resource_max(max: &Formula) -> Result<(), EngineError> {
     Ok(())
 }
 
-/// The `SpendHitDie` command (see `docs/engine.md` section 4): requires an actor, rolls
-/// one hit die plus the CON modifier (derived, 0 when absent), spends one
-/// die and heals by `max(0, total)`, clamped to the HP maximum.
+/// The fields of one [`super::Command::SpendHitDie`].
+#[derive(Clone, Copy)]
+pub(super) struct SpentDie {
+    pub(super) entity: EntityId,
+    pub(super) resource: ResourceId,
+    pub(super) expected_rev: Option<u64>,
+    /// What the die shows when a person rolled it.
+    pub(super) shown: Option<i32>,
+}
+
+/// The one die that a person rolled.
+struct Shown(u32);
+
+impl Rng for Shown {
+    fn roll_die(&mut self, _sides: u32) -> u32 {
+        self.0
+    }
+}
+
+/// The number on a die with `sides`, if it can show it.
+fn face(shown: i32, sides: i32) -> Result<Shown, EngineError> {
+    let number = u32::try_from(shown).ok();
+    number
+        .filter(|_| (1..=sides).contains(&shown))
+        .map(Shown)
+        .ok_or_else(|| EngineError::Malformed {
+            reason: format!("a d{sides} shows 1 to {sides}, not {shown}"),
+        })
+}
+
+/// The `SpendHitDie` command (see `docs/engine.md` section 4): requires an actor, takes
+/// what one hit die shows or rolls it, adds the CON modifier (derived, 0 when absent),
+/// spends one die and heals by `max(0, total)`, clamped to the HP maximum.
 pub(super) fn spend_hit_die_command(
     state: &dyn WorkingSet,
-    entity: EntityId,
-    resource: ResourceId,
-    expected_rev: Option<u64>,
+    spent: SpentDie,
     actor: Option<PlayerId>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
+    let SpentDie {
+        entity,
+        resource,
+        expected_rev,
+        shown,
+    } = spent;
     let Some(actor) = actor else {
         return Err(EngineError::Malformed {
             reason: "spending a hit die requires an actor".to_owned(),
@@ -400,7 +435,10 @@ pub(super) fn spend_hit_die_command(
     // The persisted `sides` is a sheet value, not client input; the caps
     // still gate it before any draw reaches the port.
     dice::validate(&plan.expression)?;
-    let result = env.roll(&plan)?;
+    let result = match shown {
+        Some(shown) => dice::roll(&plan, &mut face(shown, sides)?),
+        None => env.roll(&plan)?,
+    };
 
     let mut warnings = Vec::new();
     spend_resource(&mut statblock, resource, 1);

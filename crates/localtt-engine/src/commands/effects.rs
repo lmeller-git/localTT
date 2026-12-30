@@ -41,6 +41,7 @@ use super::{
     cap_feed,
     dice_cmd::{self, d20, parts_of, stat_family},
     hp,
+    hunger::DEADLY,
     load_creature,
     load_statblock,
     notes_of,
@@ -65,7 +66,7 @@ use crate::{
 };
 
 /// The most targets of one effect.
-const MAX_TARGETS: usize = 64;
+pub(super) const MAX_TARGETS: usize = 64;
 
 /// The most steps of one effect.
 const MAX_STEPS: usize = 8;
@@ -113,11 +114,10 @@ pub(super) fn propose_effect_command(
         check_step(step, source.as_ref())?;
     }
     let mut campaign = state.campaign().clone();
-    at_most("effects that wait", campaign.effects.len() + 1, MAX_WAITING)?;
     let sight = Sight::of(state, actor)?;
     check_targets(state, first, proposal.targets, &sight)?;
     let default = campaign.settings.player_roll_audience_default;
-    campaign.effects.push(PendingEffect {
+    let effect = PendingEffect {
         id: env.new_id(),
         by: actor,
         entity: proposal.entity,
@@ -128,7 +128,8 @@ pub(super) fn propose_effect_command(
         further: further.to_vec(),
         shared: None,
         targets: entries(proposal.targets, env),
-    });
+    };
+    wait(&mut campaign, effect)?;
     Ok(campaign_change(campaign))
 }
 
@@ -346,7 +347,7 @@ fn malformed(reason: impl Into<String>) -> EngineError {
     }
 }
 
-fn require_actor(actor: Option<PlayerId>) -> Result<PlayerId, EngineError> {
+pub(super) fn require_actor(actor: Option<PlayerId>) -> Result<PlayerId, EngineError> {
     actor.ok_or_else(|| malformed("an effect requires an actor"))
 }
 
@@ -394,8 +395,19 @@ fn author_or_dm(
     })
 }
 
+/// Lets `effect` wait with the others.
+///
+/// # Errors
+///
+/// [`EngineError::TooLarge`] when too many wait already.
+pub(super) fn wait(campaign: &mut Campaign, effect: PendingEffect) -> Result<(), EngineError> {
+    at_most("effects that wait", campaign.effects.len() + 1, MAX_WAITING)?;
+    campaign.effects.push(effect);
+    Ok(())
+}
+
 /// Fresh entries for `targets`, with everything still to roll.
-fn entries(targets: &[EntityId], env: &mut dyn CommandEnv) -> Vec<EffectTarget> {
+pub(super) fn entries(targets: &[EntityId], env: &mut dyn CommandEnv) -> Vec<EffectTarget> {
     let targets = targets.iter();
     targets
         .map(|entity| EffectTarget {
@@ -413,8 +425,13 @@ fn entries(targets: &[EntityId], env: &mut dyn CommandEnv) -> Vec<EffectTarget> 
 fn check_step(step: &EffectStep, source: Option<&StatblockEntity>) -> Result<(), EngineError> {
     at_most("amounts", step.amounts.len(), MAX_AMOUNTS)?;
     let rolls = !matches!(step.check, EffectCheck::None { .. });
-    if step.amounts.is_empty() && !rolls {
+    if step.amounts.is_empty() && step.exhaustion == 0 && !rolls {
         return Err(malformed("a step needs an amount, an attack or a save"));
+    }
+    if step.exhaustion > DEADLY {
+        return Err(malformed(format!(
+            "there are {DEADLY} levels of exhaustion"
+        )));
     }
     for amount in &step.amounts {
         dice::validate(&amount.dice)?;
@@ -725,7 +742,7 @@ impl Table<'_> {
 
 /// Whether a result changes hit points at all.
 fn changes_something(result: &HpResult) -> bool {
-    result.damage != 0 || result.healing != 0 || result.temp_hp != 0
+    result.damage != 0 || result.healing != 0 || result.temp_hp != 0 || result.exhaustion != 0
 }
 
 /// One hit on one creature: damage first, then what it gets back.
@@ -738,7 +755,7 @@ fn apply_result(
         return Err(malformed("a result has no negative numbers"));
     }
     let clock_s = state.campaign().time_of(creature.id);
-    let blow = if result.damage > 0 {
+    let mut blow = if result.damage > 0 {
         hp::take_damage(&mut creature, result.damage, clock_s)
     } else {
         hp::Blow::default()
@@ -749,6 +766,13 @@ fn apply_result(
     }
     if result.temp_hp > 0 {
         hp::set_temp_hp(&mut creature, result.temp_hp);
+    }
+    if result.exhaustion > 0 {
+        let level = creature.body.exhaustion.saturating_add(result.exhaustion);
+        let level = level.min(DEADLY);
+        creature.body.exhaustion = level;
+        let text = format!("{} is worn out: exhaustion {level}", creature.name);
+        blow.payloads.push(FeedPayload::Hint { text });
     }
     Ok((creature, blow))
 }
@@ -1056,6 +1080,8 @@ mod tests {
                 half: true,
             },
             amounts,
+            exhaustion: 0,
+            everybody: false,
         }
     }
 
@@ -1067,6 +1093,8 @@ mod tests {
                 ammunition,
             },
             amounts: vec![damage(1, 8)],
+            exhaustion: 0,
+            everybody: false,
         }
     }
 
@@ -1083,6 +1111,7 @@ mod tests {
             damage,
             healing: 0,
             temp_hp: 0,
+            exhaustion: 0,
         }
     }
 
@@ -1123,6 +1152,8 @@ mod tests {
         let nothing = EffectStep {
             check: EffectCheck::None { each: false },
             amounts: Vec::new(),
+            exhaustion: 0,
+            everybody: false,
         };
 
         assert!(matches!(
@@ -1348,12 +1379,66 @@ mod tests {
         ));
     }
 
+    fn tiring(exhaustion: u8) -> EffectStep {
+        EffectStep {
+            exhaustion,
+            ..save(Vec::new())
+        }
+    }
+
+    #[test]
+    fn a_step_can_exhaust_whoever_it_reaches() {
+        // Arrange
+        let mut world = World::with(|ada, [ogre, _]| {
+            ada.body.exhaustion = 5;
+            ogre.body.defences.conditions = "exhaustion".to_owned();
+        });
+        let (ada, [ogre, other]) = (world.ada, world.ogres);
+        let effect = world.propose(vec![tiring(2)], &[ada, ogre, other]);
+        let typed = |target, total| EffectAnswer::Check {
+            target,
+            roll: CheckRoll::Typed(D20Result {
+                total,
+                natural: None,
+            }),
+        };
+        let answer = Command::AnswerEffect {
+            effect,
+            answers: vec![
+                typed(world.entry(0), 12),
+                typed(world.entry(1), 12),
+                typed(world.entry(2), 13),
+            ],
+        };
+        world.act(world.dm, &answer, &[]).expect("the DM types");
+
+        // Act
+        let env = Dice(ScriptedRng::new(&[]));
+        let views = effects::views(&world.state, env.reference(), world.dm);
+        let views = views.expect("the DM looks");
+        let results = views[0].targets.iter().map(|target| target.result);
+        let results: Vec<_> = results.map(|it| it.expect("it is decided")).collect();
+        let applied = world.settle(results.clone());
+
+        // Assert
+        let levels: Vec<_> = results.iter().map(|result| result.exhaustion).collect();
+        assert_eq!(levels, [2, 0, 0], "one is immune, one saved");
+        assert_eq!(world.sheet(ada).body.exhaustion, 6, "there is no seventh");
+        assert_eq!(world.sheet(other).body.exhaustion, 0);
+        assert!(texts(&applied).contains(&"Ada is worn out: exhaustion 6"));
+        let too_much = proposal(None, vec![tiring(7)], &[ada]);
+        let refused = world.act(world.dm, &too_much, &[]);
+        assert!(matches!(refused, Err(EngineError::Malformed { .. })));
+    }
+
     #[test]
     fn amounts_without_a_check_refuse_a_check() {
         let mut world = World::new();
         let step = EffectStep {
             check: EffectCheck::None { each: false },
             amounts: vec![damage(1, 4)],
+            exhaustion: 0,
+            everybody: false,
         };
         let targets = world.ogres;
         let effect = world.propose(vec![step], &targets);
@@ -1565,6 +1650,7 @@ mod tests {
             damage: 0,
             healing: 30,
             temp_hp: 6,
+            exhaustion: 0,
         }]);
 
         let hp = &world.sheet(ada).body.hp;
@@ -1656,6 +1742,8 @@ mod tests {
         let breath = vec![EffectStep {
             check: save,
             amounts: vec![damage(2, 6)],
+            exhaustion: 0,
+            everybody: false,
         }];
         let command = proposal(Some(ambusher), breath, &[world.ada, other]);
         world.act(world.dm, &command, &[]).expect("the DM may");

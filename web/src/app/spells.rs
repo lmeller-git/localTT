@@ -36,6 +36,7 @@ use super::{
 };
 use crate::{
     commands::{self, SlotDraft, SlotKind, SpellDraft},
+    effects::Rolls,
     format,
     http::{self},
     trackers::{self, TrackerLine},
@@ -301,8 +302,8 @@ fn TrackerRow(
         })
         .collect_view();
     let roll = match line.kind {
-        ResourceKind::HitDie { .. } if writable => {
-            Some(view! { <HitDieRoll state entity_id line=line.clone() /> })
+        ResourceKind::HitDie { sides } if writable => {
+            Some(view! { <HitDieRoll state entity_id line=line.clone() sides /> })
         }
         _ => None,
     };
@@ -327,13 +328,21 @@ fn TrackerRow(
     }
 }
 
-/// Spends one hit die, rolls it and heals by the result.
+/// Spends one hit die and heals by it. It asks what the die shows, unless this
+/// browser rolls everything by itself.
 #[component]
-fn HitDieRoll(state: RwSignal<AppState>, entity_id: EntityId, line: TrackerLine) -> impl IntoView {
+fn HitDieRoll(
+    state: RwSignal<AppState>,
+    entity_id: EntityId,
+    line: TrackerLine,
+    sides: i32,
+) -> impl IntoView {
     let kind = line.kind;
     let label = format!("Hit die {}", line.label());
     let empty = line.current() <= 0;
-    let spend = move |_| {
+    let asks = RwSignal::new(false);
+    let shown = RwSignal::new(String::new());
+    let spend = Callback::new(move |roll: Option<i32>| {
         let start = line
             .tracker
             .is_none()
@@ -361,23 +370,66 @@ fn HitDieRoll(state: RwSignal<AppState>, entity_id: EntityId, line: TrackerLine)
                     entity: entity_id,
                     resource,
                     expected_rev: None,
+                    roll,
                 })
                 .await?;
             rolling::show(state, label, &applied.feed);
             Ok(())
         });
+    });
+    let press = move |_| {
+        if state.with_untracked(|state| state.rolls == Rolls::Everything) {
+            spend.run(None);
+        } else {
+            asks.update(|asks| *asks = !*asks);
+        }
     };
+    let enter = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
+        match commands::die_shows(sides, &shown.get_untracked()) {
+            Ok(number) => spend.run(Some(number)),
+            Err(message) => state.update(|state| state.fail(message)),
+        }
+    };
+    let busy = move || state.with(|state| state.busy);
     view! {
         <button
             type="button"
-            class="hit-die-roll"
-            data-testid="hit-die-roll"
-            title="Spends one hit die and heals by the roll plus Constitution"
-            disabled=move || empty || state.with(|state| state.busy)
-            on:click=spend
+            class="hit-die-spend"
+            data-testid="hit-die-spend"
+            title="Spends one hit die and heals by it plus Constitution"
+            aria-expanded=move || asks.get().to_string()
+            disabled=move || empty || busy()
+            on:click=press
         >
-            "Roll and heal"
+            "Spend and heal"
         </button>
+        <Show when=move || asks.get()>
+            <form class="hit-die-form" data-testid="hit-die-form" on:submit=enter>
+                <label>
+                    <span>{format!("The d{sides} shows")}</span>
+                    <input
+                        type="number"
+                        min="1"
+                        max=sides.to_string()
+                        data-testid="hit-die-shown"
+                        prop:value=move || shown.get()
+                        on:input=move |event| shown.set(event_target_value(&event))
+                    />
+                </label>
+                <button type="submit" data-testid="hit-die-enter" disabled=busy>
+                    "Enter"
+                </button>
+                <button
+                    type="button"
+                    data-testid="hit-die-roll"
+                    disabled=busy
+                    on:click=move |_| spend.run(None)
+                >
+                    "Roll"
+                </button>
+            </form>
+        </Show>
     }
 }
 

@@ -1,7 +1,7 @@
 //! A leg of travel (see `docs/engine.md` section 3.13): time passes, and
-//! whoever marches for too long can get exhausted.
+//! whoever marches for too long owes saves against exhaustion.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use localtt_core::{
     tally::Tally,
@@ -9,15 +9,12 @@ use localtt_core::{
         Ability,
         Audience,
         CampaignTime,
-        DiceExpr,
+        EffectCheck,
+        EffectStep,
         EntityId,
-        FeedPayload,
-        KnownStat,
+        PendingEffect,
+        PlayerId,
         RestKind,
-        Roll,
-        RollContext,
-        RollKind,
-        StatKey,
         StatblockEntity,
         Status,
         StatusDuration,
@@ -25,17 +22,9 @@ use localtt_core::{
     },
 };
 
-use super::{
-    CommandEnv,
-    Transition,
-    clock::{self, Note},
-    groups,
-    hunger::DEADLY,
-    load_creature,
-};
+use super::{CommandEnv, Transition, clock, effects, groups, hunger::DEADLY, load_creature};
 use crate::{
-    content::materialize_content,
-    dice,
+    content::{ReferenceSource, materialize_content},
     error::EngineError,
     rules::{self, RulesContext},
     state::WorkingSet,
@@ -58,11 +47,12 @@ pub(super) struct Leg<'a> {
 }
 
 /// The `Travel` command: the clock moves once, with everything that brings, and
-/// then each creature named saves for its hours past the eighth, all in one
+/// the saves for the hours past the eighth wait for whoever walked, all in one
 /// transition.
 pub(super) fn travel_command(
     state: &dyn WorkingSet,
     leg: Leg<'_>,
+    actor: Option<PlayerId>,
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let Leg {
@@ -91,114 +81,105 @@ pub(super) fn travel_command(
         })
         .collect::<Result<Vec<_>, EngineError>>()?;
     let old = state.campaign().clock.now_s;
-    let to = hours_before(old, -i64::from(hours))?;
+    let to = old
+        .seconds()
+        .checked_add(i64::from(hours) * HOUR)
+        .map(CampaignTime::from_seconds)
+        .ok_or_else(|| malformed("the journey leaves the campaign time".to_owned()))?;
     let mut moved = clock::clock_move(state, old, to, env.reference())?
         .expect("a positive advance always moves the clock");
+    let mut marches = BTreeMap::<March, Vec<EntityId>>::new();
     for (entity, stored) in travellers {
         let mut document = moved.touched.remove(&entity).unwrap_or(stored);
         let march = March::of(&document, leg);
-        moved.notes.extend(march.endure(&mut document, to, env)?);
+        if march.saves > 0 && can_tire(&document, to, env.reference())? {
+            marches.entry(march).or_default().push(entity);
+        }
         if saves != Some(0) {
             count_hours(&mut document, hours, old, env);
         }
         moved.touched.insert(entity, document);
     }
+    for (march, marchers) in marches {
+        let by = effects::require_actor(actor)?;
+        for marchers in marchers.chunks(effects::MAX_TARGETS) {
+            effects::wait(&mut moved.campaign, march.effect(by, marchers, env))?;
+        }
+    }
     Ok(clock::finish(state, moved, env))
 }
 
 /// The saves of one creature on one leg.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct March {
-    /// How many it has to make, one for each of the last hours.
-    saves: u32,
     /// Hours past the eighth that it already had behind it.
     behind: u32,
+    /// How many it has to make, one for each of the last hours.
+    saves: u32,
 }
 
 impl March {
     fn of(traveller: &StatblockEntity, leg: Leg<'_>) -> Self {
         let travelled = Tally::Travelled.of(&traveller.body.statuses);
         Self {
+            behind: Tally::forced_hours(0, travelled),
             saves: leg
                 .saves
                 .unwrap_or_else(|| Tally::forced_hours(travelled, leg.hours)),
-            behind: Tally::forced_hours(0, travelled),
         }
     }
 
-    /// Rolls the saves in order, so that a level of exhaustion already counts
-    /// for the next one, and gives the lines for the feed.
-    fn endure(
-        &self,
-        traveller: &mut StatblockEntity,
-        end: CampaignTime,
+    /// The saves of `marchers`. Every hour is a step of its own, so that a level
+    /// of exhaustion already counts for the next one.
+    fn effect(
+        self,
+        by: PlayerId,
+        marchers: &[EntityId],
         env: &mut dyn CommandEnv,
-    ) -> Result<Vec<Note>, EngineError> {
-        if self.saves == 0 {
-            return Ok(Vec::new());
-        }
-        let content = materialize_content(traveller, env.reference())?;
-        let context = RulesContext {
-            now: end,
-            content: &content,
-        };
-        if rules::immunity_to(traveller, "exhaustion", &context).is_some() {
-            return Ok(Vec::new());
-        }
-        let stat = StatKey::Known(KnownStat::Save(Ability::Constitution));
-        let before = traveller.body.exhaustion;
-        let mut lines = Vec::new();
-        for hour in 1..=self.saves {
-            if traveller.body.exhaustion >= DEADLY {
-                break;
+    ) -> PendingEffect {
+        let hour = |hour: u32| {
+            let dc = BASE_DC.saturating_add(self.behind).saturating_add(hour);
+            EffectStep {
+                check: EffectCheck::Save {
+                    ability: Ability::Constitution,
+                    dc: i32::try_from(dc).unwrap_or(i32::MAX),
+                    half: false,
+                },
+                amounts: Vec::new(),
+                exhaustion: 1,
+                everybody: true,
             }
-            let context = RulesContext {
-                now: hours_before(end, i64::from(self.saves - hour))?,
-                content: &content,
-            };
-            let parts = rules::roll_parts(traveller, &stat, &context)?;
-            let die = DiceExpr::Roll {
-                count: 1,
-                sides: 20,
-                keep: None,
-            };
-            let plan = dice::compose(die, &parts);
-            dice::validate(&plan.expression)?;
-            let result = env.roll(&plan)?;
-            let past = self.behind.saturating_add(hour);
-            let dc = i32::try_from(BASE_DC.saturating_add(past)).unwrap_or(i32::MAX);
-            if result.total < dc {
-                traveller.body.exhaustion += 1;
-            }
-            let roll = Roll {
-                id: env.new_id(),
-                roller: traveller.owner,
-                entity: Some(traveller.id),
-                ts: env.now(),
-                expr: plan.expression,
-                result,
-                context: Some(RollContext {
-                    kind: RollKind::Save,
-                    stat: Some(stat.clone()),
-                    target_dc: Some(dc),
-                }),
-                audience: Audience::RollerAndDm,
-            };
-            lines.push(FeedPayload::Roll { roll });
-        }
-        let level = traveller.body.exhaustion;
-        if level > before {
-            let name = &traveller.name;
-            let text = format!("{name} is worn out by the march: exhaustion {level}");
-            lines.push(FeedPayload::Hint { text });
-        }
-        let (owner, entity) = (traveller.owner, traveller.id);
-        let note = |payload| Note {
-            owner,
-            entity,
-            payload,
         };
-        Ok(lines.into_iter().map(note).collect())
+        PendingEffect {
+            id: env.new_id(),
+            by,
+            entity: None,
+            name: "Forced march".to_owned(),
+            qualities: BTreeSet::new(),
+            audience: Audience::RollerAndDm,
+            step: hour(1),
+            further: (2..=self.saves).map(hour).collect(),
+            shared: None,
+            targets: effects::entries(marchers, env),
+        }
     }
+}
+
+/// Whether another level of exhaustion could harm the creature at `now`.
+fn can_tire(
+    traveller: &StatblockEntity,
+    now: CampaignTime,
+    reference: &dyn ReferenceSource,
+) -> Result<bool, EngineError> {
+    if traveller.body.exhaustion >= DEADLY {
+        return Ok(false);
+    }
+    let content = materialize_content(traveller, reference)?;
+    let context = RulesContext {
+        now,
+        content: &content,
+    };
+    Ok(rules::immunity_to(traveller, "exhaustion", &context).is_none())
 }
 
 /// Adds `hours` to what the creature has travelled since its last long rest,
@@ -236,14 +217,6 @@ fn count_hours(
         source: None,
         modifiers: Vec::new(),
     });
-}
-
-/// The time `hours` before `end`; after it with a negative number.
-fn hours_before(end: CampaignTime, hours: i64) -> Result<CampaignTime, EngineError> {
-    end.seconds()
-        .checked_sub(hours * HOUR)
-        .map(CampaignTime::from_seconds)
-        .ok_or_else(|| malformed("the journey leaves the campaign time".to_owned()))
 }
 
 fn malformed(reason: String) -> EngineError {

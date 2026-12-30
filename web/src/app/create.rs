@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     combat::{CreatureDraft, Seat},
-    commands::{CharacterDraft, ItemDraft, LootDraft, PageDraft},
+    commands::{self, CharacterDraft, ItemDraft, LootDraft, PageDraft},
     format,
 };
 
@@ -71,11 +71,24 @@ pub(super) fn CreatureForm(
             move |results| hits.set(results),
         );
     };
-    let submit = move |event: leptos::ev::SubmitEvent| {
-        event.prevent_default();
+    let submit = Callback::new(move |rolls: bool| {
         let Some((actor, ruleset)) = session_context(state) else {
             state.update(|state| state.fail("the campaign is not loaded"));
             return;
+        };
+        let rolls = rolls || state.with_untracked(|state| state.rolls.for_monsters());
+        let place = joins.map(|hide| {
+            let typed = draft.with_untracked(|draft| {
+                commands::typed_initiative(&draft.initiative, rolls, "the new creatures")
+            });
+            typed.map(|typed| (typed, hide.get_untracked()))
+        });
+        let place = match place.transpose() {
+            Ok(place) => place,
+            Err(message) => {
+                state.update(|state| state.fail(message));
+                return;
+            }
         };
         let taken = state.with_untracked(|state| {
             state
@@ -97,17 +110,15 @@ pub(super) fn CreatureForm(
                 }
                 draft.set(CreatureDraft::default());
                 hits.set(Vec::new());
-                match joins {
-                    Some(hide) => {
-                        join_battle(state, &sender, &group, hide.get_untracked()).await?;
-                    }
+                match place {
+                    Some(place) => join_battle(state, &sender, &group, place).await?,
                     None => close(state),
                 }
                 Ok(())
             }),
             Err(message) => state.update(|state| state.fail(message)),
         }
-    };
+    });
 
     view! {
         <div class="creature-form" data-testid="creature-form">
@@ -149,7 +160,13 @@ pub(super) fn CreatureForm(
                     }
                 }
             />
-            <form class="command-form" on:submit=submit>
+            <form
+                class="command-form"
+                on:submit=move |event| {
+                    event.prevent_default();
+                    submit.run(false);
+                }
+            >
                 <DraftField
                     draft
                     label="Name"
@@ -182,6 +199,20 @@ pub(super) fn CreatureForm(
                         read=|d| &d.max_hp
                         write=|d| &mut d.max_hp
                     />
+                    {joins
+                        .is_some()
+                        .then(|| {
+                            view! {
+                                <DraftField
+                                    draft
+                                    label="Initiative"
+                                    testid="creature-initiative"
+                                    kind="number"
+                                    read=|d| &d.initiative
+                                    write=|d| &mut d.initiative
+                                />
+                            }
+                        })}
                     <label class="check">
                         <input
                             type="checkbox"
@@ -194,13 +225,30 @@ pub(super) fn CreatureForm(
                         <span>"NPC"</span>
                     </label>
                 </div>
-                <button
-                    type="submit"
-                    data-testid="create-creature-button"
-                    disabled=move || state.with(|state| state.busy)
-                >
-                    {if joins.is_some() { "Create and roll into battle" } else { "Create" }}
-                </button>
+                <div class="actions">
+                    <button
+                        type="submit"
+                        data-testid="create-creature-button"
+                        disabled=move || state.with(|state| state.busy)
+                    >
+                        {if joins.is_some() { "Create and add" } else { "Create" }}
+                    </button>
+                    {joins
+                        .is_some()
+                        .then(|| {
+                            view! {
+                                <button
+                                    type="button"
+                                    data-testid="create-creature-roll"
+                                    title="Rolls the initiative once for all of them"
+                                    disabled=move || state.with(|state| state.busy)
+                                    on:click=move |_| submit.run(true)
+                                >
+                                    "Roll and add"
+                                </button>
+                            }
+                        })}
+                </div>
             </form>
         </div>
     }

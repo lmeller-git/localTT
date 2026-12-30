@@ -54,7 +54,8 @@ pub enum Rolls {
     /// None: every number is asked for.
     #[default]
     Ask,
-    /// The saves of the DM's creatures.
+    /// Those of the DM's creatures that somebody else waits for: saves and the
+    /// initiative.
     Monsters,
     /// Everything this person would be asked for.
     Everything,
@@ -78,8 +79,17 @@ impl Rolls {
         match self {
             Self::Ask => "Rolls: ask me",
             Self::Monsters if !is_dm => "Rolls: ask me",
-            Self::Monsters => "Rolls: monsters save by themselves",
+            Self::Monsters => "Rolls: monsters by themselves",
             Self::Everything => "Rolls: all by themselves",
+        }
+    }
+
+    /// Whether the DM's creatures roll by themselves.
+    #[must_use]
+    pub const fn for_monsters(self) -> bool {
+        match self {
+            Self::Ask => false,
+            Self::Monsters | Self::Everything => true,
         }
     }
 
@@ -180,15 +190,17 @@ pub fn spell(name: &str, spell: &SpellEffect, ability: Option<Ability>) -> Optio
             } else {
                 amounts.by_ref().collect()
             },
+            exhaustion: 0,
+            everybody: false,
         });
     }
     let amounts: Vec<_> = amounts.collect();
     if let Some(check) = save {
-        steps.push(EffectStep { check, amounts });
+        steps.push(EffectStep::new(check, amounts));
     } else if !amounts.is_empty() {
         let each = spell.rolls.iter().any(|roll| roll.count > 1);
         let check = EffectCheck::None { each };
-        steps.push(EffectStep { check, amounts });
+        steps.push(EffectStep::new(check, amounts));
     }
     (!steps.is_empty()).then(|| Effect {
         name: name.to_owned(),
@@ -208,7 +220,7 @@ pub fn attack(
     Effect {
         name,
         qualities,
-        steps: vec![EffectStep { check, amounts }],
+        steps: vec![EffectStep::new(check, amounts)],
     }
 }
 
@@ -325,7 +337,7 @@ impl StepDraft {
             None if amounts.is_empty() => return Err("write what it does".to_owned()),
             None => EffectCheck::None { each: false },
         };
-        Ok(EffectStep { check, amounts })
+        Ok(EffectStep::new(check, amounts))
     }
 }
 
@@ -561,10 +573,20 @@ pub const fn kind_text(kind: AmountKind, damage_type: Option<DamageType>) -> &'s
     }
 }
 
+/// Levels of exhaustion, such as `1 level of exhaustion`.
+#[must_use]
+pub fn exhaustion_text(levels: u8) -> String {
+    let word = if levels == 1 { "level" } else { "levels" };
+    format!("{levels} {word} of exhaustion")
+}
+
 /// What a step does, such as `Dexterity save, DC 15: 8d6 fire, half on a success`.
 #[must_use]
 pub fn step_text(step: &EffectStep) -> String {
     let dice = amounts_text(&step.amounts);
+    let levels = (step.exhaustion > 0).then(|| exhaustion_text(step.exhaustion));
+    let parts = (!dice.is_empty()).then_some(dice).into_iter().chain(levels);
+    let dice = parts.collect::<Vec<_>>().join(" and ");
     let with = |check: String| {
         if dice.is_empty() {
             check
@@ -690,12 +712,14 @@ pub fn outcome(
         damage: 0,
         healing: 0,
         temp_hp: 0,
+        exhaustion: 0,
     });
     Some(HpResultDto {
         entity: target.entity,
         damage: damage.unwrap_or(known.damage),
         healing: healing.unwrap_or(known.healing),
         temp_hp: temp_hp.unwrap_or(known.temp_hp),
+        exhaustion: known.exhaustion,
     })
 }
 
@@ -757,13 +781,13 @@ pub fn damage_by_type(target: &EffectTargetViewDto) -> Vec<(Option<DamageType>, 
 }
 
 /// The kinds of amounts that a target can get, for the number boxes: those of
-/// the step, or damage when it has none.
+/// the step, or damage when it has none and does not exhaust either.
 #[must_use]
 pub fn kinds(step: &EffectStep) -> Vec<AmountKind> {
     let every = [AmountKind::Damage, AmountKind::Healing, AmountKind::TempHp];
     let has = |kind: &AmountKind| step.amounts.iter().any(|amount| amount.kind == *kind);
     let kinds: Vec<_> = every.into_iter().filter(has).collect();
-    if kinds.is_empty() {
+    if kinds.is_empty() && step.exhaustion == 0 {
         vec![AmountKind::Damage]
     } else {
         kinds
@@ -814,9 +838,12 @@ pub fn creatures(effect: &EffectViewDto) -> Vec<(EntityId, String)> {
 }
 
 /// Whether the further step goes to a creature unless the DM says otherwise: it
-/// does when one of its entries was reached.
+/// does when one of its entries was reached, or when the step is for everybody.
 #[must_use]
 pub fn goes_on(effect: &EffectViewDto, entity: EntityId) -> bool {
+    if effect.further.first().is_some_and(|step| step.everybody) {
+        return true;
+    }
     let mut entries = effect.targets.iter();
     entries.any(|target| target.entity == entity && reached(target) == Some(true))
 }
@@ -939,6 +966,8 @@ mod tests {
             step: EffectStep {
                 check,
                 amounts: vec![fire(8)],
+                exhaustion: 0,
+                everybody: false,
             },
             further: Vec::new(),
             asks: Vec::new(),
@@ -952,6 +981,7 @@ mod tests {
             damage,
             healing: 0,
             temp_hp: 0,
+            exhaustion: 0,
         }
     }
 
@@ -966,6 +996,7 @@ mod tests {
             assert_eq!(rolls.next(false), player);
             assert_eq!(Rolls::read(Some(rolls.value())), rolls);
             assert!(rolls.label(true).starts_with("Rolls: "));
+            assert_eq!(rolls.for_monsters(), rolls != Rolls::Ask);
         }
         assert_eq!(Rolls::read(None), Rolls::Ask);
         assert_eq!(Rolls::Monsters.label(false), Rolls::Ask.label(false));
@@ -1422,6 +1453,57 @@ mod tests {
                 results: vec![hit(effect.targets[0].entity, 21), hit(c.entity, 0)],
                 next: vec![c.entity],
             }
+        );
+    }
+
+    #[test]
+    fn a_march_exhausts_and_goes_on_for_everybody() {
+        // Arrange
+        let save = EffectCheck::Save {
+            ability: Ability::Constitution,
+            dc: 11,
+            half: false,
+        };
+        let hour = EffectStep {
+            exhaustion: 1,
+            everybody: true,
+            ..EffectStep::new(save, Vec::new())
+        };
+        let mut rested = target("Aria");
+        rested.suggested = Some(false);
+        rested.result = Some(hit(rested.entity, 0));
+        let mut tired = target("Bo");
+        tired.suggested = Some(true);
+        tired.result = Some(HpResultDto {
+            exhaustion: 1,
+            ..hit(tired.entity, 0)
+        });
+        let walkers = [rested.entity, tired.entity];
+        let mut effect = waiting(save, vec![rested, tired]);
+        effect.step = hour.clone();
+        effect.further = vec![hour];
+
+        // Act
+        let command = settle(&effect, &Choices::default(), walkers.to_vec());
+
+        // Assert
+        assert_eq!(
+            step_text(&effect.step),
+            "Constitution save, DC 11: 1 level of exhaustion"
+        );
+        assert_eq!(kinds(&effect.step), []);
+        assert!(walkers.iter().all(|walker| goes_on(&effect, *walker)));
+        let CommandDto::SettleEffect { results, next, .. } = command else {
+            panic!("it is applied");
+        };
+        let levels: Vec<_> = results.iter().map(|result| result.exhaustion).collect();
+        assert_eq!(levels, [0, 1]);
+        assert_eq!(next, walkers);
+        effect.step.exhaustion = 2;
+        effect.step.amounts = vec![fire(1)];
+        assert_eq!(
+            step_text(&effect.step),
+            "Constitution save, DC 11: 1d6 fire and 2 levels of exhaustion"
         );
     }
 

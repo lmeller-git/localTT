@@ -74,8 +74,12 @@ An override is written beside its struck-through pencilled value. Never show an 
   "(yours to judge)".
 - **"magical", "silvered" and "adamantine" beside "Send"** are pressed as the weapon says. The
   player changes them for a reason that is not on the sheet, such as a spell on the blade.
-- **"Rolls" in the menu** chooses what the browser leaves to the server: nothing, the saves of
-  the DM's creatures, or everything one is asked for. A new form with a roll follows it.
+- **"Rolls" in the menu** chooses what the browser leaves to the server: nothing, the saves and
+  the initiative of the DM's creatures, or everything one is asked for. A new form with a roll
+  follows it.
+- **A form that needs a roll has a box and a button "Roll"** (`PROC-14`). An empty box is never
+  rolled silently: "Add to battle" names who has no number, and "Roll the missing" fills in.
+  A number that rolls when clicked needs no box.
 - **What a spell rolls stands in the same form**, for the slot that is chosen: to hit, damage,
   healing, each a dotted number. It rolls before the cast too, for a spell that lasts, and
   after the cast the form stays with just these until "Done". The text about higher slots
@@ -85,7 +89,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **A short list that is complete is a drop-down**, such as the martial weapons an equipment choice allows or the six numbers for the scores. Use it where nothing can be typed in and there is no text to read before deciding; otherwise use `PickRow`.
 - **Edit is the same sheet with its other boxes open.** Keep every field where the sheet shows it, and do not repeat there what play already writes.
 - **Hit points show the maximum that counts now**, everywhere, and the sheet says in amber why it is not the written one. The same place says what a level of exhaustion does. Both are facts of play, so they are in both views. "Lower max" keeps track of a loss until a long rest and is bookkeeping, so it is in the expanded view; on paper it is a new number in the box, with Edit.
-- **Rests and travel are time passing.** They live with the clock, where the DM picks how long and who takes part; travel fills in the saves that the hours ask for, and the DM can write another number; never on a sheet. Players only see their hit points and slots come back, and a ration go, or the days without one add up as a status.
+- **Rests and travel are time passing.** They live with the clock, where the DM picks how long and who takes part; travel fills in the saves that the hours ask for, the DM can write another number, and each player gets theirs on their own screen (`ENG-108`); never on a sheet. Players only see their hit points and slots come back, and a ration go, or the days without one add up as a status.
 - **A split party is handled with the clock** (`app/groups.rs`): who leaves, how far apart the groups are, play another one, meet. The clock names the group whose time it shows. A player reads "paused" beside the clock and the turn while others are played, in both views; the DM sees it on the cards, which fade. Rests, travel and new battles offer only who is there.
 - **A battle says where the other groups are** (`BattleNewsList`): when one can join, and how many rounds a second battle is ahead or behind. The line is in both views; "Play" and "Join" are in the expanded one. "Play" is filled when that group is behind, because its round is next.
 - The overview sorts the party by player. A group folds to one line that still has the hit points.
