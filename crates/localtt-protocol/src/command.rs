@@ -312,6 +312,17 @@ pub enum CommandDto {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,
     },
+    /// Makes one of the attached files the portrait of a creature.
+    SetPortrait {
+        /// The creature.
+        entity: EntityId,
+        /// The attached file; `None` takes the portrait away.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<FileId>,
+        /// Optional compare-and-swap on the entity's revision.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_rev: Option<u64>,
+    },
     /// Deletes a document for good; its owner or the DM may do so.
     DeleteEntity {
         /// The document to delete.

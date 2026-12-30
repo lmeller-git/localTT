@@ -34,6 +34,7 @@ mod packs;
 mod paper;
 mod papers;
 mod popover;
+mod portrait;
 mod reference;
 mod rolling;
 mod roster;

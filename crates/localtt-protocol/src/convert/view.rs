@@ -93,6 +93,7 @@ impl From<StatblockView> for StatblockViewDto {
             statuses: view.statuses,
             notes: view.notes,
             biography: view.biography,
+            portrait: view.portrait,
             exhaustion: view.exhaustion,
             inspiration: view.inspiration,
         }

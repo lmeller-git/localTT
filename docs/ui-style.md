@@ -101,6 +101,10 @@ An override is written beside its struck-through pencilled value. Never show an 
   with one button per side that shows its value, and the campaign's is picked until the player
   picks. What comes from the PDF is listed. "Everything from the PDF" is the other way.
 - **Files sit under the document they belong to.** Pictures and Markdown show in place. Anyone who may write the document can add one, in both views; the section is absent when there is nothing to see or do.
+- **The portrait is small at the head of the sheet and whole on its back** (`app/portrait.rs`),
+  in both views, because the paper sheet has a box for it. A click on it turns the sheet
+  around. "Make it the portrait" is on every attached picture; "Add a portrait..." attaches
+  and marks in one step. A sheet without one has no empty box.
 - **What the rules hold against an item in use** ("not proficient", "not attuned") is on its row, in both views, and "dis." is beside every roll it changes. The list of warnings is expanded.
 - **"Use" crosses one off.** It is on the row of whatever looks like a consumable by its name; every other item has "Use one up" under "Edit". Both views have it, because paper does.
 - **Ammunition** is on the attack line with what is left, and a roll to hit takes one. "Collect half" is on its row once something was shot.

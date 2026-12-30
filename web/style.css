@@ -1296,6 +1296,52 @@ small {
   margin: 0.4rem auto;
 }
 
+/* The picture on a sheet: small at its head, whole on its back. */
+.portrait {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 4.6rem;
+  height: 5.6rem;
+  padding: 0.2rem;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  background: var(--field);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.portrait img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  object-position: top;
+}
+
+.detail-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-back {
+  display: grid;
+  justify-items: center;
+  gap: 0.8rem;
+  padding: 1rem 0;
+}
+
+.sheet-back img {
+  max-width: 100%;
+  max-height: 80vh;
+}
+
+.file-buttons {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0.6rem;
+}
+
 .files {
   clear: both;
   margin-top: 1.2rem;

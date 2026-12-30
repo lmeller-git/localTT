@@ -760,6 +760,11 @@ is not on the wire and only the upload route builds it, `UpdateCharacter` has it
 because it attaches the old version, and `CreateEntity` with files is `Malformed`.
 `ImportCharacter` drops them.
 
+`SetPortrait` names one of the files of a character or creature as its portrait
+(`DATA-24`), or none; whoever may write the sheet can send it. Removing the file removes the
+mark. A view has `portrait` only while the file is attached, and under `Notes` like the
+files. It does not travel in a character file, and an update keeps the campaign's.
+
 ### 4.11 Effects on targets
 
 An effect (`ENG-106`) is a spell, an attack, a trap or a potion that hits creatures. It waits
@@ -877,7 +882,7 @@ the owner; a grantee does not learn who else has access.
 | `Attacks` | `attacks` |
 | `Features` | `features` |
 | `Statuses` | `statuses` |
-| `Notes` | `notes` on a statblock; `NoteView.text`; `HandoutView.content`; `EntityView.files` |
+| `Notes` | `notes` on a statblock; `NoteView.text`; `HandoutView.content`; `EntityView.files` and `portrait` |
 
 The body is present when at least one carrier field other than `Name`, `Ac` or
 `Ext` is visible. The variant follows the entity kind: the six statblock kinds
@@ -1069,7 +1074,7 @@ Three versions are compared: the campaign's, the file's, and `shared`, the last 
 - `Part::Level` covers the class lines, hit point maximum, abilities, proficiencies, spells,
   class features and feats, and the slot and hit-die trackers.
 - Hit points, death saves, exhaustion, inspiration, statuses and what is spent of a tracker
-  are always the campaign's. So are the id, owner, grants and files. A lower maximum
+  are always the campaign's. So are the id, owner, grants, files and portrait. A lower maximum
   takes the hit points above it. A changed tracker keeps what was spent; a new one is full.
 - `everything` takes the file's side of every difference, within these limits.
 - Entries are paired by id. An entry without a partner is paired by its reference, or by

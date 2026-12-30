@@ -4,9 +4,9 @@
 //! attaches a file and is the only one that can: a client that could name a file
 //! id would read any file.
 
-use localtt_core::types::{AttachedFile, EntityId, FileId};
+use localtt_core::types::{AnyEntity, AttachedFile, EntityId, FileId};
 
-use super::{CommandEnv, Transition, load_target, one_upsert, stamp};
+use super::{CommandEnv, Transition, load_creature, load_target, one_upsert, stamp};
 use crate::{error::EngineError, state::WorkingSet};
 
 /// The most files one document can have.
@@ -58,6 +58,11 @@ pub(super) fn remove_file_command(
     env: &mut dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let mut document = load_target(state, entity, expected_rev)?;
+    if let AnyEntity::Statblock(statblock) = &mut document
+        && statblock.body.portrait == Some(file)
+    {
+        statblock.body.portrait = None;
+    }
     let files = document.files_mut();
     let before = files.len();
     files.retain(|attached| attached.id != file);
@@ -66,6 +71,31 @@ pub(super) fn remove_file_command(
             reason: format!("the document has no file {file}"),
         });
     }
+    stamp(&mut document, env.now());
+    Ok(one_upsert(document, Vec::new()))
+}
+
+/// The `SetPortrait` command: names one of the attached files.
+pub(super) fn set_portrait_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    file: Option<FileId>,
+    expected_rev: Option<u64>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    let mut creature = load_creature(state, entity, expected_rev)?;
+    if let Some(file) = file
+        && !creature.files.iter().any(|attached| attached.id == file)
+    {
+        return Err(EngineError::Malformed {
+            reason: format!("the document has no file {file}"),
+        });
+    }
+    if creature.body.portrait == file {
+        return Ok(Transition::empty());
+    }
+    creature.body.portrait = file;
+    let mut document = AnyEntity::from(creature);
     stamp(&mut document, env.now());
     Ok(one_upsert(document, Vec::new()))
 }
@@ -102,14 +132,19 @@ fn free_name(files: &[AttachedFile], name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::{
-        AnyEntity,
-        DiceResult,
-        Entity,
-        EntityKind,
-        NoteBody,
-        UnixTime,
-        Uuid,
+    use localtt_core::{
+        builders::{CampaignBuilder, StatblockBuilder},
+        types::{
+            Abilities,
+            DiceResult,
+            Entity,
+            EntityKind,
+            NoteBody,
+            PlayerId,
+            StatblockEntity,
+            UnixTime,
+            Uuid,
+        },
     };
 
     use super::*;
@@ -151,9 +186,18 @@ mod tests {
         }
     }
 
+    /// A campaign with only `document`.
+    fn state_with(document: AnyEntity) -> LoadedCampaign {
+        LoadedCampaign::from_snapshot(CampaignSnapshot {
+            campaign: CampaignBuilder::new("Vault").build(),
+            entities: vec![document],
+            feed: Vec::new(),
+        })
+    }
+
     /// A campaign with one page that has `files`.
     fn page(files: Vec<AttachedFile>) -> (LoadedCampaign, EntityId) {
-        let mut builder = localtt_core::builders::CampaignBuilder::new("Vault");
+        let mut builder = CampaignBuilder::new("Vault");
         let dm = builder.dm("Dungeon Master");
         let id = EntityId::new();
         let text = String::new();
@@ -228,6 +272,54 @@ mod tests {
         assert!(matches!(
             attached(files, "one more"),
             Err(EngineError::TooLarge { .. })
+        ));
+    }
+
+    #[test]
+    fn a_portrait_is_an_attached_file_and_goes_with_it() {
+        // Arrange
+        let face = file("face.png");
+        let mut builder = StatblockBuilder::character();
+        builder.abilities(Abilities::all(10)).hp(20, 20);
+        let mut sheet = builder
+            .build_entity(EntityKind::Pc, EntityId::new(), "Aria", PlayerId::new())
+            .expect("abilities and hp are set");
+        sheet.files = vec![face.clone(), file("map.png")];
+        let entity = sheet.id;
+        let run = |sheet: &StatblockEntity, command: Command| {
+            let state = state_with(sheet.clone().into());
+            let mut transition = apply(&state, &command, &mut FixedEnv)?;
+            Ok::<_, EngineError>(transition.upserts.pop().map(|document| match document {
+                AnyEntity::Statblock(sheet) => sheet,
+                other => panic!("expected a sheet, got {other:?}"),
+            }))
+        };
+        let set = |file| Command::SetPortrait {
+            entity,
+            file,
+            expected_rev: None,
+        };
+
+        // Act
+        let shown = run(&sheet, set(Some(face.id))).expect("it is attached");
+        let shown = shown.expect("the sheet changes");
+        let remove = Command::RemoveFile {
+            entity,
+            file: face.id,
+            expected_rev: None,
+        };
+        let removed = run(&shown, remove).expect("it is there");
+        let hidden = run(&shown, set(None)).expect("nothing is needed for that");
+
+        // Assert
+        assert_eq!(shown.body.portrait, Some(face.id));
+        assert_eq!(removed.expect("a file goes").body.portrait, None);
+        assert_eq!(hidden.expect("the sheet changes").body.portrait, None);
+        let again = run(&shown, set(Some(face.id))).expect("it is still attached");
+        assert_eq!(again, None, "nothing changes");
+        assert!(matches!(
+            run(&sheet, set(Some(FileId::new()))),
+            Err(EngineError::Malformed { .. })
         ));
     }
 

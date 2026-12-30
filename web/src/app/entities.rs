@@ -16,6 +16,7 @@ use super::{
     inventory::ItemName,
     level_up::LevelUpForm,
     merge::UpdateForm,
+    portrait::{Portrait, PortraitBox, SheetBack},
     share::SharePanel,
     sheet::StatblockPanel,
     state::{AppState, is_thing},
@@ -201,6 +202,8 @@ fn EntityPage(
     let editable = writable && !matches!(body, DetailBody::Hidden | DetailBody::Chest);
     let editing = RwSignal::new(editable && PageDrafts::holds(entity_id));
     let levelling = RwSignal::new(false);
+    let portrait = Portrait::load(state, entity_id, entity);
+    let shows_back = Memo::new(move |_| portrait.is_turned() && !editing.get());
     let levels = Memo::new(move |_| {
         editable
             && state.with(|state| {
@@ -302,7 +305,8 @@ fn EntityPage(
             data-writable=writable.to_string()
         >
             <header class="detail-head">
-                <div>
+                <PortraitBox portrait />
+                <div class="detail-title">
                     <h2
                         data-testid="entity-name"
                         hidden=move || editing.get() && body == DetailBody::Statblock
@@ -327,7 +331,10 @@ fn EntityPage(
                                 <button
                                     type="button"
                                     data-testid="edit-button"
-                                    on:click=move |_| editing.set(true)
+                                    on:click=move |_| {
+                                        portrait.turn_back();
+                                        editing.set(true);
+                                    }
                                 >
                                     "Edit"
                                 </button>
@@ -362,7 +369,10 @@ fn EntityPage(
                 <LevelUpForm state entity_id open=levelling />
             </Show>
             {move || editing.get().then(|| view! { <EditForm state entity_id editing /> })}
-            <div hidden=move || editing.get()>{content}</div>
+            <Show when=move || shows_back.get()>
+                <SheetBack portrait />
+            </Show>
+            <div hidden=move || editing.get() || shows_back.get()>{content}</div>
             {(body != DetailBody::Hidden && !BUILDER)
                 .then(|| view! { <FileSection state entity_id writable entity editing /> })}
         </article>

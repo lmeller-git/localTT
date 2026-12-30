@@ -31,6 +31,7 @@ use localtt_core::types::{
     FeatureEntry,
     FeedEntryId,
     FeedPayload,
+    FileId,
     GroupId,
     HandoutContent,
     Hp,
@@ -181,6 +182,10 @@ pub struct StatblockViewDto {
     /// Personality, appearance and story boxes; gated by `ViewField::Notes`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub biography: Option<Biography>,
+    /// The attached picture that shows the creature; gated by
+    /// `ViewField::Notes`, like the files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait: Option<FileId>,
     /// Exhaustion level; an always-visible rider.
     pub exhaustion: u8,
     /// Inspiration flag; an always-visible rider.

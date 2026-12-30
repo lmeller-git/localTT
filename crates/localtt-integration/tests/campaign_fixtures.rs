@@ -12,6 +12,7 @@ use localtt_core::{
     types::{
         Ability,
         AmountKind,
+        AttachedFile,
         AttackKind,
         AttackQuality,
         Audience,
@@ -28,6 +29,7 @@ use localtt_core::{
         FeedEntry,
         FeedEntryId,
         FeedPayload,
+        FileId,
         PendingEffect,
         SchemaVersion,
         UnixTime,
@@ -64,6 +66,13 @@ fn party_bundle() -> ExportBundle {
         immunities: "poison".to_owned(),
         conditions: "poisoned, disease".to_owned(),
     };
+    let portrait = AttachedFile {
+        id: FileId::from_uuid(Uuid::from_u128(0xFACE)),
+        name: "portrait.png".to_owned(),
+        size: 2048,
+    };
+    party.pc.body.portrait = Some(portrait.id);
+    party.pc.files.push(portrait);
     let mut entities = party.entities();
     entities.sort_by_key(localtt_core::types::AnyEntity::id);
     let snapshot = CampaignSnapshot {

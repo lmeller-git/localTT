@@ -3137,6 +3137,7 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_for("[data-testid='detail-panel'] [data-testid='death-saves']")
         .await
         .context("the sheet shows the death saves")?;
+    portrait(browser).await?;
     ensure!(
         browser.count("details.derived").await? == 0,
         "the simple view shows the derived values"
@@ -3170,6 +3171,61 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         .await?;
     ensure!(inside, "the damage box leaves the narrow battle panel");
     Ok(())
+}
+
+/// A portrait goes on the open sheet, which then has a back.
+async fn portrait(browser: &Browser) -> anyhow::Result<()> {
+    let drawn = |place: &str| {
+        format!(
+            "const picture = document.querySelector(\"[data-testid='{place}'] img\"); \
+             return picture !== null && picture.naturalWidth === 160;"
+        )
+    };
+    let front = "[data-testid='detail-panel'] [data-testid='stat-row']";
+    browser
+        .attach("[data-testid='portrait-input']", PICTURE)
+        .await?;
+    browser
+        .wait_js(&drawn("portrait"))
+        .await
+        .context("the picture shows small at the head of the sheet")?;
+    browser.wait_idle().await?;
+    ensure!(
+        browser.count("[data-testid='portrait-input']").await? == 0
+            && browser.count("[data-testid='pack-picture']").await? == 0,
+        "the portrait shows once, and a second one is not asked for"
+    );
+    browser.click("[data-testid='portrait']").await?;
+    browser
+        .wait_js(&drawn("sheet-back"))
+        .await
+        .context("the back of the sheet has the whole picture")?;
+    ensure!(
+        browser.text(front).await?.is_empty(),
+        "the front of the sheet shows beside its back"
+    );
+    browser.click("[data-testid='sheet-front']").await?;
+    browser
+        .wait_text(
+            "[data-testid='detail-panel'] [data-testid='passive-value']",
+            "13",
+        )
+        .await?;
+
+    // The mark comes off, and the picture stays attached.
+    browser.click("[data-testid='file-portrait']").await?;
+    browser.wait_count("[data-testid='portrait']", 0).await?;
+    browser
+        .wait_for("[data-testid='files'] [data-testid='pack-picture']")
+        .await
+        .context("the picture stays among the files")?;
+    browser.wait_idle().await?;
+    browser.click("[data-testid='file-portrait']").await?;
+    browser
+        .wait_for("[data-testid='portrait']")
+        .await
+        .context("an attached picture becomes the portrait")?;
+    browser.wait_idle().await
 }
 
 async fn dm_battle(journey: &mut Journey) -> anyhow::Result<()> {
