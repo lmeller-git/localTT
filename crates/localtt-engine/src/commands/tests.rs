@@ -21,6 +21,7 @@ use localtt_core::{
         DiceExpr,
         DiceResult,
         DieResult,
+        EffectCheck,
         Entity,
         EntityId,
         EntityKind,
@@ -38,6 +39,7 @@ use localtt_core::{
         ModifierOp,
         Namespace,
         NoteBody,
+        PendingEffect,
         PlayerId,
         Recharge,
         RefId,
@@ -1254,6 +1256,7 @@ fn spending_a_hit_die_rolls_heals_and_deducts() {
             entity: id,
             resource: die,
             expected_rev: None,
+            roll: None,
         },
         &mut env,
         Some(actor),
@@ -1319,6 +1322,48 @@ fn spending_a_hit_die_rolls_heals_and_deducts() {
 }
 
 #[test]
+fn a_hit_die_that_a_person_rolled_heals_by_what_it_shows() {
+    let id = EntityId::new();
+    let die = ResourceId::new();
+    let mut document = wizard_with_resources(id, vec![hit_die(die, 6, 5, 5)]);
+    let AnyEntity::Statblock(statblock) = &mut document else {
+        panic!("the wizard is a statblock");
+    };
+    statblock.body.abilities.constitution = 14;
+    statblock.body.hp.current = 20;
+    let state = state_with(vec![document]);
+    let spend = |shown| {
+        let command = Command::SpendHitDie {
+            entity: id,
+            resource: die,
+            expected_rev: None,
+            roll: Some(shown),
+        };
+        // The dice of the engine have nothing to show.
+        let mut env = RollingEnv {
+            rng: crate::dice::tests::ScriptedRng::new(&[]),
+        };
+        apply_as(&state, &command, &mut env, Some(PlayerId::new()))
+    };
+
+    let transition = spend(6).expect("a d6 shows 6");
+
+    let AnyEntity::Statblock(healed) = &transition.upserts[0] else {
+        panic!("the wizard is a statblock");
+    };
+    assert_eq!(healed.body.resources[0].current, 4);
+    assert_eq!(healed.body.hp.current, 28, "6 on the die plus the +2 CON");
+    let FeedPayload::Roll { roll } = &transition.feed_appends[0].payload else {
+        panic!("the feed tells the roll");
+    };
+    assert_eq!(roll.result.terms[0].dice[0].value, 6);
+    assert_eq!(roll.result.total, 8);
+    for shown in [-1, 0, 7] {
+        assert!(matches!(spend(shown), Err(EngineError::Malformed { .. })));
+    }
+}
+
+#[test]
 fn hit_die_overspending_warns_and_bad_requests_fail() {
     let actor = PlayerId::new();
     let id = EntityId::new();
@@ -1348,6 +1393,7 @@ fn hit_die_overspending_warns_and_bad_requests_fail() {
         entity: id,
         resource: die,
         expected_rev: None,
+        roll: None,
     };
 
     let transition = apply_as(
@@ -1384,6 +1430,7 @@ fn hit_die_overspending_warns_and_bad_requests_fail() {
             entity: id,
             resource: feature,
             expected_rev: None,
+            roll: None,
         },
         &mut RollingEnv {
             rng: crate::dice::tests::ScriptedRng::new(&[]),
@@ -1400,6 +1447,7 @@ fn hit_die_overspending_warns_and_bad_requests_fail() {
             entity: id,
             resource: ghost,
             expected_rev: None,
+            roll: None,
         },
         &mut RollingEnv {
             rng: crate::dice::tests::ScriptedRng::new(&[]),
@@ -1470,6 +1518,7 @@ fn spending_a_hit_die_refuses_sides_outside_the_caps() {
                 entity: id,
                 resource,
                 expected_rev: None,
+                roll: None,
             },
             &mut RollingEnv {
                 rng: crate::dice::tests::ScriptedRng::new(&[]),
@@ -1487,6 +1536,7 @@ fn spending_a_hit_die_refuses_sides_outside_the_caps() {
             entity: id,
             resource: oversized,
             expected_rev: None,
+            roll: None,
         },
         &mut RollingEnv {
             rng: crate::dice::tests::ScriptedRng::new(&[]),
@@ -3098,11 +3148,10 @@ fn a_long_rest_uses_up_rations_if_asked_to() {
     assert_eq!(rest(RestKind::Short, true), (Some(2), Vec::new()));
 }
 
-/// Someone after a leg of travel for which the dice show `rolls`.
+/// Someone after a leg of travel.
 fn after_leg(
     traveller: StatblockEntity,
     (hours, saves): (u32, Option<u32>),
-    rolls: &[u32],
 ) -> (StatblockEntity, Transition) {
     let command = Command::Travel {
         entities: vec![traveller.id, traveller.id],
@@ -3110,27 +3159,39 @@ fn after_leg(
         saves,
     };
     let state = state_with(vec![traveller.into()]);
-    let mut env = RollingEnv {
-        rng: crate::dice::tests::ScriptedRng::new(rolls),
-    };
-    let transition = apply(&state, &command, &mut env).expect("the leg is travelled");
+    let actor = Some(PlayerId::new());
+    let transition =
+        apply_as(&state, &command, &mut FixedEnv, actor).expect("the leg is travelled");
     match &transition.upserts[0] {
         AnyEntity::Statblock(traveller) => (traveller.clone(), transition),
         other => panic!("expected a statblock, got {other:?}"),
     }
 }
 
-/// The DCs and totals of the rolls that a transition adds to the feed.
-fn saves_of(transition: &Transition) -> Vec<(i32, i32)> {
-    let payloads = transition.feed_appends.iter().map(|entry| &entry.payload);
-    payloads
-        .filter_map(|payload| match payload {
-            FeedPayload::Roll { roll } => {
-                let context = roll.context.as_ref()?;
-                assert_eq!(context.kind, RollKind::Save);
-                Some((context.target_dc?, roll.result.total))
-            }
-            _ => None,
+/// The effects that a transition leaves waiting.
+fn waiting(transition: &Transition) -> &[PendingEffect] {
+    let campaign = transition.campaign.as_ref();
+    &campaign.expect("the clock moved").effects
+}
+
+/// The DCs of the saves that a transition leaves waiting, and for how many.
+fn saves_of(transition: &Transition) -> Vec<(i32, usize)> {
+    let effects = waiting(transition).iter();
+    effects
+        .flat_map(|effect| {
+            let steps = [&effect.step].into_iter().chain(&effect.further);
+            steps.map(|step| {
+                assert!(step.everybody, "whoever saved walks on");
+                assert_eq!(step.exhaustion, 1);
+                match step.check {
+                    EffectCheck::Save {
+                        ability: Ability::Constitution,
+                        dc,
+                        half: false,
+                    } => (dc, effect.targets.len()),
+                    other => panic!("expected a Constitution save, got {other:?}"),
+                }
+            })
         })
         .collect()
 }
@@ -3139,73 +3200,77 @@ fn saves_of(transition: &Transition) -> Vec<(i32, i32)> {
 fn eight_hours_of_travel_only_pass_the_time() {
     let ada = plain(EntityKind::Pc, EntityId::new());
 
-    let (ada, transition) = after_leg(ada, (8, None), &[]);
+    let (ada, transition) = after_leg(ada, (8, None));
 
     let clock = transition.campaign.as_ref().expect("the clock moved").clock;
     assert_eq!(clock.now_s, CampaignTime::from_seconds(28_800));
     assert_eq!(ada.body.exhaustion, 0);
     assert_eq!(ada.body.statuses[0].name, "Travelled: 8 hours");
     assert!(transition.feed_appends.is_empty());
+    assert_eq!(waiting(&transition), []);
 }
 
 #[test]
-fn every_hour_past_the_eighth_takes_a_harder_save() {
+fn every_hour_past_the_eighth_asks_for_a_harder_save() {
     let ada = plain(EntityKind::Pc, EntityId::new());
 
-    let (ada, first) = after_leg(ada, (6, None), &[]);
+    let (ada, first) = after_leg(ada, (6, None));
     assert_eq!(saves_of(&first), []);
-    let (ada, second) = after_leg(ada, (4, None), &[11, 11]);
+    let (ada, second) = after_leg(ada, (4, None));
 
-    assert_eq!(saves_of(&second), [(11, 11), (12, 11)]);
-    assert_eq!(ada.body.exhaustion, 1);
-    assert_eq!(
-        hints(&second),
-        ["Ada is worn out by the march: exhaustion 1"]
-    );
-    let (ada, third) = after_leg(ada, (1, None), &[13]);
-    assert_eq!(saves_of(&third), [(13, 13)]);
+    assert_eq!(saves_of(&second), [(11, 1), (12, 1)]);
+    assert_eq!(waiting(&second)[0].name, "Forced march");
+    assert!(second.feed_appends.is_empty(), "nobody rolled yet");
+    assert_eq!(ada.body.exhaustion, 0, "the saves are still open");
+    let (ada, third) = after_leg(ada, (1, None));
+    assert_eq!(saves_of(&third), [(13, 1)]);
     assert_eq!(ada.body.statuses.len(), 1, "one status counts the hours");
     assert_eq!(ada.body.statuses[0].name, "Travelled: 11 hours");
 
     let (rested, _) = after_night(ada, false);
     assert_eq!(rested.body.statuses, Vec::new());
-    assert_eq!(rested.body.exhaustion, 0);
 }
 
 #[test]
-fn exhaustion_on_the_way_counts_for_the_next_save_and_the_hit_points() {
-    let mut ada = plain(EntityKind::Pc, EntityId::new());
-    ada.body.exhaustion = 2;
+fn whoever_walked_as_far_saves_together() {
+    // Ada and Cid walk from the start, Bo joins them after a long morning.
+    let [ada, bo, cid] = [(); 3].map(|()| plain(EntityKind::Pc, EntityId::new()));
+    let (bo, _) = after_leg(bo, (9, None));
+    let entities = vec![ada.id, bo.id, cid.id];
+    let state = state_with(vec![ada.into(), bo.into(), cid.into()]);
+    let command = Command::Travel {
+        entities,
+        hours: 9,
+        saves: Some(1),
+    };
 
-    // From the third level on, a save takes the lower of two dice.
-    let (ada, transition) = after_leg(ada, (10, None), &[1, 20, 5]);
+    let actor = Some(PlayerId::new());
+    let transition = apply_as(&state, &command, &mut FixedEnv, actor).expect("they travel");
 
-    assert_eq!(saves_of(&transition), [(11, 1), (12, 5)]);
-    assert_eq!(ada.body.exhaustion, 4);
-    assert_eq!(ada.body.hp.current, 4, "half of 8");
+    assert_eq!(saves_of(&transition), [(11, 2), (12, 1)]);
 }
 
 #[test]
-fn nobody_rolls_after_the_last_level_of_exhaustion() {
-    let mut ada = plain(EntityKind::Pc, EntityId::new());
-    ada.body.exhaustion = 5;
+fn nobody_saves_after_the_last_level_of_exhaustion() {
+    let mut worn = plain(EntityKind::Pc, EntityId::new());
+    worn.body.exhaustion = 6;
 
-    let (ada, transition) = after_leg(ada, (24, None), &[2, 3]);
+    let (worn, transition) = after_leg(worn, (10, None));
 
-    assert_eq!(saves_of(&transition).len(), 1);
-    assert_eq!(ada.body.exhaustion, 6);
+    assert_eq!(waiting(&transition), []);
+    assert_eq!(worn.body.statuses[0].name, "Travelled: 10 hours");
 }
 
 #[test]
 fn the_dm_decides_how_many_saves_a_leg_takes() {
     let ada = plain(EntityKind::Pc, EntityId::new());
 
-    let (swum, swim) = after_leg(ada.clone(), (3, Some(1)), &[20]);
-    let (ridden, ride) = after_leg(ada, (12, Some(0)), &[]);
+    let (swum, swim) = after_leg(ada.clone(), (3, Some(1)));
+    let (ridden, ride) = after_leg(ada, (12, Some(0)));
 
-    assert_eq!(saves_of(&swim), [(11, 20)]);
+    assert_eq!(saves_of(&swim), [(11, 1)]);
     assert_eq!(swum.body.statuses[0].name, "Travelled: 3 hours");
-    assert!(ride.feed_appends.is_empty());
+    assert_eq!(waiting(&ride), []);
     assert_eq!(ridden.body.statuses, Vec::new(), "nobody walked");
 }
 
@@ -3230,6 +3295,8 @@ fn travel_refuses_hours_and_creatures_that_make_no_sense() {
     assert!(matches!(unknown, Err(EngineError::NotFound { .. })));
     let nobody = travel(Vec::new(), 2, None).expect("everyone may ride");
     assert!(nobody.upserts.is_empty());
+    let by_nobody = travel(vec![id], 9, None);
+    assert!(matches!(by_nobody, Err(EngineError::Malformed { .. })));
 }
 
 /// Someone after a night, which is either with rations or not counted.
@@ -3301,7 +3368,7 @@ fn whoever_cannot_be_exhausted_neither_starves_nor_tires() {
     unfed.body.statuses = vec![days];
 
     let (unfed, said) = after_night(unfed, true);
-    let (marched, transition) = after_leg(golem, (12, None), &[]);
+    let (marched, transition) = after_leg(golem, (12, None));
 
     assert_eq!(
         said,

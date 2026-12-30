@@ -441,7 +441,7 @@ fn transition_of(
                 hours: *hours,
                 saves: *saves,
             };
-            travel::travel_command(state, leg, env)
+            travel::travel_command(state, leg, actor, env)
         }
         Command::SplitParty { name, members } => groups::split_command(state, name, members, env),
         Command::SwitchGroup { group } => groups::switch_command(state, *group),
@@ -567,7 +567,16 @@ fn transition_of(
             entity,
             resource,
             expected_rev,
-        } => resources::spend_hit_die_command(state, *entity, *resource, *expected_rev, actor, env),
+            roll,
+        } => {
+            let spent = resources::SpentDie {
+                entity: *entity,
+                resource: *resource,
+                expected_rev: *expected_rev,
+                shown: *roll,
+            };
+            resources::spend_hit_die_command(state, spent, actor, env)
+        }
         Command::AddPlayer {
             id,
             display_name,

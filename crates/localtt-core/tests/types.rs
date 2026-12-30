@@ -507,7 +507,7 @@ fn pc_round_trips_and_pins_the_json_shape() {
     // Header.
     assert_eq!(value["kind"], json!("pc"));
     assert_eq!(value["rev"], json!(3));
-    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 17}));
+    assert_eq!(value["schema_version"], json!({"major": 1, "minor": 18}));
     assert_eq!(
         value["ext"]["com.example.tracker"]["quest"],
         json!("open the vault")
@@ -844,7 +844,7 @@ fn schema_version_gate_is_major_only() {
         SchemaVersion::CURRENT,
         SchemaVersion {
             major: 1,
-            minor: 17
+            minor: 18
         }
     );
     assert!(SchemaVersion::CURRENT.accepts(SchemaVersion { major: 1, minor: 9 }));

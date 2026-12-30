@@ -29,10 +29,10 @@ impl SchemaVersion {
     /// adds the party chest.
     /// `1.16` adds the effects that wait for rolls or for the DM. `1.17` adds
     /// resistances, vulnerabilities and immunities, and whether an effect is magical,
-    /// silvered or adamantine.
+    /// silvered or adamantine. `1.18` adds steps of an effect that exhaust.
     pub const CURRENT: Self = Self {
         major: 1,
-        minor: 17,
+        minor: 18,
     };
 
     /// True when this build may load `file`: same or older major.

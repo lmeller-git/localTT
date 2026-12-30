@@ -196,6 +196,10 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-23: schema `1.18` adds `exhaustion` and `everybody` to a step of an effect.** -- See
+  `ENG-108`. Both are left out when they say nothing. An older build opens the campaign and
+  takes a march that waits for saves without a consequence, so apply or discard it before
+  going back to one. -- Accepted (2026-12-30).
 - **DATA-22: schema `1.17` adds `defences` to the sheet and `qualities` to effects.** -- See
   `ENG-107`. Both are left out when empty. An older build ignores them. Creatures that were
   added before have empty boxes; the DM fills them in under "Edit" or adds the creature
@@ -247,6 +251,14 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-108: the saves of a forced march wait like a spell (schema `1.18`).** -- `Travel` rolled
+  them for everybody, which `PROC-14` forbids. They now are an effect of `ENG-106`: each
+  player gives the save on their own screen, the DM those of the others, and "Rolls" in the
+  menu works for them without new code. One step for each hour keeps the order, because a
+  level of exhaustion can hinder the next save. The clock moves at once, and the levels follow
+  when the DM applies them. A form in which the DM types every save was the alternative; it
+  would leave the DM to collect up to a dozen numbers. Replaces the part of ENG-102 about who
+  rolls. -- Accepted (2026-12-30).
 - **ENG-107: resistances are the text of the stat block, and the engine reads it (schema
   `1.17`).** -- A sheet and a book print "bludgeoning, piercing, and slashing from nonmagical
   attacks that aren't silvered", so the box holds just that, like the proficiencies
@@ -1657,8 +1669,10 @@ Design and rationale: the approved content design; the as-built pipeline is in
 - **PROC-14: a roll is asked for, and the app rolls only when a person chose that.** -- People
   bring dice to the table and want to use them. Every form that needs a roll therefore has a
   box for the number and a button that rolls instead; a setting can press that button for
-  those who want it. Older forms still roll by themselves and change one after the other
-  (`TODO.md`); nothing new may. -- Accepted (2026-12-30).
+  those who want it. A click on a number of the sheet, or on "Roll" in the dice box, is that
+  choice. A march, a hit die, initiative and the save for concentration ask as well; the
+  setting covers them, the last two for the DM's creatures. Nothing new may roll by itself.
+  -- Accepted (2026-12-30).
 - **PROC-13: a tracker can count from the sheet, and slots stay with the class table.** --
   The maximum of a tracker is a number, or an ability modifier, the proficiency bonus, the
   character level or the level in a class, times a number plus a number. That covers Bardic

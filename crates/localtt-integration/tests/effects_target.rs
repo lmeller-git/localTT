@@ -236,7 +236,7 @@ fn one_step(name: &str, check: EffectCheck, amounts: Vec<EffectAmount>) -> Effec
     Effect {
         name: name.to_owned(),
         qualities: BTreeSet::new(),
-        steps: vec![EffectStep { check, amounts }],
+        steps: vec![EffectStep::new(check, amounts)],
     }
 }
 
@@ -345,6 +345,7 @@ fn hurt(entity: EntityId, damage: i32) -> HpResult {
         damage,
         healing: 0,
         temp_hp: 0,
+        exhaustion: 0,
     }
 }
 
@@ -480,6 +481,8 @@ fn a_further_step_goes_on_with_some_of_the_targets() {
             half: true,
         },
         amounts: vec![amount(dice_pool(2, 6), DamageType::Poison)],
+        exhaustion: 0,
+        everybody: false,
     };
     let mut bite = one_step(
         "Bite",
@@ -539,6 +542,8 @@ fn a_step_can_be_added_while_the_effect_waits() {
             half: false,
         },
         amounts: Vec::new(),
+        exhaustion: 0,
+        everybody: false,
     };
 
     // Act

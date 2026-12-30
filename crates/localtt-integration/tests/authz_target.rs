@@ -1500,6 +1500,7 @@ fn rolls_require_read_and_hit_dice_require_write() {
         entity: aria.id,
         resource: hit_die,
         expected_rev: None,
+        roll: None,
     };
     let result = executor.execute_as(world.masked, &spend);
     assert!(matches!(result, Err(EngineError::Unauthorized { .. })));

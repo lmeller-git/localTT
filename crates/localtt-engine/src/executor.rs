@@ -1582,6 +1582,7 @@ mod tests {
                     entity: id,
                     resource: ResourceId::new(),
                     expected_rev: None,
+                    roll: None,
                 },
                 Requirement::Write(id),
             ),

@@ -8,7 +8,13 @@ use localtt_core::{
     types::{EntityId, RestKind},
 };
 
-use super::{api::execute_command_then, groups::GroupsForm, rolling, state::AppState};
+use super::{
+    api::execute_command_then,
+    effects::show_waiting,
+    groups::GroupsForm,
+    rolling,
+    state::AppState,
+};
 use crate::{
     commands::{self, ClockUnit},
     format,
@@ -221,6 +227,7 @@ fn RestForm(state: RwSignal<AppState>) -> impl IntoView {
                 Ok(command) => execute_command_then(state, command, move || {
                     picked.set(BTreeMap::new());
                     state.update(|state| state.popover = None);
+                    show_waiting();
                 }),
                 Err(message) => state.update(|state| state.fail(message)),
             },

@@ -650,8 +650,8 @@ pub enum CommandDto {
         rations: bool,
     },
     /// A leg of travel at the table: the clock moves once, and everyone named
-    /// saves against exhaustion for the hours past the eighth since their last
-    /// long rest; a DM command.
+    /// owes a save against exhaustion for every hour past the eighth since their
+    /// last long rest. The saves wait as an effect; a DM command.
     Travel {
         /// Who travels under their own power; repeated ids count once.
         entities: Vec<EntityId>,
@@ -839,7 +839,7 @@ pub enum CommandDto {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,
     },
-    /// Spends one hit die and rolls its healing.
+    /// Spends one hit die and heals by it and the Constitution modifier.
     SpendHitDie {
         /// The creature spending the die.
         entity: EntityId,
@@ -848,6 +848,9 @@ pub enum CommandDto {
         /// Optional compare-and-swap on the entity's revision.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,
+        /// What the die shows; absent lets the engine roll it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        roll: Option<i32>,
     },
     /// A command tag this build does not know.
     ///

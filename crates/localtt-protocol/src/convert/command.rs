@@ -617,10 +617,12 @@ impl TryFrom<CommandDto> for Command {
                 entity,
                 resource,
                 expected_rev,
+                roll,
             } => Ok(Self::SpendHitDie {
                 entity,
                 resource,
                 expected_rev,
+                roll,
             }),
             CommandDto::Unknown => Err(UnsupportedCommand),
         }

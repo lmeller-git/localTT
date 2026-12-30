@@ -3399,11 +3399,34 @@ button.pip:disabled {
   min-width: 2rem;
 }
 
-.hit-die-roll {
+.hit-die-spend {
   margin-left: auto;
   white-space: nowrap;
   padding: 0.05rem 0.45rem;
   font-size: 0.85rem;
+}
+
+.slot-row:has(.hit-die-form) {
+  flex-wrap: wrap;
+}
+
+.hit-die-form {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem 0.5rem;
+}
+
+.hit-die-form label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hit-die-form input {
+  width: 4.5rem;
 }
 
 /* The slip with the last roll, on top of the page. */

@@ -103,6 +103,8 @@ pub struct HpResult {
     pub healing: i32,
     /// The temporary hit points it gets.
     pub temp_hp: i32,
+    /// The levels of exhaustion it gets.
+    pub exhaustion: u8,
 }
 
 /// An effect that waits, as one viewer may know it.
@@ -216,20 +218,26 @@ fn dm_view(
     sight: &Sight<'_>,
 ) -> Result<EffectView, EngineError> {
     let attacks = matches!(effect.step.check, EffectCheck::Attack { .. });
-    let hurts = attacks || deals_damage(effect);
+    let looks = attacks || deals_damage(effect) || effect.step.exhaustion > 0;
     let mut sheets = BTreeMap::new();
     let mut targets = Vec::with_capacity(effect.targets.len());
     for target in &effect.targets {
         let Some(name) = sight.name(target.entity)? else {
             continue;
         };
-        if hurts && !sheets.contains_key(&target.entity) {
+        if looks && !sheets.contains_key(&target.entity) {
             let sheet = Toughness::of(state, reference, target.entity)?;
             sheets.insert(target.entity, sheet);
         }
         let sheet = sheets.get(&target.entity);
         let class = sheet.and_then(|sheet| sheet.armor_class);
         let defences = sheet.map_or_else(Vec::new, |sheet| sheet.against(effect, target));
+        let mut result = result(effect, target, &defences);
+        if let Some(result) = &mut result
+            && sheet.is_some_and(Toughness::never_tires)
+        {
+            result.exhaustion = 0;
+        }
         targets.push(EffectTargetView {
             id: target.id,
             entity: target.entity,
@@ -238,7 +246,7 @@ fn dm_view(
             suggested: suggested(&effect.step, target, class),
             landed: target.landed,
             amounts: amounts_for(effect, target).unwrap_or_default().to_vec(),
-            result: result(effect, target, &defences),
+            result,
             defences,
             remarks: sheet.map_or_else(Vec::new, Toughness::remarks),
         });
@@ -329,6 +337,8 @@ fn target_view(
         step: EffectStep {
             check: effect.step.check,
             amounts: Vec::new(),
+            exhaustion: 0,
+            everybody: false,
         },
         further: Vec::new(),
         targets,
@@ -421,6 +431,13 @@ impl Toughness {
         found.filter(|found| !found.defences.is_empty()).collect()
     }
 
+    /// Whether it is immune to exhaustion.
+    fn never_tires(&self) -> bool {
+        self.defences
+            .iter()
+            .any(|line| line.wards_off("exhaustion"))
+    }
+
     fn remarks(&self) -> Vec<String> {
         let unread = self.defences.iter().flat_map(|line| {
             let texts = line.unread().into_iter();
@@ -509,6 +526,7 @@ fn result(
         damage: 0,
         healing: 0,
         temp_hp: 0,
+        exhaustion: 0,
     };
     let landed = landed(&effect.step, target)?;
     let half = matches!(effect.step.check, EffectCheck::Save { half: true, .. });
@@ -530,7 +548,9 @@ fn result(
         (total, known.map(|known| &known.defences))
     });
     result.damage = damage_taken(parts, !landed);
-    if !landed {
+    if landed {
+        result.exhaustion = effect.step.exhaustion;
+    } else {
         result.healing = 0;
         result.temp_hp = 0;
     }
@@ -688,6 +708,8 @@ mod tests {
             step: EffectStep {
                 check,
                 amounts: vec![damage],
+                exhaustion: 0,
+                everybody: false,
             },
             further: Vec::new(),
             shared: None,

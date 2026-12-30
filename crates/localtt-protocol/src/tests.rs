@@ -1059,11 +1059,13 @@ fn command_golden_json_covers_every_variant() {
             entity,
             resource: resource_id(),
             expected_rev: None,
+            roll: Some(5),
         },
         json!({
             "type": "spend_hit_die",
             "entity": entity,
-            "resource": resource_id()
+            "resource": resource_id(),
+            "roll": 5
         }),
     );
 }
@@ -1085,6 +1087,8 @@ fn effect_step() -> EffectStep {
                 keep: None,
             },
         }],
+        exhaustion: 0,
+        everybody: false,
     }
 }
 
@@ -1182,13 +1186,14 @@ fn effect_commands_have_a_stable_shape_and_map_to_the_engine() {
                 damage: 7,
                 healing: 2,
                 temp_hp: 1,
+                exhaustion: 3,
             }],
             next: Vec::new(),
         },
         json!({
             "type": "settle_effect",
             "effect": effect,
-            "results": [{"entity": entity, "damage": 7, "healing": 2, "temp_hp": 1}],
+            "results": [{"entity": entity, "damage": 7, "healing": 2, "temp_hp": 1, "exhaustion": 3}],
         }),
         Command::SettleEffect {
             effect,
@@ -1197,6 +1202,7 @@ fn effect_commands_have_a_stable_shape_and_map_to_the_engine() {
                 damage: 7,
                 healing: 2,
                 temp_hp: 1,
+                exhaustion: 3,
             }],
             next: Vec::new(),
         },
@@ -1328,6 +1334,7 @@ fn an_effect_shows_what_the_viewer_may_know() {
             damage: 4,
             healing: 0,
             temp_hp: 0,
+            exhaustion: 0,
         }),
     };
     let rolled = RollView::Rolled(D20Result {
@@ -1377,7 +1384,7 @@ fn an_effect_shows_what_the_viewer_may_know() {
                     "because": ["Damage resistances: fire"],
                 }],
                 "remarks": ["Damage immunities: moonlight"],
-                "result": {"entity": entity, "damage": 4, "healing": 0, "temp_hp": 0},
+                "result": {"entity": entity, "damage": 4, "healing": 0, "temp_hp": 0, "exhaustion": 0},
             },
         ])
     );
@@ -2170,11 +2177,13 @@ fn every_known_command_maps_to_its_engine_variant() {
             entity,
             resource: resource_id(),
             expected_rev: None,
+            roll: Some(5),
         },
         Command::SpendHitDie {
             entity,
             resource: resource_id(),
             expected_rev: None,
+            roll: Some(5),
         }
     );
 }

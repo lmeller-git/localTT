@@ -1,4 +1,4 @@
-//! Effects on targets: spells, attacks and the like that wait for rolls or for
+//! Effects on targets: spells, attacks, marches and the like that wait for rolls or for
 //! the DM.
 //!
 //! Targets are a list of creatures. Who is in reach is decided by whoever fills
@@ -44,6 +44,35 @@ pub struct EffectStep {
     /// and cold damage of the same storm.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub amounts: Vec<EffectAmount>,
+    /// The levels of exhaustion for whoever it reaches.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub exhaustion: u8,
+    /// Whether it follows for those too that the step before it did not reach,
+    /// like the next hour of a march.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub everybody: bool,
+}
+
+impl EffectStep {
+    /// A step that changes hit points, for those that the one before reached.
+    #[must_use]
+    #[inline]
+    pub const fn new(check: EffectCheck, amounts: Vec<EffectAmount>) -> Self {
+        Self {
+            check,
+            amounts,
+            exhaustion: 0,
+            everybody: false,
+        }
+    }
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+const fn is_zero(levels: &u8) -> bool {
+    *levels == 0
 }
 
 /// What decides whether a step reaches a target.
@@ -197,6 +226,8 @@ mod tests {
                     damage_type: Some(DamageType::Piercing),
                     dice: dice_pool(1, 10),
                 }],
+                exhaustion: 0,
+                everybody: false,
             },
             further: vec![EffectStep {
                 check: EffectCheck::Save {
@@ -205,6 +236,8 @@ mod tests {
                     half: false,
                 },
                 amounts: Vec::new(),
+                exhaustion: 0,
+                everybody: false,
             }],
             shared: None,
             targets: vec![EffectTarget {

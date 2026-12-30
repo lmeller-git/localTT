@@ -207,6 +207,15 @@ fn ConcentrationPrompts(state: RwSignal<AppState>) -> impl IntoView {
     let dismiss = move |id: EntityId| {
         state.update(|state| state.concentration.retain(|prompt| prompt.entity != id));
     };
+    let answer = move |id: EntityId, total: Option<i32>| {
+        state.update(|state| {
+            for open in &mut state.concentration {
+                if open.entity == id {
+                    open.rolled = total;
+                }
+            }
+        });
+    };
     let roll = move |prompt: ConcentrationPrompt| match combat::concentration_save_command(
         prompt.entity,
         prompt.dc,
@@ -214,23 +223,47 @@ fn ConcentrationPrompts(state: RwSignal<AppState>) -> impl IntoView {
         Ok(command) => run_task(state, move |sender| async move {
             let applied = sender.send(&command).await?;
             let rolled = combat::roll_total(&applied.feed, prompt.entity);
-            state.update(|state| {
-                for open in &mut state.concentration {
-                    if open.entity == prompt.entity {
-                        open.rolled = rolled;
-                    }
-                }
-            });
+            answer(prompt.entity, rolled);
             Ok(())
         }),
         Err(message) => state.update(|state| state.fail(message)),
     };
+    let next = Memo::new(move |_| {
+        state.with(|state| {
+            let mut open = state.concentration.iter();
+            open.find(|prompt| {
+                let waits = prompt.rolled.is_none() && !prompt.tried;
+                let holds = state.is_concentrating(prompt.entity);
+                waits && holds && !state.busy && state.rolls_by_itself(prompt.entity)
+            })
+            .copied()
+        })
+    });
+    Effect::new(move |_| {
+        let Some(prompt) = next.get() else {
+            return;
+        };
+        state.update(|state| {
+            for open in &mut state.concentration {
+                open.tried |= open.entity == prompt.entity;
+            }
+        });
+        untrack(move || roll(prompt));
+    });
     move || {
         prompts
             .get()
             .into_iter()
             .map(|(prompt, name)| {
                 let id = prompt.entity;
+                let typed = RwSignal::new(String::new());
+                let enter = move |event: leptos::ev::SubmitEvent| {
+                    event.prevent_default();
+                    match typed.get_untracked().trim().parse() {
+                        Ok(total) => answer(id, Some(total)),
+                        Err(_) => state.update(|state| state.fail("type the total of the save")),
+                    }
+                };
                 let text = match prompt.rolled {
                     Some(total) if total >= prompt.dc => {
                         format!(
@@ -256,6 +289,20 @@ fn ConcentrationPrompts(state: RwSignal<AppState>) -> impl IntoView {
                             {prompt.rolled.is_none()
                                 .then(|| {
                                     view! {
+                                        <form class="owed-entry" on:submit=enter>
+                                            <label class="owed-number">
+                                                <span>"Total"</span>
+                                                <input
+                                                    type="number"
+                                                    data-testid="concentration-total"
+                                                    prop:value=move || typed.get()
+                                                    on:input=move |event| typed.set(event_target_value(&event))
+                                                />
+                                            </label>
+                                            <button type="submit" data-testid="concentration-enter">
+                                                "Enter"
+                                            </button>
+                                        </form>
                                         <button
                                             type="button"
                                             data-testid="concentration-roll"
@@ -679,13 +726,15 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
             }
         });
     };
-    let add = move |event: leptos::ev::SubmitEvent| {
-        event.prevent_default();
+    let add = Callback::new(move |rolls: bool| {
         let open = candidates.get_untracked();
         let rows = picked
             .get_untracked()
             .into_iter()
-            .filter(|(id, _)| open.iter().any(|(candidate, ..)| candidate == id))
+            .filter_map(|(id, raw)| {
+                let (_, name, _) = open.iter().find(|(candidate, ..)| *candidate == id)?;
+                Some((id, name.clone(), raw))
+            })
             .collect::<Vec<_>>();
         if rows.is_empty() {
             state.update(|state| state.fail("pick who joins the battle"));
@@ -694,24 +743,15 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
         let hidden = hide.get_untracked();
         let typed = rows
             .into_iter()
-            .map(|(id, raw)| {
-                if raw.trim().is_empty() {
-                    Ok((id, None))
-                } else {
-                    commands::set_initiative_command(id, &raw, Some(hidden))
-                        .map(|command| (id, Some(command)))
-                }
+            .map(|(id, name, raw)| {
+                let rolls = rolls || state.with_untracked(|state| state.rolls_by_itself(id));
+                commands::typed_initiative(&raw, rolls, &name).map(|typed| (id, typed))
             })
             .collect::<Result<Vec<_>, _>>();
         match typed {
             Ok(rows) => run_task(state, move |sender| async move {
                 for (id, typed) in rows {
-                    match typed {
-                        Some(command) => {
-                            sender.send(&command).await?;
-                        }
-                        None => join_battle(state, &sender, &[id], hidden).await?,
-                    }
+                    join_battle(state, &sender, &[id], (typed, hidden)).await?;
                     picked.update(|picked| {
                         picked.remove(&id);
                     });
@@ -720,7 +760,7 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
             }),
             Err(message) => state.update(|state| state.fail(message)),
         }
-    };
+    });
 
     view! {
         <details class="battle-setup" data-testid="battle-setup">
@@ -738,14 +778,19 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
                 some.get()
                     .then(|| {
                         view! {
-                            <form class="command-form" data-testid="initiative-add-form" on:submit=add>
-                                <p class="muted">"Leave a number empty to roll it."</p>
+                            <form class="command-form" data-testid="initiative-add-form"
+                                on:submit=move |event| {
+                                    event.prevent_default();
+                                    add.run(false);
+                                }
+                            >
+                                <p class="muted">"Type what everyone rolled."</p>
                                 <div class="candidates">
                                     <For
                                         each=move || candidates.get()
                                         key=|row| row.clone()
                                         children=move |(id, name, _)| {
-                                            view! { <Candidate id name picked /> }
+                                            view! { <Candidate state id name picked /> }
                                         }
                                     />
                                 </div>
@@ -757,6 +802,15 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
                                         disabled=move || state.with(|state| state.busy)
                                     >
                                         "Add to battle"
+                                    </button>
+                                    <button
+                                        type="button"
+                                        data-testid="initiative-roll"
+                                        title="Rolls for everybody who is picked and has no number, and adds them"
+                                        disabled=move || state.with(|state| state.busy)
+                                        on:click=move |_| add.run(true)
+                                    >
+                                        "Roll the missing"
                                     </button>
                                     <button type="button" data-testid="initiative-party" on:click=pick_party>
                                         "Pick the party"
@@ -774,6 +828,7 @@ fn BattleSetup(state: RwSignal<AppState>, order: Memo<InitiativeViewDto>) -> imp
 
 #[component]
 fn Candidate(
+    state: RwSignal<AppState>,
     id: EntityId,
     name: String,
     picked: RwSignal<BTreeMap<EntityId, String>>,
@@ -804,7 +859,9 @@ fn Candidate(
                 type="number"
                 data-testid="initiative-add-value"
                 aria-label=label
-                placeholder="roll"
+                placeholder=move || {
+                    state.with(|state| state.rolls_by_itself(id)).then_some("rolls")
+                }
                 prop:value=move || picked.with(|picked| picked.get(&id).cloned().unwrap_or_default())
                 on:input=move |event| {
                     picked
@@ -817,22 +874,28 @@ fn Candidate(
     }
 }
 
-/// Rolls once for `group` and queues all of it at that place. Players see
-/// neither the roll nor the rows of a `hidden` group.
+/// Queues all of `group` at the initiative `typed`, or at one that is rolled once
+/// for everybody. Players see neither the roll nor the rows of a `hidden` group.
 pub(super) async fn join_battle(
     state: RwSignal<AppState>,
     sender: &Sender,
     group: &[EntityId],
-    hidden: bool,
+    (typed, hidden): (Option<i32>, bool),
 ) -> Result<(), Stop> {
     let Some(first) = group.first().copied() else {
         return Ok(());
     };
-    let roll = combat::roll_initiative_command(first, hidden);
-    let applied = sender.send(&roll).await?;
-    let Some(value) = combat::roll_total(&applied.feed, first) else {
-        state.update(|state| state.fail("the initiative roll came back empty"));
-        return Ok(());
+    let value = match typed {
+        Some(value) => value,
+        None => {
+            let roll = combat::roll_initiative_command(first, hidden);
+            let applied = sender.send(&roll).await?;
+            let Some(value) = combat::roll_total(&applied.feed, first) else {
+                state.update(|state| state.fail("the initiative roll came back empty"));
+                return Ok(());
+            };
+            value
+        }
     };
     for entity in group {
         sender
