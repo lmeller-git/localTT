@@ -2,7 +2,10 @@
 
 use std::collections::BTreeSet;
 
+use localtt_core::types::RefId;
 use serde::{Deserialize, Serialize};
+
+use crate::ContentKindDto;
 
 /// Every pack that is there, and what is wrong with them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +33,9 @@ pub struct PackDto {
     pub folder: Option<String>,
     /// Whether the campaign uses it.
     pub used: bool,
+    /// Whether entries can be added to it, because it is written by hand.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_hand: bool,
     /// Why it is not used although it was chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
@@ -44,6 +50,49 @@ pub struct PackChoiceDto {
     pub off: BTreeSet<String>,
     /// Full paths of folders with a pack that lie elsewhere.
     pub folders: Vec<String>,
+}
+
+/// A text to make a pack entry of.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftRequestDto {
+    /// What it describes.
+    pub kind: ContentKindDto,
+    /// The text, such as a page of a book; empty for a form without values.
+    pub text: String,
+}
+
+/// The file of a pack entry: facts between two `+++` lines, then the text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntryFileDto {
+    /// The whole file.
+    pub text: String,
+}
+
+/// A pack entry to keep.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeepEntryDto {
+    /// The name of a pack that is written by hand, or of a new one, which starts
+    /// with `pack.`.
+    pub pack: String,
+    /// What the entry describes.
+    pub kind: ContentKindDto,
+    /// The whole file.
+    pub text: String,
+    /// The entry of this pack that it is written over; nothing is written over
+    /// without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instead: Option<RefId>,
+}
+
+/// Whether an entry was kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptEntryDto {
+    /// The id it has now; `None` when it was not kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<RefId>,
+    /// What is wrong with it, for the person who wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
 }
 
 impl PacksDto {
@@ -100,6 +149,22 @@ mod tests {
         assert_eq!(
             serde_json::to_value(pack).expect("it serializes"),
             json!({ "name": "a", "used": true })
+        );
+    }
+
+    #[test]
+    fn an_entry_and_its_answer_are_short_on_the_wire() {
+        let entry: KeepEntryDto =
+            serde_json::from_value(json!({ "pack": "pack.home", "kind": "item", "text": "+++" }))
+                .expect("it reads");
+        assert_eq!((entry.kind, &entry.instead), (ContentKindDto::Item, &None));
+        assert_eq!(
+            serde_json::to_value(entry).expect("it serializes"),
+            json!({ "pack": "pack.home", "kind": "item", "text": "+++" })
+        );
+        assert_eq!(
+            serde_json::to_value(KeptEntryDto::default()).expect("it serializes"),
+            json!({})
         );
     }
 }

@@ -1747,6 +1747,18 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-33: pasted text becomes a file of a pack, and a person corrects it.** --
+  Much of what a table plays with is in a book and in no open source, and the DM types it off
+  anyway. `import::draft` does the tedious part: it reads the layouts of a book page and of a
+  web page into the format of `packs.md`. The draft is that file itself and not a form with
+  fields, so there is one format to learn, everything a pack can say can be written, and the
+  same view changes an entry later. It guesses and does not refuse: a fact it does not find is a
+  commented example. Saving is strict instead, because an entry that does not load would be
+  missing without a word; it answers with the reason, and never writes over another entry.
+  Only packs that are written by hand take entries, since a built one is replaced as a whole.
+  A pasted copy of the free rules, 1,300 texts in two layouts, was compared with the built one:
+  every draft loads, and all levels, scores, armour classes and hit points are right.
+  -- Accepted (2026-12-29).
 - **CONTENT-32: homebrew in the format of 5etools is converted, and never fetched.** --
   Most homebrew that can be had as data is in this format, so one converter opens all of it.
   Its files say who wrote them but not what is allowed, and the collection they come from has

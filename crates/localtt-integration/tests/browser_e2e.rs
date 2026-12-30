@@ -129,6 +129,16 @@ async fn browser_chooses_the_packs() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_writes_an_entry_for_a_pack() {
+    let mut journey = Journey::start_with_pack("browser-entry", "Browser Entry")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = writes_entries(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_picks_and_writes_a_class() {
     let mut journey = Journey::start("browser-class", "Browser Class")
         .await
@@ -588,7 +598,7 @@ async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
     }
     flows::create_page(browser, "Letter", "A".repeat(80).as_str(), true).await?;
     check("a page").await?;
-    for form in ["new-character", "new-creature", "new-item"] {
+    for form in ["new-character", "new-creature", "new-item", "new-entry"] {
         flows::open_new(browser, form).await?;
         check(form).await?;
         browser.click("[data-testid='popover-close']").await?;
@@ -1570,6 +1580,78 @@ async fn chooses_packs(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the rules have their own ring again")?;
     dm.wait_count("[data-testid='pack-picture']", 0).await?;
+    dm.wait_attr("[data-testid='shell']", "data-error", "false")
+        .await?;
+    Ok(())
+}
+
+/// An entry is made from pasted text, corrected, kept, found and changed.
+async fn writes_entries(journey: &mut Journey) -> anyhow::Result<()> {
+    const SAVE: &str = "[data-testid='entry-save']";
+    const FILE: &str = "[data-testid='entry-file']";
+    const TEXT: &str = "[data-testid='reference-text']";
+    let dm = journey.browser();
+    dm.enter_campaign(journey.server().token()).await?;
+    let holds =
+        |part: &str| format!("return document.querySelector(\"{FILE}\").value.includes({part:?});");
+
+    flows::open_new(dm, "new-entry").await?;
+    let problems = dm.audit().await?;
+    ensure!(
+        problems.is_empty(),
+        "the first page is usable: {problems:?}"
+    );
+    let pasted = "Cinder Coat\nCasting Time: 1 action\nRange: Self\n\
+                  Components: V, S\nDuration: 1 minute\nSoot covers you.";
+    dm.fill("[data-testid='entry-pasted']", pasted).await?;
+    dm.click("[data-testid='entry-fill']").await?;
+    dm.wait_for(FILE).await?;
+    dm.wait_js(&holds("casting_time = \"1 action\"")).await?;
+    let problems = dm.audit().await?;
+    ensure!(
+        problems.is_empty(),
+        "the second page is usable: {problems:?}"
+    );
+
+    // The level is missing, so the entry is refused with a reason.
+    dm.click(SAVE).await?;
+    dm.wait_text("[data-testid='entry-problem']", "needs a level")
+        .await?;
+    dm.click("[data-testid='entry-back']").await?;
+    let corrected = pasted.replace("Coat\n", "Coat\n3rd-level abjuration\n");
+    dm.fill("[data-testid='entry-pasted']", &corrected).await?;
+    dm.click("[data-testid='entry-fill']").await?;
+    dm.wait_js(&holds("\nlevel = 3\n")).await?;
+    dm.click(SAVE).await?;
+    dm.wait_text(TEXT, "Soot covers you.")
+        .await
+        .context("the new entry opens")?;
+
+    dm.click("[data-testid='reference-edit']").await?;
+    dm.wait_js(
+        "return document.querySelector(\"[data-testid='edit-file']\").value.includes('Soot');",
+    )
+    .await?;
+    let changed =
+        "+++\nname = \"Cinder Coat\"\nlevel = 4\nschool = \"abjuration\"\n+++\nAsh covers you.";
+    dm.fill("[data-testid='edit-file']", changed).await?;
+    dm.click("[data-testid='edit-save']").await?;
+    dm.wait_text(TEXT, "Ash covers you.").await?;
+
+    dm.fill("[data-testid='reference-search']", "cinder coat")
+        .await?;
+    dm.click("[data-testid='reference-search-button']").await?;
+    dm.click_text("[data-testid='reference-hit']", "Cinder Coat")
+        .await?;
+    dm.wait_count("[data-testid='reference-hit']", 1).await?;
+    dm.fill("[data-testid='reference-search']", "fire bolt")
+        .await?;
+    dm.click("[data-testid='reference-search-button']").await?;
+    dm.click_text("[data-testid='reference-hit']", "Fire Bolt")
+        .await?;
+    dm.wait_count("[data-testid='reference-edit']", 0)
+        .await
+        .context("the rules themselves are not changed here")?;
     dm.wait_attr("[data-testid='shell']", "data-error", "false")
         .await?;
     Ok(())
@@ -2781,12 +2863,25 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         "turn-card",
         "clock-form",
         "packs-form",
+        "new-entry",
+        "entry-text-form",
+        "entry-file-form",
+        "edit-file-form",
+        "reference-edit",
     ] {
         ensure!(
             browser.count(&format!("[data-testid='{hidden}']")).await? == 0,
             "the simple view shows {hidden}"
         );
     }
+
+    browser.click("[data-testid='new-button']").await?;
+    browser.wait_for("[data-testid='new-page']").await?;
+    ensure!(
+        browser.count("[data-testid='new-entry']").await? == 0,
+        "writing for a pack is for the expanded view"
+    );
+    browser.click("[data-testid='popover-close']").await?;
 
     // Death saves are on the paper sheet, so their boxes are here too.
     browser

@@ -129,6 +129,9 @@ impl<'a> Loading<'a> {
         match loaded {
             Ok(source) => {
                 self.note_used(&source, folder);
+                if let Some(pack) = self.packs.last_mut() {
+                    pack.by_hand = dir.join(PACK_FILE).is_file();
+                }
                 self.own.push(source);
             }
             Err(fault) => {
@@ -146,6 +149,7 @@ impl<'a> Loading<'a> {
         self.packs.push(KnownPack {
             name: folder.display().to_string(),
             provenance: None,
+            by_hand: false,
             folder: Some(folder.to_owned()),
             used: false,
             problem: Some(fault.to_string()),
@@ -177,6 +181,7 @@ impl<'a> Loading<'a> {
         self.packs.push(KnownPack {
             name: name.to_owned(),
             provenance,
+            by_hand: false,
             folder: folder.map(Path::to_owned),
             used: false,
             problem: None,

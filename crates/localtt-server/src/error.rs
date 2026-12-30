@@ -40,6 +40,9 @@ pub enum AppError {
     /// The choice of packs could not be written.
     #[error("the choice of packs was not kept: {0}")]
     Choice(#[source] std::io::Error),
+    /// The files of a pack could not be read or written.
+    #[error("the pack could not be used: {0}")]
+    Pack(#[source] std::io::Error),
     /// The actor thread is gone; the session is over.
     #[error("the server actor is gone")]
     ActorGone,
@@ -68,7 +71,11 @@ impl From<&AppError> for ErrorResponse {
             AppError::File(FileFault::Full { .. }) => {
                 Self::new(HttpStatus::PayloadTooLarge, ErrorCode::FilesFull)
             }
-            AppError::File(_) | AppError::NoFiles | AppError::NoPacks | AppError::Choice(_) => {
+            AppError::File(_)
+            | AppError::NoFiles
+            | AppError::NoPacks
+            | AppError::Choice(_)
+            | AppError::Pack(_) => {
                 Self::new(HttpStatus::ServiceUnavailable, ErrorCode::StoreUnavailable)
             }
             AppError::Character(CharacterFault::TooNew) => {
@@ -116,6 +123,7 @@ mod tests {
         for error in [
             AppError::NoPacks,
             AppError::Choice(io::Error::other("full")),
+            AppError::Pack(io::Error::other("full")),
         ] {
             let refused = ErrorResponse::from(&error);
             assert_eq!(refused.body.code, ErrorCode::StoreUnavailable);

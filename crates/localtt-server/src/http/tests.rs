@@ -529,7 +529,7 @@ async fn the_dm_sees_and_chooses_the_packs() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body["packs"][0],
-        json!({ "name": "pack.home", "title": "Home", "license": "mine", "used": true })
+        json!({ "name": "pack.home", "title": "Home", "license": "mine", "used": true, "by_hand": true })
     );
 
     let nowhere = root.path().display().to_string();
@@ -554,6 +554,72 @@ async fn the_dm_sees_and_chooses_the_packs() {
 
     let (status, _) = send(&router, request("[]".to_owned())).await;
     assert!(status.is_client_error());
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn the_dm_drafts_keeps_and_changes_an_entry() {
+    let fixture = fixture();
+    let root = tempfile::tempdir().expect("a temporary directory");
+    let shelf = Shelf::open(ShelfPaths {
+        shipped: root.path().join("shipped"),
+        reference: root.path().join("reference"),
+        choice: root.path().join("packs.json"),
+    });
+    let router = routes::router(state_for(
+        fixture.app.clone().with_shelf(shelf),
+        OriginPolicy::new([ALLOWED_ORIGIN.to_owned()]),
+        false,
+        test_bound(),
+    ));
+    let post = |path: &str, body: &Value| {
+        Request::builder()
+            .method(Method::POST)
+            .uri(path)
+            .header(AUTHORIZATION, format!("Bearer {TOKEN}"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("the request builds")
+    };
+    let (draft, entries) = ("/api/v1/packs/draft", "/api/v1/packs/entries");
+
+    let pasted = json!({ "kind": "item", "text": "Odd Hat\nIt is odd." });
+    let (status, body) = send(&router, post(draft, &pasted)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let text = body["text"].as_str().expect("a text").to_owned();
+    assert!(text.contains("name = \"Odd Hat\""), "{text}");
+    let rule = json!({ "kind": "rule", "text": "" });
+    let (status, _) = send(&router, post(draft, &rule)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let entry = json!({ "pack": "pack.home", "kind": "item", "text": text });
+    let (status, body) = send(&router, post(entries, &entry)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({ "id": "pack.home:item/odd-hat" }));
+    let (_, body) = send(&router, post(entries, &entry)).await;
+    assert!(
+        body["id"].is_null() && body["problem"].is_string(),
+        "{body}"
+    );
+    let mut changed = entry;
+    changed["instead"] = json!("pack.home:item/odd-hat");
+    changed["text"] = json!(text.replace("It is odd.", "It is even."));
+    let (_, body) = send(&router, post(entries, &changed)).await;
+    assert_eq!(body, json!({ "id": "pack.home:item/odd-hat" }));
+
+    let file = |id: &str| auth_request(Method::GET, &format!("{entries}/{id}"));
+    let (status, body) = send(&router, file("pack.home:item/odd-hat")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["text"], changed["text"]);
+    let (status, _) = send(&router, file("pack.home:item/no-hat")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(&router, file("nonsense")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    fs::remove_dir_all(root.path().join("reference")).expect("the folder goes");
+    fs::write(root.path().join("reference"), "").expect("a file in the way");
+    let (status, _) = send(&router, post(entries, &changed)).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     fixture.app.shutdown().await.expect("the actor stops");
 }
 
@@ -594,6 +660,13 @@ async fn a_valid_player_token_is_forbidden_on_dm_routes() {
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     }
 
+    for path in ["/api/v1/packs/draft", "/api/v1/packs/entries"] {
+        let (status, _) = send(&router, player_request(Method::POST, path)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    let file = "/api/v1/packs/entries/pack.home:item/hat";
+    let (status, _) = send(&router, player_request(Method::GET, file)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, body) = send(&router, player_request(Method::GET, "/api/v1/diagnostics")).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["code"], "unauthorized");
@@ -2755,6 +2828,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         ChoosePacks,
         Commands,
         Diagnostics,
+        DraftEntry,
         Endpoint,
         Entities,
         EntityCastPlan,
@@ -2763,8 +2837,10 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         EntityExport,
         EntityLevelUp,
         EntitySheet,
+        EntryFile,
         Feed,
         Health,
+        KeepEntry,
         Method as EndpointMethod,
         Packs,
         ReferenceEntry,
@@ -2850,6 +2926,9 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         ),
         (Packs::METHOD, Packs::ROUTE.to_owned(), true),
         (ChoosePacks::METHOD, ChoosePacks::ROUTE.to_owned(), true),
+        (DraftEntry::METHOD, DraftEntry::ROUTE.to_owned(), true),
+        (KeepEntry::METHOD, KeepEntry::ROUTE.to_owned(), true),
+        (EntryFile::METHOD, EntryFile::path(&reference), true),
         (
             ReferenceSpells::METHOD,
             ReferenceSpells::ROUTE.to_owned(),

@@ -326,6 +326,9 @@ auth failures and unknown API paths.
 | `GET /api/v1/reference/spells` | every spell with its level, school and classes, by name; without the `dm_only` ones for a player |
 | `GET /api/v1/reference/sources` | `SourceInfoDto` list |
 | `GET`, `POST /api/v1/packs` | DM only: `PacksDto`, every pack that is there; the POST takes a `PackChoiceDto`, reads the packs again and uses them at once |
+| `POST /api/v1/packs/draft` | DM only: the file of a pack entry, made from a pasted text; stores nothing |
+| `POST /api/v1/packs/entries` | DM only: keeps such a file in a pack that is written by hand, or in a new `pack.*`, and uses it at once; answers with the id, or with what is wrong |
+| `GET /api/v1/packs/entries/{*id}` | DM only: the file of an entry of such a pack |
 | `GET /ws` | per-viewer `StreamEventDto` text frames |
 | `GET /` and static paths | built browser assets when `--web-dir` is set; public, with SPA fallback and security headers |
 
@@ -453,6 +456,9 @@ it.
 - `localtt packs convert` makes a `brew.*` source from files in the JSON format of 5etools
   (`import::fivetools`, `CONTENT-32`). `Library` reads all files and resolves copies first;
   then one module for each kind writes the text and the facts beside it.
+- `import::draft` makes the file of a pack entry from pasted text (`CONTENT-33`): `lines`
+  joins what a page divided and finds the name, headings and facts; then one module for each
+  kind, which shares its readers with the converters. `HandPack` checks and writes the file.
 - Variants of magic items and the chapters that the pinned dataset leaves out come from
   the later revision that has the gear (`CONTENT-28`).
 - Classes map into `ClassData`: hit die, saves, the skill choice, what each level brings,

@@ -38,7 +38,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{any, delete, get, post},
 };
-use localtt_adapter::reference::PackSelection;
+use localtt_adapter::reference::{PackSelection, import::draft};
 use localtt_core::types::{EntityId, EntityKind, FeedEntryId, FileId, PlayerId, RefId, Role};
 use localtt_engine::{commands::Command, content::ContentKind};
 use serde::Deserialize;
@@ -73,12 +73,16 @@ use crate::{
         ContentSummaryDto,
         CreateRosterEntryRequest,
         DiagnosticsDto,
+        DraftRequestDto,
         EntityViewDto,
+        EntryFileDto,
         ErrorResponse as ProtocolErrorResponse,
         FeedPageDto,
         HealthDto,
         ImportedSheetDto,
         InviteDto,
+        KeepEntryDto,
+        KeptEntryDto,
         LeftOutDto,
         LevelUpDto,
         LevelUpPlanDto,
@@ -99,6 +103,7 @@ use crate::{
             CharacterDraft,
             Commands,
             Diagnostics,
+            DraftEntry,
             ENTITY_FILE_ROUTE,
             ENTITY_FILES_ROUTE,
             ENTITY_PDF_ROUTE,
@@ -112,9 +117,11 @@ use crate::{
             EntitySheet,
             EntityUpdate,
             EntityUpdatePlan,
+            EntryFile,
             Feed,
             Health,
             IMPORT_SHEET_ROUTE,
+            KeepEntry,
             MAX_FILE_BYTES,
             Packs as PacksEndpoint,
             REFERENCE_FILE_ROUTE,
@@ -129,7 +136,7 @@ use crate::{
             WS_ROUTE,
         },
     },
-    shelf::Packs,
+    shelf::{NewEntry, Packs},
 };
 
 /// The largest update from a file, in bytes. It holds two versions of a
@@ -253,6 +260,9 @@ fn api_router(state: ApiState) -> Router {
             PacksEndpoint::ROUTE,
             get(packs).post(choose_packs).options(preflight),
         )
+        .route(DraftEntry::ROUTE, post(draft_entry).options(preflight))
+        .route(KeepEntry::ROUTE, post(keep_entry).options(preflight))
+        .route(EntryFile::ROUTE, get(entry_file).options(preflight))
         .route(REFERENCE_FILE_ROUTE, get(reference_file).options(preflight))
         .route(
             ReferenceEntry::ROUTE,
@@ -295,6 +305,60 @@ async fn choose_packs(
     Ok(Json(packs_dto(packs)))
 }
 
+async fn draft_entry(
+    Extension(viewer): Extension<Viewer>,
+    payload: Result<Json<DraftRequestDto>, JsonRejection>,
+) -> Result<Json<EntryFileDto>, ErrorResponse> {
+    require_dm(viewer)?;
+    let Json(request) = payload.map_err(json_rejection)?;
+    let text = draft(request.kind.into(), &request.text);
+    let text = text.ok_or_else(ProtocolErrorResponse::malformed)?;
+    Ok(Json(EntryFileDto { text }))
+}
+
+async fn keep_entry(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    payload: Result<Json<KeepEntryDto>, JsonRejection>,
+) -> Result<Json<KeptEntryDto>, ErrorResponse> {
+    require_dm(viewer)?;
+    let Json(entry) = payload.map_err(json_rejection)?;
+    let entry = NewEntry {
+        pack: entry.pack,
+        kind: entry.kind.into(),
+        text: entry.text,
+        instead: entry.instead,
+    };
+    let kept = state.app.keep_entry(entry).await;
+    Ok(Json(match kept.map_err(ErrorResponse::from)? {
+        Ok(id) => KeptEntryDto {
+            id: Some(id),
+            problem: None,
+        },
+        Err(problem) => KeptEntryDto {
+            id: None,
+            problem: Some(problem),
+        },
+    }))
+}
+
+async fn entry_file(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Json<EntryFileDto>, ErrorResponse> {
+    require_dm(viewer)?;
+    let Path(raw) = path.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let id = RefId::parse(&raw).map_err(|_| ProtocolErrorResponse::malformed())?;
+    let text = state
+        .app
+        .entry_file(id)
+        .await
+        .map_err(ErrorResponse::from)?;
+    let text = text.ok_or_else(ProtocolErrorResponse::not_found)?;
+    Ok(Json(EntryFileDto { text }))
+}
+
 fn packs_dto(Packs { packs, notes }: Packs) -> PacksDto {
     let packs = packs.into_iter().map(|pack| {
         let (title, license) = pack
@@ -307,6 +371,7 @@ fn packs_dto(Packs { packs, notes }: Packs) -> PacksDto {
             license,
             folder: pack.folder.map(|folder| folder.display().to_string()),
             used: pack.used,
+            by_hand: pack.by_hand,
             problem: pack.problem,
         }
     });

@@ -12,8 +12,15 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock},
 };
 
-use localtt_adapter::reference::{IndexedSources, KnownPack, LayeredSources, PackSelection};
-use localtt_core::types::RefId;
+use localtt_adapter::reference::{
+    EntryError,
+    HandPack,
+    IndexedSources,
+    KnownPack,
+    LayeredSources,
+    PackSelection,
+};
+use localtt_core::types::{Namespace, RefId};
 use localtt_engine::content::{
     ContentEntry,
     ContentFault,
@@ -28,6 +35,22 @@ use localtt_engine::content::{
 
 /// The namespace of the free rules, which nearly every form needs.
 const RULES: &str = "srd2014";
+
+/// What the name of a new pack starts with.
+const BY_HAND: &str = "pack.";
+
+/// An entry to keep in a pack that is written by hand.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewEntry {
+    /// The name of the pack, which may be new.
+    pub pack: String,
+    /// What the entry describes.
+    pub kind: ContentKind,
+    /// The whole file.
+    pub text: String,
+    /// The entry of this pack that it is written over.
+    pub instead: Option<RefId>,
+}
 
 /// A source that can be exchanged while others read from it.
 ///
@@ -171,6 +194,46 @@ impl Shelf {
         self.live.exchange(source);
         *state = State { selection, packs };
         Ok(state.packs.clone())
+    }
+
+    /// Keeps an entry and reads the packs again. See [`HandPack::write`].
+    pub(crate) fn keep(&self, entry: &NewEntry) -> Result<RefId, EntryError> {
+        let mut state = self.state();
+        let (dir, namespace) = self.by_hand(&state, &entry.pack)?;
+        let id = HandPack::new(&dir, &namespace).write(
+            entry.kind,
+            &entry.text,
+            entry.instead.as_ref(),
+        )?;
+        let (source, packs) = load(&self.paths, &state.selection);
+        self.live.exchange(source);
+        state.packs = packs;
+        Ok(id)
+    }
+
+    /// The file of an entry in a pack that is written by hand.
+    pub(crate) fn entry_file(&self, id: &RefId) -> io::Result<Option<String>> {
+        let state = self.state();
+        match self.by_hand(&state, id.namespace()) {
+            Ok((dir, namespace)) => HandPack::new(&dir, &namespace).entry(id),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// The folder of a pack that is used and written by hand, or of a new one.
+    fn by_hand(&self, state: &State, name: &str) -> Result<(PathBuf, Namespace), EntryError> {
+        let invalid = |message: String| EntryError::Invalid(message);
+        let namespace = Namespace::parse(name)
+            .map_err(|_| invalid(format!("{name:?} is no name for a pack")))?;
+        let known = state.packs.packs.iter().find(|pack| pack.name == name);
+        match known {
+            Some(pack) if pack.by_hand => {
+                let own = || self.paths.reference.join(name);
+                Ok((pack.folder.clone().unwrap_or_else(own), namespace))
+            }
+            None if name.starts_with(BY_HAND) => Ok((self.paths.reference.join(name), namespace)),
+            Some(_) | None => Err(invalid(format!("{name} is not a pack to write in"))),
+        }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -384,5 +447,71 @@ mod tests {
 
         assert!(shelf.packs().packs[0].used);
         assert!(finds(&*shelf.source(), "pack.home"));
+    }
+
+    fn new_hat(pack: &str) -> NewEntry {
+        NewEntry {
+            pack: pack.to_owned(),
+            kind: ContentKind::Item,
+            text: "+++\nname = \"New Hat\"\n+++\nIt is new.\n".to_owned(),
+            instead: None,
+        }
+    }
+
+    #[test]
+    fn a_kept_entry_counts_at_once() {
+        let (root, shelf) = shelf();
+        let source = shelf.source();
+        let far = root.path().join("far/pack.far");
+        write_pack(&far);
+        shelf
+            .choose(PackSelection {
+                folders: vec![far.clone()],
+                ..PackSelection::default()
+            })
+            .expect("the choice is kept");
+
+        for pack in ["pack.home", "pack.far", "pack.new"] {
+            let id = shelf.keep(&new_hat(pack)).expect("it is kept");
+            assert_eq!(id.as_str(), format!("{pack}:item/new-hat"));
+            assert!(source.get(&id).expect("the source works").is_some());
+            let file = shelf.entry_file(&id).expect("it is read");
+            assert_eq!(file, Some(new_hat(pack).text));
+        }
+
+        assert!(far.join("items/new-hat.md").is_file());
+        assert!(
+            shelf
+                .packs()
+                .packs
+                .iter()
+                .any(|pack| pack.name == "pack.new")
+        );
+        assert!(matches!(
+            shelf.keep(&new_hat("pack.home")),
+            Err(EntryError::Taken(_))
+        ));
+    }
+
+    #[test]
+    fn only_packs_written_by_hand_take_entries() {
+        let (root, shelf) = shelf();
+        shelf.choose(off("pack.home")).expect("the choice is kept");
+
+        for pack in [
+            "pack.home",
+            "srd2014",
+            "brew.new",
+            "pack./../far",
+            "pack..x",
+            "",
+        ] {
+            let refused = shelf.keep(&new_hat(pack));
+            assert!(matches!(refused, Err(EntryError::Invalid(_))), "{pack}");
+        }
+
+        let hat = RefId::parse("srd2014:item/new-hat").expect("a literal reference");
+        assert_eq!(shelf.entry_file(&hat).expect("nothing is wrong"), None);
+        assert!(!root.path().join("reference/brew.new").exists());
     }
 }

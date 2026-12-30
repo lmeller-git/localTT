@@ -29,10 +29,14 @@ use crate::{
     ContentSummaryDto,
     CreateRosterEntryRequest,
     DiagnosticsDto,
+    DraftRequestDto,
     EntityViewDto,
+    EntryFileDto,
     FeedPageDto,
     HealthDto,
     InviteDto,
+    KeepEntryDto,
+    KeptEntryDto,
     LeftOutDto,
     LevelUpDto,
     LevelUpPlanDto,
@@ -231,6 +235,21 @@ endpoint!(
 endpoint!(
     /// `POST /api/v1/packs`: use other packs from now on, and read them all again.
     ChoosePacks, Post, "/api/v1/packs", PackChoiceDto => PacksDto
+);
+endpoint!(
+    /// `POST /api/v1/packs/draft`: a pack entry made from pasted text, for the DM.
+    /// Nothing is kept.
+    DraftEntry, Post, "/api/v1/packs/draft", DraftRequestDto => EntryFileDto
+);
+endpoint!(
+    /// `POST /api/v1/packs/entries`: keep an entry in a pack that is written by
+    /// hand, and use it at once.
+    KeepEntry, Post, "/api/v1/packs/entries", KeepEntryDto => KeptEntryDto
+);
+endpoint!(
+    /// `GET /api/v1/packs/entries/{*id}`: the file of an entry of such a pack; the
+    /// id contains `/`.
+    EntryFile, Get, "/api/v1/packs/entries/{*id}", () => EntryFileDto
 );
 endpoint!(
     /// `GET /api/v1/reference/{*id}`: one reference entry; the id contains `/`.
@@ -432,6 +451,15 @@ impl ReferenceEntry {
     }
 }
 
+impl EntryFile {
+    /// The request path for one reference entry.
+    #[must_use]
+    #[inline]
+    pub fn path(id: &RefId) -> String {
+        format!("/api/v1/packs/entries/{}", id.as_str())
+    }
+}
+
 /// The authenticated WebSocket URL for `host`.
 #[must_use]
 #[inline]
@@ -516,6 +544,11 @@ mod tests {
                 entity_pdf_path(entity),
                 ENTITY_PDF_ROUTE,
                 entity.to_string(),
+            ),
+            (
+                EntryFile::path(&reference),
+                EntryFile::ROUTE,
+                reference.as_str().to_owned(),
             ),
             (
                 ReferenceEntry::path(&reference),

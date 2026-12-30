@@ -48,6 +48,7 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Home and Reference stay mounted** while hidden, so half-typed text survives a look at the rules.
 - **Popovers** (`app/popover.rs`) hold what is needed rarely or from everywhere: "New...", dice, the clock and the packs. One at a time; Escape or a press outside closes it and keeps what was typed. A form closes itself when the server accepts it.
 - Making things starts at "New...". Do not put another create form on a screen.
+- **An entry for the reference is written as its file** (`app/entry_form.rs`, `CONTENT-33`): paste, "Next", correct, "Save". "Edit" on an entry of an own pack opens the same page. It is expanded; reading the entry is in both views.
 - A battle shows on every other screen as the turn line. A player opens it for the whole order.
 - **A pale box can be written in, and nothing else has one**, apart from the read-aloud text of a letter. `--field` with a border means "change it here": hit points, coins, slots that are left, death saves. Scores, bonuses and proficiency are ink on the page; a number that rolls gets a dotted line instead.
 - **What changes in play is written on the sheet itself** (`WriteBox`): `12` replaces the number, `-5` and `+5` change it. For hit points a sign is real damage or healing, a plain number is a correction.

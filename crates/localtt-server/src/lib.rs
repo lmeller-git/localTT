@@ -20,4 +20,4 @@ mod session;
 mod shelf;
 
 pub use localtt_protocol as protocol;
-pub use shelf::Packs;
+pub use shelf::{NewEntry, Packs};

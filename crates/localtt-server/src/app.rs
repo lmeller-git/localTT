@@ -18,7 +18,7 @@ use std::{
 use localtt_adapter::{
     character::{CharacterFile, ReadCharacter},
     pdf::PdfFile,
-    reference::PackSelection,
+    reference::{EntryError, PackSelection},
     store::{FileFault, FileStore, StoreBackup},
 };
 use localtt_core::types::{
@@ -70,7 +70,7 @@ use crate::{
     compose::wall_clock,
     error::AppError,
     identity::{AuthIndex, Registry, VerifiedSnapshot},
-    shelf::{Packs, Shelf},
+    shelf::{NewEntry, Packs, Shelf},
 };
 
 /// How many unread requests the actor channel buffers.
@@ -917,6 +917,50 @@ impl AppHandle {
         self.request(|reply| Request::ContentChanged { reply })
             .await?;
         Ok(packs)
+    }
+
+    /// Keeps an entry in a pack that is written by hand, and uses it from now
+    /// on. Every open stream is told to load all it shows again.
+    ///
+    /// The inner error says what is wrong with the entry, for the person who
+    /// wrote it.
+    ///
+    /// # Errors
+    ///
+    /// [`AppError::NoPacks`] without packs, [`AppError::Pack`] when a file cannot
+    /// be written, and as [`Self::content_sources`].
+    #[inline]
+    pub async fn keep_entry(&self, entry: NewEntry) -> Result<Result<RefId, String>, AppError> {
+        let shelf = Arc::clone(self.shelf.as_ref().ok_or(AppError::NoPacks)?);
+        let kept = tokio::task::spawn_blocking(move || shelf.keep(&entry))
+            .await
+            .map_err(|_| AppError::ContentTask)?;
+        match kept {
+            Ok(id) => {
+                self.request(|reply| Request::ContentChanged { reply })
+                    .await?;
+                Ok(Ok(id))
+            }
+            Err(EntryError::Io(error)) => Err(AppError::Pack(error)),
+            Err(wrong @ (EntryError::Invalid(_) | EntryError::Taken(_))) => {
+                Ok(Err(wrong.to_string()))
+            }
+        }
+    }
+
+    /// The file of an entry in a pack that is written by hand; `None` for any
+    /// other entry.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::keep_entry`].
+    #[inline]
+    pub async fn entry_file(&self, id: RefId) -> Result<Option<String>, AppError> {
+        let shelf = Arc::clone(self.shelf.as_ref().ok_or(AppError::NoPacks)?);
+        tokio::task::spawn_blocking(move || shelf.entry_file(&id))
+            .await
+            .map_err(|_| AppError::ContentTask)?
+            .map_err(AppError::Pack)
     }
 
     /// Subscribes `viewer` to the projected event stream.

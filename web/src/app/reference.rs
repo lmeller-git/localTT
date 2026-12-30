@@ -6,11 +6,13 @@ use wasm_bindgen_futures::spawn_local;
 
 use super::{
     api::{open_content, search_content},
+    detail::ExpandedOnly,
+    popover::Popover,
     screens::go_back,
     state::AppState,
     text::formatted_text,
 };
-use crate::{format, markup::TextSource};
+use crate::{entry::is_own, format, markup::TextSource};
 
 /// What a search can be limited to: the value, the label and the kind.
 const KINDS: [(&str, &str, Option<ContentKindDto>); 11] = [
@@ -54,6 +56,9 @@ pub(super) fn ReferenceScreen(state: RwSignal<AppState>) -> impl IntoView {
     let results = Memo::new(move |_| state.with(|state| state.search_results.clone()));
     let reading = Memo::new(move |_| state.with(|state| state.reading.clone()));
     let content = Memo::new(move |_| state.with(|state| state.content.clone()));
+    let can_edit = Memo::new(move |_| {
+        state.with(|state| state.is_dm() && state.reading.as_ref().is_some_and(is_own))
+    });
     let sources = Memo::new(move |_| state.with(|state| state.sources.clone()));
 
     view! {
@@ -135,7 +140,7 @@ pub(super) fn ReferenceScreen(state: RwSignal<AppState>) -> impl IntoView {
                         each=move || sources.get()
                         key=|source| source.namespace.to_string()
                         children=move |source| {
-                            view! { <p class="muted">{source.source} " / " {source.license}</p> }
+                            view! { <p class="muted">{format::credit(&source.source, &source.license)}</p> }
                         }
                     />
                 </details>
@@ -161,7 +166,7 @@ pub(super) fn ReferenceScreen(state: RwSignal<AppState>) -> impl IntoView {
                                         {description}
                                     </div>
                                     <p class="muted">
-                                        {entry.provenance.source} " / " {entry.provenance.attribution}
+                                        {format::credit(&entry.provenance.source, &entry.provenance.attribution)}
                                     </p>
                                 </article>
                             }
@@ -175,6 +180,20 @@ pub(super) fn ReferenceScreen(state: RwSignal<AppState>) -> impl IntoView {
                         >
                             "Back"
                         </button>
+                        <ExpandedOnly state>
+                            <Show when=move || can_edit.get()>
+                                <button
+                                    type="button"
+                                    class="edit-entry"
+                                    data-testid="reference-edit"
+                                    on:click=move |_| {
+                                        state.update(|state| state.popover = Some(Popover::EditEntry));
+                                    }
+                                >
+                                    "Edit"
+                                </button>
+                            </Show>
+                        </ExpandedOnly>
                         {entry}
                     }
                         .into_any()

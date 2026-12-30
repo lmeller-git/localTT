@@ -114,7 +114,7 @@ pub(crate) fn spell_components(letters: &str, material: Option<String>) -> Spell
 
 /// The first price in a text, such as 1000 in `worth at least 1,000gp`.
 fn gold_price(text: &str) -> Option<u32> {
-    let text = text.replace(',', "");
+    let text = text.replace([',', '+'], "").to_lowercase();
     text.match_indices("gp").find_map(|(end, _)| {
         let before = text[..end].trim_end();
         let digits = before.rfind(|c: char| !c.is_ascii_digit());
