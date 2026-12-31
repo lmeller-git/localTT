@@ -19,9 +19,10 @@ clean:
     # Worktrees in target go first. Git refuses when one has changes, and then nothing else goes.
     trees=$(git worktree list --porcelain | sed -n 's/^worktree //p')
     while read -r tree; do
-        case $tree in "$PWD"/target/*) git worktree remove "$tree" ;; esac
+        case $tree in "$(pwd -P)"/target/*) git worktree remove "$tree" ;; esac
     done <<< "$trees"
-    git clean -fdXq -- target web crates
+    # The second f is for clones of other repositories in target.
+    git clean -ffdXq -- target web crates
     rest=$(git status --short --ignored)
     [ -z "$rest" ] || printf 'These are yours and stay:\n%s\n' "$rest"
 
