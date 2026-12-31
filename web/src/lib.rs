@@ -8,6 +8,7 @@
 #[cfg(feature = "builder")]
 pub mod builder;
 pub mod cast;
+pub mod catalog;
 pub mod check;
 pub mod combat;
 pub mod commands;

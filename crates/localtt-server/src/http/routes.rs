@@ -65,6 +65,7 @@ use crate::{
         CampaignViewDto,
         CastDto,
         CastPlanDto,
+        CatalogEntryDto,
         CharacterDraftDto,
         CharacterUpdateDto,
         CommandDto,
@@ -127,6 +128,7 @@ use crate::{
             MAX_FILE_BYTES,
             Packs as PacksEndpoint,
             REFERENCE_FILE_ROUTE,
+            ReferenceBrowse,
             ReferenceEntry,
             ReferenceSearch,
             ReferenceSources,
@@ -250,6 +252,10 @@ fn api_router(state: ApiState) -> Router {
         .route(
             ReferenceSearch::ROUTE,
             get(reference_search).options(preflight),
+        )
+        .route(
+            ReferenceBrowse::ROUTE,
+            get(reference_browse).options(preflight),
         )
         .route(
             ReferenceSpells::ROUTE,
@@ -809,6 +815,25 @@ async fn reference_search(
     Ok(Json(
         summaries.into_iter().map(ContentSummaryDto::from).collect(),
     ))
+}
+
+async fn reference_browse(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    query: Result<Query<ReferenceSearchQuery>, QueryRejection>,
+) -> Result<Json<Vec<CatalogEntryDto>>, ErrorResponse> {
+    let Query(query) = query.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let entries = state
+        .app
+        .browse_content(ContentQuery {
+            text: query.q.unwrap_or_default(),
+            kinds: parse_content_kinds(query.kind.as_deref())?,
+            limit: usize::MAX,
+            dm_only: viewer.role == Role::Dm,
+        })
+        .await
+        .map_err(ErrorResponse::from)?;
+    Ok(Json(entries.into_iter().map(Into::into).collect()))
 }
 
 async fn reference_spells(

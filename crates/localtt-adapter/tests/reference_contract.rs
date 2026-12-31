@@ -24,6 +24,8 @@ use localtt_adapter::reference::{
 };
 use localtt_core::types::{Ext, Namespace, RefId};
 use localtt_engine::content::{
+    BrowseQuery,
+    CatalogEntry,
     ContentData,
     ContentEntry,
     ContentFault,
@@ -33,6 +35,7 @@ use localtt_engine::content::{
     Provenance,
     ReferenceSource,
     SearchQuery,
+    browse,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -125,6 +128,36 @@ fn reference_contract(harness: &mut dyn ReferenceHarness) {
         autocomplete_ids(port, "shield", &[]),
         ["fixture:spell/shield", "fixture:item/shield"]
     );
+
+    // The catalogue has every entry once, whatever is searched for.
+    let mut listed: Vec<_> = port.catalog().expect("the catalogue");
+    let mut expected: Vec<_> = catalog.iter().map(CatalogEntry::from).collect();
+    listed.sort_by(|left, right| left.id.cmp(&right.id));
+    expected.sort_by(|left, right| left.id.cmp(&right.id));
+    assert_eq!(listed, expected);
+
+    // Browsing limits it, in the order of a search when there is a text.
+    let browsed = |text, kinds| {
+        let query = BrowseQuery {
+            text,
+            kinds,
+            dm_only: false,
+        };
+        let found = browse(port, &query).expect("the catalogue");
+        let ids = found.into_iter().map(|entry| entry.id.as_str().to_owned());
+        ids.collect::<Vec<_>>()
+    };
+    assert_eq!(browsed(" ", &[]).len(), catalog.len());
+    assert_eq!(
+        browsed("", &[ContentKind::Spell]),
+        [
+            "fixture:spell/cinder-fan",
+            "fixture:spell/fire-bolt",
+            "fixture:spell/recall",
+            "fixture:spell/shield",
+        ]
+    );
+    assert_eq!(browsed("fire", &[]), search_ids(port, "fire", &[], 100));
 
     // Empty text yields nothing; a zero limit yields nothing; the limit
     // truncates after ranking; reruns are stable.

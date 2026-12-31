@@ -1836,6 +1836,16 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-34: what entries are filtered by is read when they are listed, not stored.** --
+  "Spells that do damage in an area, by level" needs facts that no snapshot has as fields: the
+  area is in the text, the rarity of an item and the type of a creature in the record of the
+  source. `content::facts` reads them from both, so a book that somebody built last month works
+  without being built again, and a better reader helps every book at once. The list is made
+  once for each set of packs; for 5,600 entries of nine books that took 0.3 s in a debug build.
+  The browser gets a whole kind with its facts and filters it there, so the server knows
+  nothing of filters and every choice can show how many entries it leaves. An area is a guess
+  about a text: a spell that names "the area" without a size counts as one of unknown shape,
+  and nothing that is played depends on it. -- Accepted (2026-12-31).
 - **CONTENT-33: pasted text becomes a file of a pack, and a person corrects it.** --
   Much of what a table plays with is in a book and in no open source, and the DM types it off
   anyway. `import::draft` does the tedious part: it reads the layouts of a book page and of a

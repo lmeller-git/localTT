@@ -11,6 +11,7 @@ use std::{
 
 use localtt_core::types::{Namespace, RefId};
 use localtt_engine::content::{
+    CatalogEntry,
     ContentData,
     ContentEntry,
     ContentFault,
@@ -231,6 +232,8 @@ pub struct IndexedSources {
     spells: OnceLock<Vec<SpellSummary>>,
     /// Every item by name, read when somebody first asks for them.
     items: OnceLock<Vec<ItemSummary>>,
+    /// Every entry by name, read when somebody first asks for them.
+    catalog: OnceLock<Vec<CatalogEntry>>,
 }
 
 impl IndexedSources {
@@ -346,6 +349,7 @@ impl IndexedSources {
             files: rules.files,
             spells: OnceLock::new(),
             items: OnceLock::new(),
+            catalog: OnceLock::new(),
         };
         let mut notes = rules.notes;
         let order = pack_order(user, &mut skipped);
@@ -443,6 +447,7 @@ impl IndexedSources {
             files: LinkedFiles::new(),
             spells: OnceLock::new(),
             items: OnceLock::new(),
+            catalog: OnceLock::new(),
         })
     }
 
@@ -464,6 +469,21 @@ impl IndexedSources {
             ContentData::Item(item) => Some(ItemSummary::new(entry.id, item, entry.item)),
             _ => None,
         })
+    }
+
+    /// Reads what lists show of every entry that no other entry replaces.
+    fn read_catalog(&self) -> Result<Vec<CatalogEntry>, ContentFault> {
+        let mut entries = Vec::new();
+        for source in &self.sources {
+            for summary in &source.summaries {
+                if !self.replaced.contains_key(&summary.id) {
+                    let entry = source.reader.entry(&summary.id)?;
+                    entries.extend(entry.as_ref().map(CatalogEntry::from));
+                }
+            }
+        }
+        entries.sort_by(|left, right| (&left.name, &left.id).cmp(&(&right.name, &right.id)));
+        Ok(entries)
     }
 
     /// Reads the entries of a kind that no other entry replaces, by name.
@@ -810,6 +830,15 @@ impl ReferenceSource for IndexedSources {
         }
         let items = self.read_items()?;
         Ok(self.items.get_or_init(|| items).clone())
+    }
+
+    #[inline]
+    fn catalog(&self) -> Result<Vec<CatalogEntry>, ContentFault> {
+        if let Some(catalog) = self.catalog.get() {
+            return Ok(catalog.clone());
+        }
+        let catalog = self.read_catalog()?;
+        Ok(self.catalog.get_or_init(|| catalog).clone())
     }
 
     #[inline]

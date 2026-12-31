@@ -1513,6 +1513,46 @@ small {
   background: var(--paper-2);
 }
 
+.finder .hit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.6rem;
+  align-items: baseline;
+}
+
+.hit small {
+  color: var(--ink-soft);
+}
+
+.hit-detail {
+  grid-column: 1 / -1;
+}
+
+/* One small drop-down for each thing that tells the entries apart. */
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.35rem;
+  align-items: end;
+  margin-bottom: 0.55rem;
+}
+
+.filters select {
+  width: 100%;
+  min-width: 0;
+}
+
+.filters .picked select {
+  border-color: var(--title);
+}
+
+.entry-head {
+  display: flex;
+  gap: 1rem;
+  align-items: start;
+  justify-content: space-between;
+}
+
 .entry {
   margin-top: 0.7rem;
   padding-top: 0.7rem;

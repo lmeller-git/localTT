@@ -20,6 +20,7 @@ use crate::{
     CampaignViewDto,
     CastDto,
     CastPlanDto,
+    CatalogEntryDto,
     CharacterDraftDto,
     CharacterUpdateDto,
     CommandDto,
@@ -224,6 +225,11 @@ endpoint!(
 endpoint!(
     /// `GET /api/v1/reference/search`: reference search hits.
     ReferenceSearch, Get, "/api/v1/reference/search", () => Vec<ContentSummaryDto>
+);
+endpoint!(
+    /// `GET /api/v1/reference/browse`: every entry of a kind, or those that a
+    /// text finds, with what lists can filter and sort by.
+    ReferenceBrowse, Get, "/api/v1/reference/browse", () => Vec<CatalogEntryDto>
 );
 endpoint!(
     /// `GET /api/v1/reference/spells`: every spell with its level and classes,
@@ -448,6 +454,17 @@ impl ReferenceSearch {
     }
 }
 
+impl ReferenceBrowse {
+    /// The request path for the entries of a kind, or of every kind; `query`
+    /// limits them to those with the text, unless it is empty.
+    #[must_use]
+    #[inline]
+    pub fn path(query: &str, kind: Option<ContentKindDto>) -> String {
+        let kind = kind.map_or_else(String::new, |kind| format!("&kind={}", kind.as_str()));
+        format!("/api/v1/reference/browse?q={}{kind}", encode_query(query))
+    }
+}
+
 impl ReferenceEntry {
     /// The request path for one reference entry.
     #[must_use]
@@ -592,6 +609,14 @@ mod tests {
         assert_eq!(
             ReferenceSearch::path("fire", Some(ContentKindDto::Spell), 20),
             "/api/v1/reference/search?q=fire&kind=spell&limit=20"
+        );
+        assert_eq!(
+            ReferenceBrowse::path("deals fire", None),
+            "/api/v1/reference/browse?q=deals%20fire"
+        );
+        assert_eq!(
+            ReferenceBrowse::path("", Some(ContentKindDto::Spell)),
+            "/api/v1/reference/browse?q=&kind=spell"
         );
     }
 

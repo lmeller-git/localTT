@@ -12,9 +12,9 @@ back.
    the groups are, shared like any other document. The region map comes first; a battlemap
    with a grid, tokens and areas is separate work on the same document, so agree on its shape
    with whoever builds that before starting. A battlemap fills the list of targets of
-   `ENG-106`. The area of a spell, which about 80 SRD spells name in their text, is an
-   addition to `SpellEffect` that belongs to it. Later, a distance can suggest the hours of a
-   journey (`ENG-102`).
+   `ENG-106`. The area of a spell, which `content::facts` reads from the text for the
+   filters of the reference (`CONTENT-34`), is an addition to `SpellEffect` that belongs to
+   it. Later, a distance can suggest the hours of a journey (`ENG-102`).
 2. Items with two sides: a picture and a text on the back. An inventory line has no files of
    its own, so the picture has to move along when the item does (`ENG-104`).
 3. An MCP server, so that an agent can play, advise or help the DM. With a seat of its own an

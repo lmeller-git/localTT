@@ -19,6 +19,7 @@ use localtt_protocol::{
     CampaignViewDto,
     CastDto,
     CastPlanDto,
+    CatalogEntryDto,
     CommandDto,
     CommandOutcomeDto,
     ContentEntryDto,
@@ -201,8 +202,12 @@ fn every_read_of_the_client_gets_the_type_of_its_route() {
     let hits: Vec<ContentSummaryDto> = get(builder, &search);
     let entry: ContentEntryDto = get(builder, &endpoint::ReferenceEntry::path(&hits[0].id));
 
+    let browse = endpoint::ReferenceBrowse::path("", Some(ContentKindDto::Spell));
+    let listed: Vec<CatalogEntryDto> = get(builder, &browse);
+
     assert_eq!(campaign.roster.len(), 1);
     assert!(spells.len() > 300);
+    assert_eq!(listed.len(), spells.len());
     assert_eq!(sources.len(), 1);
     assert_eq!((hits.len(), entry.name.as_str()), (1, "Fire Bolt"));
 }

@@ -42,6 +42,8 @@ use localtt_engine::{
     casting::CastPlan,
     commands::{Command, CommandEnv, Event},
     content::{
+        BrowseQuery,
+        CatalogEntry,
         ContentEntry,
         ContentKind,
         ContentSummary,
@@ -49,6 +51,7 @@ use localtt_engine::{
         ReferenceSource,
         SearchQuery,
         SpellSummary,
+        browse,
     },
     creation::{CharacterDraft, NewCharacter, create},
     effects::EffectView,
@@ -618,6 +621,29 @@ impl AppHandle {
                 spells.retain(|spell| !content.is_dm_only(&spell.id));
             }
             Ok(spells)
+        })
+        .await
+        .map_err(|_| AppError::ContentTask)?
+        .map_err(AppError::Content)
+    }
+
+    /// The entries of the reference with what lists can filter and sort by,
+    /// without entering the actor queue: every one of `query.kinds`, or those
+    /// that `query.text` finds. The limit does not count.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::search_content`].
+    #[inline]
+    pub async fn browse_content(&self, query: ContentQuery) -> Result<Vec<CatalogEntry>, AppError> {
+        let content = Arc::clone(&self.inner.content);
+        tokio::task::spawn_blocking(move || {
+            let query = BrowseQuery {
+                text: &query.text,
+                kinds: &query.kinds,
+                dm_only: query.dm_only,
+            };
+            browse(content.as_ref(), &query)
         })
         .await
         .map_err(|_| AppError::ContentTask)?

@@ -31,10 +31,20 @@ use thiserror::Error;
 
 use crate::error::EngineError;
 
+mod facts;
 mod origins;
 mod spells;
 mod supplies;
 
+pub use facts::{
+    BrowseQuery,
+    CatalogEntry,
+    EntryFacts,
+    ItemTraits,
+    MonsterTraits,
+    SpellTraits,
+    browse,
+};
 pub use origins::{
     BackgroundData,
     Characteristics,
@@ -646,6 +656,14 @@ pub trait ReferenceSource: Send + Sync {
     /// A source without item data has none.
     #[inline]
     fn items(&self) -> Result<Vec<ItemSummary>, ContentFault> {
+        Ok(Vec::new())
+    }
+
+    /// Every entry with what lists can filter and sort by, ordered by name.
+    ///
+    /// A source that cannot list its entries has none.
+    #[inline]
+    fn catalog(&self) -> Result<Vec<CatalogEntry>, ContentFault> {
         Ok(Vec::new())
     }
 

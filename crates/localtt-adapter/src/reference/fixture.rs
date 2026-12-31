@@ -28,6 +28,7 @@ use localtt_core::types::{
     WeaponTag,
 };
 use localtt_engine::content::{
+    CatalogEntry,
     ClassData,
     ClassFeature,
     ClassSpellcasting,
@@ -145,6 +146,11 @@ impl ReferenceSource for FixtureSource {
     #[inline]
     fn items(&self) -> Result<Vec<ItemSummary>, ContentFault> {
         self.index.items()
+    }
+
+    #[inline]
+    fn catalog(&self) -> Result<Vec<CatalogEntry>, ContentFault> {
+        self.index.catalog()
     }
 
     #[inline]
