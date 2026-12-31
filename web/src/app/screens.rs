@@ -231,7 +231,7 @@ fn stored_seen() -> std::collections::BTreeSet<EntityId> {
 #[component]
 pub(super) fn ScreenTabs(state: RwSignal<AppState>) -> impl IntoView {
     let is_dm = Memo::new(move |_| state.with(AppState::is_dm));
-    let unread = Memo::new(move |_| {
+    let papers = Memo::new(move |_| {
         state.with(|state| {
             state
                 .entities
@@ -240,6 +240,12 @@ pub(super) fn ScreenTabs(state: RwSignal<AppState>) -> impl IntoView {
                 .count()
         })
     });
+    let messages = Memo::new(move |_| state.with(AppState::unread_messages));
+    let unread = move |screen: Screen| match screen {
+        Screen::Papers => Some((papers.get(), "papers-unread")),
+        Screen::Talk => Some((messages.get(), "talk-unread")),
+        Screen::Home | Screen::Reference | Screen::Log => None,
+    };
     let open = move |screen: Screen| {
         state.update(|state| {
             let again = state.screen == screen;
@@ -264,14 +270,15 @@ pub(super) fn ScreenTabs(state: RwSignal<AppState>) -> impl IntoView {
                     Screen::Home => "Sheet",
                     Screen::Reference => "Reference",
                     Screen::Papers => "Things",
+                    Screen::Talk => "Talk",
                     Screen::Log => "Log",
                 }}
                 {move || {
-                    let count = unread.get();
-                    (screen == Screen::Papers && count > 0)
-                        .then(|| {
+                    unread(screen)
+                        .filter(|(count, _)| *count > 0)
+                        .map(|(count, testid)| {
                             view! {
-                                <span class="count" data-testid="papers-unread">
+                                <span class="count" data-testid=testid>
                                     {format!("{count} new")}
                                 </span>
                             }
@@ -285,6 +292,12 @@ pub(super) fn ScreenTabs(state: RwSignal<AppState>) -> impl IntoView {
         {tab(Screen::Reference, "screen-reference")}
         // Alone there is nobody to write to, and nothing keeps a log.
         {(!BUILDER)
-            .then(|| (tab(Screen::Papers, "screen-papers"), tab(Screen::Log, "screen-log")))}
+            .then(|| {
+                (
+                    tab(Screen::Papers, "screen-papers"),
+                    tab(Screen::Talk, "screen-talk"),
+                    tab(Screen::Log, "screen-log"),
+                )
+            })}
     }
 }

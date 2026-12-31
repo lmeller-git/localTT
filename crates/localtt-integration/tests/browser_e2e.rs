@@ -169,6 +169,16 @@ async fn browser_hides_an_ambush() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_talks_and_whispers() {
+    let mut journey = Journey::start("browser-talk", "Browser Talk")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = talk(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_splits_the_party() {
     let mut journey = Journey::start("browser-split", "Browser Split")
         .await
@@ -634,10 +644,29 @@ async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
     browser.click("[data-testid='dice-button']").await?;
     check("the dice").await?;
     browser.click("[data-testid='popover-close']").await?;
-    for screen in ["reference", "papers", "log"] {
+    for screen in ["reference", "papers", "log", "talk"] {
         flows::show_screen(browser, screen).await?;
         check(screen).await?;
     }
+    browser
+        .select_value("[data-testid='talk-voice']", "name")
+        .await?;
+    browser
+        .select_value("[data-testid='talk-to']", "some")
+        .await?;
+    browser
+        .fill("[data-testid='talk-name']", &"N".repeat(60))
+        .await?;
+    check("a whisper").await?;
+    browser
+        .select_value("[data-testid='talk-to']", "table")
+        .await?;
+    browser
+        .fill("[data-testid='talk-text-box']", &"A".repeat(120))
+        .await?;
+    browser.click("[data-testid='talk-send']").await?;
+    browser.wait_for("[data-testid='talk-line']").await?;
+    check("a message").await?;
     flows::create_page(browser, "Letter", "A".repeat(80).as_str(), true).await?;
     check("a page").await?;
     for form in ["new-character", "new-creature", "new-item", "new-entry"] {
@@ -1465,6 +1494,156 @@ async fn spring_ambush(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
     dm.wait_count("[data-testid='initiative-hidden']", 0)
         .await?;
     Ok(())
+}
+
+async fn talk(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
+    dm.click_menu("roster-button").await?;
+    dm.click("[data-testid='dismiss-invite']").await?;
+    dm.fill("[data-testid='roster-name']", "Cato").await?;
+    dm.click("[data-testid='roster-create']").await?;
+    dm.wait_for("[data-testid='invite-url']").await?;
+    dm.click_menu("roster-button").await?;
+    let mut player = Browser::launch(journey.server().base_url()).await?;
+    let result = talk_and_whisper(dm, &player, &invite_url).await;
+    if result.is_err() {
+        player.capture_failure("browser-talk-player").await;
+    }
+    let shutdown = player.shutdown().await;
+    result?;
+    shutdown
+}
+
+async fn talk_and_whisper(dm: &Browser, player: &Browser, invite_url: &str) -> anyhow::Result<()> {
+    let line = "[data-testid='talk-line']";
+    let text = "[data-testid='talk-text-box']";
+    let slip = "[data-testid='talk-slip']";
+    let unread = "[data-testid='talk-unread']";
+    let whom = "[data-testid='talk-people'] label";
+    player.open(invite_url).await?;
+    player
+        .wait_attr("[data-testid='shell']", "data-state", "ready")
+        .await?;
+    flows::create_character(player, &Character::new("Aria")).await?;
+
+    // The DM speaks for a stranger while Bea looks at her sheet.
+    flows::show_screen(dm, "talk").await?;
+    dm.wait_for("[data-testid='talk-empty']").await?;
+    dm.select_value("[data-testid='talk-voice']", "name")
+        .await?;
+    dm.fill("[data-testid='talk-name']", "A hooded stranger")
+        .await?;
+    dm.fill(text, &format!("Turn back.{ENTER}")).await?;
+    player
+        .wait_text(slip, "A hooded stranger: Turn back.")
+        .await
+        .context("a message shows on another screen")?;
+    player.wait_text(unread, "1 new").await?;
+    flows::show_screen(player, "talk").await?;
+    player.wait_text(line, "A hooded stranger").await?;
+    player
+        .wait_text("[data-testid='talk-person']", "Test DM")
+        .await
+        .context("the person behind a name is in small print")?;
+    player
+        .wait_count(unread, 0)
+        .await
+        .context("what is on the screen is read")?;
+    player.wait_for("[data-testid='talk-inspected']").await?;
+    ensure!(
+        player
+            .count("[data-testid='talk-voice'] option[value='name']")
+            .await?
+            == 0,
+        "only the DM types a name"
+    );
+
+    // Nobody ticked is not everybody.
+    player
+        .select_value("[data-testid='talk-to']", "some")
+        .await?;
+    player
+        .fill(text, "I know that voice. It is the baron.")
+        .await?;
+    player.click("[data-testid='talk-send']").await?;
+    player
+        .wait_text("[data-testid='error']", "Tick who hears it")
+        .await?;
+    player.click("[data-testid='error-dismiss']").await?;
+    player.wait_count(line, 1).await?;
+
+    // Bea whispers to Cato as Aria, and the DM hears nothing of it.
+    let aria = player
+        .wait_js(
+            "const option = [...document.querySelectorAll(\"[data-testid='talk-voice'] option\")] \
+                 .find((option) => option.textContent === 'Aria'); \
+             if (!option) return false; \
+             option.parentElement.value = option.value; \
+             option.parentElement.dispatchEvent(new Event('change', { bubbles: true })); \
+             return true;",
+        )
+        .await;
+    aria.context("the player's character can speak")?;
+    player.click_text(whom, "Cato").await?;
+    player.click("[data-testid='talk-send']").await?;
+    player.wait_count(line, 2).await?;
+    player
+        .wait_text("[data-testid='talk-whisper']", "whispers to Cato")
+        .await?;
+    ensure!(
+        player.input_value(text).await?.is_empty(),
+        "a message that is sent leaves the box"
+    );
+
+    // The same words to the DM show without them on another screen.
+    flows::show_screen(dm, "home").await?;
+    player.click_text(whom, "Cato").await?;
+    player.click_text(whom, "Test DM").await?;
+    player.fill(text, "I know that voice. Do I?").await?;
+    player.click("[data-testid='talk-send']").await?;
+    dm.wait_text(slip, "Aria whispers to you").await?;
+    ensure!(
+        !dm.text("body").await?.contains("that voice"),
+        "a whisper lies open on another screen"
+    );
+    flows::show_screen(dm, "talk").await?;
+    dm.wait_count(line, 2)
+        .await
+        .context("the DM reads the stranger and the whisper to them")?;
+    ensure!(
+        !dm.text("body").await?.contains("the baron"),
+        "the DM reads a whisper between others"
+    );
+
+    // "Answer" goes back to Bea alone, still as the stranger.
+    dm.click("[data-testid='talk-answer']").await?;
+    dm.type_keys(text, &format!("You do.{ENTER}")).await?;
+    player
+        .wait_text(line, "You do.")
+        .await
+        .context("the answer arrives")?;
+    player
+        .wait_text("[data-testid='talk-whisper']", "whispers to you")
+        .await?;
+    dm.wait_idle().await?;
+
+    // Only the debug panel has everything.
+    dm.click_menu("debug-button").await?;
+    dm.wait_text(
+        "[data-testid='chat-inspection-line']",
+        "Bea as Aria to Cato: I know that voice. It is the baron.",
+    )
+    .await
+    .context("the DM can debug what is whispered")?;
+    dm.wait_count("[data-testid='chat-inspection-line']", 4)
+        .await?;
+
+    // Read is remembered, and the messages come back after a reload.
+    player.open(&player.current_url().await?).await?;
+    player.wait_count(line, 4).await?;
+    player.wait_count(unread, 0).await
 }
 
 async fn handout_sharing(journey: &mut Journey) -> anyhow::Result<()> {
@@ -3304,6 +3483,14 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("a character is made step by step in the simple view")?;
     browser.click("[data-testid='popover-close']").await?;
+
+    // Somebody who whispers is never missed for want of a view.
+    flows::show_screen(browser, "talk").await?;
+    browser
+        .wait_for("[data-testid='talk-form']")
+        .await
+        .context("the simple view has the chat")?;
+    flows::show_screen(browser, "home").await?;
 
     // The row is narrow now; its damage box must still be on the page.
     let inside = browser

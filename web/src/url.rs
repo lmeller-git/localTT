@@ -74,6 +74,8 @@ pub enum Screen {
     Reference,
     /// Notes, handouts and prepared items.
     Papers,
+    /// What people and characters say to each other.
+    Talk,
     /// What happened: rolls and other events.
     Log,
 }
@@ -85,6 +87,7 @@ impl Screen {
             Self::Home => "sheet",
             Self::Reference => "reference",
             Self::Papers => "papers",
+            Self::Talk => "talk",
             Self::Log => "log",
         }
     }
@@ -107,19 +110,17 @@ impl Place {
         let screen = match parts.next() {
             Some("reference") => Screen::Reference,
             Some("papers") => Screen::Papers,
-            Some("log") => {
-                return Self {
-                    screen: Screen::Log,
-                    open: None,
-                };
-            }
+            Some("talk") => Screen::Talk,
+            Some("log") => Screen::Log,
             _ => Screen::Home,
         };
+        // Nothing opens on these two.
+        let opens = !matches!(screen, Screen::Talk | Screen::Log);
         Self {
             screen,
             open: parts
                 .next()
-                .filter(|open| !open.is_empty())
+                .filter(|open| opens && !open.is_empty())
                 .map(str::to_owned),
         }
     }
@@ -210,6 +211,7 @@ mod tests {
                 Some("some-id"),
             ),
             ("/dm/log", true, Screen::Log, None),
+            ("/play/talk", false, Screen::Talk, None),
             (
                 "/play/reference/srd2014:item/longsword",
                 false,

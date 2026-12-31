@@ -27,6 +27,7 @@ use super::{
     effects::refresh_effects,
     session::{active, handle_error},
     state::{AppState, DebugLevel, is_thing},
+    talk::{inspect_chat, refresh_chat},
 };
 use crate::{
     http::{self, WebError},
@@ -106,6 +107,12 @@ impl Sender {
             }
             state.note(format!("command applied ({events} events)"));
         });
+        if matches!(command, CommandDto::Say { .. }) {
+            refresh_chat(state, self.token.clone()).await;
+            if !active(state, &self.token) {
+                return Err(Stop::SessionEnded);
+            }
+        }
         if is_about_effects(command) {
             refresh_effects(state, self.token.clone()).await;
             if !active(state, &self.token) {
@@ -565,7 +572,7 @@ pub(super) fn visit(state: RwSignal<AppState>, place: &Place) {
                 }),
             }
         }
-        Screen::Log => state.update(|state| state.go(Screen::Log)),
+        Screen::Talk | Screen::Log => state.update(|state| state.go(place.screen)),
     }
 }
 
@@ -628,6 +635,7 @@ pub(super) async fn load_diagnostics(state: RwSignal<AppState>, token: String) {
                     state.diagnostics = Some(diagnostics);
                     state.note("diagnostics refreshed");
                 });
+                inspect_chat(state, false);
             }
         }
         Err(error) => {
