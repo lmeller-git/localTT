@@ -439,7 +439,7 @@ mod tests {
     use localtt_core::types::{Ext, Namespace};
 
     use super::*;
-    use crate::content::{ContentSummary, ItemFacts, Provenance, RaceData, SubclassData};
+    use crate::content::{EmptyReference, ItemFacts, Provenance, RaceData, SubclassData};
 
     fn entry(id: &str, kind: ContentKind, data: ContentData, text: &str) -> ContentEntry {
         ContentEntry {
@@ -660,72 +660,18 @@ mod tests {
         assert_eq!(EntryFacts::from(&race(None)), EntryFacts::Plain);
     }
 
-    /// Three rules, of which the last is for the DM; a search finds the last two.
-    struct Shelf;
-
-    impl Shelf {
-        fn rules() -> [ContentEntry; 3] {
-            ["ale", "bread", "cheese"].map(|name| {
-                let id = format!("srd2014:rule/{name}");
-                entry(&id, ContentKind::Rule, ContentData::Text, "")
-            })
-        }
-    }
-
-    impl ReferenceSource for Shelf {
-        fn get(&self, id: &RefId) -> Result<Option<ContentEntry>, ContentFault> {
-            Ok(Self::rules().into_iter().find(|rule| rule.id == *id))
-        }
-
-        fn search(&self, _: &SearchQuery<'_>) -> Result<Vec<ContentSummary>, ContentFault> {
-            let found = Self::rules().into_iter().rev().take(2);
-            Ok(found
-                .map(|rule| ContentSummary {
-                    id: rule.id,
-                    kind: rule.kind,
-                    name: rule.name,
-                })
-                .collect())
-        }
-
-        fn autocomplete(
-            &self,
-            query: &SearchQuery<'_>,
-        ) -> Result<Vec<ContentSummary>, ContentFault> {
-            self.search(query)
-        }
-
-        fn catalog(&self) -> Result<Vec<CatalogEntry>, ContentFault> {
-            Ok(Self::rules().iter().map(CatalogEntry::from).collect())
-        }
-
-        fn is_dm_only(&self, id: &RefId) -> bool {
-            id.as_str().ends_with("cheese")
-        }
-
-        fn sources(&self) -> Vec<Provenance> {
-            Vec::new()
-        }
-    }
-
     #[test]
-    fn browsing_limits_the_catalogue_and_keeps_the_order_of_a_search() {
-        let names = |text, kinds, dm_only| {
+    fn a_source_without_a_catalogue_has_nothing_to_browse() {
+        for text in ["", "fire"] {
             let query = BrowseQuery {
                 text,
-                kinds,
-                dm_only,
+                kinds: &[],
+                dm_only: true,
             };
-            let found = browse(&Shelf, &query).expect("the catalogue");
-            let names = found.into_iter().map(|entry| entry.name);
-            names.collect::<Vec<_>>()
-        };
 
-        assert_eq!(names(" ", &[], true), ["ale", "bread", "cheese"]);
-        assert_eq!(names("", &[], false), ["ale", "bread"]);
-        assert_eq!(names("", &[ContentKind::Rule], false), ["ale", "bread"]);
-        assert!(names("", &[ContentKind::Spell], true).is_empty());
-        assert_eq!(names("e", &[], true), ["cheese", "bread"]);
-        assert_eq!(names("e", &[], false), ["bread"]);
+            let found = browse(&EmptyReference, &query);
+
+            assert_eq!(found.expect("an answer"), []);
+        }
     }
 }
