@@ -102,9 +102,9 @@ use crate::{
     state::{LoadedCampaign, WorkingSet, WorkingSetMut},
 };
 
-const FIXED_TIME: i64 = 1_750_000_000;
+pub(super) const FIXED_TIME: i64 = 1_750_000_000;
 
-struct FixedEnv;
+pub(super) struct FixedEnv;
 
 impl CommandEnv for FixedEnv {
     fn now(&self) -> UnixTime {

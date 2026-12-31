@@ -115,7 +115,6 @@ mod tests {
             AnyEntity,
             CampaignTime,
             Clock,
-            DiceResult,
             EntityId,
             EntityKind,
             GroupId,
@@ -124,37 +123,15 @@ mod tests {
             PlayGroup,
             Split,
             UnixTime,
-            Uuid,
         },
     };
 
     use super::*;
     use crate::{
-        content::{EmptyReference, ReferenceSource},
-        dice::RollPlan,
+        commands::tests::{FIXED_TIME, FixedEnv},
         ports::store::{CampaignSnapshot, StatePatch},
         state::{LoadedCampaign, WorkingSetMut},
     };
-
-    struct Env;
-
-    impl CommandEnv for Env {
-        fn now(&self) -> UnixTime {
-            UnixTime::from_seconds(77)
-        }
-
-        fn reference(&self) -> &dyn ReferenceSource {
-            &EmptyReference
-        }
-
-        fn roll(&mut self, _plan: &RollPlan) -> Result<DiceResult, EngineError> {
-            Err(malformed("nobody rolls here"))
-        }
-
-        fn new_uuid(&mut self) -> Uuid {
-            Uuid::now_v7()
-        }
-    }
 
     /// A DM and a player with a character, whose id comes last.
     fn table(kind: EntityKind) -> (LoadedCampaign, PlayerId, PlayerId, EntityId) {
@@ -202,7 +179,7 @@ mod tests {
         text: &str,
         by: PlayerId,
     ) -> Result<ChatMessage, EngineError> {
-        let transition = say_command(state, voice, to, text, Some(by), &mut Env)?;
+        let transition = say_command(state, voice, to, text, Some(by), &mut FixedEnv)?;
         let [message] = transition.chat_appends.as_slice() else {
             panic!("one message");
         };
@@ -221,13 +198,40 @@ mod tests {
 
         assert_eq!(message.text, "Psst\n\nyou");
         assert_eq!(message.by, player);
-        assert_eq!(message.ts, UnixTime::from_seconds(77));
+        assert_eq!(message.ts, UnixTime::from_seconds(FIXED_TIME));
         assert_eq!(
             message.to,
             Recipients::People {
                 players: BTreeSet::from([dm]),
             }
         );
+    }
+
+    #[test]
+    fn a_message_needs_an_author_and_a_whisper_a_known_listener() {
+        let (state, _, player, _) = table(EntityKind::Pc);
+        let whisper = |to| Recipients::People {
+            players: BTreeSet::from([to]),
+        };
+
+        let nobody = say_command(
+            &state,
+            &Voice::Own,
+            &Recipients::Table,
+            "Hm",
+            None,
+            &mut FixedEnv,
+        );
+        assert!(matches!(nobody, Err(EngineError::Malformed { .. })));
+        assert!(matches!(
+            said(&state, &Voice::Own, &whisper(player), "Hm", player),
+            Err(EngineError::Malformed { .. })
+        ));
+        let gone = PlayerId::new();
+        assert!(matches!(
+            said(&state, &Voice::Own, &whisper(gone), "Hm", player),
+            Err(EngineError::PlayerNotFound { player }) if player == gone
+        ));
     }
 
     #[test]
@@ -333,7 +337,7 @@ mod tests {
                 &Recipients::Table,
                 "Hm",
                 Some(player),
-                &mut Env,
+                &mut FixedEnv,
             )
             .expect("a player talks");
             state.apply(&transition.patch());
