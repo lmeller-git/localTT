@@ -2499,6 +2499,7 @@ async fn the_dm_sees_what_agents_did_only_where_the_server_runs_to_debug() {
         rpc(router, PLAYER_TOKEN, "tools/call", good).await;
         let bad = call("say", json!({"text": "Hm", "to": ["Nobody"]}));
         rpc(router, PLAYER_TOKEN, "tools/call", bad).await;
+        rpc(router, PLAYER_TOKEN, "tools/call", call("fly", json!({}))).await;
     }
     let uri = "/api/v1/diagnostics/tools";
 
@@ -2513,7 +2514,11 @@ async fn the_dm_sees_what_agents_did_only_where_the_server_runs_to_debug() {
     let told = |call: &Value| (call["tool"].clone(), call["failed"].clone());
     assert_eq!(
         calls.iter().map(told).collect::<Vec<_>>(),
-        [(json!("look"), json!(false)), (json!("say"), json!(true)),]
+        [
+            (json!("look"), json!(false)),
+            (json!("say"), json!(true)),
+            (json!("fly"), json!(true)),
+        ]
     );
     assert_eq!(calls[1]["player"], json!(fixture.owner));
     assert!(calls[1]["arguments"].to_string().contains("Nobody"));
@@ -2579,6 +2584,35 @@ async fn an_agent_sees_the_battle_and_its_papers() {
     assert!(aria["sheet"]["values"].is_object(), "{aria}");
 
     fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn a_wait_outlasts_other_news_and_ends_with_the_server() {
+    let fixture = fixture();
+    let call = json!({"name": "read_chat", "arguments": {"wait_seconds": 50}});
+    let wait = rpc(&fixture.router, PLAYER_TOKEN, "tools/call", call.clone());
+    let events = async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let clock = json!({"type": "advance_clock", "by_seconds": 60});
+        let (status, body) = send(&fixture.router, auth_json("/api/v1/commands", clock)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        fixture.app.shutdown().await.expect("the actor stops");
+    };
+
+    let both = async { tokio::join!(wait, events) };
+    let (answer, ()) = timeout(Duration::from_secs(10), both)
+        .await
+        .expect("nobody waits for a server that is gone");
+
+    assert_eq!(answer["isError"], true);
+    let text = answer["content"][0]["text"].as_str().expect("a sentence");
+    assert_eq!(text, "The server stops.");
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call});
+    let late = agent_request("localhost", PLAYER_TOKEN, &body);
+    let (status, _) = send(&fixture.router, late).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 }
 
 #[cfg(feature = "mcp")]

@@ -245,3 +245,16 @@ impl ServerHandler for Table {
         result
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fault_of_the_server_is_not_spelled_out() {
+        let Mistake(told) = AppError::Pack(std::io::Error::other("/home/dana/secret")).into();
+
+        assert!(told.contains("The server could not do that"));
+        assert!(!told.contains("secret"));
+    }
+}

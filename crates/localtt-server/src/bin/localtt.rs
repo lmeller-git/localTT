@@ -527,6 +527,16 @@ mod tests {
         assert!(bind.ip().is_loopback());
     }
 
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn agents_get_in_only_when_asked_for() {
+        for (arguments, open) in [(&["localtt"][..], false), (&["localtt", "--mcp"], true)] {
+            let cli = Cli::try_parse_from(arguments).expect("the CLI parses");
+            let options = cli.http_options().expect("the options fit");
+            assert!(format!("{options:?}").contains(&format!("mcp: {open}")));
+        }
+    }
+
     #[test]
     fn lan_alone_binds_every_interface() {
         // Arrange
