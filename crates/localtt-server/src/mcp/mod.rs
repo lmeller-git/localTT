@@ -1,0 +1,247 @@
+//! The door for agents: an MCP server at `/mcp` (`RFC-0009-agents.md`).
+//!
+//! An agent has a seat like a person, and the login check of the API finds it.
+//! A tool asks [`AppHandle`], as a route does, so the seat decides what an
+//! agent sees and does.
+//!
+//! To add a tool, write a struct for the arguments and a function with
+//! `#[tool]` in [`tools`]. Their doc comments are what the model reads. What a
+//! model should know before it calls a tool is in the text files under
+//! `instructions/`.
+
+use axum::{
+    Extension,
+    extract::{Request, State},
+    http::request::Parts,
+    middleware::Next,
+    response::{IntoResponse, Response},
+};
+use localtt_core::types::{PlayerId, Role, TokenHash};
+use localtt_engine::{commands::Command, error::EngineError};
+use rmcp::{
+    ErrorData,
+    RoleServer,
+    ServerHandler,
+    handler::server::{
+        common::FromContextPart,
+        router::tool::ToolRouter,
+        tool::{IntoCallToolResult, ToolCallContext},
+    },
+    model::{
+        CallToolRequestParams,
+        CallToolResponse,
+        CallToolResult,
+        ContentBlock,
+        DiscoverResult,
+        Implementation,
+        InitializeRequestParams,
+        InitializeResult,
+        ServerCapabilities,
+        ServerConfig,
+    },
+    service::RequestContext,
+    tool_handler,
+    transport::streamable_http_server::{
+        StreamableHttpServerConfig,
+        StreamableHttpService,
+        session::never::NeverSessionManager,
+    },
+};
+use serde::Serialize;
+
+use crate::{
+    app::AppHandle,
+    error::AppError,
+    http::{ErrorResponse, MAX_BODY_BYTES},
+    identity::{Credential, Viewer},
+};
+
+mod calls;
+mod names;
+mod tools;
+
+pub(crate) use calls::CallLog;
+
+/// Where the server answers.
+pub(crate) const MCP_ROUTE: &str = "/mcp";
+
+/// The table as agents reach it.
+#[derive(Clone)]
+pub(crate) struct Table {
+    app: AppHandle,
+    calls: CallLog,
+    tools: ToolRouter<Self>,
+}
+
+impl Table {
+    /// Builds the service for [`MCP_ROUTE`]. It has to be behind the login check.
+    ///
+    /// `hosts` are the names of this machine besides loopback.
+    pub(crate) fn service(
+        app: AppHandle,
+        calls: CallLog,
+        hosts: Vec<String>,
+    ) -> StreamableHttpService<Self, NeverSessionManager> {
+        let table = Self {
+            app,
+            calls,
+            tools: Self::look_tools() + Self::chat_tools(),
+        };
+        let mut config = StreamableHttpServerConfig::default()
+            .with_legacy_session_mode(false)
+            .with_json_response(true)
+            .with_max_request_body_bytes(MAX_BODY_BYTES);
+        config.allowed_hosts.extend(hosts);
+        StreamableHttpService::new(move || Ok(table.clone()), Default::default(), config)
+    }
+}
+
+/// Marks the seat of whoever comes through the door as an agent's.
+pub(crate) async fn mark_agent(
+    State(app): State<AppHandle>,
+    Extension(viewer): Extension<Viewer>,
+    request: Request,
+    next: Next,
+) -> Response {
+    match mark(&app, viewer.id).await {
+        Ok(()) => next.run(request).await,
+        Err(error) => ErrorResponse::from(error).into_response(),
+    }
+}
+
+async fn mark(app: &AppHandle, player: PlayerId) -> Result<(), AppError> {
+    let roster = app.campaign(player).await?.roster;
+    if roster.iter().any(|seat| seat.id == player && seat.agent) {
+        return Ok(());
+    }
+    let agent = true;
+    app.execute(player, Command::MarkAgent { player, agent })
+        .await?;
+    Ok(())
+}
+
+/// The seat that a call comes from, as the login check found it.
+#[derive(Clone)]
+struct Seat {
+    id: PlayerId,
+    role: Role,
+    token_hash: TokenHash,
+}
+
+impl Seat {
+    fn of(context: &RequestContext<RoleServer>) -> Result<Self, ErrorData> {
+        let parts = context.extensions.get::<Parts>();
+        let credential = parts.and_then(|parts| parts.extensions.get::<Credential>());
+        let Some(Credential { viewer, token_hash }) = credential else {
+            return Err(ErrorData::internal_error("the call has no seat", None));
+        };
+        Ok(Self {
+            id: viewer.id,
+            role: viewer.role,
+            token_hash: token_hash.clone(),
+        })
+    }
+
+    /// What the agent is told before it calls a tool.
+    fn instructions(&self) -> String {
+        let role = match self.role {
+            Role::Dm => include_str!("instructions/dm.md"),
+            Role::Player => include_str!("instructions/player.md"),
+        };
+        format!("{}\n{role}", include_str!("instructions/everyone.md"))
+    }
+}
+
+impl FromContextPart<ToolCallContext<'_, Table>> for Seat {
+    fn from_context_part(context: &mut ToolCallContext<'_, Table>) -> Result<Self, ErrorData> {
+        Self::of(context.request_context())
+    }
+}
+
+/// What a tool answers.
+type Reply<T> = Result<Answer<T>, Mistake>;
+
+/// An answer that the model reads as JSON.
+struct Answer<T>(T);
+
+impl<T: Serialize> IntoCallToolResult for Answer<T> {
+    fn into_call_tool_result(self) -> Result<CallToolResponse, ErrorData> {
+        let value = serde_json::to_value(self.0);
+        let value = value.map_err(|error| ErrorData::internal_error(error.to_string(), None))?;
+        Ok(CallToolResult::structured(value).into())
+    }
+}
+
+/// A sentence that tells the model what is wrong, so that it can do better.
+#[derive(Debug, PartialEq, Eq)]
+struct Mistake(String);
+
+impl IntoCallToolResult for Mistake {
+    fn into_call_tool_result(self) -> Result<CallToolResponse, ErrorData> {
+        Ok(CallToolResult::error(vec![ContentBlock::text(self.0)]).into())
+    }
+}
+
+impl From<AppError> for Mistake {
+    fn from(error: AppError) -> Self {
+        Self(match error {
+            AppError::Engine(EngineError::Unauthorized { .. }) => {
+                "Your seat may not do that.".to_owned()
+            }
+            AppError::Engine(
+                error @ (EngineError::Malformed { .. }
+                | EngineError::TooLarge { .. }
+                | EngineError::NotFound { .. }
+                | EngineError::PlayerNotFound { .. }),
+            ) => format!("That did not work: {error}."),
+            error => {
+                tracing::warn!(%error, "a tool failed");
+                "The server could not do that. Tell the people at the table.".to_owned()
+            }
+        })
+    }
+}
+
+#[tool_handler(router = self.tools)]
+impl ServerHandler for Table {
+    fn get_info(&self) -> ServerConfig {
+        let capabilities = ServerCapabilities::builder().enable_tools().build();
+        ServerConfig::new(capabilities)
+            .with_server_info(Implementation::new("localtt", env!("CARGO_PKG_VERSION")))
+    }
+
+    // Older clients ask for the instructions with `initialize` and newer ones
+    // with `discover`.
+    async fn initialize(
+        &self,
+        request: InitializeRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<InitializeResult, ErrorData> {
+        let mut result = self.negotiate_initialize(&request)?;
+        result.instructions = Some(Seat::of(&context)?.instructions());
+        context.peer.set_peer_info(request);
+        Ok(result)
+    }
+
+    async fn discover(
+        &self,
+        context: RequestContext<RoleServer>,
+    ) -> Result<DiscoverResult, ErrorData> {
+        let versions = self.supported_protocol_versions().into_owned();
+        let mut result = DiscoverResult::from_server_info(versions, self.get_info());
+        result.instructions = Some(Seat::of(&context)?.instructions());
+        Ok(result)
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let call = self.calls.begin(Seat::of(&context)?.id, &request);
+        let context = ToolCallContext::new(self, request, context);
+        let result = self.tools.call(context).await;
+        self.calls.finish(call, &result);
+        result
+    }
+}

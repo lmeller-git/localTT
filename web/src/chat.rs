@@ -163,12 +163,7 @@ pub fn listeners(
                 seat.role == Role::Player && entity.owner == seat.id && entity.kind.is_creature()
             });
             let plays: Vec<_> = plays.filter_map(|entity| entity.name.clone()).collect();
-            let label = if plays.is_empty() {
-                seat.display_name.clone()
-            } else {
-                format!("{} ({})", seat.display_name, plays.join(", "))
-            };
-            (seat.id, label)
+            (seat.id, format::seat_name_with(seat, &plays))
         })
         .collect()
 }
@@ -232,7 +227,7 @@ pub struct ChatLine {
 
 fn name(id: PlayerId, roster: &[RosterEntryViewDto]) -> String {
     let seat = roster.iter().find(|seat| seat.id == id);
-    seat.map_or_else(|| GONE.to_owned(), |seat| seat.display_name.clone())
+    seat.map_or_else(|| GONE.to_owned(), format::seat_name)
 }
 
 /// Several names as one reads them out.
@@ -353,6 +348,7 @@ mod tests {
             id: PlayerId::new(),
             display_name: name.to_owned(),
             role,
+            agent: false,
         }
     }
 
@@ -466,6 +462,35 @@ mod tests {
         let old = line(&message(2, gone, people(&[alex])), alex, &roster);
         assert_eq!(old.speaker, GONE);
         assert!(old.answer.is_empty(), "nobody is left to answer");
+    }
+
+    #[test]
+    fn an_agent_is_called_one_wherever_it_talks_or_listens() {
+        let mut roster = [seat("Alex", Role::Player), seat("The house", Role::Player)];
+        roster[1].agent = true;
+        let [alex, house] = [roster[0].id, roster[1].id];
+
+        let own = line(&message(1, house, Recipients::Table), alex, &roster);
+        let whisper = line(&message(2, alex, people(&[house])), alex, &roster);
+
+        assert_eq!(own.speaker, "The house (agent)");
+        assert_eq!(
+            whisper.whisper.as_deref(),
+            Some("whispers to The house (agent)")
+        );
+        let grim = serde_json::json!({
+            "id": EntityId::new(), "kind": "npc", "owner": house, "rev": 1, "hidden": [],
+            "writable": false, "name": "Grim",
+        });
+        let grim: EntityViewDto = serde_json::from_value(grim).expect("a view");
+        assert_eq!(
+            listeners(alex, &roster, &[grim]),
+            [(house, "The house (agent, Grim)".to_owned())]
+        );
+        assert_eq!(
+            listeners(alex, &roster, &[]),
+            [(house, "The house (agent)".to_owned())]
+        );
     }
 
     #[test]

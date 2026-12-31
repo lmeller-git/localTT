@@ -288,6 +288,7 @@ impl CampaignBuilder {
             id,
             display_name: display_name.into(),
             role,
+            agent: false,
             token_hash: None,
             created_at: UnixTime::from_seconds(0),
             last_seen: None,

@@ -9,11 +9,12 @@ back.
 ## Next, in order
 
 1. Agents at the table, one step after the other:
-   - An MCP server, so that an agent can take a seat as a player, an NPC or the DM, and talk
-     in the chat (`ENG-109`): [`RFC-0009-agents.md`](RFC-0009-agents.md). A seat cannot be renamed yet, which an agent
-     with a placeholder name asks for. An agent that is the DM has the rights of a DM and only
+   - More tools for the MCP server (`localtt --mcp`), so far for looking and talking:
+     [`RFC-0009-agents.md`](RFC-0009-agents.md). The next one that acts needs a way to wait for
+     changes, such as one's own turn. An agent that is the DM has the rights of a DM and only
      light protection against what players write to it: the people at the table trust each
      other.
+   - A command to rename a seat, which an agent with a placeholder name asks for.
    - `localtt agent`, which runs a model on that server, a local Ollama first.
    - Adding, watching and pausing an agent in the browser.
    - Advisers who only read, a co-DM, and NPCs that belong to a player. These need new roles,

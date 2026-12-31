@@ -838,6 +838,15 @@ pub enum Command {
         /// The new hash, or `None` to revoke.
         token_hash: Option<TokenHash>,
     },
+    /// Says whether an AI agent plays a seat; everybody sees the mark.
+    ///
+    /// The DM may set and clear it for every seat, and a seat may set its own.
+    MarkAgent {
+        /// The seat.
+        player: PlayerId,
+        /// Whether an agent plays it.
+        agent: bool,
+    },
     /// Replaces a DM seat's bearer-token hash; a DM command.
     ///
     /// The target must be a DM seat. The server uses this for the DM key and

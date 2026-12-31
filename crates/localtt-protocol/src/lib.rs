@@ -112,7 +112,7 @@ pub use self::{
         TraitOptionsDto,
         UndecidedDto,
     },
-    diagnostics::{ActorStatsDto, DiagnosticsDto},
+    diagnostics::{ActorStatsDto, DiagnosticsDto, ToolCallDto},
     effect::{
         AmountAskDto,
         AmountRollDto,

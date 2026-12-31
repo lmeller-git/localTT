@@ -26,8 +26,9 @@ fantoccini = "0.22.1"
 localtt-adapter = { path = "../localtt-adapter", features = ["testing"] }
 localtt-engine = { path = "../localtt-engine", features = ["testing"] }
 localtt-protocol = { path = "../localtt-protocol", features = ["engine"] }
-localtt-server = { path = "../localtt-server", default-features = false }
+localtt-server = { path = "../localtt-server", default-features = false, features = ["mcp"] }
 proptest.workspace = true
+rmcp = { version = "3.17.1", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 

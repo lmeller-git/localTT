@@ -636,6 +636,7 @@ pub(super) async fn load_diagnostics(state: RwSignal<AppState>, token: String) {
                     state.note("diagnostics refreshed");
                 });
                 inspect_chat(state, false);
+                load_tool_calls(state, token).await;
             }
         }
         Err(error) => {
@@ -645,6 +646,7 @@ pub(super) async fn load_diagnostics(state: RwSignal<AppState>, token: String) {
                 state.update(|state| {
                     state.diagnostics = None;
                     state.inspection = None;
+                    state.tool_calls.clear();
                     state.record_debug(
                         DebugLevel::Error,
                         format!("diagnostics unavailable: {error}"),
@@ -652,6 +654,18 @@ pub(super) async fn load_diagnostics(state: RwSignal<AppState>, token: String) {
                 });
             }
         }
+    }
+}
+
+/// Loads the tool calls of agents. A server without a door for them has none.
+async fn load_tool_calls(state: RwSignal<AppState>, token: String) {
+    let calls = http::get::<endpoint::ToolCalls>(endpoint::ToolCalls::ROUTE, &token).await;
+    if !active(state, &token) {
+        return;
+    }
+    match calls {
+        Err(error) if error.session_notice().is_some() => handle_error(state, &token, &error),
+        calls => state.update(|state| state.tool_calls = calls.unwrap_or_default()),
     }
 }
 

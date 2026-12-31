@@ -13,6 +13,8 @@ mod config;
 pub mod error;
 pub mod http;
 pub mod identity;
+#[cfg(feature = "mcp")]
+mod mcp;
 pub mod net;
 pub mod packs;
 mod projection;

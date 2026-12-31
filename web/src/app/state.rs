@@ -31,6 +31,7 @@ use localtt_protocol::{
     SheetViewDto,
     SourceInfoDto,
     StatblockViewDto,
+    ToolCallDto,
 };
 
 use super::{detail::Detail, popover::Popover};
@@ -130,6 +131,8 @@ pub(super) struct AppState {
     pub(super) chat_slip: Option<(ChatMessageId, String)>,
     /// Everybody's messages, once the debug panel asked for them.
     pub(super) inspection: Option<ChatLog>,
+    /// The latest tool calls of agents, oldest first, if the server tells.
+    pub(super) tool_calls: Vec<ToolCallDto>,
     pub(super) sources: Vec<SourceInfoDto>,
     pub(super) content: Option<ContentEntryDto>,
     pub(super) status: String,
@@ -203,6 +206,7 @@ impl AppState {
         self.chat_read = None;
         self.chat_slip = None;
         self.inspection = None;
+        self.tool_calls.clear();
         self.sources.clear();
         self.content = None;
         self.status.clear();

@@ -151,6 +151,7 @@ impl From<RosterEntryView> for RosterEntryViewDto {
             id: view.id,
             display_name: view.display_name,
             role: view.role,
+            agent: view.agent,
         }
     }
 }
@@ -162,6 +163,7 @@ impl From<RosterAdminEntry> for RosterAdminEntryDto {
             id: entry.id,
             display_name: entry.display_name,
             role: entry.role,
+            agent: entry.agent,
             has_invite: entry.has_invite,
         }
     }

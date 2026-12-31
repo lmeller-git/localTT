@@ -557,7 +557,7 @@ fn CardHead(state: RwSignal<AppState>, effect: Memo<Option<EffectViewDto>>) -> i
 fn player_name(state: &AppState, id: PlayerId) -> Option<String> {
     let mut roster = state.campaign.as_ref()?.roster.iter();
     let seat = roster.find(|seat| seat.id == id)?;
-    Some(seat.display_name.clone())
+    Some(format::seat_name(seat))
 }
 
 /// An effect for a player: what they roll, and what became of it so far.

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Status** | Draft (2026-12-31); nothing is built. Section 6 has the open questions |
+| **Status** | Built (2026-12-31) up to the three tools; more tools and better texts follow. Section 6 has what was decided |
 | **Scope** | An MCP server inside `localtt-server` with three tools, and a list of tool calls for debugging |
-| **Target test** | `crates/localtt-integration/tests/mcp_target.rs`, on the branch `feat/agents`; it does not compile until the skeleton |
+| **Target test** | `crates/localtt-integration/tests/mcp_target.rs`, on the branch `feat/agents` |
 | **Afterwards** | As-built details move to `docs/`, decisions to `docs/decisions.md`, and this file goes away |
 
 ## 1. Goals
@@ -18,6 +18,7 @@ hears what is said and answers, as itself or in character.
   DM may.
 - **Easy to play with.** A tool is one function with a description, and the instructions for
   each role are text files.
+- **Nobody mistakes it for a person.** Its seat is marked as an agent for everybody.
 - **Easy to debug.** The DM can see which tool was called, with what, and what came back.
 
 ### Non-goals
@@ -26,7 +27,7 @@ hears what is said and answers, as itself or in character.
   base; section 5 says how.
 - Running a model, and waking one up. That is `localtt agent`.
 - New roles, such as advisers or a co-DM.
-- Adding, pausing or marking agents in the browser.
+- Adding or pausing agents in the browser.
 
 ## 2. Client usage
 
@@ -59,6 +60,20 @@ impl ServerConfig { pub fn with_mcp(self, enabled: bool) -> Self; }  // http
 ```
 
 `localtt --mcp` sets it and prints the address. Without it `/mcp` does not exist.
+
+### The mark
+
+```rust
+// localtt-core, schema 1.21
+struct Player { /* ... */ agent: bool }
+// localtt-engine
+Command::MarkAgent { player: PlayerId, agent: bool }
+```
+
+The server sets it for a seat that comes through `/mcp`, before it answers, so nobody can forget
+it. Everybody reads it: the browser shows "The house (agent)" wherever it names the person, and
+`look` has it too. The DM can set it before an agent is there and clear it when a person takes the
+seat over; the next call through `/mcp` sets it again. That goes for the seat of the DM as well.
 
 ### The tools
 
@@ -93,7 +108,7 @@ The answers are small types of their own, because what a browser needs is long a
 
 ```rust
 struct Overview {
-    you: Person,                  // name, role; an id only if two share the name
+    you: Person,                  // name, role, whether it is an agent; an id if two share the name
     time: String,                 // "Day 3, 14:20"
     people: Vec<Person>,
     battle: Option<Battle>,       // round, whose turn, the order
@@ -125,14 +140,15 @@ pub struct ToolCallDto {
     pub at: UnixTime,
     pub player: PlayerId,
     pub tool: String,
-    pub arguments: serde_json::Value,
-    pub answer: String,           // cut after 4000 characters
+    pub arguments: String,        // as JSON; cut after 4000 characters
+    pub answer: String,           // likewise
     pub failed: bool,
     pub took_ms: u64,
 }
 ```
 
-The server keeps the last 200 calls in memory and never writes them down.
+The server keeps the last 200 calls in memory and never writes them down. Without
+`--diagnostics` it keeps none.
 
 ## 4. Guarantees
 
@@ -146,6 +162,10 @@ The server keeps the last 200 calls in memory and never writes them down.
 - **What this does not do:** the DM key opens the whole API, not only `/mcp`. An agent that can
   run commands, such as Claude Code, could use it there and read the inspected chat. Give such
   an agent the DM key only if that is fine.
+
+**The mark**
+- A seat may set its own mark and not clear it, so an agent that uses the API cannot pass for a
+  person. An agent that never comes through `/mcp` and does not say so stays unknown.
 
 **Waiting**
 - Nothing is lost between two calls: `read_chat` subscribes first and reads then, and `after`
@@ -167,7 +187,8 @@ the people at the table trust each other.
 
 ```text
 localtt-server/src/mcp/
-  mod.rs            the service, the seat of a call, instructions per role, the list of calls
+  mod.rs            the service, the seat of a call and its mark, instructions per role
+  calls.rs          the list of calls
   names.rs          names to ids and back
   tools/
     look.rs  chat.rs
@@ -177,48 +198,30 @@ localtt-server/src/mcp/
 
 - **SDK:** `rmcp` 3.17 over Streamable HTTP, without sessions. It speaks the version
   `2026-07-28` and the older ones, and fits Rust 1.90. It adds 25 crates.
-- **Tried in a throwaway program:** the seat from the login check reaches the tool, two tokens
-  get different instructions, wrong arguments come back as an answer the model can read, and a
-  wrong token does not connect. Newer clients ask for the instructions through `discover` and
-  older ones through `initialize`, so both have to be answered per seat; only the second was
-  tried.
+- **Instructions:** newer clients ask for them through `discover` and older ones through
+  `initialize`, and both get those of the seat.
 - **Hosts:** the SDK accepts loopback only. With `--lan` it gets the addresses of the invites.
 
 **Adding a tool**, which is the part to play with:
 
 1. A struct for the arguments. Its doc comments are what the model reads.
-2. A function with `#[tool(description = "...")]` that asks `AppHandle` and answers with a small
-   struct.
+2. A function with `#[tool]` in `tools/` that asks `AppHandle` and answers with a small struct.
+   Its doc comment is the description for the model.
 3. A test as the DM, the owner and a stranger.
 
 Two rules for the tools that act: the engine rolls, and no tool takes a number that somebody
 rolled, because models make them up. And a tool is something a person would say ("attack the
 goblin with the axe"), not a command of the engine.
 
-## 6. Open questions
+## 6. Decided
 
-**1. Does an agent use names or ids?** Models copy ids badly, and one id costs about 20 tokens.
-But names are not unique: two people can be called Alex.
-- *Names, with an id only where two share one (recommended).* A name that fits twice is refused,
-  and the answer lists the ids.
-- *Ids everywhere.* Exact and less code, but long and easy to get wrong for a small model.
-
-**2. How does an agent wait?**
-- *`read_chat` waits (recommended).* Enough to talk, and it needs nothing new in the server.
-- *A tool `wait_for_change` for everything.* Needed once agents fight, for "it is your turn" and
-  "roll a save". It needs a counter for changes that is not there yet, so I would add it together
-  with the first tool that acts.
-- *Subscriptions of MCP.* Meant for this, but a client has to wake its model for them, and I do
-  not know which ones do.
-
-**3. How much does `look` show of one creature?**
-- *Everything the browser gets (recommended for now).* Nothing is missing, and you see quickly
-  what a model does with it. The small sheet in the test campaign is about 600 tokens before the
-  derived values; a real one will be several times that.
-- *A short text made for models.* Cheaper for a small local model. Better written once you have
-  seen what it looks for.
-
-**4. Do the others see that a seat is an agent?** I would leave it to the name that the DM gives
-the seat, until agents are added in the browser. A mark needs a field in the campaign.
-
-Questions 1 and 2 shape the target test, so they need an answer before the skeleton.
+1. **An agent uses names**, and ids only where two share a name. A name that fits twice is
+   refused, and the answer lists the ids. Models copy ids badly, and one costs about 20 tokens.
+2. **`read_chat` waits**, and nothing else does for now. A tool `wait_for_change` comes with the
+   first tool that acts, for "it is your turn" and "roll a save"; it needs a counter for changes.
+   Subscriptions of MCP are meant for this, but a client has to wake its model for them, and it
+   is not known which ones do.
+3. **`look` shows everything the browser gets.** The small sheet in the test campaign is about
+   600 tokens before the derived values, and a real one several times that. A short text made for
+   models is better written once it is clear what they look for.
+4. **The others see that a seat is an agent**, by the mark in section 3.

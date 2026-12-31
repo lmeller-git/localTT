@@ -64,6 +64,7 @@ fn current_path() -> PathBuf {
 fn party_bundle() -> ExportBundle {
     let mut party = fixtures::party();
     party.campaign.effects.push(fire_bolt(&party));
+    party.campaign.players[1].agent = true;
     party.pc.body.defences = Defences {
         vulnerabilities: "thunder".to_owned(),
         resistances: "cold; slashing from nonmagical attacks".to_owned(),

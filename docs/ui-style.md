@@ -119,6 +119,8 @@ An override is written beside its struck-through pencilled value. Never show an 
   character first and the person in small print; a whisper says in words whom it is for, and
   "Answer" picks the same people. On other screens a new message shows for a few seconds at the
   top, a whisper without its text, and the tab counts what is unread (`PROC-17`).
+- **A seat that an agent plays says so** wherever its name is, as "The house (agent)"
+  (`format::seat_name`), in both views. Only the DM can take the mark away, in the roster.
 - **Every roll shows its result on the page** in the roll slip, whatever screen is open. The log is for looking back.
 - Light is day, candles, or game time, which follows the campaign clock and its dawn hour.
 - **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). The guided forms for a new character and a level-up (`PROC-11`) and casting a spell (`PROC-12`) are in both. Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view, except a roll that another person waits for (`PROC-15`).

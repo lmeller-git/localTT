@@ -11,6 +11,14 @@ use anyhow::{Context, ensure};
 use localtt_adapter::{character::CharacterFile, pdf::PdfFile};
 use localtt_core::types::{EntityId, UnixTime};
 use localtt_engine::{commands::Command, content::EmptyReference};
+use rmcp::{
+    ServiceExt,
+    model::CallToolRequestParams,
+    transport::{
+        StreamableHttpClientTransport,
+        streamable_http_client::StreamableHttpClientTransportConfig,
+    },
+};
 use support::{
     browser::Browser,
     flows::{self, Character},
@@ -174,6 +182,16 @@ async fn browser_talks_and_whispers() {
         .await
         .expect("the browser-test server and browser start");
     let outcome = talk(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_talks_with_an_agent() {
+    let mut journey = Journey::start("browser-agent", "Browser Agent")
+        .await
+        .expect("the agent journey starts");
+    let outcome = talk_with_an_agent(&mut journey).await;
     journey.finish(outcome).await;
 }
 
@@ -1650,6 +1668,51 @@ async fn talk_and_whisper(dm: &Browser, player: &Browser, invite_url: &str) -> a
     player.open(&player.current_url().await?).await?;
     player.wait_count(line, 4).await?;
     player.wait_count(unread, 0).await
+}
+
+/// An agent connects with the invite of a seat, listens and answers.
+async fn talk_with_an_agent(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    let invite_url = invite_bea(dm).await?;
+    let (_, token) = invite_url.split_once("#token=").context("a token")?;
+    let url = format!("{}/mcp", journey.server().base_url());
+    let config = StreamableHttpClientTransportConfig::with_uri(url).auth_header(token);
+    let agent = ().serve(StreamableHttpClientTransport::from_config(config)).await?;
+
+    // The seat is marked as soon as the agent is there, without a reload.
+    dm.click_menu("roster-button").await?;
+    dm.wait_text("[data-testid='roster-row']", "played by an agent")
+        .await
+        .context("the roster knows it")?;
+    dm.click("[data-testid='dismiss-invite']").await?;
+    dm.click_menu("roster-button").await?;
+    flows::show_screen(dm, "talk").await?;
+    let wait = CallToolRequestParams::new("read_chat").with_arguments(rmcp::object!({
+        "wait_seconds": 30
+    }));
+    let question = "Any rooms left?";
+    let typed = format!("{question}{ENTER}");
+    let text = "[data-testid='talk-text-box']";
+    let (heard, asked) = tokio::join!(agent.call_tool(wait), dm.fill(text, &typed));
+    asked?;
+    let heard = heard?.structured_content.context("an answer")?;
+    ensure!(heard["messages"][0]["text"] == question, "it heard {heard}");
+    let say = CallToolRequestParams::new("say").with_arguments(rmcp::object!({
+        "text": "One, by the stable."
+    }));
+    agent.call_tool(say).await?;
+
+    let line = "[data-testid='talk-line']";
+    dm.wait_text(line, "One, by the stable.").await?;
+    dm.wait_text(line, "Bea (agent)")
+        .await
+        .context("everybody sees that an agent talks")?;
+    dm.click_menu("debug-button").await?;
+    dm.wait_text("[data-testid='tool-call']", "Bea (agent): say")
+        .await
+        .context("the DM can see what the agent did")?;
+    dm.wait_count("[data-testid='tool-call']", 2).await
 }
 
 async fn handout_sharing(journey: &mut Journey) -> anyhow::Result<()> {
@@ -4188,8 +4251,18 @@ async fn roster_invite_and_revoke(journey: &mut Journey) -> anyhow::Result<()> {
     result?;
     shutdown?;
 
-    // Removal needs two clicks; the first only asks for confirmation.
+    // Everybody reads which seats agents play, so the mark goes with the name.
     let row = "[data-testid='roster-row'][data-role='player']";
+    let mark = format!("{row} [data-testid='mark-agent']");
+    dm.click(&mark).await.context("the seat is marked")?;
+    dm.wait_text(&mark, "Not an agent").await?;
+    let who = format!("{row} .roster-who");
+    let who = dm.optional_text(&who).await?.unwrap_or_default();
+    ensure!(who.contains("played by an agent"), "the row says {who:?}");
+    dm.click(&mark).await.context("a person takes over")?;
+    dm.wait_text(&mark, "Mark as agent").await?;
+
+    // Removal needs two clicks; the first only asks for confirmation.
     dm.click(&format!("{row} [data-testid='remove-seat']"))
         .await
         .context("the first remove click asks for confirmation")?;

@@ -526,6 +526,7 @@ impl TryFrom<CommandDto> for Command {
                 to,
                 text,
             }),
+            CommandDto::MarkAgent { player, agent } => Ok(Self::MarkAgent { player, agent }),
             CommandDto::CastSpell {
                 entity,
                 spell,

@@ -204,6 +204,7 @@ mod tests {
             id: legacy,
             display_name: "Legacy".to_owned(),
             role: Role::Player,
+            agent: false,
             token_hash: Some(TokenHash::parse("0a1b").expect("short hex parses")),
             created_at: UnixTime::from_seconds(0),
             last_seen: None,

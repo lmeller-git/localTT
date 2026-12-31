@@ -3,6 +3,7 @@
 use leptos::prelude::*;
 use localtt_core::types::{PlayerId, Role};
 use localtt_protocol::{
+    CommandDto,
     CreateRosterEntryRequest,
     RosterAdminEntryDto,
     endpoint::{self, Endpoint as _},
@@ -11,7 +12,7 @@ use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::window;
 
 use super::{
-    api::refresh_campaign,
+    api::{execute_command, refresh_campaign},
     session::{active, handle_error},
     state::AppState,
 };
@@ -187,7 +188,9 @@ pub(super) fn RosterPanel(state: RwSignal<AppState>) -> impl IntoView {
             <ul class="roster-list" data-testid="roster-list">
                 <For
                     each=entries
-                    key=|entry| (entry.id, entry.display_name.clone(), entry.has_invite)
+                    key=|entry| {
+                        (entry.id, entry.display_name.clone(), entry.has_invite, entry.agent)
+                    }
                     children=move |entry| roster_row(state, entry)
                 />
             </ul>
@@ -199,6 +202,7 @@ pub(super) fn roster_row(state: RwSignal<AppState>, entry: RosterAdminEntryDto) 
     let id = entry.id;
     let name = entry.display_name;
     let role = entry.role;
+    let agent = entry.agent;
     let has_invite = entry.has_invite;
     let player_seat = role == Role::Player;
     let removing = move || state.with(|state| state.pending_removal) == Some(id);
@@ -247,6 +251,7 @@ pub(super) fn roster_row(state: RwSignal<AppState>, entry: RosterAdminEntryDto) 
                 <strong>{name}</strong>
                 <span class="muted">
                     {if role == Role::Dm { "Dungeon master" } else { "Player" }}
+                    {agent.then_some(", played by an agent")}
                 </span>
             </div>
             <span class="badge" data-testid="invite-state">
@@ -259,6 +264,16 @@ pub(super) fn roster_row(state: RwSignal<AppState>, entry: RosterAdminEntryDto) 
                 }}
             </span>
             <div class="actions">
+                <button
+                    type="button"
+                    data-testid="mark-agent"
+                    disabled=busy
+                    on:click=move |_| {
+                        execute_command(state, CommandDto::MarkAgent { player: id, agent: !agent });
+                    }
+                >
+                    {if agent { "Not an agent" } else { "Mark as agent" }}
+                </button>
                 {player_seat
                     .then(|| {
                         view! {

@@ -81,7 +81,7 @@ impl Table {
         let http = start_http(&session, options)
             .await
             .expect("the server starts");
-        let mut table = Self {
+        let table = Self {
             session,
             http,
             alex: PlayerId::new(),
@@ -140,6 +140,14 @@ impl Table {
     async fn chat(&self, viewer: PlayerId) -> Vec<ChatMessageView> {
         let page = self.session.app().chat(viewer, ChatCursor::Latest, 100);
         page.await.expect("members read the chat").messages
+    }
+
+    /// The seats that `viewer` sees agents play.
+    async fn agents(&self, viewer: PlayerId) -> Vec<String> {
+        let campaign = self.session.app().campaign(viewer).await;
+        let roster = campaign.expect("members read the campaign").roster;
+        let agents = roster.into_iter().filter(|seat| seat.agent);
+        agents.map(|seat| seat.display_name).collect()
     }
 
     async fn connect(&self, token: &str) -> Result<Agent, String> {
@@ -289,12 +297,43 @@ async fn an_agent_has_the_rights_of_its_seat() {
     // Nobody speaks as somebody else's creature, or as the king.
     for (who, arguments) in [
         (&bea, json!({"text": "Free ale!", "speak_as": "Grim"})),
-        (&agent, json!({"text": "Kneel!", "made_up_name": "The king"})),
+        (
+            &agent,
+            json!({"text": "Kneel!", "made_up_name": "The king"}),
+        ),
     ] {
         assert!(who.call("say", arguments).await.is_err());
     }
     let king = json!({"text": "Kneel!", "made_up_name": "The king"});
     assert!(master.call("say", king).await.is_ok());
+}
+
+#[tokio::test]
+async fn everybody_sees_which_seats_agents_play() {
+    let table = Table::set(true).await;
+    assert_eq!(table.agents(table.alex).await, [""; 0]);
+
+    let agent = table.agent(AGENT).await;
+    let around = agent.call("look", json!({})).await.expect("the overview");
+
+    assert_eq!(table.agents(table.alex).await, ["The house"]);
+    assert_eq!(around["you"]["agent"], true);
+    assert!(
+        around["people"][1].get("agent").is_none(),
+        "Alex is a person"
+    );
+
+    // It cannot take the mark off, and coming back brings it back.
+    let clear = Command::MarkAgent {
+        player: table.agent,
+        agent: false,
+    };
+    let own = table.session.app().execute(table.agent, clear.clone());
+    assert!(own.await.is_err());
+    table.run(table.session.actor(), clear).await;
+    assert_eq!(table.agents(table.alex).await, [""; 0]);
+    agent.call("look", json!({})).await.expect("the overview");
+    assert_eq!(table.agents(table.alex).await, ["The house"]);
 }
 
 #[tokio::test]

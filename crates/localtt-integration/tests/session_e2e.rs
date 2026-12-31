@@ -121,6 +121,7 @@ fn add_member(campaign: &mut Campaign, display_name: &str) -> PlayerId {
         id,
         display_name: display_name.to_owned(),
         role: Role::Player,
+        agent: false,
         token_hash: None,
         created_at: UnixTime::from_seconds(FIXED_TIME),
         last_seen: None,

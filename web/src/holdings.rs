@@ -147,7 +147,7 @@ pub fn access(campaign: &CampaignViewDto, entity: &EntityViewDto) -> String {
         .iter()
         .filter(|seat| seat.role == Role::Player && seat.id != entity.owner)
         .filter(|seat| shared_level(acl, seat.id).is_some())
-        .map(|seat| seat.display_name.as_str())
+        .map(format::seat_name)
         .collect::<Vec<_>>();
     if readers.is_empty() {
         format!("{origin}, private")

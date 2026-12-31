@@ -196,6 +196,12 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-26: schema `1.21` marks the seat that an agent plays.** -- `Player` gets `agent`, left
+  out when it is false, and everybody reads it with the roster. The name of the seat alone would
+  do only as long as nobody forgets to choose a telling one. `MarkAgent` is for the DM, and a
+  seat may set its own mark but not clear it: a server that lets agents in marks them itself,
+  and an agent cannot pass for a person. An older build ignores the field and drops it when it
+  writes the campaign. -- Accepted (2026-12-31).
 - **DATA-25: schema `1.20` adds the chat, in a table of its own.** -- `ChatMessage` is a new
   document, so nothing older changes and an old bundle has an empty chat. The table is the
   second DDL version: an older build refuses the file, because it would otherwise go on

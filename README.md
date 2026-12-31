@@ -117,6 +117,20 @@ link replaces it. Static assets are public; the
 API and WebSocket stay guarded. Omitting `--web-dir` keeps the server API-only.
 See `web/README.md` for browser test prerequisites.
 
+### Let an agent take a seat
+
+With `--mcp` the server is also an MCP server at `/mcp`. Create a seat for the agent in the
+roster and give it the token of the invite link, the part after `#token=`:
+
+```sh
+claude mcp add --transport http localtt http://127.0.0.1:8787/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+The agent sees and does what its seat may, and everybody sees that the seat is played by an
+agent. So far it can look around, read the chat and talk. With `--diagnostics` the DM's debug
+panel also lists what it did.
+
 `just clean` deletes everything that was built or downloaded in the checkout. Campaigns and packs
 in the data directory stay, and so do files of your own. `just clean-data` deletes the data
 directory itself, with every campaign and pack in it, after it lists them and asks.

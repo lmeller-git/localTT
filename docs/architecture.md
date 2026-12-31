@@ -159,7 +159,9 @@ production, and the home of the end-to-end scenario suite.
   the server failure type (`error`), the transport contract re-exported from
   `protocol`, and the HTTP/WS adapter (`http`: axum router, origin/CORS, body cap,
   auth rate limit, request-id tracing, REST handlers, diagnostic endpoint,
-  WebSocket stream). `identity` owns every credential concern (token minting and
+  WebSocket stream). `mcp`, behind the cargo feature of that name, is the MCP server for
+  agents: its tools ask `AppHandle` as the routes do, with the seat that the login check
+  found. `identity` owns every credential concern (token minting and
   hashing, the auth index and the `Registry` the actor refreshes when the campaign
   changes, the DM key file lifecycle, invite minting and the one invite-base
   resolver); `net` owns LAN interface detection and the bases origins, the CSP and
@@ -325,6 +327,8 @@ auth failures and unknown API paths.
 | `GET /api/v1/feed?after=&limit=` | `FeedPageDto` with `trimmed_before`, ascending; without `after` the newest entries; default limit 100, capped at 500 |
 | `GET /api/v1/chat?after=&before=&limit=` | `ChatPageDto`: the messages for the viewer, oldest first; without a cursor the newest, and both at once are malformed; default limit 100, capped at 500. `more` says that the limit left some out, `inspected` that the server runs with `--diagnostics` |
 | `GET /api/v1/diagnostics/chat?after=&before=&limit=` | the same with everybody's messages, whispers included; DM only, and 404 without `--diagnostics` |
+| `GET /api/v1/diagnostics/tools` | the latest 200 tool calls of agents as `ToolCallDto`, oldest first; DM only, and 404 without `--diagnostics` or `--mcp` |
+| `POST /mcp` | the MCP server for agents, only with `--mcp`; the token is that of a seat, which gets marked as an agent's |
 | `GET /api/v1/reference/search?q=&kind=&limit=` | content summaries; comma-separated kinds, default limit 20, capped at 100 |
 | `GET /api/v1/reference/browse?q=&kind=` | `CatalogEntryDto` list: every entry of the comma-separated kinds with the facts it can be filtered and sorted by; with a text only what it finds, best match first; without the `dm_only` ones for a player |
 | `GET /api/v1/reference/{*id}` | `ContentEntryDto`; the ref id may contain `/` |
