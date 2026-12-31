@@ -25,6 +25,7 @@ use thiserror::Error;
 
 use crate::reference::{
     SourceSnapshot,
+    about::ABOUT_FILE,
     import::{
         BOOK_FILES,
         BookImporter,
@@ -452,10 +453,14 @@ pub fn convert_files_using(
     let notice = homebrew_notice(&converted);
     let Converted {
         snapshot,
+        about,
         credits,
         left_out,
     } = converted;
     let built = write(output, &snapshot, &notice)?;
+    let file = built.path.join(ABOUT_FILE);
+    let text = serde_json::to_vec(&about).map_err(|error| failed(&file, error.into()))?;
+    fs::write(&file, text).map_err(|error| failed(&file, error))?;
     Ok(Homebrew {
         built,
         credits,

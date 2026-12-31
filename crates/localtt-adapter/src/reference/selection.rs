@@ -1,17 +1,18 @@
 //! Which of the available packs are used.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
 
-use localtt_core::types::Namespace;
-use localtt_engine::content::{ContentFault, Provenance};
+use localtt_core::types::{Namespace, PackAbout, PackOrigin};
+use localtt_engine::content::{ContentFault, ContentKind, Provenance};
 use serde::{Deserialize, Serialize};
 
 use crate::reference::{
-    pack::{PACK_FILE, pack_provenance},
+    about::{Description, about_built, count},
+    pack::{PACK_FILE, kinds_in, pack_about, pack_provenance},
     snapshot::{INDEX_FILE, IndexFile},
 };
 
@@ -32,6 +33,12 @@ pub struct KnownPack {
     pub name: String,
     /// The title and the licence, when they can be read.
     pub provenance: Option<Provenance>,
+    /// What sort of book it is.
+    pub about: PackAbout,
+    /// How it came to be; `None` for a folder without a pack.
+    pub origin: Option<PackOrigin>,
+    /// How many entries of each kind it has.
+    pub counts: BTreeMap<ContentKind, usize>,
     /// Whether it is used and written by hand, so that entries can be added to it.
     pub by_hand: bool,
     /// The folder, when it was added by its path.
@@ -61,13 +68,40 @@ pub(super) fn split(folder: &Path) -> Result<(&Path, &str), ContentFault> {
         .ok_or_else(|| unavailable("the folder has no usable name".to_owned()))
 }
 
-/// Reads who made the pack in `dir`, and nothing else of it.
-pub(super) fn provenance_of(dir: &Path, name: &str) -> Option<Provenance> {
-    let namespace = Namespace::parse(name).ok()?;
-    if dir.join(PACK_FILE).is_file() {
-        return pack_provenance(&dir.join(PACK_FILE), &namespace).ok();
+/// Reads what the pack in `dir` is, without its entries.
+pub(super) fn describe(dir: &Path, name: &str) -> Description {
+    let Ok(namespace) = Namespace::parse(name) else {
+        return Description::default();
+    };
+    let manifest = dir.join(PACK_FILE);
+    if manifest.is_file() {
+        return Description {
+            provenance: pack_provenance(&manifest, &namespace).ok(),
+            about: pack_about(&manifest),
+            counts: count(kinds_in(dir)),
+        };
     }
-    let index = fs::read(dir.join(INDEX_FILE)).ok()?;
-    let index: IndexFile = serde_json::from_slice(&index).ok()?;
-    Some(index.provenance)
+    let index = fs::read(dir.join(INDEX_FILE)).ok();
+    let index: Option<IndexFile> = index.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    let (provenance, counts) = index
+        .map(|index| {
+            let kinds = index.rows.iter().map(|row| row.kind);
+            (index.provenance.clone(), count(kinds))
+        })
+        .unzip();
+    Description {
+        provenance,
+        about: about_built(dir, &namespace),
+        counts: counts.unwrap_or_default(),
+    }
+}
+
+/// What the pack in `dir` says about itself beside what is loaded of it.
+pub(super) fn about(dir: &Path, namespace: &Namespace) -> PackAbout {
+    let manifest = dir.join(PACK_FILE);
+    if manifest.is_file() {
+        pack_about(&manifest)
+    } else {
+        about_built(dir, namespace)
+    }
 }

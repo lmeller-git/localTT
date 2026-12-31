@@ -27,6 +27,8 @@ pub mod level_up;
 pub mod markup;
 pub mod merge;
 pub mod party;
+pub mod picks;
+pub mod shelf;
 pub mod trackers;
 pub mod url;
 pub mod uses;

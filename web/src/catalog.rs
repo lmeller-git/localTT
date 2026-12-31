@@ -4,7 +4,7 @@
 //! The server sends every entry of a kind once. Filters and sorting work here,
 //! so they answer at once.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use localtt_core::types::{AreaShape, DamageType, ItemKind, Rarity, SpellArea};
 use localtt_protocol::{
@@ -17,7 +17,12 @@ use localtt_protocol::{
     SpellTraitsDto,
 };
 
-use crate::{check::ability_name, creation::capitalized, format};
+use crate::{
+    check::ability_name,
+    creation::capitalized,
+    format,
+    picks::{Choice, Picks},
+};
 
 /// How many entries show before somebody asks for more.
 pub const PAGE: usize = 100;
@@ -154,9 +159,6 @@ impl Facet {
     }
 }
 
-/// One value of a [`Facet`]: its place among the others, and its text.
-type Choice = (u32, String);
-
 /// What the list is sorted by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sort {
@@ -228,10 +230,6 @@ impl Row {
             | EntryFactsDto::Plain => Vec::new(),
         }
     }
-
-    fn has(&self, facet: Facet, text: &str) -> bool {
-        self.values(facet).iter().any(|(_, value)| value == text)
-    }
 }
 
 /// What somebody looks for in the reference, and what was found.
@@ -241,7 +239,7 @@ pub struct Lookup {
     text: String,
     rows: Vec<Row>,
     loaded: bool,
-    picks: BTreeMap<Facet, String>,
+    picks: Picks<Facet>,
     sort: Option<Sort>,
     pages: usize,
 }
@@ -318,54 +316,26 @@ impl Lookup {
     /// The filters that tell these entries apart, and those in use.
     #[must_use]
     pub fn facets(&self) -> Vec<Facet> {
-        let useful = |facet: &Facet| {
-            self.picks.contains_key(facet) || {
-                let mut values: BTreeSet<Vec<Choice>> = BTreeSet::new();
-                self.rows.iter().any(|row| {
-                    values.insert(row.values(*facet));
-                    values.len() > 1
-                })
-            }
-        };
-        let facets = Facet::of(self.kind).iter().copied();
-        facets.filter(useful).collect()
+        self.picks
+            .useful(Facet::of(self.kind), &self.rows, Row::values)
     }
 
     /// What a filter offers and how many entries each choice leaves, given the
     /// other filters.
     #[must_use]
     pub fn options(&self, facet: Facet) -> Vec<(String, usize)> {
-        let mut counts: BTreeMap<Choice, usize> = BTreeMap::new();
-        for row in self.rows.iter().filter(|row| self.fits(row, Some(facet))) {
-            for value in row.values(facet) {
-                *counts.entry(value).or_default() += 1;
-            }
-        }
-        let mut options: Vec<_> = counts
-            .into_iter()
-            .map(|((_, text), count)| (text, count))
-            .collect();
-        if let Some(pick) = self.picks.get(&facet)
-            && options.iter().all(|(text, _)| text != pick)
-        {
-            options.push((pick.clone(), 0));
-        }
-        options
+        self.picks.options(facet, self.rows.iter(), Row::values)
     }
 
     /// What is picked in a filter; empty for anything.
     #[must_use]
     pub fn pick(&self, facet: Facet) -> &str {
-        self.picks.get(&facet).map_or("", String::as_str)
+        self.picks.get(facet)
     }
 
     /// Picks a choice of a filter; an empty text takes it away.
     pub fn set_pick(&mut self, facet: Facet, text: &str) {
-        if text.is_empty() {
-            self.picks.remove(&facet);
-        } else {
-            self.picks.insert(facet, text.to_owned());
-        }
+        self.picks.set(facet, text);
         self.pages = 0;
     }
 
@@ -409,18 +379,14 @@ impl Lookup {
     /// How many entries fit the filters, and how many there are.
     #[must_use]
     pub fn counts(&self) -> (usize, usize) {
-        let found = self.rows.iter().filter(|row| self.fits(row, None)).count();
+        let found = self.rows.iter().filter(|row| self.fits(row)).count();
         (found, self.rows.len())
     }
 
     /// The first entries that fit the filters, in order.
     #[must_use]
     pub fn shown(&self) -> Vec<Row> {
-        let mut found: Vec<&Row> = self
-            .rows
-            .iter()
-            .filter(|row| self.fits(row, None))
-            .collect();
+        let mut found: Vec<&Row> = self.rows.iter().filter(|row| self.fits(row)).collect();
         let name = |row: &Row| (row.entry.name.to_lowercase(), row.entry.id.clone());
         match self.sort() {
             Sort::Match => {}
@@ -447,12 +413,8 @@ impl Lookup {
         self.rows.iter().any(|row| Some(row.source()) != first)
     }
 
-    /// Whether `row` fits the filters, not counting that for `except`.
-    fn fits(&self, row: &Row, except: Option<Facet>) -> bool {
-        self.picks
-            .iter()
-            .filter(|(facet, _)| Some(**facet) != except)
-            .all(|(facet, text)| row.has(*facet, text))
+    fn fits(&self, row: &Row) -> bool {
+        self.picks.fits(None, |facet| row.values(facet))
     }
 }
 
@@ -702,6 +664,8 @@ fn joined<const N: usize>(parts: [Option<String>; N]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use localtt_core::types::{Ability, ChallengeRating, RefId, Size};
 
     use super::*;

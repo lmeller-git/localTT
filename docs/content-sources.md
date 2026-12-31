@@ -80,6 +80,9 @@ nothing, and no recipe has such files, because they rarely say what may be done 
 - The command prints the source and the authors that a file names, and the `LICENSE.txt` of
   the pack repeats them. Ask the authors before you pass a pack on.
 
+The list of packs shows the kind, the edition and the date of the book when the files have a
+record `adventure` or `book`, or a date in the one about the source.
+
 Which files you convert is up to you. What it reads and leaves out:
 
 - Classes, subclasses, races, backgrounds, feats, spells, creatures, items, class options,

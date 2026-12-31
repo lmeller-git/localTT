@@ -226,6 +226,11 @@ fn homebrew_files_become_a_pack_with_a_notice() {
     );
     assert_eq!(made.credits, ["Book of Ash by Ann"]);
     assert_eq!((made.left_out.len(), made.to_review), (1, 1));
+    let about = fs::read_to_string(made.built.path.join(ABOUT_FILE));
+    assert_eq!(
+        about.expect("the facts"),
+        r#"{"kind":"homebrew","by":"Ann"}"#
+    );
     let notice = fs::read_to_string(made.built.path.join(NOTICE)).expect("a notice");
     assert!(
         notice.starts_with("Book of Ash\n\nBook of Ash by Ann\n"),

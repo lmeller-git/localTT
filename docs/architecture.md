@@ -327,7 +327,7 @@ auth failures and unknown API paths.
 | `GET /api/v1/reference/files/{*path}` | the bytes of a file that a pack entry links to, for viewers who may read such an entry; pictures inline, the rest as a download |
 | `GET /api/v1/reference/spells` | every spell with its level, school and classes, by name; without the `dm_only` ones for a player |
 | `GET /api/v1/reference/sources` | `SourceInfoDto` list |
-| `GET`, `POST /api/v1/packs` | DM only: `PacksDto`, every pack that is there; the POST takes a `PackChoiceDto`, reads the packs again and uses them at once |
+| `GET`, `POST /api/v1/packs` | DM only: `PacksDto`, every pack that is there with its kind, edition, date and number of entries (`CONTENT-35`); the POST takes a `PackChoiceDto`, reads the packs again and uses them at once |
 | `POST /api/v1/packs/draft` | DM only: the file of a pack entry, made from a pasted text; stores nothing |
 | `POST /api/v1/packs/entries` | DM only: keeps such a file in a pack that is written by hand, or in a new `pack.*`, and uses it at once; answers with the id, or with what is wrong |
 | `GET /api/v1/packs/entries/{*id}` | DM only: the file of an entry of such a pack |

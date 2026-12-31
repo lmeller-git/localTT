@@ -20,7 +20,11 @@ use localtt_core::types::{
     ItemKind,
     ItemProperties,
     ModifierOp,
+    PackKind,
+    PackOrigin,
+    PublicationDate,
     RefId,
+    RulesEdition,
     ShieldProperties,
     WeaponCategory,
     WeaponTag,
@@ -30,6 +34,7 @@ use localtt_engine::content::{
     ClassFeatureKind,
     ContentData,
     ContentEntry,
+    ContentKind,
     ReferenceSource,
     SearchQuery,
     SpellAttack,
@@ -1021,11 +1026,59 @@ fn packs_can_be_switched_off_and_stay_in_the_list() {
     };
     assert_eq!(title(&without), title(&all));
     assert_eq!(hits(&without.source, "ring of protection")[0], SRD_RING);
+    let facts = |loaded: &LayeredSources| {
+        let packs = loaded.packs.iter();
+        let facts = packs.map(|pack| (pack.about.clone(), pack.origin, pack.counts.clone()));
+        facts.collect::<Vec<_>>()
+    };
+    assert_eq!(facts(&without), facts(&all), "a list says the same of both");
 
     selection.off.insert("srd2014".to_owned());
     let nothing = IndexedSources::selected(shipped, &examples, &selection);
     assert!(nothing.source.sources().is_empty() && nothing.skipped.is_empty());
     assert_eq!(nothing.packs.len(), 2);
+    assert_eq!(facts(&nothing), facts(&all));
+}
+
+#[test]
+fn a_pack_says_what_sort_of_book_it_is() {
+    let user = TempDir::new().expect("a temporary directory");
+    let packs = [
+        ("pack.plain", "name = \"Plain\""),
+        (
+            "pack.tale",
+            "name = \"Tale\"\nauthor = \"Ann\"\nkind = \"adventure\"\nedition = \"2024\"\npublished = \"2025-02\"",
+        ),
+        ("pack.wrong", "name = \"Wrong\"\npublished = \"soon\""),
+    ];
+    for (name, manifest) in packs {
+        let items = user.path().join(name).join("items");
+        fs::create_dir_all(&items).expect("the folder");
+        fs::write(items.join("hat.md"), "+++\nname = \"Hat\"\n+++\nA hat.\n").expect("the item");
+        fs::write(items.with_file_name("pack.toml"), manifest).expect("the manifest");
+    }
+
+    let loaded = load(user.path());
+
+    let pack = |name: &str| {
+        let mut packs = loaded.packs.iter();
+        packs.find(|pack| pack.name == name).expect("it is listed")
+    };
+    let plain = pack("pack.plain");
+    assert_eq!(plain.about.kind, Some(PackKind::Homebrew));
+    assert_eq!(plain.counts, [(ContentKind::Item, 1)].into());
+    let tale = &pack("pack.tale").about;
+    assert_eq!(tale.kind, Some(PackKind::Adventure));
+    assert_eq!(tale.edition, Some(RulesEdition::Of2024));
+    let published = tale.published.as_ref().map(PublicationDate::as_str);
+    assert_eq!((published, tale.by.as_str()), (Some("2025-02"), "Ann"));
+    let wrong = pack("pack.wrong").problem.as_deref();
+    assert!(
+        wrong.is_some_and(|why| why.contains("write a year")),
+        "{wrong:?}"
+    );
+    assert_eq!(pack("srd2014").about.kind, Some(PackKind::Core));
+    assert_eq!(pack("srd2014").origin, Some(PackOrigin::Built));
 }
 
 #[test]

@@ -378,6 +378,13 @@ fn packs_dto(Packs { packs, notes }: Packs) -> PacksDto {
             name: pack.name,
             title,
             license,
+            about: pack.about,
+            origin: pack.origin,
+            entries: pack
+                .counts
+                .into_iter()
+                .map(|(kind, count)| (kind.into(), count))
+                .collect(),
             folder: pack.folder.map(|folder| folder.display().to_string()),
             used: pack.used,
             by_hand: pack.by_hand,

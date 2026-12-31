@@ -9,7 +9,7 @@ use std::{
     sync::OnceLock,
 };
 
-use localtt_core::types::{Namespace, RefId};
+use localtt_core::types::{Namespace, PackAbout, RefId};
 use localtt_engine::content::{
     CatalogEntry,
     ContentData,
@@ -26,11 +26,12 @@ use localtt_engine::content::{
 use serde::Deserialize;
 
 use crate::reference::{
+    about::{Description, count, origin},
     aliases::AliasTable,
     files::{LinkedFile, LinkedFiles},
     pack::{PACK_FILE, read_pack},
     replace::settle,
-    selection::{KnownPack, PackSelection, provenance_of, split},
+    selection::{KnownPack, PackSelection, about, describe, split},
     source::{DirSnapshot, SnapshotReader},
 };
 
@@ -129,14 +130,14 @@ impl<'a> Loading<'a> {
         };
         match loaded {
             Ok(source) => {
-                self.note_used(&source, folder);
+                self.note_used(&dir, &source, folder);
                 if let Some(pack) = self.packs.last_mut() {
                     pack.by_hand = dir.join(PACK_FILE).is_file();
                 }
                 self.own.push(source);
             }
             Err(fault) => {
-                self.note(name, provenance_of(&dir, name), folder);
+                self.note(&dir, name, describe(&dir, name), folder);
                 if let Some(pack) = self.packs.last_mut() {
                     pack.problem = Some(fault.to_string());
                 }
@@ -150,6 +151,9 @@ impl<'a> Loading<'a> {
         self.packs.push(KnownPack {
             name: folder.display().to_string(),
             provenance: None,
+            about: PackAbout::default(),
+            origin: None,
+            counts: BTreeMap::new(),
             by_hand: false,
             folder: Some(folder.to_owned()),
             used: false,
@@ -161,10 +165,14 @@ impl<'a> Loading<'a> {
         });
     }
 
-    fn note_used(&mut self, source: &LoadedSource, folder: Option<&Path>) {
-        let provenance = source.provenance.clone();
-        let name = provenance.namespace.as_str().to_owned();
-        self.note(&name, Some(provenance), folder);
+    fn note_used(&mut self, dir: &Path, source: &LoadedSource, folder: Option<&Path>) {
+        let namespace = &source.provenance.namespace;
+        let description = Description {
+            provenance: Some(source.provenance.clone()),
+            about: about(dir, namespace),
+            counts: count(source.summaries.iter().map(|summary| summary.kind)),
+        };
+        self.note(dir, namespace.as_str(), description, folder);
         if let Some(pack) = self.packs.last_mut() {
             pack.used = true;
         }
@@ -174,14 +182,17 @@ impl<'a> Loading<'a> {
     /// name; one line stands for both.
     fn note_unused(&mut self, dir: &Path, name: &str, folder: Option<&Path>) {
         if folder.is_some() || self.packs.iter().all(|pack| pack.name != name) {
-            self.note(name, provenance_of(dir, name), folder);
+            self.note(dir, name, describe(dir, name), folder);
         }
     }
 
-    fn note(&mut self, name: &str, provenance: Option<Provenance>, folder: Option<&Path>) {
+    fn note(&mut self, dir: &Path, name: &str, pack: Description, folder: Option<&Path>) {
         self.packs.push(KnownPack {
             name: name.to_owned(),
-            provenance,
+            provenance: pack.provenance,
+            about: pack.about,
+            origin: Some(origin(dir, name)),
+            counts: pack.counts,
             by_hand: false,
             folder: folder.map(Path::to_owned),
             used: false,
@@ -327,7 +338,7 @@ impl IndexedSources {
                 .and_then(|snapshot| LoadedSource::index(Box::new(snapshot)));
             match opened {
                 Ok(source) => {
-                    loading.note_used(&source, None);
+                    loading.note_used(&dir, &source, None);
                     sources.push(source);
                 }
                 Err(fault) => loading.skipped.push(SkippedSource { path: dir, fault }),
