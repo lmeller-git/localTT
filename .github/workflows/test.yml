@@ -88,15 +88,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {page: client 1, build: web-build, filter: --skip browser_build, threads: 1, debug: "2"}
-          - {page: client 2, build: web-build, filter: --skip browser_build, threads: 2, debug: "0"}
-          - {page: client 4, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only}
-          - {page: client 4 again, build: web-build, filter: --skip browser_build, threads: 4, debug: "2"}
+          - {page: lto a, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only, lto: "true", units: "1"}
+          - {page: lto b, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only, lto: "true", units: "1"}
+          - {page: thin, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only, lto: thin, units: "16"}
+          - {page: off a, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only, lto: "off", units: "16"}
+          - {page: off b, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only, lto: "off", units: "16"}
     env:
       # Optimizing across crates doubles the build and changes nothing that a journey looks at.
       # A push to main tests the page exactly as it is released.
-      CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'off' || 'true' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '16' || '1' }}
+      CARGO_PROFILE_RELEASE_LTO: ${{ matrix.lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.units }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # tag=v7.0.1
         with:
