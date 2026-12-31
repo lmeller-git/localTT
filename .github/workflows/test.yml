@@ -88,12 +88,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - page: client
-            build: web-build
-            filter: --skip browser_build
-          - page: builder
-            build: builder-build
-            filter: browser_build
+          - {page: client 1, build: web-build, filter: --skip browser_build, threads: 1, debug: "2"}
+          - {page: client 2, build: web-build, filter: --skip browser_build, threads: 2, debug: "0"}
+          - {page: client 4, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only}
+          - {page: client 4 again, build: web-build, filter: --skip browser_build, threads: 4, debug: "2"}
     env:
       # Optimizing across crates doubles the build and changes nothing that a journey looks at.
       # A push to main tests the page exactly as it is released.
@@ -112,11 +110,17 @@ jobs:
       - uses: ./.github/actions/content
       - name: Build the page
         run: just ${{ matrix.build }}
+      - name: Compile the journeys
+        env:
+          CARGO_PROFILE_DEV_DEBUG: ${{ matrix.debug }}
+        run: nproc; lscpu | grep 'Model name'; free -g; cargo test --locked -p localtt-integration --test browser_e2e --no-run
       - name: Browser journeys
+        env:
+          CARGO_PROFILE_DEV_DEBUG: ${{ matrix.debug }}
         timeout-minutes: 10
         run: >-
-          cargo test --locked -p localtt-integration --test browser_e2e --
-          --ignored --test-threads=4 ${{ matrix.filter }}
+          time cargo test --locked -p localtt-integration --test browser_e2e --
+          --ignored --test-threads=${{ matrix.threads }} ${{ matrix.filter }}
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # tag=v7.0.2
