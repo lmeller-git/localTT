@@ -10,7 +10,7 @@ back.
 
 1. Agents at the table, one step after the other:
    - An MCP server, so that an agent can take a seat as a player, an NPC or the DM, and talk
-     in the chat (`ENG-109`). Needs a short RFC. A seat cannot be renamed yet, which an agent
+     in the chat (`ENG-109`): [`RFC-0009-agents.md`](RFC-0009-agents.md). A seat cannot be renamed yet, which an agent
      with a placeholder name asks for. An agent that is the DM has the rights of a DM and only
      light protection against what players write to it: the people at the table trust each
      other.
