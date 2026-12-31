@@ -11,6 +11,20 @@ content:
 content-build:
     cargo run --locked -p localtt-server --bin localtt -- packs build srd2014 --data target/content --out crates/localtt-adapter/data
 
+# Delete whatever is built or downloaded, as if the repository was just cloned. Files that
+# git does not know stay, and so do the packs and campaigns in the data directory.
+clean:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Worktrees in target go first. Git refuses when one has changes, and then nothing else goes.
+    trees=$(git worktree list --porcelain | sed -n 's/^worktree //p')
+    while read -r tree; do
+        case $tree in "$PWD"/target/*) git worktree remove "$tree" ;; esac
+    done <<< "$trees"
+    git clean -fdXq -- target web crates
+    rest=$(git status --short --ignored)
+    [ -z "$rest" ] || printf 'These are yours and stay:\n%s\n' "$rest"
+
 test-rs: content
     cargo test --locked --all-features --all-targets
     cargo test --locked --all-features --doc
