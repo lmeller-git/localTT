@@ -10,7 +10,7 @@ use localtt_adapter::{
 use localtt_core::types::{EntityId, FeedEntryId, RefId, Uuid};
 use localtt_engine::{
     commands::Command,
-    content::{ContentFault, ContentKind, ReferenceSource as _, SearchQuery},
+    content::{BrowseQuery, ContentFault, ContentKind, ReferenceSource as _, SearchQuery, browse},
     creation::create,
     error::EngineError,
     import::{Carried, ImportedSheet, read_sheet, take_character},
@@ -20,6 +20,7 @@ use localtt_protocol::{
     CampaignViewDto,
     CastDto,
     CastPlanDto,
+    CatalogEntryDto,
     CharacterDraftDto,
     CommandDto,
     CommandOutcomeDto,
@@ -116,6 +117,17 @@ impl Builder {
                 json(&FeedPageDto::from(page))
             }
             ["reference", "search"] => self.search(query),
+            ["reference", "browse"] => {
+                let text = parameter(query, "q").unwrap_or_default();
+                let kinds = kinds(query)?;
+                let query = BrowseQuery {
+                    text: &text,
+                    kinds: &kinds,
+                    dm_only: false,
+                };
+                let found = content(browse(self.rules.as_ref(), &query))?;
+                json(&all::<_, CatalogEntryDto>(found))
+            }
             ["reference", "spells"] => {
                 let spells = content(self.rules.spells())?;
                 json(&all::<_, SpellSummaryDto>(spells))
@@ -171,18 +183,7 @@ impl Builder {
     }
 
     fn search(&self, query: &str) -> Result<Vec<u8>, ErrorResponse> {
-        let kinds = match parameter(query, "kind") {
-            Some(kinds) => kinds
-                .split(',')
-                .map(|name| {
-                    let mut known = ContentKind::ALL.iter().copied();
-                    known
-                        .find(|kind| kind.as_str() == name)
-                        .ok_or_else(ErrorResponse::malformed)
-                })
-                .collect::<Result<_, _>>()?,
-            None => Vec::new(),
-        };
+        let kinds = kinds(query)?;
         let hits = self.rules.search(&SearchQuery {
             text: &parameter(query, "q").unwrap_or_default(),
             kinds: &kinds,
@@ -252,6 +253,19 @@ fn parameter(query: &str, name: &str) -> Option<String> {
         let (key, value) = pair.split_once('=')?;
         (key == name).then(|| percent_decode_str(value).decode_utf8_lossy().into_owned())
     })
+}
+
+fn kinds(query: &str) -> Result<Vec<ContentKind>, ErrorResponse> {
+    let Some(kinds) = parameter(query, "kind") else {
+        return Ok(Vec::new());
+    };
+    let known = |name: &str| {
+        let mut known = ContentKind::ALL.iter().copied();
+        known
+            .find(|kind| kind.as_str() == name)
+            .ok_or_else(ErrorResponse::malformed)
+    };
+    kinds.split(',').map(known).collect()
 }
 
 fn limit(query: &str, default: usize) -> Result<usize, ErrorResponse> {

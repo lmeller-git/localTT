@@ -24,6 +24,7 @@ use localtt_adapter::reference::{
 };
 use localtt_core::types::{Ext, Namespace, RefId};
 use localtt_engine::content::{
+    CatalogEntry,
     ContentData,
     ContentEntry,
     ContentFault,
@@ -125,6 +126,13 @@ fn reference_contract(harness: &mut dyn ReferenceHarness) {
         autocomplete_ids(port, "shield", &[]),
         ["fixture:spell/shield", "fixture:item/shield"]
     );
+
+    // The catalogue has every entry once, whatever is searched for.
+    let mut listed: Vec<_> = port.catalog().expect("the catalogue");
+    let mut expected: Vec<_> = catalog.iter().map(CatalogEntry::from).collect();
+    listed.sort_by(|left, right| left.id.cmp(&right.id));
+    expected.sort_by(|left, right| left.id.cmp(&right.id));
+    assert_eq!(listed, expected);
 
     // Empty text yields nothing; a zero limit yields nothing; the limit
     // truncates after ranking; reruns are stable.

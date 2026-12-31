@@ -2766,6 +2766,7 @@ fn content_golden_json_uses_the_transport_shape() {
             "name": "Fireball",
             "description": "A bright streak",
             "data": {"type": "text"},
+            "facts": {"type": "plain"},
             "provenance": {
                 "namespace": "srd2014",
                 "source": "SRD 5.1",

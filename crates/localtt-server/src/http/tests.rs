@@ -1387,6 +1387,34 @@ async fn everybody_gets_the_spells_with_their_level_and_classes() {
 }
 
 #[tokio::test]
+async fn browsing_lists_a_whole_kind_with_what_it_can_be_filtered_by() {
+    let fixture = fixture();
+    let browse = async |query: &str| {
+        let route = format!("/api/v1/reference/browse{query}");
+        let request = player_request(Method::GET, &route, PLAYER_TOKEN);
+        send(&fixture.router, request).await
+    };
+
+    let (status, spells) = browse("?kind=spell").await;
+    assert_eq!(status, StatusCode::OK);
+    let spells = spells.as_array().expect("a list");
+    assert_eq!(spells.len(), 4, "without a text it is all of them");
+    let bolt = spells.iter().find(|spell| spell["name"] == "Fire Bolt");
+    let facts = &bolt.expect("the spell")["facts"];
+    assert_eq!(facts["type"], "spell");
+    assert_eq!(facts["damage_types"], serde_json::json!(["fire"]));
+
+    let (_, found) = browse("?q=fire&kind=spell,item").await;
+    let names: Vec<_> = found.as_array().expect("a list").iter().collect();
+    assert_eq!(names.len(), 2);
+    assert_eq!(names[0]["name"], "Fire Bolt", "the best match comes first");
+    let (_, all) = browse("").await;
+    assert!(all.as_array().expect("a list").len() > 10);
+    let (status, _) = browse("?kind=dragon").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn dm_only_entries_reach_a_player_once_their_sheet_links_to_them() {
     let data = tempfile::tempdir().expect("a temporary directory");
     let pack = data.path().join("pack.home");
@@ -1443,6 +1471,15 @@ async fn dm_only_entries_reach_a_player_once_their_sheet_links_to_them() {
     .await;
     assert_eq!(hits.as_array().expect("hits").len(), 1);
     assert_eq!(hits[0]["id"], "pack.home:item/idol-copy");
+    for query in ["?kind=item", "?q=idol"] {
+        let browse = format!("/api/v1/reference/browse{query}");
+        let (_, listed) = send(&fixture.router, auth_request(Method::GET, &browse)).await;
+        assert_eq!(listed.as_array().expect("a list").len(), 2);
+        let request = player_request(Method::GET, &browse, PLAYER_TOKEN);
+        let (_, listed) = send(&fixture.router, request).await;
+        assert_eq!(listed.as_array().expect("a list").len(), 1);
+        assert_eq!(listed[0]["id"], "pack.home:item/idol-copy");
+    }
     let (status, _) = send(
         &fixture.router,
         player_request(Method::GET, idol, PLAYER_TOKEN),
@@ -2909,6 +2946,7 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         KeepEntry,
         Method as EndpointMethod,
         Packs,
+        ReferenceBrowse,
         ReferenceEntry,
         ReferenceSearch,
         ReferenceSources,
@@ -2984,6 +3022,11 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         (
             ReferenceSearch::METHOD,
             ReferenceSearch::path("a", None, 5),
+            true,
+        ),
+        (
+            ReferenceBrowse::METHOD,
+            ReferenceBrowse::path("", None),
             true,
         ),
         (

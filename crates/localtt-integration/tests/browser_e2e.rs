@@ -129,6 +129,16 @@ async fn browser_chooses_the_packs() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_filters_and_sorts_the_rules() {
+    let mut journey = Journey::start_with_pack("browser-rules", "Browser Rules")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = filters_rules(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_writes_an_entry_for_a_pack() {
     let mut journey = Journey::start_with_pack("browser-entry", "Browser Entry")
         .await
@@ -1709,7 +1719,13 @@ async fn chooses_packs(journey: &mut Journey) -> anyhow::Result<()> {
     dm.wait_for(&row("srd2014", "pack-used")).await?;
     dm.wait_js("return document.querySelector(\"[data-pack='pack.home'] input\").checked;")
         .await?;
+    let homebrew = "return Array.from(document.querySelectorAll(
+        \"[data-testid='reference-hit-source']\")).some((book) => book.textContent === 'Our homebrew')";
+    dm.wait_js(&format!("{homebrew};")).await?;
     change(&row("pack.home", "pack-used")).await?;
+    dm.wait_js(&format!("{homebrew} === false;"))
+        .await
+        .context("the list behind the form follows the packs")?;
     dm.wait_js("return !document.querySelector(\"[data-pack='pack.home'] input\").checked;")
         .await
         .context("a pack that is off stays in the list")?;
@@ -1738,6 +1754,77 @@ async fn chooses_packs(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the rules have their own ring again")?;
     dm.wait_count("[data-testid='pack-picture']", 0).await?;
+    dm.wait_attr("[data-testid='shell']", "data-error", "false")
+        .await?;
+    Ok(())
+}
+
+/// A whole kind of entry is listed without a text, then filtered and sorted.
+async fn filters_rules(journey: &mut Journey) -> anyhow::Result<()> {
+    const KIND: &str = "[data-testid='reference-kind']";
+    const SORT: &str = "[data-testid='reference-sort']";
+    const HIT: &str = "[data-testid='reference-hit']";
+    const COUNT: &str = "[data-testid='reference-count']";
+    const HEADLINE: &str = "[data-testid='reference-headline']";
+    const SOURCE: &str = "[data-testid='reference-source']";
+    let filter = |name: &str| format!("[data-testid='reference-filter-{name}']");
+    let first_is = |name: &str| {
+        format!("return document.querySelector(\"{HIT} .hit-name\")?.textContent === {name:?};")
+    };
+    let dm = journey.browser();
+    dm.enter_campaign(journey.server().token()).await?;
+    flows::show_screen(dm, "reference").await?;
+    dm.wait_count(HIT, 0).await?;
+
+    // Every spell that does damage in an area, by level.
+    dm.select_value(KIND, "spell").await?;
+    dm.wait_text(COUNT, "320 found").await?;
+    dm.wait_count(HIT, 100).await?;
+    dm.click("[data-testid='reference-more']").await?;
+    dm.wait_count(HIT, 200).await?;
+    dm.select_value(&filter("effect"), "Damage").await?;
+    dm.select_value(&filter("area"), "Any area").await?;
+    dm.select_value(SORT, "level").await?;
+    dm.wait_js(&first_is("Burning Hands"))
+        .await
+        .context("no cantrip of the rules covers an area")?;
+    dm.select_value(&filter("level"), "3rd").await?;
+    dm.select_value(&filter("area"), "Sphere").await?;
+    dm.wait_js(&first_is("Fireball")).await?;
+    dm.wait_text(HIT, "3rd-level evocation, 20 ft sphere")
+        .await?;
+    let problems = dm.audit().await?;
+    ensure!(problems.is_empty(), "the filters are usable: {problems:?}");
+
+    dm.click(HIT).await?;
+    dm.wait_text(HEADLINE, "Spell / Sorcerer, Wizard").await?;
+    dm.wait_text(SOURCE, "SRD 5.1").await?;
+
+    // What was looked for is still there after a look at something else.
+    flows::show_screen(dm, "log").await?;
+    flows::show_screen(dm, "reference").await?;
+    dm.wait_js(&first_is("Fireball")).await?;
+    dm.click("[data-testid='reference-clear']").await?;
+    dm.wait_text(COUNT, "320 found").await?;
+
+    // Subclasses say whose they are and which book they are from.
+    dm.select_value(KIND, "subclass").await?;
+    dm.wait_js(&first_is("Champion")).await?;
+    dm.select_value(&filter("source"), "Our homebrew").await?;
+    dm.wait_count(HIT, 1).await?;
+    dm.wait_text(HIT, "Gunslinger subclass").await?;
+    dm.click(HIT).await?;
+    dm.wait_text(HEADLINE, "Gunslinger subclass").await?;
+    dm.wait_text(SOURCE, "Our homebrew").await?;
+
+    // A text finds the best match first, and nothing is asked without one.
+    dm.select_value(KIND, "monster").await?;
+    dm.fill("[data-testid='reference-search']", "wolf").await?;
+    dm.click("[data-testid='reference-search-button']").await?;
+    dm.wait_js(&first_is("Wolf")).await?;
+    dm.fill("[data-testid='reference-search']", "").await?;
+    dm.select_value(KIND, "all").await?;
+    dm.wait_count(HIT, 0).await?;
     dm.wait_attr("[data-testid='shell']", "data-error", "false")
         .await?;
     Ok(())

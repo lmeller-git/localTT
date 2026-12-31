@@ -322,6 +322,7 @@ auth failures and unknown API paths.
 | `POST /api/v1/commands` | tagged `CommandDto`; returns `CommandOutcomeDto` |
 | `GET /api/v1/feed?after=&limit=` | `FeedPageDto` with `trimmed_before`; default limit 100, capped at 500 |
 | `GET /api/v1/reference/search?q=&kind=&limit=` | content summaries; comma-separated kinds, default limit 20, capped at 100 |
+| `GET /api/v1/reference/browse?q=&kind=` | `CatalogEntryDto` list: every entry of the comma-separated kinds with the facts it can be filtered and sorted by; with a text only what it finds, best match first; without the `dm_only` ones for a player |
 | `GET /api/v1/reference/{*id}` | `ContentEntryDto`; the ref id may contain `/` |
 | `GET /api/v1/reference/files/{*path}` | the bytes of a file that a pack entry links to, for viewers who may read such an entry; pictures inline, the rest as a download |
 | `GET /api/v1/reference/spells` | every spell with its level, school and classes, by name; without the `dm_only` ones for a player |

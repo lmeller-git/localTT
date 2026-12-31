@@ -22,6 +22,7 @@ use localtt_adapter::reference::{
 };
 use localtt_core::types::{Namespace, RefId};
 use localtt_engine::content::{
+    CatalogEntry,
     ContentEntry,
     ContentFault,
     ContentKind,
@@ -111,6 +112,10 @@ impl ReferenceSource for LiveSource {
 
     fn items(&self) -> Result<Vec<ItemSummary>, ContentFault> {
         self.now().items()
+    }
+
+    fn catalog(&self) -> Result<Vec<CatalogEntry>, ContentFault> {
+        self.now().catalog()
     }
 
     fn sources(&self) -> Vec<Provenance> {
@@ -406,6 +411,7 @@ mod tests {
         same(&first.autocomplete(&query), &fixture.autocomplete(&query));
         same(&first.spells(), &fixture.spells());
         same(&first.items(), &fixture.items());
+        same(&first.catalog(), &fixture.catalog());
         same(&first.sources(), &fixture.sources());
         same(&first.subclasses("fighter"), &fixture.subclasses("fighter"));
         let kind = ContentKind::Item;

@@ -9,13 +9,18 @@ use localtt_core::types::{
     Ability,
     CasterProgression,
     ChallengeRating,
+    DamageType,
     Defences,
     Ext,
     FeatureCategory,
     InlineItem,
+    ItemKind,
     Namespace,
+    Rarity,
     RefId,
+    Size,
     Skill,
+    SpellArea,
 };
 use serde::{Deserialize, Serialize};
 
@@ -98,6 +103,115 @@ pub struct ContentSummaryDto {
     pub name: String,
 }
 
+/// One entry in a list that can be filtered and sorted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatalogEntryDto {
+    /// The reference id.
+    pub id: RefId,
+    /// The content kind.
+    pub kind: ContentKindDto,
+    /// Display name.
+    pub name: String,
+    /// What it can be filtered and sorted by.
+    #[serde(default)]
+    pub facts: EntryFactsDto,
+}
+
+/// What an entry can be filtered and sorted by; tagged `type`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum EntryFactsDto {
+    /// A spell.
+    Spell(SpellTraitsDto),
+    /// An item.
+    Item(ItemTraitsDto),
+    /// A creature.
+    Monster(MonsterTraitsDto),
+    /// A subclass.
+    Subclass {
+        /// The name of the class it belongs to.
+        class: String,
+    },
+    /// A race that is a kind of another one.
+    Subrace {
+        /// The name of the other one.
+        of: String,
+    },
+    /// Nothing but a name and a text.
+    #[default]
+    Plain,
+}
+
+/// What a spell can be filtered and sorted by.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpellTraitsDto {
+    /// Spell level; 0 for cantrips.
+    pub level: u8,
+    /// School of magic.
+    pub school: String,
+    /// The names of the classes that have it on their list.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub classes: Vec<String>,
+    /// Whether it takes concentration.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub concentration: bool,
+    /// Whether it can be cast as a ritual.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ritual: bool,
+    /// How long casting takes, without the condition of a reaction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub casting_time: Option<String>,
+    /// Whether it deals damage.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub damage: bool,
+    /// The types of the damage; empty when the text names none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub damage_types: Vec<DamageType>,
+    /// Whether it gives hit points back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub healing: bool,
+    /// The saves against it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub saves: Vec<Ability>,
+    /// Whether it covers an area; `area` is absent when the source does not say
+    /// how large that is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub in_area: bool,
+    /// The area it covers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area: Option<SpellArea>,
+}
+
+/// What an item can be filtered and sorted by.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemTraitsDto {
+    /// The kind of item.
+    pub kind: ItemKind,
+    /// What rules call it, such as `martial melee weapon`; can be empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    /// How rare a magic item is. Several for one that comes in more than one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rarity: Vec<Rarity>,
+    /// Whether it needs attunement.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attunement: bool,
+}
+
+/// What a creature can be filtered and sorted by.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonsterTraitsDto {
+    /// Challenge rating.
+    pub challenge_rating: ChallengeRating,
+    /// Its type, such as `humanoid`, when the source says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creature_type: Option<String>,
+    /// Its size, when the source says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<Size>,
+}
+
 /// Source and licensing information for one loaded reference source.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceInfoDto {
@@ -129,6 +243,9 @@ pub struct ContentEntryDto {
     pub description: String,
     /// Structured payload, typed per kind.
     pub data: ContentDataDto,
+    /// What lists can filter and sort by.
+    #[serde(default)]
+    pub facts: EntryFactsDto,
     /// Source and licensing.
     pub provenance: SourceInfoDto,
     /// Conversion fidelity: true when the importer had to guess.

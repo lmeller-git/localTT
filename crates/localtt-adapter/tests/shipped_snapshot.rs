@@ -11,6 +11,7 @@ use localtt_core::{
     builders::StatblockBuilder,
     types::{
         Abilities,
+        AreaShape,
         ArmorProperties,
         AttackQuality,
         CampaignTime,
@@ -35,6 +36,7 @@ use localtt_core::{
         RefId,
         RefOrText,
         ShieldProperties,
+        Size,
         StatblockEntity,
         WeaponCategory,
         WeaponProperties,
@@ -50,6 +52,7 @@ use localtt_engine::{
         ContentData,
         ContentEntry,
         ContentKind,
+        EntryFacts,
         EquipmentLine,
         MonsterData,
         ReferenceSource,
@@ -696,6 +699,62 @@ fn every_shipped_spell_knows_its_components() {
     assert_eq!((diamond.price_gp, diamond.consumed), (Some(300), true));
     let word = of("Healing Word");
     assert!(word.verbal && !word.somatic && word.material.is_none());
+}
+
+#[test]
+fn the_catalogue_says_what_every_entry_is() {
+    let source = shipped();
+    let catalog = source.catalog().expect("the catalogue");
+    let facts = |id: &str| {
+        let entry = catalog.iter().find(|entry| entry.id.as_str() == id);
+        entry.expect("an entry of the rules").facts.clone()
+    };
+    let area = |spell: &str| match facts(&format!("srd2014:spell/{spell}")) {
+        EntryFacts::Spell(traits) => traits.area.map(|area| (area.shape, area.feet)),
+        other => panic!("{spell} is no spell: {other:?}"),
+    };
+
+    for (spell, expected) in [
+        ("fireball", Some((AreaShape::Sphere, 20))),
+        ("burning-hands", Some((AreaShape::Cone, 15))),
+        ("lightning-bolt", Some((AreaShape::Line, 100))),
+        ("thunderwave", Some((AreaShape::Cube, 15))),
+        ("flame-strike", Some((AreaShape::Cylinder, 10))),
+        ("spirit-guardians", Some((AreaShape::Circle, 15))),
+        ("light", None),
+        ("magic-missile", None),
+        ("cure-wounds", None),
+    ] {
+        assert_eq!(area(spell), expected, "{spell}");
+    }
+    let EntryFacts::Spell(fireball) = facts("srd2014:spell/fireball") else {
+        panic!("it is a spell");
+    };
+    assert!(fireball.damage && fireball.in_area && !fireball.healing);
+    assert_eq!(fireball.damage_types, [DamageType::Fire]);
+    let EntryFacts::Monster(goblin) = facts("srd2014:monster/goblin") else {
+        panic!("it is a creature");
+    };
+    assert_eq!(goblin.creature_type.as_deref(), Some("humanoid"));
+    assert_eq!(goblin.size, Some(Size::Small));
+
+    for entry in &catalog {
+        match &entry.facts {
+            EntryFacts::Monster(traits) => {
+                assert!(traits.creature_type.is_some(), "{}", entry.id);
+                assert!(traits.size.is_some(), "{}", entry.id);
+            }
+            EntryFacts::Subclass { class } => assert!(!class.is_empty(), "{}", entry.id),
+            EntryFacts::Spell(_)
+            | EntryFacts::Item(_)
+            | EntryFacts::Subrace { .. }
+            | EntryFacts::Plain => {}
+        }
+    }
+    let with_area = catalog
+        .iter()
+        .filter(|entry| matches!(&entry.facts, EntryFacts::Spell(traits) if traits.in_area));
+    assert!(with_area.count() > 70);
 }
 
 #[test]

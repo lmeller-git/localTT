@@ -36,6 +36,8 @@ authority where this document and the implementation disagree.
 - `content` - the engine-owned content model, the `ReferenceSource` port,
   `EmptyReference` and `materialize_content` (the content-resolution step
   of derivation, shared by the command handlers and the read services).
+  `content::browse` lists entries with the facts they are filtered by
+  (`CONTENT-34`).
 - `error` - `EngineError`, `Warning`, `WarningCode` and `ElementRef`.
 - `ports/` - `CampaignStore` (with `StatePatch::validate`, the patch-shape rules
   the engine asserts and every store re-checks) and `Rng`.

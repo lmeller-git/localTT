@@ -18,7 +18,6 @@ use localtt_core::types::{
 use localtt_protocol::{
     CampaignViewDto,
     ContentEntryDto,
-    ContentSummaryDto,
     DiagnosticsDto,
     EffectViewDto,
     EntityViewBodyDto,
@@ -122,7 +121,6 @@ pub(super) struct AppState {
     pub(super) feed: Vec<FeedEntryViewDto>,
     pub(super) feed_trimmed_before: Option<FeedEntryId>,
     pub(super) sources: Vec<SourceInfoDto>,
-    pub(super) search_results: Vec<ContentSummaryDto>,
     pub(super) content: Option<ContentEntryDto>,
     pub(super) status: String,
     pub(super) stream_status: String,
@@ -192,7 +190,6 @@ impl AppState {
         self.effects.clear();
         self.feed_trimmed_before = None;
         self.sources.clear();
-        self.search_results.clear();
         self.content = None;
         self.status.clear();
         self.stream_status.clear();

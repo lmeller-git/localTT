@@ -20,6 +20,7 @@ mod items;
 mod modifiers;
 mod refs;
 mod resources;
+mod spells;
 mod statblock;
 mod stats;
 mod time;
@@ -110,6 +111,7 @@ pub use self::{
         ItemLook,
         ItemProperties,
         ItemState,
+        Rarity,
         ShieldProperties,
         WeaponCategory,
         WeaponProperties,
@@ -127,6 +129,7 @@ pub use self::{
         StatusKind,
         StatusSource,
     },
+    spells::{AreaShape, SpellArea},
     statblock::{
         Abilities,
         Biography,

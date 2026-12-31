@@ -68,7 +68,7 @@ DM browser stays open.
 
 ## Journeys
 
-`just e2e` runs thirty-eight journeys, each against its own fresh campaign:
+`just e2e` runs thirty-nine journeys, each against its own fresh campaign:
 
 | Test | Covers |
 |---|---|
@@ -87,6 +87,7 @@ DM browser stays open.
 | `browser_shares_a_handout` | a letter shared with one player, readable in a second browser, copied into a note of their own, and gone once the DM withdraws it while the copy stays |
 | `browser_keeps_an_item_unidentified` | a wand nobody has identified, used by its player in a second browser under its plain name until the DM reveals it |
 | `browser_shows_formatted_text_and_pictures` | headings, tables, links and pictures of a reference entry and of a page |
+| `browser_filters_and_sorts_the_rules` | every spell listed without a text, those that do damage in an area by level, the filters kept while another screen shows and cleared, a subclass naming its class and its pack in the list and in its head, and a text finding the best match first |
 | `browser_attaches_files` | a picture, a Markdown file and a PDF added to a letter, the PDF opening in its own tab, the picture moving into the text once the text names it, and a player in a second browser seeing both but no way to change them, then losing one as the DM removes it |
 | `browser_fills_a_character_from_a_pdf` | a player in the simple view: another PDF refused with a reason, a made-up sheet becoming an open character with its PDF attached, a box that was not understood listed with its text, a written initiative and slot count kept in place of the calculated ones, and the list staying while the sheet is edited until it is dismissed |
 | `browser_saves_a_character_and_opens_it_again` | a player in the simple view saving a character as a PDF, the list naming the attached file it leaves out, the saved file carrying the character, and the same file added as a second character beside the first |

@@ -141,6 +141,24 @@ pub enum ItemKind {
     Other,
 }
 
+/// How rare a magic item is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rarity {
+    /// Common.
+    Common,
+    /// Uncommon.
+    Uncommon,
+    /// Rare.
+    Rare,
+    /// Very rare.
+    VeryRare,
+    /// Legendary.
+    Legendary,
+    /// Artifact.
+    Artifact,
+}
+
 /// Category-specific item properties.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

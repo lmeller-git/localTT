@@ -444,30 +444,7 @@ pub(super) fn select_entity(state: RwSignal<AppState>, id: EntityId) {
     spawn_local(load_detail(state, token, id));
 }
 
-pub(super) async fn search_content(
-    state: RwSignal<AppState>,
-    token: String,
-    query: String,
-    kind: Option<ContentKindDto>,
-) {
-    match http::get::<endpoint::ReferenceSearch>(
-        &endpoint::ReferenceSearch::path(&query, kind, 40),
-        &token,
-    )
-    .await
-    {
-        Ok(results) => {
-            if active(state, &token) {
-                state.update(|state| state.search_results = results);
-            }
-        }
-        Err(error) => {
-            handle_error(state, &token, &error);
-        }
-    }
-}
-
-/// Searches one kind of entry, without touching the shared reference results.
+/// Searches one kind of entry by its name and text.
 pub(super) fn search_kind(
     state: RwSignal<AppState>,
     query: String,
