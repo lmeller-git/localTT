@@ -128,6 +128,59 @@ fn a_file_becomes_a_source_that_can_be_read() {
 }
 
 #[test]
+fn files_can_build_on_others_that_stay_out() {
+    let dir = TempDir::new().expect("a directory");
+    let core = json!({
+        "_meta": { "sources": [{ "json": "Core", "full": "The Core", "authors": ["Ann"] }] },
+        "monster": [
+            { "name": "Wolf", "source": "Core", "size": ["M"], "type": "beast", "cr": "1/4",
+              "action": [{ "name": "Bite", "entries": ["It bites."] }] },
+            { "name": "Bear", "source": "Core", "size": ["L"], "type": "beast", "cr": "1" },
+        ],
+        "optionalfeature": [
+            { "name": "Archery", "source": "Core", "entries": ["You aim well."] },
+        ],
+    });
+    let own = json!({
+        "monster": [{ "name": "Ash Wolf", "source": "Ash", "_copy": {
+            "name": "Wolf", "source": "Core",
+            "_mod": { "action": { "mode": "appendArr", "items": [
+                { "name": "Howl", "entries": ["It howls."] },
+            ] } },
+        } }],
+        "feat": [{ "name": "Hunter", "source": "Ash", "entries": [
+            { "type": "refOptionalfeature", "optionalfeature": "Archery|Core" },
+        ] }],
+    });
+    let files = [file(&dir, "ash.json", &own)];
+    let using = [file(&dir, "core.json", &core)];
+
+    let made = convert_using(&files, &using, None).expect("the file converts");
+    let alone = convert(&files, None).expect("the feat converts");
+
+    assert_eq!(made.snapshot.provenance.namespace.as_str(), "brew.ash");
+    assert_eq!(made.left_out, Vec::<String>::new());
+    assert_eq!(made.credits, ["with copies from The Core by Ann"]);
+    let entries = &made.snapshot.entries;
+    let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, ["Ash Wolf", "Hunter"]);
+    let wolf = &entries[0].description;
+    assert!(
+        wolf.contains("It bites.") && wolf.contains("It howls."),
+        "{wolf}"
+    );
+    let hunter = &entries[1].description;
+    assert!(hunter.contains("You aim well."), "{hunter}");
+    assert_eq!(alone.snapshot.entries.len(), 1);
+    assert_eq!(alone.left_out.len(), 1);
+    let missing = convert_using(&files, &[dir.path().join("none.json")], None);
+    assert!(
+        matches!(missing, Err(ImportError::Unavailable { .. })),
+        "{missing:?}"
+    );
+}
+
+#[test]
 fn files_are_read_together() {
     let dir = TempDir::new().expect("a directory");
     let base = json!({ "spell": [

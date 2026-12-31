@@ -85,8 +85,10 @@ Which files you convert is up to you. What it reads and leaves out:
 - Classes, subclasses, races, backgrounds, feats, spells, creatures, items, class options,
   conditions and rules. Books, adventures, vehicles, gods and pictures are left out, and the
   command says what.
-- An entry can be a changed copy of another one. If that is in another file, give both files
-  in one command. Copies of an entry that is in none of the files are left out.
+- An entry can be a changed copy of another one, such as a wolf of the core book with one more
+  attack. Name the file that has the original with `--using core.json`: things are looked up
+  in it, and it does not get into the pack. Repeat it for more files. Files that are given
+  without it become one pack together. Copies of an entry that is in none of them are left out.
 - What was not understood stays in the text, and the entry has a note. `report.json` in the
   pack lists them all.
 

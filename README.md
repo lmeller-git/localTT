@@ -36,6 +36,7 @@ Homebrew that you have as a JSON file in the format of 5etools becomes a pack to
 
 ```sh
 localtt packs convert "My Subclass.json"    # several files may belong together; see --help
+localtt packs convert wolves.json --using core.json    # wolves that are changed copies of others
 ```
 
 The server binds `127.0.0.1:8787` by default and prints the DM bearer token.

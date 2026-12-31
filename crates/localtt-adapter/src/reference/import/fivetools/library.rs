@@ -1,7 +1,7 @@
 //! The records of the files, the ones that copy another, and finding one by the
 //! reference that others make to it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -11,21 +11,40 @@ const MAX_COPIES: usize = 8;
 /// Where the notes about a merged copy are, until its entry is made.
 const NOTES: &str = "_notes";
 
-/// Every record of some files, by kind.
+/// The records of some files, by kind.
+type Records = BTreeMap<String, Vec<Value>>;
+
+/// Every record of some files, and those of other files that they build on.
 #[derive(Debug, Default)]
 pub(super) struct Library {
-    records: BTreeMap<String, Vec<Value>>,
+    records: Records,
+    /// Records that are only looked up, and never become entries.
+    others: Records,
+    /// The sources of the others that a record copies.
+    copied_from: BTreeSet<String>,
 }
 
 impl Library {
     /// Adds the records of a file. The kinds are the lists at its top.
     pub(super) fn add(&mut self, file: Map<String, Value>) {
-        for (kind, value) in file {
-            if let (false, Value::Array(records)) = (kind.starts_with('_'), value) {
-                let records = records.into_iter().filter(Value::is_object);
-                self.records.entry(kind).or_default().extend(records);
-            }
-        }
+        extend(&mut self.records, file);
+    }
+
+    /// Adds the records of a file that the others may copy or refer to.
+    pub(super) fn add_other(&mut self, file: Map<String, Value>) {
+        extend(&mut self.others, file);
+    }
+
+    /// The sources of the other files that a record copies, after
+    /// [`Self::merge_copies`].
+    pub(super) const fn copied_from(&self) -> &BTreeSet<String> {
+        &self.copied_from
+    }
+
+    /// The records of a kind that may be copied or referred to, the own first.
+    fn known(&self, kind: &str) -> impl Iterator<Item = &Value> + Clone {
+        let others = self.others.get(kind).map_or(&[][..], Vec::as_slice);
+        self.all(kind).iter().chain(others)
     }
 
     /// The records of a kind in the order of the files.
@@ -46,9 +65,14 @@ impl Library {
         let mut missing = Vec::new();
         let mut merged = BTreeMap::new();
         for (kind, records) in &self.records {
+            let mut originals = Originals {
+                own: records,
+                others: self.others.get(kind).map_or(&[], Vec::as_slice),
+                copied_from: &mut self.copied_from,
+            };
             let mut kept = Vec::with_capacity(records.len());
             for record in records {
-                match merge(records, record, 0) {
+                match originals.merge(record, 0) {
                     Ok(record) => kept.push(record),
                     Err(why) => missing.push(format!("{kind} {}: {why}", field(record, "name"))),
                 }
@@ -63,7 +87,7 @@ impl Library {
     /// means.
     pub(super) fn class_feature(&self, reference: &str) -> Option<&Value> {
         let parts = lower_parts(reference);
-        self.all("classFeature").iter().find(|record| {
+        self.known("classFeature").find(|record| {
             matches(record, "name", parts.first())
                 && matches(record, "className", parts.get(1))
                 && matches_if_given(record, "classSource", parts.get(2))
@@ -75,7 +99,7 @@ impl Library {
     /// `Name|Class|Source|Subclass|Source|3` means.
     pub(super) fn subclass_feature(&self, reference: &str) -> Option<&Value> {
         let parts = lower_parts(reference);
-        self.all("subclassFeature").iter().find(|record| {
+        self.known("subclassFeature").find(|record| {
             matches(record, "name", parts.first())
                 && matches(record, "className", parts.get(1))
                 && matches_if_given(record, "classSource", parts.get(2))
@@ -85,19 +109,39 @@ impl Library {
         })
     }
 
-    /// The record that `Name|Source` means: that of the source, or else the
-    /// first with the name.
+    /// The record of these files that `Name|Source` means: that of the source,
+    /// or else the first with the name.
     pub(super) fn named(&self, kind: &str, reference: &str) -> Option<&Value> {
-        let parts = lower_parts(reference);
-        let mut same_name = self
-            .all(kind)
-            .iter()
-            .filter(|record| matches(record, "name", parts.first()));
-        same_name
-            .clone()
-            .find(|record| matches(record, "source", parts.get(1)))
-            .or_else(|| same_name.next())
+        named(self.all(kind).iter(), reference)
     }
+
+    /// As [`Self::named`], also in the files that these build on. For what a
+    /// record says, and not for what its entry is called.
+    pub(super) fn known_as(&self, kind: &str, reference: &str) -> Option<&Value> {
+        named(self.known(kind), reference)
+    }
+}
+
+/// Adds the records of a file. The kinds are the lists at its top.
+fn extend(records: &mut Records, file: Map<String, Value>) {
+    for (kind, value) in file {
+        if let (false, Value::Array(new)) = (kind.starts_with('_'), value) {
+            let new = new.into_iter().filter(Value::is_object);
+            records.entry(kind).or_default().extend(new);
+        }
+    }
+}
+
+fn named<'a>(
+    records: impl Iterator<Item = &'a Value> + Clone,
+    reference: &str,
+) -> Option<&'a Value> {
+    let parts = lower_parts(reference);
+    let mut same_name = records.filter(|record| matches(record, "name", parts.first()));
+    same_name
+        .clone()
+        .find(|record| matches(record, "source", parts.get(1)))
+        .or_else(|| same_name.next())
 }
 
 /// A text field, trimmed; empty when there is none.
@@ -143,67 +187,86 @@ fn level_matches(record: &Value, wanted: Option<&String>) -> bool {
         || record["level"].as_u64() == wanted.and_then(|level| level.parse().ok())
 }
 
-/// The record with everything it copies.
-fn merge(all: &[Value], record: &Value, depth: usize) -> Result<Value, String> {
-    let Some(copy) = record.get("_copy").and_then(Value::as_object) else {
-        return Ok(record.clone());
-    };
-    let name = copy.get("name").and_then(Value::as_str).unwrap_or_default();
-    let source = copy.get("source").and_then(Value::as_str);
-    let missing = || {
-        let source = source.unwrap_or("the same book");
-        format!("it copies {name} of {source}, which is not in these files")
-    };
-    // Whatever tells the original from others of the name, such as its class.
-    let is_original = |other: &&Value| {
-        copy.iter()
-            .filter(|(key, value)| !key.starts_with('_') && value.is_string())
-            .all(|(key, value)| {
-                let wanted = value.as_str().unwrap_or_default();
-                field(other, key).eq_ignore_ascii_case(wanted.trim())
-            })
-    };
-    if depth > MAX_COPIES {
-        return Err(missing());
-    }
-    let original = all
-        .iter()
-        .find(|other| *other != record && is_original(other))
-        .ok_or_else(missing)?;
-    let mut merged = merge(all, original, depth + 1)?;
-    let mut notes = take_notes(&mut merged);
-    let (Some(fields), Some(own)) = (merged.as_object_mut(), record.as_object()) else {
-        return Err(missing());
-    };
-    if let Some(changes) = copy.get("_mod").and_then(Value::as_object) {
-        for (path, changes) in changes {
-            let changes = match changes {
-                Value::Array(changes) => changes.as_slice(),
-                one => std::slice::from_ref(one),
-            };
-            for change in changes {
-                if !apply(fields, path, change) {
-                    let mode = change["mode"].as_str().or(change.as_str());
-                    let mode = mode.unwrap_or("a change");
-                    notes.push(format!(
-                        "it is a copy of {name}, and {mode} of {path} was not carried over"
-                    ));
+/// What the records of a kind can be copies of.
+struct Originals<'a> {
+    own: &'a [Value],
+    others: &'a [Value],
+    copied_from: &'a mut BTreeSet<String>,
+}
+
+impl<'a> Originals<'a> {
+    /// The record with everything it copies.
+    fn merge(&mut self, record: &Value, depth: usize) -> Result<Value, String> {
+        let Some(copy) = record.get("_copy").and_then(Value::as_object) else {
+            return Ok(record.clone());
+        };
+        let name = copy.get("name").and_then(Value::as_str).unwrap_or_default();
+        let source = copy.get("source").and_then(Value::as_str);
+        let missing = || {
+            let source = source.unwrap_or("the same book");
+            format!("it copies {name} of {source}, which is not in these files")
+        };
+        // Whatever tells the original from others of the name, such as its class.
+        let is_original = |other: &&Value| {
+            copy.iter()
+                .filter(|(key, value)| !key.starts_with('_') && value.is_string())
+                .all(|(key, value)| {
+                    let wanted = value.as_str().unwrap_or_default();
+                    field(other, key).eq_ignore_ascii_case(wanted.trim())
+                })
+        };
+        if depth > MAX_COPIES {
+            return Err(missing());
+        }
+        let find = |records: &'a [Value]| {
+            let mut records = records.iter();
+            records.find(|other| *other != record && is_original(other))
+        };
+        let (own, others) = (self.own, self.others);
+        let original = match find(own) {
+            Some(original) => original,
+            None => {
+                let original = find(others).ok_or_else(missing)?;
+                self.copied_from
+                    .insert(field(original, "source").to_owned());
+                original
+            }
+        };
+        let mut merged = self.merge(original, depth + 1)?;
+        let mut notes = take_notes(&mut merged);
+        let (Some(fields), Some(own)) = (merged.as_object_mut(), record.as_object()) else {
+            return Err(missing());
+        };
+        if let Some(changes) = copy.get("_mod").and_then(Value::as_object) {
+            for (path, changes) in changes {
+                let changes = match changes {
+                    Value::Array(changes) => changes.as_slice(),
+                    one => std::slice::from_ref(one),
+                };
+                for change in changes {
+                    if !apply(fields, path, change) {
+                        let mode = change["mode"].as_str().or(change.as_str());
+                        let mode = mode.unwrap_or("a change");
+                        notes.push(format!(
+                            "it is a copy of {name}, and {mode} of {path} was not carried over"
+                        ));
+                    }
                 }
             }
         }
+        if copy.contains_key("_templates") {
+            notes.push(format!(
+                "it is a copy of {name} with a template that was not applied"
+            ));
+        }
+        for (key, value) in own.iter().filter(|(key, _)| *key != "_copy") {
+            fields.insert(key.clone(), value.clone());
+        }
+        if !notes.is_empty() {
+            fields.insert(NOTES.to_owned(), notes.into());
+        }
+        Ok(merged)
     }
-    if copy.contains_key("_templates") {
-        notes.push(format!(
-            "it is a copy of {name} with a template that was not applied"
-        ));
-    }
-    for (key, value) in own.iter().filter(|(key, _)| *key != "_copy") {
-        fields.insert(key.clone(), value.clone());
-    }
-    if !notes.is_empty() {
-        fields.insert(NOTES.to_owned(), notes.into());
-    }
-    Ok(merged)
 }
 
 /// Changes what a copy says at `path`; whether that was understood.
@@ -447,6 +510,40 @@ mod tests {
         assert_eq!(notes.len(), 7, "{notes:?}");
         assert!(notes[0].contains("Rope"), "{notes:?}");
         assert_eq!(take_notes(&mut copy), Vec::<String>::new());
+    }
+
+    #[test]
+    fn another_file_is_only_looked_things_up_in() {
+        let mut library = library(json!({ "item": [
+            { "name": "Rope", "source": "B", "value": 1 },
+            { "name": "Cord", "source": "B", "_copy": { "name": "Rope", "source": "B" } },
+            { "name": "Whip", "source": "B", "_copy": { "name": "Lash", "source": "A" } },
+        ] }));
+        let other = json!({
+            "item": [
+                { "name": "Rope", "source": "B", "value": 9 },
+                { "name": "Lash", "source": "A", "_copy": { "name": "Strap", "source": "C" } },
+                { "name": "Strap", "source": "C", "value": 3 },
+            ],
+            "classFeature": [{ "name": "Rage", "className": "Brute", "level": 1 }],
+        });
+        library.add_other(other.as_object().expect("a file").clone());
+
+        let missing = library.merge_copies();
+
+        assert_eq!(missing, Vec::<String>::new());
+        let values: Vec<_> = library
+            .all("item")
+            .iter()
+            .map(|item| &item["value"])
+            .collect();
+        assert_eq!(values, [1, 1, 3], "the own rope comes first");
+        let copied: Vec<_> = library.copied_from().iter().collect();
+        assert_eq!(copied, ["A", "C"]);
+        assert!(library.named("item", "lash|a").is_none());
+        assert!(library.known_as("item", "lash|a").is_some());
+        assert!(library.class_feature("Rage|Brute||1").is_some());
+        assert!(library.all("classFeature").is_empty());
     }
 
     #[test]

@@ -25,7 +25,15 @@ use thiserror::Error;
 
 use crate::reference::{
     SourceSnapshot,
-    import::{BOOK_FILES, BookImporter, Converted, ImportError, Importer, Open5eImporter, convert},
+    import::{
+        BOOK_FILES,
+        BookImporter,
+        Converted,
+        ImportError,
+        Importer,
+        Open5eImporter,
+        convert_using,
+    },
     write_source,
 };
 
@@ -398,7 +406,7 @@ pub struct Homebrew {
     /// The pack.
     pub built: Built,
     /// A line for each source in the files: its title, version, authors and
-    /// where it is from.
+    /// where it is from. Then one for each that something was copied from.
     pub credits: Vec<String>,
     /// A line for each record, or each kind of record, that was left out, with
     /// the reason.
@@ -424,7 +432,23 @@ pub fn convert_files(
     name: Option<&str>,
     output: &Path,
 ) -> Result<Homebrew, BuildError> {
-    let converted = convert(files, name)?;
+    convert_files_using(files, &[], name, output)
+}
+
+/// As [`convert_files`], for `files` that copy records of the files in `using`,
+/// or refer to them. What is in these does not get into the pack itself.
+///
+/// # Errors
+///
+/// As [`convert_files`], also for the files in `using`.
+#[inline]
+pub fn convert_files_using(
+    files: &[PathBuf],
+    using: &[PathBuf],
+    name: Option<&str>,
+    output: &Path,
+) -> Result<Homebrew, BuildError> {
+    let converted = convert_using(files, using, name)?;
     let notice = homebrew_notice(&converted);
     let Converted {
         snapshot,

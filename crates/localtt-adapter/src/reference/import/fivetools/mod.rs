@@ -86,7 +86,7 @@ pub struct Converted {
     /// The entries.
     pub snapshot: SourceSnapshot,
     /// A line for each source in the files: its title, version, authors and
-    /// where it is from.
+    /// where it is from. Then one for each that something was copied from.
     pub credits: Vec<String>,
     /// A line for each record, or each kind of record, that is not among the
     /// entries, with the reason.
@@ -106,12 +106,35 @@ pub struct Converted {
 /// cannot be part of a namespace, or when nothing at all could be converted.
 #[inline]
 pub fn convert(files: &[PathBuf], name: Option<&str>) -> Result<Converted, ImportError> {
+    convert_using(files, &[], name)
+}
+
+/// As [`convert`], for `files` that build on others.
+///
+/// A record can copy one of the files in `using` or refer to it. What is in
+/// these does not become an entry itself.
+///
+/// # Errors
+///
+/// As [`convert`], also for the files in `using`.
+#[inline]
+pub fn convert_using(
+    files: &[PathBuf],
+    using: &[PathBuf],
+    name: Option<&str>,
+) -> Result<Converted, ImportError> {
     let mut library = Library::default();
     let mut origin = Origin::default();
     for path in files {
         let file = read(path)?;
         origin.add(&file);
         library.add(file);
+    }
+    let mut others = Origin::default();
+    for path in using {
+        let file = read(path)?;
+        others.add(&file);
+        library.add_other(file);
     }
     let mut left_out = library.merge_copies();
     let provenance = origin.provenance(name)?;
@@ -135,9 +158,12 @@ pub fn convert(files: &[PathBuf], name: Option<&str>) -> Result<Converted, Impor
         let message = format!("there is nothing in it that can be converted{why}");
         return Err(corrupt(&shown(files), message));
     }
+    let mut credits = origin.credits();
+    let copied = library.copied_from().iter();
+    credits.extend(copied.map(|code| format!("with copies from {}", others.credit_of(code))));
     Ok(Converted {
         snapshot,
-        credits: origin.credits(),
+        credits,
         left_out,
     })
 }
@@ -235,11 +261,20 @@ impl Origin {
         self.sources.iter().map(credit).collect()
     }
 
+    /// The record about a source.
+    fn source(&self, code: &str) -> Option<&Value> {
+        let mut sources = self.sources.iter();
+        sources.find(|source| field(source, "json").eq_ignore_ascii_case(code))
+    }
+
+    /// Who wrote a source, or only its code when the files do not say.
+    fn credit_of(&self, code: &str) -> String {
+        self.source(code).map_or_else(|| code.to_owned(), credit)
+    }
+
     /// The short name of a source.
     fn abbreviation(&self, code: &str) -> String {
-        let mut sources = self.sources.iter();
-        let known = sources.find(|source| field(source, "json").eq_ignore_ascii_case(code));
-        known
+        self.source(code)
             .map(|source| field(source, "abbreviation"))
             .filter(|short| !short.is_empty())
             .unwrap_or(code)

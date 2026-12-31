@@ -16,7 +16,7 @@ use localtt_adapter::reference::build::{
     Built,
     Fetch,
     Recipe,
-    convert_files,
+    convert_files_using,
     known_recipes,
     read_recipes,
 };
@@ -184,17 +184,46 @@ pub fn convert(
     name: Option<&str>,
     data: Option<&Path>,
     out: Option<&Path>,
+    say: impl FnMut(&str),
+) -> Result<(), PacksError> {
+    convert_using(files, &[], name, &folder(data, out)?, say)
+}
+
+/// Where packs go: `out`, or else the `reference` directory of the data root
+/// `data`.
+///
+/// # Errors
+///
+/// Returns [`PacksError::NoDataDir`] without a data root.
+#[inline]
+pub fn folder(data: Option<&Path>, out: Option<&Path>) -> Result<PathBuf, PacksError> {
+    match out {
+        Some(out) => Ok(out.to_owned()),
+        None => DataPaths::resolve(data)
+            .map(|paths| paths.reference)
+            .map_err(|_| PacksError::NoDataDir),
+    }
+}
+
+/// As [`convert`], for `files` that build on those in `using`, into the folder
+/// `output`.
+///
+/// What is in the files of `using` can be copied and referred to, and does not
+/// get into the pack itself.
+///
+/// # Errors
+///
+/// Returns [`PacksError::Convert`] when a file cannot be converted or the pack
+/// cannot be written.
+#[inline]
+pub fn convert_using(
+    files: &[PathBuf],
+    using: &[PathBuf],
+    name: Option<&str>,
+    output: &Path,
     mut say: impl FnMut(&str),
 ) -> Result<(), PacksError> {
-    let output = match out {
-        Some(out) => out.to_owned(),
-        None => {
-            DataPaths::resolve(data)
-                .map_err(|_| PacksError::NoDataDir)?
-                .reference
-        }
-    };
-    let made = convert_files(files, name, &output).map_err(PacksError::Convert)?;
+    let made = convert_files_using(files, using, name, output).map_err(PacksError::Convert)?;
     say(&report(&made.namespace, &made.built));
     for credit in &made.credits {
         say(&format!("  {credit}"));
