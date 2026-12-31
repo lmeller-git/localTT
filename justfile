@@ -88,7 +88,7 @@ web-serve: web-build content
     cargo run -p localtt-server --bin localtt -- serve --web-dir web/dist --lan
 
 e2e: web-build builder-build
-    cargo test --locked -p localtt-integration --test browser_e2e -- --ignored --nocapture --test-threads=1
+    cargo test --locked -p localtt-integration --test browser_e2e -- --ignored --nocapture --test-threads=4
 
 ui-shot: web-build content
     cargo test --locked -p localtt-integration --test ui_snapshots -- --ignored --nocapture --test-threads=1

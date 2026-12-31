@@ -1,6 +1,8 @@
 # This is the main CI workflow that runs the test suite on all pushes to main and all pull requests.
 # It runs the following jobs:
 # - required: runs the test suite on ubuntu with stable and beta rust toolchains
+# - web: runs the native and WASM tests of the web client and of the character builder
+# - journeys: builds both pages and drives them in Firefox
 # - minimal: runs the test suite with the minimal versions of the dependencies that satisfy the
 #   requirements of this crate, and its dependencies
 # - os-check: runs the test suite on mac and windows
@@ -44,9 +46,21 @@ jobs:
       # https://github.com/rust-lang/cargo/issues/6669
       - name: cargo test --doc
         run: cargo test --locked --all-features --doc
+  # The page without a server is the character builder: the same crate with more features, so
+  # nothing that is compiled for one of the two serves the other. Clippy for both is in check.yml.
   web:
     runs-on: ubuntu-latest
-    name: ubuntu / stable / web
+    name: ubuntu / stable / web ${{ matrix.page }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - page: client
+            native: --all-targets
+            wasm: --lib
+          - page: builder
+            native: --all-targets --features builder
+            wasm: --features builder --lib --test rules
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # tag=v7.0.1
         with:
@@ -56,56 +70,58 @@ jobs:
         with:
           toolchain: stable
           targets: wasm32-unknown-unknown
-      - name: Install wasm-bindgen
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # tag=v2.90.11
-        with:
-          tool: wasm-bindgen-cli@0.2.129
-      - name: Install Trunk
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # tag=v2.90.11
-        with:
-          tool: trunk@0.22.0
-      - name: Install just
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # tag=v2.90.11
-        with:
-          tool: just
-      - name: Install geckodriver
-        run: |
-          curl -sSL https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-linux64.tar.gz \
-            | tar -xz
-          sudo install -m 0755 geckodriver /usr/local/bin/geckodriver
+      - uses: ./.github/actions/web-tools
+      # Only the builder has the rules inside.
       - uses: ./.github/actions/content
+        if: matrix.page == 'builder'
       - name: Native web tests
-        run: |
-          cd web
-          cargo test --locked --all-targets
-          cargo test --locked --all-targets --features builder
+        run: cd web && cargo test --locked ${{ matrix.native }}
       - name: WASM smoke test
         env:
           WASM_BINDGEN_USE_BROWSER: 1
           WASM_BINDGEN_TEST_TIMEOUT: 120
-        run: |
-          cd web
-          cargo test --locked --target wasm32-unknown-unknown --lib
-          cargo test --locked --target wasm32-unknown-unknown --features builder --lib --test rules
-      - name: Clippy web
-        run: |
-          cd web
-          cargo clippy --all-targets -- -D warnings
-          cargo clippy --all-targets --features builder -- -D warnings
-          cargo clippy --all-targets --target wasm32-unknown-unknown -- -D warnings
-          cargo clippy --all-targets --target wasm32-unknown-unknown --features builder -- -D warnings
-      - name: Build Trunk assets
-        run: cd web && trunk build --release
-      - name: Build the character builder
-        run: just builder-build
-      - name: Browser smoke
+        run: cd web && cargo test --locked --target wasm32-unknown-unknown ${{ matrix.wasm }}
+  journeys:
+    runs-on: ubuntu-latest
+    name: ubuntu / stable / journeys ${{ matrix.page }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - page: client
+            build: web-build
+            filter: --skip browser_build
+          - page: builder
+            build: builder-build
+            filter: browser_build
+    env:
+      # Optimizing across crates takes a minute and a half more and makes no journey faster.
+      # A push to main tests the page exactly as it is released.
+      CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'off' || 'true' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '16' || '1' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # tag=v7.0.1
+        with:
+          submodules: true
+      - name: Install stable with the WASM target
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # branch=master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: ./.github/actions/web-tools
+      - uses: ./.github/actions/content
+      - name: Build the page
+        run: just ${{ matrix.build }}
+      - name: Browser journeys
         timeout-minutes: 10
-        run: cargo test --locked -p localtt-integration --test browser_e2e -- --ignored --test-threads=1
+        run: >-
+          cargo test --locked -p localtt-integration --test browser_e2e --
+          --ignored --test-threads=4 ${{ matrix.filter }}
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # tag=v7.0.2
         with:
-          name: browser-smoke-failure
+          name: browser-failure-${{ matrix.page }}
           path: target/ui
           if-no-files-found: ignore
   minimal:

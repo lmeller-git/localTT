@@ -1597,7 +1597,8 @@ Design and rationale: the approved content design; the as-built pipeline is in
 - **PROC-5: browser E2E is a Rust WebDriver harness, ignored by default and run
   by `just e2e`.** -- Keeps the suite in Rust, reuses the real HTTP/WebSocket
   server and Trunk assets, and avoids a second test runtime; Firefox and
-  geckodriver remain optional for `just test`. One geckodriver session at a time.
+  geckodriver remain optional for `just test`. One geckodriver session at a time (until
+  `PROC-16`).
   -- Accepted (browser testability slice 1, 2026-10-24).
 - **PROC-6: UI snapshots are a Rust scenario over the same browser harness and
   write a stable `target/ui/latest` report.** -- The scenario drives the real
@@ -1667,6 +1668,17 @@ Design and rationale: the approved content design; the as-built pipeline is in
   Players may create entities without DM approval; an entity uses the campaign's
   ruleset, with no mixing; maximum hit points are typed in, not computed; a rest
   moves the clock only when asked. -- Accepted (2026-12-26).
+- **PROC-16: CI tests the client and the builder side by side, and pull requests skip LTO.** --
+  One job did everything for the web in 21 minutes, most of it compiling. The client and the
+  builder are the same crate with other features and share next to nothing, so each has a job
+  for its unit tests and one for its journeys. Measured on the runners, whose processors differ
+  by a third: 39 journeys took 344 s one at a time and about 180 to 220 s four at a time, which
+  is safe because each has its own server and browser. Optimizing across crates took about 230 s
+  for the client instead of 145 s and made the journeys no faster, so pull requests leave it out
+  and a push to `main` tests the page as it is released; a fault that only LTO brings out shows
+  there. Not worth it: nextest (all 1,490 native tests run in 11 s, with it in 7 s, and the rest
+  is compiling) and a cache of dependencies (170 s and more of each release build is the page
+  itself). -- Accepted (2026-12-31).
 - **PROC-15: targets and the rolls they ask for are in both views.** -- Naming whom one hits and
   rolling is what a table does anyway. The list is optional: without it a cast or an attack
   works as before. A roll that somebody owes also shows in the simple view, although a flow
