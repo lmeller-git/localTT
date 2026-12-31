@@ -26,6 +26,33 @@ clean:
     rest=$(git status --short --ignored)
     [ -z "$rest" ] || printf 'These are yours and stay:\n%s\n' "$rest"
 
+# Delete the data directory: every campaign, its backups and files, and all packs. Asks first.
+clean-data:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s nullglob
+    dir="{{data_directory()}}/localtt"
+    if [ ! -d "$dir" ]; then
+        echo "There is no $dir."
+        exit
+    fi
+    for lock in "$dir"/campaigns/*.lock; do
+        if command -v flock > /dev/null && ! flock --nonblock "$lock" true; then
+            echo "A server has ${lock%.lock} open. Stop it first." >&2
+            exit 1
+        fi
+    done
+    echo "This deletes $dir for good:"
+    du -sh "$dir"/*
+    echo "Nothing can bring these back:"
+    printf '  %s\n' "$dir"/campaigns/*.sqlite "$dir"/reference/pack.*
+    read -rp 'Type "delete" to go on: ' answer
+    if [ "$answer" != delete ]; then
+        echo "Nothing was deleted."
+        exit 1
+    fi
+    rm -rf "$dir"
+
 test-rs: content
     cargo test --locked --all-features --all-targets
     cargo test --locked --all-features --doc
