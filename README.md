@@ -117,6 +117,10 @@ link replaces it. Static assets are public; the
 API and WebSocket stay guarded. Omitting `--web-dir` keeps the server API-only.
 See `web/README.md` for browser test prerequisites.
 
+`just clean` deletes everything that was built or downloaded in the checkout. Campaigns and packs
+in the data directory stay, and so do files of your own. `just clean-data` deletes the data
+directory itself, with every campaign and pack in it, after it lists them and asks.
+
 ## Install without the checkout
 
 The binary finds the web client in the place you name and its campaigns in the data directory,
