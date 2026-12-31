@@ -211,7 +211,9 @@ Dependency direction: `server` -> `protocol`, `engine`, `adapter`, `core`; `web`
 
 ## Version Control
 
-- **NEVER** perform git operations that alter the remote.
+- Agents may push their own work branch and open a pull request for it with `gh pr create`, once the checks above pass.
+- Prefer stacked pull requests where applicable: when work builds on or conflicts with an open branch, base the pull request on that branch instead of `main`, and name the order in its description.
+- **NEVER** alter the remote in any other way unless asked: no pushes to `main`, no force-pushes, no merging or closing of pull requests, no deleting of remote branches.
 - **MUST** ask permission before destructive git operations.
 - **MUST** work on a new branch and commit there. The user decides integration (usually squash+rebase or merge).
 - All changes get human review.
