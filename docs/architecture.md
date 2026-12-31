@@ -322,7 +322,7 @@ auth failures and unknown API paths.
 | `GET /api/v1/entities/{id}/export/pdf` | the PDF of a character, which carries it whole; the same access |
 | `POST /api/v1/import/sheet` | reads the PDF in the body, up to 20 MB: a character it carries, or else the filled-in 2014 character sheet; answers `ImportedSheetDto`, or `null` for another file; stores nothing |
 | `POST /api/v1/commands` | tagged `CommandDto`; returns `CommandOutcomeDto` |
-| `GET /api/v1/feed?after=&limit=` | `FeedPageDto` with `trimmed_before`; default limit 100, capped at 500 |
+| `GET /api/v1/feed?after=&limit=` | `FeedPageDto` with `trimmed_before`, ascending; without `after` the newest entries; default limit 100, capped at 500 |
 | `GET /api/v1/chat?after=&before=&limit=` | `ChatPageDto`: the messages for the viewer, oldest first; without a cursor the newest, and both at once are malformed; default limit 100, capped at 500. `more` says that the limit left some out, `inspected` that the server runs with `--diagnostics` |
 | `GET /api/v1/diagnostics/chat?after=&before=&limit=` | the same with everybody's messages, whispers included; DM only, and 404 without `--diagnostics` |
 | `GET /api/v1/reference/search?q=&kind=&limit=` | content summaries; comma-separated kinds, default limit 20, capped at 100 |
