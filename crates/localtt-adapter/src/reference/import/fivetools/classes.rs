@@ -230,7 +230,7 @@ fn options_in(library: &Library, entries: &Value) -> Option<(u8, Vec<ChoiceOptio
                     "name",
                 ];
                 let reference = references.iter().find_map(|key| one[*key].as_str())?;
-                if let Some(record) = library.named("optionalfeature", reference) {
+                if let Some(record) = library.known_as("optionalfeature", reference) {
                     return Some(option(library, record));
                 }
                 let name = reference.split('|').next().unwrap_or_default();

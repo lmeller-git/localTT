@@ -1866,7 +1866,9 @@ Design and rationale: the approved content design; the as-built pipeline is in
   to the own table. The namespace is `brew.<name>`, which cannot collide with a built book and
   is not `pack.*`, whose text keeps its line breaks. Files given together are one pack, since
   copies and class features refer to each other across files. A copy of something that is in
-  none of them is left out and named, because half an entry looks complete. No reader for PDF
+  none of them is left out and named, because half an entry looks complete. Files named with
+  `--using` are only there for such copies and references (2026-12-31); the notice of the pack
+  names the books that something was copied from. No reader for PDF
   books: the few that may be read that way are not worth guessing at columns.
   -- Accepted (2026-12-29).
 - **CONTENT-31: the free rules are built and not committed.** --

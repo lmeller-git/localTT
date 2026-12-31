@@ -102,12 +102,12 @@ impl<'a> Writer<'a> {
             }
             "refOptionalfeature" => {
                 let reference = field(value, "optionalfeature");
-                let found = self.library.named("optionalfeature", reference);
+                let found = self.library.known_as("optionalfeature", reference);
                 self.reference(found, reference, place)
             }
             "refFeat" => {
                 let reference = field(value, "feat");
-                self.reference(self.library.named("feat", reference), reference, place)
+                self.reference(self.library.known_as("feat", reference), reference, place)
             }
             "abilityDc" => format!(
                 "**{} save DC** = 8 + your proficiency bonus + your {} modifier",

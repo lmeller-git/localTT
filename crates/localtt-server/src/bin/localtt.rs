@@ -120,6 +120,10 @@ enum PacksAction {
         /// The files. They become one pack, and one can build on another.
         #[arg(required = true, value_name = "FILE")]
         files: Vec<PathBuf>,
+        /// A file that the others build on, such as the book whose creatures they
+        /// change. It is only looked things up in; repeat it for more files.
+        #[arg(long, value_name = "FILE")]
+        using: Vec<PathBuf>,
         /// What to call the pack: `brew.<NAME>` instead of the name in the file.
         #[arg(long)]
         name: Option<String>,
@@ -292,9 +296,15 @@ fn run_packs(action: Option<&PacksAction>, data: Option<&Path>) -> Result<(), Cl
             let recipes = packs::chosen(packs::recipes(from.as_deref())?, names)?;
             packs::build(&recipes, data, out.as_deref(), |line| println!("{line}"))?;
         }
-        Some(PacksAction::Convert { files, name, out }) => {
+        Some(PacksAction::Convert {
+            files,
+            using,
+            name,
+            out,
+        }) => {
+            let output = packs::folder(data, out.as_deref())?;
             let say = |line: &str| println!("{line}");
-            packs::convert(files, name.as_deref(), data, out.as_deref(), say)?;
+            packs::convert_using(files, using, name.as_deref(), &output, say)?;
         }
     }
     Ok(())
@@ -460,11 +470,18 @@ mod tests {
     fn homebrew_files_are_converted_from_the_command_line() {
         let dir = tempfile::tempdir().expect("a temporary directory");
         let file = dir.path().join("ash.json");
-        let text = r#"{ "feat": [{ "name": "Ashen", "source": "Ash", "entries": ["Hot."] }] }"#;
+        let text = r#"{ "feat": [{ "name": "Ashen", "source": "Ash", "_copy": {
+            "name": "Tough", "source": "Core" } }] }"#;
         std::fs::write(&file, text).expect("the file");
+        let core = dir.path().join("core.json");
+        let text = r#"{ "feat": [{ "name": "Tough", "source": "Core", "entries": ["Hot."] }] }"#;
+        std::fs::write(&core, text).expect("the file");
         let path = file.to_str().expect("a readable path");
-        let cli = Cli::try_parse_from(["localtt", "packs", "convert", path, "--name", "home"])
-            .expect("the command parses");
+        let core = core.to_str().expect("a readable path");
+        let line = [
+            "localtt", "packs", "convert", path, "--name", "home", "--using", core,
+        ];
+        let cli = Cli::try_parse_from(line).expect("the command parses");
         let Some(Mode::Packs { action }) = &cli.command else {
             panic!("{:?} is another command", cli.command);
         };

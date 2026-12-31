@@ -27,7 +27,7 @@ mod variants;
 pub use books::BookImporter;
 pub(crate) use books::FILES as BOOK_FILES;
 pub use draft::draft;
-pub use fivetools::{Converted, convert};
+pub use fivetools::{Converted, convert, convert_using};
 pub use open5e::Open5eImporter;
 
 pub use crate::reference::ImportReport;
