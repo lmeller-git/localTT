@@ -62,9 +62,9 @@ means a reconnecting client can only learn them by resyncing.
 rotates the bearer token so the browser's stored credential is rejected. Each
 server owns its token, so journeys that rotate it do not share state.
 
-Only one journey should run at a time, so both recipes use
-`--test-threads=1`. A journey may launch a second browser for a player while the
-DM browser stays open.
+Every journey has a server, a campaign and a geckodriver of its own, so `just e2e` and CI run
+four at a time (`PROC-16`). A journey may launch a second browser for a player while the DM
+browser stays open. `just ui-shot` drives one scenario and stays at one.
 
 ## Journeys
 
@@ -233,7 +233,7 @@ header on auth failures.
 
 On failure the E2E harness writes a screenshot, page source and URL to
 `target/ui/failure/` under the Cargo target directory. CI uploads that directory
-as the `browser-smoke-failure` artifact.
+as the artifact `browser-failure-client` or `browser-failure-builder`.
 
 A failed `just ui-shot` run writes the same `ui-snapshot.png`, `.html` and
 `.url` files. If the scenario had started, `target/ui/latest/report.md` is still
