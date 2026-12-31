@@ -23,6 +23,7 @@ pub mod build;
 #[cfg(feature = "convert")]
 pub mod import;
 
+mod about;
 mod aliases;
 mod class_table;
 mod files;

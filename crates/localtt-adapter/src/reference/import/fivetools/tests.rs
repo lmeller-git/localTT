@@ -267,3 +267,55 @@ fn what_is_no_such_file_is_refused() {
     let why = refused(&empty, None);
     assert!(why.contains("1 of the kind deity"), "{why}");
 }
+
+#[test]
+fn a_file_tells_what_sort_of_book_it_is() {
+    let dir = TempDir::new().expect("a directory");
+    let about = |extra: &Value| {
+        let mut value = sample();
+        let fields = value.as_object_mut().expect("the sample is an object");
+        fields.extend(extra.as_object().cloned().unwrap_or_default());
+        let path = file(&dir, "about.json", &value);
+        convert(&[path], None).expect("the file converts").about
+    };
+
+    let plain = about(&json!({}));
+    assert_eq!(plain.kind, Some(PackKind::Homebrew));
+    assert_eq!((plain.edition, plain.published), (None, None));
+    assert_eq!(plain.by, "Ann, Ben");
+
+    let released = about(&json!({
+        "_meta": { "sources": [{ "json": "AshBook", "dateReleased": "2019-05-01" }] },
+    }));
+    assert_eq!(released.edition, Some(RulesEdition::Of2014));
+    let published = released.published.as_ref().map(PublicationDate::as_str);
+    assert_eq!(published, Some("2019-05-01"));
+
+    let adventure = about(&json!({
+        "adventure": [{ "name": "Ash", "source": "AshBook", "published": "2025-01-02" }],
+        "book": [{ "name": "Ash", "group": "core" }],
+    }));
+    assert_eq!(adventure.kind, Some(PackKind::Adventure));
+    assert_eq!(
+        adventure.edition, None,
+        "a new book can be for either rules"
+    );
+
+    for (group, kind) in [
+        ("core", PackKind::Core),
+        ("setting-alt", PackKind::Setting),
+        ("supplement", PackKind::Supplement),
+        ("homebrew", PackKind::Homebrew),
+    ] {
+        let book = about(&json!({ "book": [{ "name": "Ash", "group": group }] }));
+        assert_eq!(book.kind, Some(kind), "{group}");
+    }
+    for (name, edition) in [
+        ("classic", RulesEdition::Of2014),
+        ("one", RulesEdition::Of2024),
+    ] {
+        let feat = json!({ "name": "Ashen", "source": "AshBook", "edition": name });
+        let named = about(&json!({ "feat": [feat] }));
+        assert_eq!(named.edition, Some(edition), "{name}");
+    }
+}

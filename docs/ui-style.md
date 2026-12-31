@@ -49,6 +49,9 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **Popovers** (`app/popover.rs`) hold what is needed rarely or from everywhere: "New...", dice, the clock and the packs. One at a time; Escape or a press outside closes it and keeps what was typed. A form closes itself when the server accepts it.
 - **"Things" says who has what**, in both views: items under their holder (not handed out yet, the party chest, each player, what the DM runs), then papers with their owner and readers. An item shows in one place only; a card leads to the sheet that holds it. A reader sees who a paper is from, not who else reads it.
 - Making things starts at "New...". Do not put another create form on a screen.
+- **More than eight packs can be searched by name, filtered and sorted** (`shelf.rs`,
+  `CONTENT-35`), with the drop-downs of the reference (`app/filters.rs`). Buttons that switch
+  all of them show only while the list is narrowed.
 - **The reference is browsed by kind** (`catalog.rs`, `CONTENT-34`), in both views: picking "Spells" lists them all, and a filter shows only if it tells the entries of the list apart. A choice says how many entries it leaves. An entry names its book in the list and in its head; a subclass names its class.
 - **An entry for the reference is written as its file** (`app/entry_form.rs`, `CONTENT-33`): paste, "Next", correct, "Save". "Edit" on an entry of an own pack opens the same page. It is expanded; reading the entry is in both views.
 - A battle shows on every other screen as the turn line. A player opens it for the whole order.

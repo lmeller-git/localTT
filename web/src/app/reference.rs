@@ -7,6 +7,7 @@ use wasm_bindgen_futures::spawn_local;
 use super::{
     api::open_content,
     detail::ExpandedOnly,
+    filters::{FilterBox, SortBox},
     popover::Popover,
     screens::go_back,
     session::{active, handle_error},
@@ -151,37 +152,18 @@ fn Finder(state: RwSignal<AppState>) -> impl IntoView {
 fn Filters(lookup: RwSignal<Lookup>) -> impl IntoView {
     let filled = Memo::new(move |_| lookup.with(|lookup| lookup.counts().1 > 1));
     let facets = Memo::new(move |_| lookup.with(Lookup::facets));
-    let sorts = Memo::new(move |_| lookup.with(Lookup::sorts));
-    let sort = Memo::new(move |_| lookup.with(Lookup::sort));
+    let sorts = Memo::new(move |_| {
+        let sorts = lookup.with(Lookup::sorts).into_iter();
+        sorts.map(|sort| (sort.value(), sort.label())).collect()
+    });
+    let sort = Memo::new(move |_| lookup.with(Lookup::sort).value());
+    let set_sort =
+        Callback::new(move |value: String| lookup.update(|lookup| lookup.set_sort(&value)));
     let filtered = Memo::new(move |_| lookup.with(Lookup::is_filtered));
-    let sort_options = move || {
-        sorts
-            .get()
-            .into_iter()
-            .map(|by| {
-                view! {
-                    <option value=by.value() prop:selected=move || sort.get() == by>
-                        {by.label()}
-                    </option>
-                }
-            })
-            .collect_view()
-    };
     view! {
         <Show when=move || filled.get()>
             <div class="filters" data-testid="reference-filters">
-                <label>
-                    <span>"Sort by"</span>
-                    <select
-                        data-testid="reference-sort"
-                        on:change=move |event| {
-                            let value = event_target_value(&event);
-                            lookup.update(|lookup| lookup.set_sort(&value));
-                        }
-                    >
-                        {sort_options}
-                    </select>
-                </label>
+                <SortBox testid="reference-sort" sorts current=sort choose=set_sort />
                 <For
                     each=move || facets.get()
                     key=|facet| *facet
@@ -206,38 +188,11 @@ fn Filters(lookup: RwSignal<Lookup>) -> impl IntoView {
 fn Filter(lookup: RwSignal<Lookup>, facet: Facet) -> impl IntoView {
     let options = Memo::new(move |_| lookup.with(|lookup| lookup.options(facet)));
     let pick = Memo::new(move |_| lookup.with(|lookup| lookup.pick(facet).to_owned()));
-    let choices = move || {
-        options
-            .get()
-            .into_iter()
-            .map(|(text, count)| {
-                let label = format!("{text} ({count})");
-                let own = text.clone();
-                view! {
-                    <option value=text prop:selected=move || pick.with(|pick| *pick == own)>
-                        {label}
-                    </option>
-                }
-            })
-            .collect_view()
-    };
-    view! {
-        <label class:picked=move || !pick.with(String::is_empty)>
-            <span>{facet.label()}</span>
-            <select
-                data-testid=format!("reference-filter-{}", facet.value())
-                on:change=move |event| {
-                    let value = event_target_value(&event);
-                    lookup.update(|lookup| lookup.set_pick(facet, &value));
-                }
-            >
-                <option value="" prop:selected=move || pick.with(String::is_empty)>
-                    "Any"
-                </option>
-                {choices}
-            </select>
-        </label>
-    }
+    let choose = Callback::new(move |text: String| {
+        lookup.update(|lookup| lookup.set_pick(facet, &text));
+    });
+    let testid = format!("reference-filter-{}", facet.value());
+    view! { <FilterBox label=facet.label() testid options pick choose /> }
 }
 
 /// The entries that fit, each with what it is and where it is from.

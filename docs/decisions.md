@@ -1836,6 +1836,17 @@ Design and rationale: the approved content design; the as-built pipeline is in
   spell of another class; that is one line naming the spells, not one for each. The rule
   lives in `rules::choices`, so that a level-up asks for what the check would miss.
   -- Accepted (2026-12-27).
+- **CONTENT-35: a pack says what sort of book it is, and the list of packs is browsed by it.** --
+  Somebody who converts their shelf has a hundred packs, and a list of a hundred boxes is of no
+  use. A pack can state its kind (core, supplement, setting, adventure, homebrew), the edition,
+  the date and who made it, all optional, since most files do not say it. A pack written by hand
+  has them in `pack.toml`; the converter writes `about.json` beside the index, so the format of
+  the index stays as it is and older programs read the pack. For the books the program can build
+  they are in the program, so a book that is built already needs nothing. Nothing is guessed from
+  a title: a pack that says nothing is found by name and comes last when sorting. The one
+  conclusion is that a file older than the rules of 2024 is for those of 2014. The browser gets
+  all packs at once and filters them with the same code as the reference (`picks.rs`). Whatever
+  the filters leave can be switched on or off with one press. -- Accepted (2026-12-31).
 - **CONTENT-34: what entries are filtered by is read when they are listed, not stored.** --
   "Spells that do damage in an area, by level" needs facts that no snapshot has as fields: the
   area is in the text, the rarity of an item and the type of a creature in the record of the

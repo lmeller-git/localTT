@@ -1743,6 +1743,8 @@ async fn chooses_packs(journey: &mut Journey) -> anyhow::Result<()> {
         .await?;
     change("[data-testid='pack-add']").await?;
     dm.wait_for(&row("pack.far", "pack-remove")).await?;
+    finds_packs(journey).await?;
+    let dm = journey.browser();
     let problems = dm.audit().await?;
     ensure!(problems.is_empty(), "the form is usable: {problems:?}");
 
@@ -1757,6 +1759,60 @@ async fn chooses_packs(journey: &mut Journey) -> anyhow::Result<()> {
     dm.wait_attr("[data-testid='shell']", "data-error", "false")
         .await?;
     Ok(())
+}
+
+/// Many packs can be searched, filtered, sorted and switched together.
+async fn finds_packs(journey: &Journey) -> anyhow::Result<()> {
+    const ROW: &str = "[data-testid='pack']";
+    const SEARCH: &str = "[data-testid='packs-search']";
+    const COUNT: &str = "[data-testid='packs-count']";
+    const CLEAR: &str = "[data-testid='packs-clear']";
+    let dm = journey.browser();
+    dm.wait_count(ROW, 3).await?;
+    dm.wait_count(SEARCH, 0)
+        .await
+        .context("a short list has no search")?;
+    for number in 1..=6 {
+        let folder = journey
+            .server()
+            .pack_root()
+            .join(format!("pack.tale-{number}"));
+        std::fs::create_dir_all(&folder)?;
+        let about = format!(
+            "name = \"Tale {number}\"\nauthor = \"Ann\"\nkind = \"adventure\"\n\
+             edition = \"2014\"\npublished = \"201{number}-03\"\n"
+        );
+        std::fs::write(folder.join("pack.toml"), about)?;
+    }
+    dm.click("[data-testid='packs-reload']").await?;
+    dm.wait_text(COUNT, "9 packs, 8 used").await?;
+
+    dm.fill(SEARCH, "tale 3").await?;
+    dm.wait_count(ROW, 1).await?;
+    dm.wait_text(
+        "[data-testid='pack-about']",
+        "Adventure, 2014 rules, March 2013, by Ann",
+    )
+    .await?;
+    dm.click(CLEAR).await?;
+    dm.wait_count(ROW, 9).await?;
+
+    dm.select_value("[data-testid='packs-filter-kind']", "Adventure")
+        .await?;
+    dm.wait_text(COUNT, "6 of 9 packs, 6 used").await?;
+    dm.select_value("[data-testid='packs-sort']", "newest")
+        .await?;
+    dm.wait_js(&format!(
+        "return document.querySelector(\"{ROW}\").dataset.pack === 'pack.tale-6';"
+    ))
+    .await?;
+    dm.click("[data-testid='packs-all-off']").await?;
+    dm.wait_text(COUNT, "6 of 9 packs, 0 used").await?;
+    dm.click(CLEAR).await?;
+    dm.wait_text(COUNT, "9 packs, 2 used")
+        .await
+        .context("the packs that were not listed stay as they are")
+        .map(|_| ())
 }
 
 /// A whole kind of entry is listed without a text, then filtered and sorted.

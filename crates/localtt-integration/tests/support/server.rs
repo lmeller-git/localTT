@@ -73,6 +73,11 @@ impl TestServer {
         boot(temp, campaign_path, config, &[]).await
     }
 
+    /// The directory that the packs of the server are read from.
+    pub(crate) fn pack_root(&self) -> PathBuf {
+        self.campaign_path.with_file_name("reference")
+    }
+
     /// Starts the server on every interface so a browser can open it through a
     /// non-loopback address, which is not a secure context.
     pub(crate) async fn start_lan(campaign_name: &str) -> anyhow::Result<Self> {

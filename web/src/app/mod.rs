@@ -20,6 +20,7 @@ mod entries;
 mod entry_form;
 mod export;
 mod files;
+mod filters;
 mod giving;
 mod groups;
 mod import;

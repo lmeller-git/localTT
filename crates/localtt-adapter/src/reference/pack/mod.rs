@@ -28,7 +28,11 @@ use localtt_core::{
         Modifier,
         ModifierOp,
         Namespace,
+        PackAbout,
+        PackKind,
+        PublicationDate,
         RefId,
+        RulesEdition,
         ShieldProperties,
         Skill,
         StatKey,
@@ -126,6 +130,9 @@ struct Manifest {
     author: String,
     #[serde(default)]
     license: String,
+    kind: Option<PackKind>,
+    edition: Option<RulesEdition>,
+    published: Option<PublicationDate>,
 }
 
 /// The `ext` namespace for facts of a pack that the content model has no field for.
@@ -575,12 +582,7 @@ pub(super) fn pack_provenance(
     path: &Path,
     namespace: &Namespace,
 ) -> Result<Provenance, ContentFault> {
-    let text = fs::read_to_string(path).map_err(|error| ContentFault::Unavailable {
-        message: format!("{}: {error}", path.display()),
-    })?;
-    let manifest: Manifest = toml::from_str(&text).map_err(|error| ContentFault::Corrupt {
-        message: format!("{}: {error}", path.display()),
-    })?;
+    let manifest = manifest(path)?;
     Ok(Provenance {
         namespace: namespace.clone(),
         source: manifest.name,
@@ -588,6 +590,38 @@ pub(super) fn pack_provenance(
         license: manifest.license,
         attribution: manifest.author,
         url: None,
+    })
+}
+
+/// What a `pack.toml` says about the pack; nothing when it cannot be read.
+pub(super) fn pack_about(path: &Path) -> PackAbout {
+    let Ok(manifest) = manifest(path) else {
+        return PackAbout::default();
+    };
+    PackAbout {
+        kind: manifest.kind.or(Some(PackKind::Homebrew)),
+        edition: manifest.edition,
+        published: manifest.published,
+        by: manifest.author,
+    }
+}
+
+fn manifest(path: &Path) -> Result<Manifest, ContentFault> {
+    let text = fs::read_to_string(path).map_err(|error| ContentFault::Unavailable {
+        message: format!("{}: {error}", path.display()),
+    })?;
+    toml::from_str(&text).map_err(|error| ContentFault::Corrupt {
+        message: format!("{}: {error}", path.display()),
+    })
+}
+
+/// The kind of every entry in the folders of a pack, without reading any.
+pub(super) fn kinds_in(dir: &Path) -> impl Iterator<Item = ContentKind> {
+    let files = markdown_files(dir, &mut Vec::new()).into_iter();
+    files.filter_map(|path| {
+        let folder = path.parent()?.file_name()?.to_str()?;
+        let known = FOLDERS.iter().find(|(name, _)| *name == folder);
+        known.map(|(_, kind)| *kind)
     })
 }
 

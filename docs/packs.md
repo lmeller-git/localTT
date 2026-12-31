@@ -39,6 +39,18 @@ pack.home/
 - A file with a mistake is left out, and the server says at startup which file and why. The
   rest of the pack still loads.
 
+`pack.toml` needs only `name`. `author` and `license` are texts. The rest sorts the pack into
+a long list:
+
+```toml
+name = "The Deep Crypt"
+author = "Ann, Ben"
+license = "CC-BY-4.0"
+kind = "adventure"          # core, supplement, setting, adventure or homebrew (without it)
+edition = "2014"            # or 2024
+published = "2026-03"       # a year, a month or a day
+```
+
 ## Fields
 
 | Field | On | Meaning |

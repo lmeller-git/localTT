@@ -9,13 +9,19 @@
 //! A record that cannot be read is left out and reported, because the files are
 //! written by hand and one mistake should not cost the rest.
 
-use std::{collections::BTreeMap, fmt::Write as _, fs, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    fs,
+    path::PathBuf,
+};
 
-use localtt_core::types::Namespace;
+use localtt_core::types::{Namespace, PackAbout, PackKind, PublicationDate, RulesEdition};
 use localtt_engine::content::{ContentKind, Provenance};
 use serde_json::{Map, Value};
 
 use crate::reference::{
+    about::CONVERTED,
     import::{
         ImportError,
         fivetools::{
@@ -37,10 +43,6 @@ mod text;
 
 /// The name of the format in the report and for the source record of an entry.
 const FORMAT: &str = "5etools";
-
-/// What the namespaces of converted files start with, so that they never take
-/// the place of another source.
-const PREFIX: &str = "brew";
 
 /// What stands for the licence, which the format has no field for.
 const NO_LICENSE: &str = "not stated";
@@ -85,6 +87,8 @@ const FEATURES: [&str; 5] = ["boon", "charoption", "optionalfeature", "psionic",
 pub struct Converted {
     /// The entries.
     pub snapshot: SourceSnapshot,
+    /// What the files say about the book.
+    pub about: PackAbout,
     /// A line for each source in the files: its title, version, authors and
     /// where it is from. Then one for each that something was copied from.
     pub credits: Vec<String>,
@@ -163,6 +167,7 @@ pub fn convert_using(
     credits.extend(copied.map(|code| format!("with copies from {}", others.credit_of(code))));
     Ok(Converted {
         snapshot,
+        about: origin.about(),
         credits,
         left_out,
     })
@@ -200,7 +205,40 @@ struct Origin {
     /// The first source that a record names, for files that say nothing.
     first: Option<String>,
     schools: Map<String, Value>,
+    /// Whether the files have an adventure or a book in them, and its group and
+    /// date.
+    book: Option<Book>,
+    /// Every edition that a record names.
+    editions: BTreeSet<String>,
 }
+
+/// The record about an adventure or a book.
+#[derive(Debug)]
+struct Book {
+    kind: PackKind,
+    published: Option<PublicationDate>,
+}
+
+impl Book {
+    fn of(file: &Map<String, Value>) -> Option<Self> {
+        let first = |key: &str| file.get(key).and_then(|records| records.get(0));
+        let (kind, record) = match (first("adventure"), first("book")) {
+            (Some(adventure), _) => (PackKind::Adventure, adventure),
+            (None, Some(book)) => match field(book, "group") {
+                "core" => (PackKind::Core, book),
+                group if group.starts_with("setting") => (PackKind::Setting, book),
+                group if group.starts_with("supplement") => (PackKind::Supplement, book),
+                _ => (PackKind::Homebrew, book),
+            },
+            (None, None) => return None,
+        };
+        let published = PublicationDate::parse(field(record, "published")).ok();
+        Some(Self { kind, published })
+    }
+}
+
+/// The day the rules of 2024 came out.
+const NEW_RULES: &str = "2024-09-17";
 
 impl Origin {
     fn add(&mut self, file: &Map<String, Value>) {
@@ -213,7 +251,12 @@ impl Origin {
         if let Some(schools) = meta["spellSchools"].as_object() {
             self.schools.extend(schools.clone());
         }
-        let mut records = file.values().filter_map(Value::as_array).flatten();
+        self.book = self.book.take().or_else(|| Book::of(file));
+        let records = file.values().filter_map(Value::as_array).flatten();
+        let editions = records.clone().map(|record| field(record, "edition"));
+        let editions = editions.filter(|edition| !edition.is_empty());
+        self.editions.extend(editions.map(str::to_owned));
+        let mut records = records;
         let named = records.find_map(|record| record["source"].as_str());
         self.first = self.first.take().or_else(|| named.map(str::to_owned));
     }
@@ -227,7 +270,7 @@ impl Origin {
             .find(|code| !code.is_empty())
             .unwrap_or_default();
         let name = name.unwrap_or(&code);
-        let namespace = Namespace::parse(&format!("{PREFIX}.{name}")).map_err(|_| {
+        let namespace = Namespace::parse(&format!("{CONVERTED}.{name}")).map_err(|_| {
             let rule = "use small letters, digits, - and _";
             corrupt("name", format!("{name:?} cannot name a pack; {rule}"))
         })?;
@@ -255,6 +298,39 @@ impl Origin {
                 .map(|source| field(source, "url").to_owned())
                 .filter(|url| url.starts_with("https://") || url.starts_with("http://")),
         })
+    }
+
+    /// What sort of book it is. The files need not say; whatever is older than
+    /// the rules of 2024 was written for those of 2014.
+    fn about(&self) -> PackAbout {
+        let released = || {
+            let first = self.sources.first()?;
+            PublicationDate::parse(field(first, "dateReleased")).ok()
+        };
+        let book = self.book.as_ref();
+        let published = book.and_then(|book| book.published.clone());
+        let published = published.or_else(released);
+        let named: Vec<&str> = self.editions.iter().map(String::as_str).collect();
+        let edition = match (named.as_slice(), &published) {
+            (["classic"], _) => Some(RulesEdition::Of2014),
+            (["one"], _) => Some(RulesEdition::Of2024),
+            ([], Some(date)) if date.as_str() < NEW_RULES => Some(RulesEdition::Of2014),
+            _ => None,
+        };
+        let mut by: Vec<&str> = Vec::new();
+        for source in &self.sources {
+            for author in texts(source, "authors") {
+                if !by.contains(&author) {
+                    by.push(author);
+                }
+            }
+        }
+        PackAbout {
+            kind: Some(book.map_or(PackKind::Homebrew, |book| book.kind)),
+            edition,
+            published,
+            by: by.join(", "),
+        }
     }
 
     fn credits(&self) -> Vec<String> {
@@ -289,14 +365,13 @@ fn title(source: &Value) -> &str {
     }
 }
 
+fn texts<'a>(source: &'a Value, key: &str) -> impl Iterator<Item = &'a str> {
+    let texts = source[key].as_array().into_iter().flatten();
+    texts.filter_map(Value::as_str)
+}
+
 fn credit(source: &Value) -> String {
-    let names = |key: &str| {
-        let names = source[key].as_array().into_iter().flatten();
-        names
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
+    let names = |key: &str| texts(source, key).collect::<Vec<_>>().join(", ");
     let mut text = title(source).to_owned();
     for (before, value) in [
         (" ", field(source, "version").to_owned()),

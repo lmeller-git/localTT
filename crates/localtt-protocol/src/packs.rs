@@ -1,8 +1,8 @@
 //! The packs a campaign can use, for its DM.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use localtt_core::types::RefId;
+use localtt_core::types::{PackAbout, PackOrigin, RefId};
 use serde::{Deserialize, Serialize};
 
 use crate::ContentKindDto;
@@ -18,7 +18,7 @@ pub struct PacksDto {
 }
 
 /// One pack.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct PackDto {
     /// Its name, which is also its namespace.
     pub name: String,
@@ -28,6 +28,15 @@ pub struct PackDto {
     /// The licence; empty when none is given.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub license: String,
+    /// What sort of book it is.
+    #[serde(default, skip_serializing_if = "is_unknown")]
+    pub about: PackAbout,
+    /// How it came to be; `None` when there is no pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<PackOrigin>,
+    /// How many entries of each kind it has.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub entries: BTreeMap<ContentKindDto, usize>,
     /// The folder on the machine of the server, for a pack added by its path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
@@ -39,6 +48,10 @@ pub struct PackDto {
     /// Why it is not used although it was chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+}
+
+fn is_unknown(about: &PackAbout) -> bool {
+    *about == PackAbout::default()
 }
 
 /// Which packs a campaign uses: all that are there, except for `off`.
@@ -150,6 +163,21 @@ mod tests {
             serde_json::to_value(pack).expect("it serializes"),
             json!({ "name": "a", "used": true })
         );
+    }
+
+    #[test]
+    fn a_pack_says_what_sort_of_book_it_is() {
+        let sent = json!({
+            "name": "a",
+            "about": { "kind": "adventure", "edition": "2014", "published": "2016" },
+            "origin": "by_hand",
+            "entries": { "monster": 2 },
+            "used": false,
+        });
+        let pack: PackDto = serde_json::from_value(sent.clone()).expect("the pack parses");
+        assert_eq!(pack.origin, Some(PackOrigin::ByHand));
+        assert_eq!(pack.entries[&ContentKindDto::Monster], 2);
+        assert_eq!(serde_json::to_value(pack).expect("it serializes"), sent);
     }
 
     #[test]

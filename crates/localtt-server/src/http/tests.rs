@@ -529,7 +529,10 @@ async fn the_dm_sees_and_chooses_the_packs() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body["packs"][0],
-        json!({ "name": "pack.home", "title": "Home", "license": "mine", "used": true, "by_hand": true })
+        json!({
+            "name": "pack.home", "title": "Home", "license": "mine", "used": true, "by_hand": true,
+            "about": { "kind": "homebrew" }, "origin": "by_hand",
+        })
     );
 
     let nowhere = root.path().display().to_string();

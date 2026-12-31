@@ -18,6 +18,7 @@ mod groups;
 mod ids;
 mod items;
 mod modifiers;
+mod packs;
 mod refs;
 mod resources;
 mod spells;
@@ -118,6 +119,7 @@ pub use self::{
         WeaponTag,
     },
     modifiers::{Condition, Formula, FormulaExpr, Modifier, ModifierOp},
+    packs::{PackAbout, PackKind, PackOrigin, PublicationDate, PublicationDateError, RulesEdition},
     refs::{ContentRef, Ext, Json, Namespace, RefId, RefOrText, RulesetId},
     resources::{
         Recharge,
