@@ -979,8 +979,9 @@ actor. A denial produces no transition, no events, no warnings and no writes.
   up are not offered to a player.
 - `update_plan` needs full field visibility and write access (section 6.4).
 - `effects` lists what waits, as described in section 4.11.
-- `feed_after` is described in section 5.4. `feed_page` adds the oldest kept id when the
-  ring dropped entries after the cursor.
+- `feed_after` is described in section 5.4. `feed_page` is the page that
+  clients get: without a cursor the newest entries, still ascending. It adds the oldest kept
+  id when the ring dropped entries after the cursor.
 - `outcome` gives an actor what a committed command changed for them: the views they can
   still read, the campaign if it changed, and the visible new feed entries.
 
