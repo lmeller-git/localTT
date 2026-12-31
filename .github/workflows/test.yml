@@ -88,16 +88,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {page: lto a, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only, lto: "true", units: "1"}
-          - {page: lto b, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only, lto: "true", units: "1"}
-          - {page: thin, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only, lto: thin, units: "16"}
-          - {page: off a, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only, lto: "off", units: "16"}
-          - {page: off b, build: web-build, filter: --skip browser_build, threads: 4, debug: line-tables-only, lto: "off", units: "16"}
+          - page: client
+            build: web-build
+            filter: --skip browser_build
+          - page: builder
+            build: builder-build
+            filter: browser_build
     env:
-      # Optimizing across crates doubles the build and changes nothing that a journey looks at.
+      # Optimizing across crates takes a minute and a half more and makes no journey faster.
       # A push to main tests the page exactly as it is released.
-      CARGO_PROFILE_RELEASE_LTO: ${{ matrix.lto }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.units }}
+      CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'off' || 'true' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '16' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # tag=v7.0.1
         with:
@@ -111,17 +112,11 @@ jobs:
       - uses: ./.github/actions/content
       - name: Build the page
         run: just ${{ matrix.build }}
-      - name: Compile the journeys
-        env:
-          CARGO_PROFILE_DEV_DEBUG: ${{ matrix.debug }}
-        run: nproc; lscpu | grep 'Model name'; free -g; cargo test --locked -p localtt-integration --test browser_e2e --no-run
       - name: Browser journeys
-        env:
-          CARGO_PROFILE_DEV_DEBUG: ${{ matrix.debug }}
         timeout-minutes: 10
         run: >-
-          time cargo test --locked -p localtt-integration --test browser_e2e --
-          --ignored --test-threads=${{ matrix.threads }} ${{ matrix.filter }}
+          cargo test --locked -p localtt-integration --test browser_e2e --
+          --ignored --test-threads=4 ${{ matrix.filter }}
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # tag=v7.0.2

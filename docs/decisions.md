@@ -1671,13 +1671,14 @@ Design and rationale: the approved content design; the as-built pipeline is in
 - **PROC-16: CI tests the client and the builder side by side, and pull requests skip LTO.** --
   One job did everything for the web in 21 minutes, most of it compiling. The client and the
   builder are the same crate with other features and share next to nothing, so each has a job
-  for its unit tests and one for its journeys. Four journeys run at a time: each has its own
-  server and browser, and 41 of them take 85 s on four cores where CI took 237 s one by one.
-  Optimizing across crates took 143 s instead of 75 s for the client alone, so pull requests
-  leave it out and a push to `main` tests the page as it is released; a fault that only LTO
-  brings out shows there. Not worth it: nextest (all 1,490 native tests run in 11 s, with it in
-  7 s, and the rest is compiling) and a cache of dependencies (170 s and more of each release
-  build is the page itself). -- Accepted (2026-12-31).
+  for its unit tests and one for its journeys. Measured on the runners, whose processors differ
+  by a third: 39 journeys took 344 s one at a time and about 180 to 220 s four at a time, which
+  is safe because each has its own server and browser. Optimizing across crates took about 230 s
+  for the client instead of 145 s and made the journeys no faster, so pull requests leave it out
+  and a push to `main` tests the page as it is released; a fault that only LTO brings out shows
+  there. Not worth it: nextest (all 1,490 native tests run in 11 s, with it in 7 s, and the rest
+  is compiling) and a cache of dependencies (170 s and more of each release build is the page
+  itself). -- Accepted (2026-12-31).
 - **PROC-15: targets and the rolls they ask for are in both views.** -- Naming whom one hits and
   rolling is what a table does anyway. The list is optional: without it a cast or an attack
   works as before. A roll that somebody owes also shows in the simple view, although a flow
