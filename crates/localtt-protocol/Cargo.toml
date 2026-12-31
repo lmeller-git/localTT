@@ -8,6 +8,7 @@ repository.workspace = true
 documentation.workspace = true
 keywords.workspace = true
 categories.workspace = true
+version.workspace = true
 description = "Transport DTOs and the typed route table shared by local-tt clients."
 
 [package.metadata.docs.rs]

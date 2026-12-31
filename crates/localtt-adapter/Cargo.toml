@@ -9,6 +9,7 @@ documentation.workspace = true
 keywords.workspace = true
 categories.workspace = true
 description.workspace = true
+version.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true
