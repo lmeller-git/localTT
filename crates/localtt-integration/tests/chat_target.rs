@@ -1,4 +1,4 @@
-//! Target test for the chat (RFC-0008), as a client uses it.
+//! Target test for the chat (`ENG-109`), as a client uses it.
 //!
 //! People talk as themselves or in character, to the table or to somebody. A
 //! whisper reaches whom it names and nobody else, not even the DM, unless the

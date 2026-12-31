@@ -1551,6 +1551,12 @@ async fn talk_and_whisper(dm: &Browser, player: &Browser, invite_url: &str) -> a
         .wait_count(unread, 0)
         .await
         .context("what is on the screen is read")?;
+    flows::show_screen(player, "home").await?;
+    ensure!(
+        player.count(slip).await? == 0,
+        "a message that was read is pointed out again"
+    );
+    flows::show_screen(player, "talk").await?;
     player.wait_for("[data-testid='talk-inspected']").await?;
     ensure!(
         player

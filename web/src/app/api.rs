@@ -644,6 +644,7 @@ pub(super) async fn load_diagnostics(state: RwSignal<AppState>, token: String) {
             } else if active(state, &token) {
                 state.update(|state| {
                     state.diagnostics = None;
+                    state.inspection = None;
                     state.record_debug(
                         DebugLevel::Error,
                         format!("diagnostics unavailable: {error}"),

@@ -2407,6 +2407,23 @@ async fn the_dm_reads_whispers_only_where_the_server_runs_to_debug() {
     fixture.app.shutdown().await.expect("the actor stops");
 }
 
+#[test]
+fn a_page_of_the_chat_has_a_default_and_a_largest_size() {
+    let size = |limit| {
+        let query = routes::ChatQuery {
+            after: None,
+            before: None,
+            limit,
+        };
+        query.page().expect("one cursor at most").1
+    };
+
+    assert_eq!(size(None), 100);
+    assert_eq!(size(Some(500)), 500);
+    assert_eq!(size(Some(501)), 500);
+    assert_eq!(size(Some(0)), 0);
+}
+
 #[tokio::test]
 async fn the_chat_is_read_in_pages() {
     let fixture = fixture();

@@ -43,15 +43,31 @@ fn store_read(viewer: PlayerId, read: ChatMessageId) {
 /// Loads the newest messages, after signing in or an outage.
 pub(super) async fn load_chat(state: RwSignal<AppState>, token: String) {
     let path = endpoint::Chat::path(ChatCursorDto::Latest, PAGE);
-    match http::get::<endpoint::Chat>(&path, &token).await {
-        Ok(page) if active(state, &token) => state.update(|state| {
-            state.chat.restart(page);
-            // A restored campaign counts from an earlier number again.
-            let newest = state.chat.messages.last().map(|message| message.id);
-            state.chat_read = state.viewer().and_then(stored_read).min(newest);
-        }),
-        Ok(_) => {}
-        Err(error) => handle_error(state, &token, &error),
+    loop {
+        let asked = state.with_untracked(|state| state.chat.next());
+        let page = match http::get::<endpoint::Chat>(&path, &token).await {
+            Ok(page) if active(state, &token) => page,
+            Ok(_) => return,
+            Err(error) => return handle_error(state, &token, &error),
+        };
+        // Asked again when a message arrived in the meantime.
+        if state.try_update(|state| state.chat.restart(asked, page)) != Some(false) {
+            return state.update(find_place);
+        }
+    }
+}
+
+/// Finds out how far this seat has read.
+fn find_place(state: &mut AppState) {
+    let Some(viewer) = state.viewer() else {
+        return;
+    };
+    let newest = state.chat.messages.last().map(|message| message.id);
+    let stored = stored_read(viewer);
+    state.chat_read = state.chat_read.max(stored).min(newest);
+    // A campaign from a backup counts from an earlier number again.
+    if stored > newest {
+        store_read(viewer, newest.unwrap_or_else(|| ChatMessageId::new(0)));
     }
 }
 
@@ -81,10 +97,13 @@ fn load_earlier(state: RwSignal<AppState>) {
     let Some(token) = state.with_untracked(|state| state.token.clone()) else {
         return;
     };
-    let path = endpoint::Chat::path(state.with_untracked(|state| state.chat.before()), PAGE);
+    let cursor = state.with_untracked(|state| state.chat.before());
+    let path = endpoint::Chat::path(cursor, PAGE);
     spawn_local(async move {
         match http::get::<endpoint::Chat>(&path, &token).await {
-            Ok(page) if active(state, &token) => state.update(|state| state.chat.look_back(page)),
+            Ok(page) if active(state, &token) => {
+                state.update(|state| state.chat.look_back(cursor, page));
+            }
             Ok(_) => {}
             Err(error) => handle_error(state, &token, &error),
         }
@@ -423,7 +442,7 @@ pub(super) fn TalkSlip(state: RwSignal<AppState>) -> impl IntoView {
     let slip = Memo::new(move |_| {
         state.with(|state| {
             let slip = state.chat_slip.clone()?;
-            (state.screen != Screen::Talk).then_some(slip)
+            (state.screen != Screen::Talk && Some(slip.0) > state.chat_read).then_some(slip)
         })
     });
     view! {
@@ -494,9 +513,9 @@ pub(super) fn inspect_chat(state: RwSignal<AppState>, earlier: bool) {
             Ok(page) => state.update(|state| {
                 let log = state.inspection.get_or_insert_default();
                 if cursor == ChatCursorDto::Latest {
-                    log.restart(page);
+                    log.restart(log.next(), page);
                 } else {
-                    log.look_back(page);
+                    log.look_back(cursor, page);
                 }
             }),
             Err(error) => handle_error(state, &token, &error),

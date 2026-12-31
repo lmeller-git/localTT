@@ -811,15 +811,15 @@ async fn feed(
 }
 
 #[derive(Debug, Deserialize)]
-struct ChatQuery {
-    after: Option<u64>,
-    before: Option<u64>,
-    limit: Option<usize>,
+pub(super) struct ChatQuery {
+    pub(super) after: Option<u64>,
+    pub(super) before: Option<u64>,
+    pub(super) limit: Option<usize>,
 }
 
 impl ChatQuery {
     /// Which messages, and how many of them.
-    fn page(&self) -> Result<(ChatCursorDto, usize), ProtocolErrorResponse> {
+    pub(super) fn page(&self) -> Result<(ChatCursorDto, usize), ProtocolErrorResponse> {
         let cursor = match (self.after, self.before) {
             (None, None) => ChatCursorDto::Latest,
             (Some(id), None) => ChatCursorDto::After(ChatMessageId::new(id)),

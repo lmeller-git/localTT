@@ -52,7 +52,14 @@ impl ChatLog {
     }
 
     /// Takes the newest page. Earlier messages stay if they reach up to it.
-    pub fn restart(&mut self, page: ChatPageDto) {
+    ///
+    /// `asked` is what [`Self::next`] was when the page was asked for. If
+    /// something arrived since, the page is out of date: nothing changes and
+    /// the answer is `false`.
+    pub fn restart(&mut self, asked: ChatCursorDto, page: ChatPageDto) -> bool {
+        if asked != self.next() {
+            return false;
+        }
         let first = page.messages.first().map(|message| message.id);
         let newest = self.messages.last().map(|message| message.id);
         let joined = first.is_some_and(|first| newest.is_some_and(|newest| newest >= first));
@@ -64,6 +71,7 @@ impl ChatLog {
         self.messages.extend(page.messages);
         self.inspected = page.inspected;
         self.loaded = true;
+        true
     }
 
     /// Takes the page that follows, and returns what this browser had not seen.
@@ -76,12 +84,13 @@ impl ChatLog {
         new
     }
 
-    /// Takes the page before the first message.
-    pub fn look_back(&mut self, page: ChatPageDto) {
-        let oldest = self.messages.first().map(|message| message.id);
-        let mut earlier = page.messages;
-        earlier.retain(|message| oldest.is_none_or(|oldest| message.id < oldest));
-        self.messages.splice(0..0, earlier);
+    /// Takes the page that [`Self::before`] asked for, unless the first message
+    /// is another one by now.
+    pub fn look_back(&mut self, asked: ChatCursorDto, page: ChatPageDto) {
+        if asked != self.before() {
+            return;
+        }
+        self.messages.splice(0..0, page.messages);
         self.earlier = page.more;
     }
 
@@ -153,7 +162,7 @@ pub fn listeners(
             let plays = entities.iter().filter(|entity| {
                 seat.role == Role::Player && entity.owner == seat.id && entity.kind.is_creature()
             });
-            let plays: Vec<_> = plays.map(format::entity_name).collect();
+            let plays: Vec<_> = plays.filter_map(|entity| entity.name.clone()).collect();
             let label = if plays.is_empty() {
                 seat.display_name.clone()
             } else {
@@ -358,33 +367,50 @@ mod tests {
         let mut log = ChatLog::default();
         assert_eq!(log.next(), ChatCursorDto::Latest);
 
-        log.restart(page(&[5, 7], true));
+        assert!(log.restart(log.next(), page(&[5, 7], true)));
         assert_eq!(log.next(), ChatCursorDto::After(ChatMessageId::new(7)));
         assert_eq!(log.before(), ChatCursorDto::Before(ChatMessageId::new(5)));
 
         // Two answers to the same question bring a message only once.
         assert_eq!(log.follow(page(&[8, 9], false)).len(), 2);
         assert!(log.follow(page(&[8, 9], false)).is_empty());
-        log.look_back(page(&[2, 3], false));
-        log.look_back(page(&[2, 3], false));
+        let asked = log.before();
+        log.look_back(asked, page(&[2, 3], false));
+        log.look_back(asked, page(&[2, 3], false));
         assert_eq!(ids(&log), [2, 3, 5, 7, 8, 9]);
         assert!(!log.earlier);
 
         // After an outage the newest page joins what is here, or replaces it.
-        log.restart(page(&[8, 9, 11], true));
+        assert!(log.restart(log.next(), page(&[8, 9, 11], true)));
         assert_eq!(ids(&log), [2, 3, 5, 7, 8, 9, 11]);
         assert!(!log.earlier, "there is still nothing before the first one");
-        log.restart(page(&[40, 41], true));
+        assert!(log.restart(log.next(), page(&[40, 41], true)));
         assert_eq!(ids(&log), [40, 41]);
         assert!(log.earlier);
-        log.restart(page(&[], false));
+        assert!(log.restart(log.next(), page(&[], false)));
         assert!(ids(&log).is_empty() && !log.earlier);
+    }
+
+    #[test]
+    fn an_answer_that_was_overtaken_changes_nothing() {
+        let mut log = ChatLog::default();
+        assert!(log.restart(log.next(), page(&[5, 6], true)));
+        let (newest, earlier) = (log.next(), log.before());
+
+        log.follow(page(&[7], false));
+        assert!(!log.restart(newest, page(&[5, 6], true)));
+        assert_eq!(ids(&log), [5, 6, 7], "the new message stays");
+
+        assert!(log.restart(log.next(), page(&[40], true)));
+        log.look_back(earlier, page(&[3, 4], false));
+        assert_eq!(ids(&log), [40], "no gap opens before the first message");
+        assert!(log.earlier);
     }
 
     #[test]
     fn the_first_message_of_an_empty_chat_is_news() {
         let mut log = ChatLog::default();
-        log.restart(page(&[], false));
+        assert!(log.restart(log.next(), page(&[], false)));
 
         assert_eq!(log.next(), ChatCursorDto::After(ChatMessageId::new(0)));
         assert_eq!(log.follow(page(&[1], false)).len(), 1);
@@ -394,14 +420,15 @@ mod tests {
     fn own_messages_are_never_unread() {
         let (me, bea) = (PlayerId::new(), PlayerId::new());
         let mut log = ChatLog::default();
-        log.restart(ChatPageDto {
+        let page = ChatPageDto {
             messages: vec![
                 message(1, bea, Recipients::Table),
                 message(2, me, Recipients::Table),
                 message(3, bea, people(&[me])),
             ],
             ..ChatPageDto::default()
-        });
+        };
+        assert!(log.restart(log.next(), page));
 
         assert_eq!(log.unread(None, me), 2);
         assert_eq!(log.unread(Some(ChatMessageId::new(1)), me), 1);

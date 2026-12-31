@@ -1773,8 +1773,11 @@ where
             ..
         } = self;
         let state = executor.state();
-        let mut messages = state.chat();
-        messages.retain(|message| said.contains(&message.id));
+        let mut messages = Vec::new();
+        if !said.is_empty() {
+            messages = state.chat();
+            messages.retain(|message| said.contains(&message.id));
+        }
         for subscriber in subscribers {
             for id in &changed {
                 if services::get_entity(state, *id, subscriber.viewer).is_ok() {

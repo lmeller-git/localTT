@@ -31,7 +31,8 @@ authority where this document and the implementation disagree.
 - `effects` - what waits for rolls and for the DM, as each person sees it (section 4.11).
 - `level_up` - one more level: the choices, the new sheet and the plan (section 4.7).
 - `creation` - a new character: the choices, its sheet and the plan (section 6.2).
-- `services` - list/get/campaign/roster/sheet/check/level-up/update/feed reads over a
+- `chat` - the pages of the chat and its limits (section 4.12).
+- `services` - list/get/campaign/roster/sheet/check/level-up/update/feed/chat reads over a
   `WorkingSet`.
 - `content` - the engine-owned content model, the `ReferenceSource` port,
   `EmptyReference` and `materialize_content` (the content-resolution step
@@ -836,6 +837,31 @@ step, such as the poison of a bite. `WithdrawEffect` ends the effect without a r
 To see a creature is to have a visible row for it in one's battle, or read access to it. A
 target that the actor cannot see answers `NotFound`, like one that does not exist.
 
+### 4.12 Chat
+
+`Say { voice, to, text }` adds one message and nothing else: no document changes, and the feed
+stays as it is.
+
+- `Voice::Own` is the person. `Voice::Creature` needs write access and takes the name the
+  creature has at that time, and the time of its group. `Voice::Name` is a typed name for the
+  DM; it tells nobody whether there is a sheet. The seat behind a voice (`by`) is always in
+  the view, so nobody passes for somebody else.
+- `Recipients` is the table or some people. The author is taken out of them, and somebody has
+  to be left. Creatures are no recipients: who should hear a whisper is a seat, also when an
+  agent plays.
+- Text is trimmed, not blank and at most 4000 characters; a name at most 80. Papers and the
+  chest do not speak.
+- Refusals come in this order: `NotFound` for the creature, `Unauthorized`, then `Malformed` or
+  `TooLarge` for the voice, the text and the recipients, and `PlayerNotFound`.
+- The newest 2000 messages stay, whispers included. Ids are never used again. The messages of
+  a removed seat stay.
+
+`authz::message_visible` lets a member read a message they wrote, that names them or that is for
+the table. **The DM is no exception.** `services::chat_page` and the stream of the server both ask
+it. A page has the newest messages, those after an id or those before one, always oldest first.
+`services::inspect_chat` returns everything to the DM; the server offers it with `--diagnostics`
+only (`ENG-109`).
+
 ## 5. Authorization and views
 
 ### 5.1 Access algebra
@@ -952,6 +978,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 | `SetInitiative` | `Owner(entity)` | `entity: Some(id)` |
 | `CreateEntity`, `ImportCharacter` | `Member` | `entity: None` |
 | `Roll { entity: None, .. }` | `Member` | `entity: None` |
+| `Say` | `Member` as oneself, `Write(entity)` as a creature, `Dm` under a typed name | `entity` |
 | `Roll { entity: Some(id), .. }` | `Read(id)`, with `ammunition` `Write(id)` | `entity: Some(id)` |
 | `TransferItems`, `TransferCoins` | `Write(source)`, which every member has on the party chest | `entity: Some(source)` |
 | `TransferEntity`, `SetAcl`, `DeleteEntity` | `Owner(id)` | `entity: Some(id)` |

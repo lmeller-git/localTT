@@ -8,24 +8,24 @@ back.
 
 ## Next, in order
 
-1. A chat for people and agents: [`RFC-0008-chat.md`](RFC-0008-chat.md). The agents wait for
-   it, because without it nobody can tell them what is going on.
-2. Agents at the table, one step after the other:
-   - An MCP server, so that an agent can take a seat as a player, an NPC or the DM. Needs a
-     short RFC. An agent that is the DM has the rights of a DM and only light protection
-     against what players write to it: the people at the table trust each other.
+1. Agents at the table, one step after the other:
+   - An MCP server, so that an agent can take a seat as a player, an NPC or the DM, and talk
+     in the chat (`ENG-109`). Needs a short RFC. A seat cannot be renamed yet, which an agent
+     with a placeholder name asks for. An agent that is the DM has the rights of a DM and only
+     light protection against what players write to it: the people at the table trust each
+     other.
    - `localtt agent`, which runs a model on that server, a local Ollama first.
    - Adding, watching and pausing an agent in the browser.
    - Advisers who only read, a co-DM, and NPCs that belong to a player. These need new roles,
      because there is one DM seat.
-3. A map document: a picture with a scale, sub-maps through its parent, and marks for where
+2. A map document: a picture with a scale, sub-maps through its parent, and marks for where
    the groups are, shared like any other document. The region map comes first; a battlemap
    with a grid, tokens and areas is separate work on the same document, so agree on its shape
    with whoever builds that before starting. A battlemap fills the list of targets of
    `ENG-106`. The area of a spell, which `content::facts` reads from the text for the
    filters of the reference (`CONTENT-34`), is an addition to `SpellEffect` that belongs to
    it. Later, a distance can suggest the hours of a journey (`ENG-102`).
-4. Items with two sides: a picture and a text on the back. An inventory line has no files of
+3. Items with two sides: a picture and a text on the back. An inventory line has no files of
    its own, so the picture has to move along when the item does (`ENG-104`).
 
 ## Later
