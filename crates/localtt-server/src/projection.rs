@@ -7,7 +7,7 @@
 //! come from the engine and carry views already projected for the acting or
 //! reading viewer.
 
-use localtt_core::types::{EntityId, FeedEntryId};
+use localtt_core::types::{ChatMessageId, EntityId, FeedEntryId};
 pub use localtt_engine::services::{CommandOutcome, FeedPage};
 use localtt_protocol::{ActorStatsDto, StreamEventDto};
 
@@ -27,6 +27,8 @@ pub enum StreamEvent {
     CampaignChanged,
     /// New feed entries are visible; fetch them after the client's cursor.
     FeedAppended(FeedEntryId),
+    /// Somebody said something that this viewer may read; fetch it.
+    ChatAppended(ChatMessageId),
     /// The credential behind this stream is no longer valid; stop reconnecting.
     Revoked,
     /// The subscriber fell behind; drop local projections and resync.
@@ -62,6 +64,7 @@ impl From<StreamEvent> for StreamEventDto {
             StreamEvent::Forgotten(id) => Self::Forgotten { id },
             StreamEvent::CampaignChanged => Self::CampaignChanged,
             StreamEvent::FeedAppended(id) => Self::FeedAppended { id },
+            StreamEvent::ChatAppended(id) => Self::ChatAppended { id },
             StreamEvent::Revoked => Self::Revoked,
             StreamEvent::Lagged => Self::Lagged,
         }
@@ -167,6 +170,10 @@ mod tests {
             (
                 StreamEvent::FeedAppended(FeedEntryId::new(9)),
                 json!({"type": "feed_appended", "id": 9}),
+            ),
+            (
+                StreamEvent::ChatAppended(ChatMessageId::new(4)),
+                json!({"type": "chat_appended", "id": 4}),
             ),
             (StreamEvent::Revoked, json!({"type": "revoked"})),
             (StreamEvent::Lagged, json!({"type": "lagged"})),

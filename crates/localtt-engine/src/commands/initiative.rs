@@ -314,6 +314,7 @@ mod tests {
             campaign,
             entities: entities.to_vec(),
             feed: Vec::new(),
+            chat: Vec::new(),
         })
     }
 

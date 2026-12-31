@@ -8,9 +8,11 @@ use localtt_core::types::{
     AnyEntity,
     Audience,
     Campaign,
+    ChatMessage,
     EntityKind,
     FeedEntry,
     PlayerId,
+    Recipients,
     Role,
     ViewField,
 };
@@ -111,11 +113,37 @@ pub(super) fn entry_visible(campaign: &Campaign, entry: &FeedEntry, viewer: Play
     }
 }
 
+/// True when `viewer` may read `message`: membership first, then the author and
+/// whoever it names. The DM is nobody special here.
+pub(super) fn message_visible(
+    campaign: &Campaign,
+    message: &ChatMessage,
+    viewer: PlayerId,
+) -> bool {
+    member(campaign, viewer)
+        && (message.by == viewer
+            || match &message.to {
+                Recipients::Table => true,
+                Recipients::People { players } => players.contains(&viewer),
+            })
+}
+
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::ViewField;
+    use localtt_core::{
+        builders::CampaignBuilder,
+        types::{
+            CampaignTime,
+            ChatMessage,
+            ChatMessageId,
+            PlayerId,
+            Recipients,
+            UnixTime,
+            ViewField,
+        },
+    };
 
-    use super::ALL;
+    use super::{ALL, message_visible};
 
     /// The exhaustive match is the guard (OQ-3, OQ-8): adding a variant breaks
     /// this test's compilation, forcing a deliberate decision about the
@@ -151,5 +179,37 @@ mod tests {
         let slots: Vec<usize> = ALL.iter().copied().map(slot).collect();
 
         assert_eq!(slots, (0..ALL.len()).collect::<Vec<_>>());
+    }
+    #[test]
+    fn a_message_is_for_its_author_and_for_members_it_names() {
+        let mut campaign = CampaignBuilder::new("Talk");
+        let dm = campaign.dm("Dana");
+        let [author, named, other] = ["Alex", "Bea", "Cato"].map(|name| campaign.player(name));
+        let campaign = campaign.build();
+        let gone = PlayerId::new();
+        let message = |by, to| ChatMessage {
+            id: ChatMessageId::new(1),
+            ts: UnixTime::from_seconds(0),
+            clock_s: CampaignTime::from_seconds(0),
+            by,
+            speaker: None,
+            to,
+            text: "Psst".to_owned(),
+        };
+        let people = [named, gone].into_iter().collect();
+        let whisper = message(author, Recipients::People { players: people });
+        let left = message(gone, Recipients::Table);
+
+        for (viewer, whispered, said) in [
+            (author, true, true),
+            (named, true, true),
+            (other, false, true),
+            (dm, false, true),
+            // A seat that was removed reads nothing, not even its own words.
+            (gone, false, false),
+        ] {
+            assert_eq!(message_visible(&campaign, &whisper, viewer), whispered);
+            assert_eq!(message_visible(&campaign, &left, viewer), said);
+        }
     }
 }

@@ -39,6 +39,7 @@ use localtt_core::types::{
     OverrideValue,
     PlayerId,
     Recharge,
+    Recipients,
     RefId,
     RefOrText,
     ResourceId,
@@ -60,7 +61,7 @@ use localtt_core::types::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::{CastSlotDto, EffectAnswerDto, HpResultDto, LevelUpDto, VerdictDto};
+use crate::{CastSlotDto, EffectAnswerDto, HpResultDto, LevelUpDto, VerdictDto, VoiceDto};
 
 /// One line of a `transfer_items` command.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -707,6 +708,15 @@ pub enum CommandDto {
         /// the roll.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ammunition: Option<InventoryEntryId>,
+    },
+    /// Says something in the chat.
+    Say {
+        /// Who speaks.
+        voice: VoiceDto,
+        /// Who gets it. The author does not have to be named.
+        to: Recipients,
+        /// What is said; not blank and at most 4000 characters.
+        text: String,
     },
     /// Casts a known spell: spends the slot, uses up the material and starts
     /// concentration.

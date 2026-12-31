@@ -451,3 +451,24 @@ fn an_origin_is_written_only_for_a_copy() {
     let read = read.as_note().expect("a note");
     assert_eq!((read.origin, read), (Some(origin), &copy));
 }
+
+#[test]
+fn a_message_says_who_speaks_and_for_whom() {
+    let whisper = json!({
+        "id": 3,
+        "ts": 1_750_000_000,
+        "clock_s": 60,
+        "by": "0197a000-0000-7000-8000-000000000001",
+        "speaker": {"name": "A stranger"},
+        "to": {"type": "people", "players": ["0197a000-0000-7000-8000-000000000002"]},
+        "text": "Beware",
+    });
+    let mut open = whisper.clone();
+    open["to"] = json!({"type": "table"});
+    open.as_object_mut().expect("an object").remove("speaker");
+
+    for wire in [whisper, open] {
+        let message: ChatMessage = serde_json::from_value(wire.clone()).expect("a message");
+        assert_eq!(serde_json::to_value(&message).expect("serializes"), wire);
+    }
+}

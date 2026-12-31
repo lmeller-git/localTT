@@ -6,7 +6,7 @@
 mod access;
 mod view;
 
-use localtt_core::types::{AnyEntity, Campaign, FeedEntry, InventoryEntry, PlayerId};
+use localtt_core::types::{AnyEntity, Campaign, ChatMessage, FeedEntry, InventoryEntry, PlayerId};
 
 pub use self::view::{
     Acquaintance,
@@ -129,6 +129,14 @@ pub fn admin_roster(
 #[inline]
 pub fn entry_visible(campaign: &Campaign, entry: &FeedEntry, viewer: PlayerId) -> bool {
     access::entry_visible(campaign, entry, viewer)
+}
+
+/// True when `viewer` may read the message: a member who wrote it or whom it is
+/// for. The DM reads no whispers of others.
+#[must_use]
+#[inline]
+pub fn message_visible(campaign: &Campaign, message: &ChatMessage, viewer: PlayerId) -> bool {
+    access::message_visible(campaign, message, viewer)
 }
 
 #[cfg(test)]

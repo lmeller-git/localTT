@@ -10,6 +10,7 @@
 
 pub mod authz;
 pub mod casting;
+pub mod chat;
 pub mod clock;
 pub mod commands;
 pub mod content;

@@ -521,6 +521,11 @@ impl TryFrom<CommandDto> for Command {
                 audience,
                 ammunition,
             }),
+            CommandDto::Say { voice, to, text } => Ok(Self::Say {
+                voice: voice.into(),
+                to,
+                text,
+            }),
             CommandDto::CastSpell {
                 entity,
                 spell,

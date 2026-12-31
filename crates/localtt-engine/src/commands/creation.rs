@@ -282,6 +282,7 @@ mod tests {
             campaign,
             entities,
             feed: Vec::new(),
+            chat: Vec::new(),
         })
     }
 

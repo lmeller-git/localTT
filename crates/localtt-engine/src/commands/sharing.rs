@@ -144,6 +144,7 @@ mod tests {
             campaign: builder.build(),
             entities,
             feed: Vec::new(),
+            chat: Vec::new(),
         });
         (state, ids, player)
     }

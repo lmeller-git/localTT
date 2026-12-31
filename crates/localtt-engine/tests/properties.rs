@@ -602,6 +602,7 @@ proptest! {
             campaign: cast.campaign.clone(),
             entities: cast.entities.clone(),
             feed: Vec::new(),
+            chat: Vec::new(),
         });
 
         for op in ops {

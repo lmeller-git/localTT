@@ -39,7 +39,16 @@ use axum::{
     routing::{any, delete, get, post},
 };
 use localtt_adapter::reference::{PackSelection, import::draft};
-use localtt_core::types::{EntityId, EntityKind, FeedEntryId, FileId, PlayerId, RefId, Role};
+use localtt_core::types::{
+    ChatMessageId,
+    EntityId,
+    EntityKind,
+    FeedEntryId,
+    FileId,
+    PlayerId,
+    RefId,
+    Role,
+};
 use localtt_engine::{commands::Command, content::ContentKind};
 use serde::Deserialize;
 use tower_http::{
@@ -68,6 +77,8 @@ use crate::{
         CatalogEntryDto,
         CharacterDraftDto,
         CharacterUpdateDto,
+        ChatCursorDto,
+        ChatPageDto,
         CommandDto,
         CommandOutcomeDto,
         ContentEntryDto,
@@ -103,6 +114,8 @@ use crate::{
         endpoint::{
             Campaign,
             CharacterDraft,
+            Chat,
+            ChatInspection,
             Commands,
             Diagnostics,
             DraftEntry,
@@ -249,6 +262,8 @@ fn api_router(state: ApiState) -> Router {
         .route(ENTITY_FILE_ROUTE, get(attached_file).options(preflight))
         .route(Commands::ROUTE, post(command).options(preflight))
         .route(Feed::ROUTE, get(feed).options(preflight))
+        .route(Chat::ROUTE, get(chat).options(preflight))
+        .route(ChatInspection::ROUTE, get(inspect_chat).options(preflight))
         .route(
             ReferenceSearch::ROUTE,
             get(reference_search).options(preflight),
@@ -793,6 +808,57 @@ async fn feed(
         .await
         .map_err(ErrorResponse::from)?;
     Ok(Json(FeedPageDto::from(page)))
+}
+
+#[derive(Debug, Deserialize)]
+struct ChatQuery {
+    after: Option<u64>,
+    before: Option<u64>,
+    limit: Option<usize>,
+}
+
+impl ChatQuery {
+    /// Which messages, and how many of them.
+    fn page(&self) -> Result<(ChatCursorDto, usize), ProtocolErrorResponse> {
+        let cursor = match (self.after, self.before) {
+            (None, None) => ChatCursorDto::Latest,
+            (Some(id), None) => ChatCursorDto::After(ChatMessageId::new(id)),
+            (None, Some(id)) => ChatCursorDto::Before(ChatMessageId::new(id)),
+            (Some(_), Some(_)) => return Err(ProtocolErrorResponse::malformed()),
+        };
+        Ok((cursor, self.limit.unwrap_or(100).min(500)))
+    }
+}
+
+async fn chat(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    query: Result<Query<ChatQuery>, QueryRejection>,
+) -> Result<Json<ChatPageDto>, ErrorResponse> {
+    let Query(query) = query.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let (cursor, limit) = query.page()?;
+    let page = state.app.chat(viewer.id, cursor.into(), limit).await;
+    let page = page.map_err(ErrorResponse::from)?;
+    Ok(Json(ChatPageDto::new(page, state.diagnostics)))
+}
+
+async fn inspect_chat(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+    query: Result<Query<ChatQuery>, QueryRejection>,
+) -> Result<Json<ChatPageDto>, ErrorResponse> {
+    require_dm(viewer)?;
+    if !state.diagnostics {
+        return Err(ProtocolErrorResponse::not_found().into());
+    }
+    let Query(query) = query.map_err(|_| ProtocolErrorResponse::malformed())?;
+    let (cursor, limit) = query.page()?;
+    let page = state
+        .app
+        .inspect_chat(viewer.id, cursor.into(), limit)
+        .await;
+    let page = page.map_err(ErrorResponse::from)?;
+    Ok(Json(ChatPageDto::new(page, state.diagnostics)))
 }
 
 #[derive(Debug, Deserialize)]

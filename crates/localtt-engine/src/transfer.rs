@@ -233,6 +233,7 @@ mod tests {
             campaign,
             entities: sheets.into_iter().map(AnyEntity::from).collect(),
             feed: Vec::new(),
+            chat: Vec::new(),
         })
     }
 

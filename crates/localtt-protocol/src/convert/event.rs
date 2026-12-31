@@ -71,6 +71,7 @@ impl From<Event> for EventDto {
             Event::EntityRemoved { id } => Self::EntityRemoved { id },
             Event::CampaignChanged => Self::CampaignChanged,
             Event::FeedAppended { ids } => Self::FeedAppended { ids },
+            Event::ChatAppended { id } => Self::ChatAppended { id },
             _ => Self::Unknown,
         }
     }

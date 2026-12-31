@@ -1,7 +1,7 @@
 //! Bundle decode and import over the engine's store port (`docs/architecture.md` section 7;
 //! STORE-5, STORE-9).
 
-use localtt_core::types::{AnyEntity, Campaign, FeedEntry, UnixTime};
+use localtt_core::types::{AnyEntity, Campaign, ChatMessage, FeedEntry, UnixTime};
 use localtt_engine::ports::store::{CampaignSnapshot, CampaignStore, StatePatch, StoreFault};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -27,6 +27,8 @@ pub struct ExportBundle {
     pub entities: Vec<AnyEntity>,
     /// Feed entries, ascending `FeedEntryId`.
     pub feed: Vec<FeedEntry>,
+    /// Messages, whispers included, ascending `ChatMessageId`.
+    pub chat: Vec<ChatMessage>,
 }
 
 impl ExportBundle {
@@ -48,6 +50,7 @@ impl ExportBundle {
             campaign: snapshot.campaign.clone(),
             entities: snapshot.entities.clone(),
             feed: snapshot.feed.clone(),
+            chat: snapshot.chat.clone(),
         }
     }
 }
@@ -63,6 +66,9 @@ struct BundleWire {
     campaign: Value,
     entities: Vec<Value>,
     feed: Vec<Value>,
+    /// Absent before schema `1.20`.
+    #[serde(default)]
+    chat: Vec<Value>,
 }
 
 /// Decodes a bundle text: envelope format/version, then every document through
@@ -70,7 +76,7 @@ struct BundleWire {
 /// newer refused).
 ///
 /// A foreign `format` is `Corrupt`; a newer `format_version` is
-/// `FormatRefused`. Entities and feed entries come out sorted ascending, the
+/// `FormatRefused`. Entities, feed entries and messages come out sorted ascending, the
 /// order [`ExportBundle`] documents.
 #[inline]
 pub fn decode_bundle(text: &str) -> Result<ExportBundle, StoreFault> {
@@ -114,6 +120,12 @@ pub fn decode_bundle(text: &str) -> Result<ExportBundle, StoreFault> {
         .map(parse_value::<FeedEntry>)
         .collect::<Result<Vec<_>, _>>()?;
     feed.sort_by_key(|entry| entry.id);
+    let mut chat = wire
+        .chat
+        .iter()
+        .map(parse_value::<ChatMessage>)
+        .collect::<Result<Vec<_>, _>>()?;
+    chat.sort_by_key(|message| message.id);
 
     Ok(ExportBundle {
         format: wire.format,
@@ -122,6 +134,7 @@ pub fn decode_bundle(text: &str) -> Result<ExportBundle, StoreFault> {
         campaign,
         entities,
         feed,
+        chat,
     })
 }
 
@@ -141,9 +154,9 @@ pub fn import_into(store: &mut dyn CampaignStore, bundle: &ExportBundle) -> Resu
     let patch = StatePatch {
         campaign: Some(&bundle.campaign),
         upserts: bundle.entities.iter().collect(),
-        removals: Vec::new(),
         feed_appends: bundle.feed.iter().collect(),
-        feed_keep_from: None,
+        chat_appends: bundle.chat.iter().collect(),
+        ..StatePatch::default()
     };
     store.apply(&patch)
 }
@@ -207,6 +220,7 @@ mod tests {
                 campaign,
                 entities: vec![note],
                 feed: vec![feed],
+                chat: Vec::new(),
             },
             UnixTime::from_seconds(FIXED_TIME),
         )
@@ -230,6 +244,7 @@ mod tests {
             campaign: source.campaign.clone(),
             entities: source.entities.clone(),
             feed: source.feed.clone(),
+            chat: Vec::new(),
         };
 
         let wrapped = ExportBundle::from_snapshot(&snapshot, UnixTime::from_seconds(FIXED_TIME));

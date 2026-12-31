@@ -4,6 +4,7 @@
 //! feature, so clients that only consume the DTOs do not link the engine.
 
 mod casting;
+mod chat;
 mod command;
 mod content;
 mod creation;

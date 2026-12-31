@@ -64,9 +64,7 @@ fn seeded_store(campaign: &localtt_core::types::Campaign, entities: &[AnyEntity]
         .apply(&StatePatch {
             campaign: Some(campaign),
             upserts: entities.iter().collect(),
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         })
         .expect("a fresh store accepts the fixture campaign");
     store

@@ -7,6 +7,7 @@
 
 mod acl;
 mod campaign;
+mod chat;
 mod defences;
 mod dice;
 mod effects;
@@ -39,6 +40,7 @@ pub use self::{
         Role,
         TokenHash,
     },
+    chat::{ChatMessage, Recipients, Speaker},
     defences::{AttackQuality, Defence, DefenceKind, Defences, damage_taken},
     dice::{DiceExpr, DiceResult, DieResult, Keep, Roll, RollContext, RollKind, TermResult},
     effects::{
@@ -84,6 +86,7 @@ pub use self::{
     ids::{
         AttackEntryId,
         CampaignId,
+        ChatMessageId,
         ClassLevelId,
         EffectId,
         EffectTargetId,

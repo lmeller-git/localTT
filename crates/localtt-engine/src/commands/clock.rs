@@ -289,11 +289,11 @@ pub(super) fn finish(
     Transition {
         campaign: Some(campaign),
         upserts,
-        removals: Vec::new(),
         feed_appends,
         feed_keep_from,
         warnings,
         events,
+        ..Transition::empty()
     }
 }
 

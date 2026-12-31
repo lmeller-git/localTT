@@ -352,10 +352,7 @@ mod tests {
         store
             .apply(&StatePatch {
                 campaign: Some(&campaign),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             })
             .expect("a campaign-only patch is accepted");
         let wal = PathBuf::from(format!("{}-wal", campaign_path.display()));
@@ -380,10 +377,7 @@ mod tests {
         store
             .apply(&StatePatch {
                 campaign: Some(&campaign),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             })
             .expect("a campaign-only patch is accepted");
         // A second connection holding a read transaction blocks a TRUNCATE

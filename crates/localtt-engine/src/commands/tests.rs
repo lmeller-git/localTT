@@ -278,6 +278,7 @@ fn state_with(entities: Vec<AnyEntity>) -> LoadedCampaign {
         campaign: CampaignBuilder::new("Curse of the Vault").build(),
         entities,
         feed: Vec::new(),
+        chat: Vec::new(),
     })
 }
 
@@ -294,6 +295,7 @@ fn state_with_campaign(campaign: Campaign, entities: Vec<AnyEntity>) -> LoadedCa
         campaign,
         entities,
         feed: Vec::new(),
+        chat: Vec::new(),
     })
 }
 
@@ -2305,6 +2307,7 @@ fn minting_at_the_position_ceiling_saturates_without_wrapping() {
             vec![timed_status(3_600), timed_status(3_600)],
         )],
         feed: vec![feed(u64::MAX - 1)],
+        chat: Vec::new(),
     });
 
     let transition = apply(

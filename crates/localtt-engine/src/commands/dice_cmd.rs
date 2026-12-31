@@ -140,13 +140,10 @@ pub(super) fn roll_command(
         ids: feed_appends.iter().map(|entry| entry.id).collect(),
     }];
     Ok(Transition {
-        campaign: None,
-        upserts: Vec::new(),
-        removals: Vec::new(),
         feed_appends,
         feed_keep_from,
-        warnings: Vec::new(),
         events,
+        ..Transition::empty()
     })
 }
 

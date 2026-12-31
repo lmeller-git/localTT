@@ -35,6 +35,7 @@ use localtt_core::types::{
     OverrideValue,
     PlayerId,
     Recharge,
+    Recipients,
     RefId,
     RefOrText,
     ResourceId,
@@ -69,6 +70,24 @@ pub const MAX_PLAYERS: usize = 64;
 
 /// The longest display name, in characters after trimming.
 pub const MAX_DISPLAY_NAME: usize = 80;
+
+/// Who speaks in a message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Voice {
+    /// The person.
+    Own,
+    /// A creature that the actor may write to, under its name.
+    Creature {
+        /// The creature.
+        entity: EntityId,
+    },
+    /// Somebody without a sheet, or who should not be recognized; for the DM.
+    Name {
+        /// The name; trimmed, not blank and at most [`MAX_DISPLAY_NAME`]
+        /// characters.
+        name: String,
+    },
+}
 
 /// The command surface: U3's clock, statuses, hp, resources and rests, plus
 /// U5's dice, casting and hit-die commands. Later units add variants
@@ -625,6 +644,18 @@ pub enum Command {
         /// The inventory entry a shot takes one from. None left does not stop
         /// the roll.
         ammunition: Option<InventoryEntryId>,
+    },
+    /// Says something in the chat, for every member.
+    ///
+    /// A whisper reaches whom it names and nobody else, not even the DM.
+    Say {
+        /// Who speaks.
+        voice: Voice,
+        /// Who gets it. The author does not have to be named.
+        to: Recipients,
+        /// What is said; trimmed, not blank and at most
+        /// [`MAX_MESSAGE`](crate::chat::MAX_MESSAGE) characters.
+        text: String,
     },
     /// Casts a known spell: spends the slot, uses up the material and starts
     /// concentration.

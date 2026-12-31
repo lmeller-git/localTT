@@ -991,6 +991,7 @@ mod tests {
                 campaign,
                 entities: entities.collect(),
                 feed: Vec::new(),
+                chat: Vec::new(),
             });
             Self {
                 state,
@@ -1015,6 +1016,7 @@ mod tests {
                 removals: transition.removals.clone(),
                 feed_appends: transition.feed_appends.iter().collect(),
                 feed_keep_from: transition.feed_keep_from,
+                ..StatePatch::default()
             });
             Ok(transition)
         }
@@ -1252,11 +1254,8 @@ mod tests {
         );
         let note = AnyEntity::from(note.build().expect("a note has a note body"));
         world.state.apply(&StatePatch {
-            campaign: None,
             upserts: vec![&note],
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         });
 
         let command = proposal(None, vec![save(Vec::new())], &[note.id()]);
@@ -1311,11 +1310,8 @@ mod tests {
         ada.body.inventory.clear();
         let ada = AnyEntity::from(ada);
         world.state.apply(&StatePatch {
-            campaign: None,
             upserts: vec![&ada],
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         });
 
         let answer = Command::AnswerEffect {
@@ -1728,10 +1724,7 @@ mod tests {
         campaign.initiative.entries[1].hidden = true;
         world.state.apply(&StatePatch {
             campaign: Some(&campaign),
-            upserts: Vec::new(),
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         });
         let save = EffectCheck::Save {
             ability: Ability::Dexterity,

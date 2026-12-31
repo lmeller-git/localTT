@@ -10,8 +10,8 @@ pub(crate) type DdlStep = fn(&Connection) -> Result<(), StoreFault>;
 /// The ordered DDL migrations; entry `n` migrates DDL version `n` to `n + 1`.
 ///
 /// [`migrate`] wraps a step's failure in [`StoreFault::DdlMigration`] with its
-/// version range. One entry today: `create_v1`.
-pub(crate) const DDL_MIGRATIONS: &[DdlStep] = &[create_v1];
+/// version range.
+pub(crate) const DDL_MIGRATIONS: &[DdlStep] = &[create_v1, create_v2];
 
 /// The DDL version this build knows how to open.
 pub(crate) const SUPPORTED_DDL_VERSION: i32 = DDL_MIGRATIONS.len() as i32;
@@ -53,6 +53,15 @@ fn create_v1(connection: &Connection) -> Result<(), StoreFault> {
         .execute_batch(CREATE_V1)
         .map_err(|error| StoreFault::Backend {
             message: format!("creating the v1 schema failed: {error}"),
+        })
+}
+
+/// Creates the table of the chat. The document holds everything but the position.
+fn create_v2(connection: &Connection) -> Result<(), StoreFault> {
+    connection
+        .execute_batch("CREATE TABLE chat (id INTEGER PRIMARY KEY, doc TEXT NOT NULL);")
+        .map_err(|error| StoreFault::Backend {
+            message: format!("creating the chat table failed: {error}"),
         })
 }
 
@@ -114,25 +123,29 @@ pub(crate) fn migrate(connection: &Connection) -> Result<(), StoreFault> {
 ///
 /// A file carrying the localtt magic but missing its tables is damaged or
 /// tampered, not merely unreadable: `Corrupt`, so the server never retries it as
-/// an advisory failure (S10). Version 0 must hold none of them: the v1 migration
-/// is one transaction, so a half-created schema cannot be a crash artifact. Only
-/// v0 and v1 exist today; a later DDL version must extend this expectation.
+/// an advisory failure (S10). Version 0 must hold none of them: the migration is
+/// one transaction, so a half-created schema cannot be a crash artifact. A later
+/// DDL version that adds a table must extend this expectation.
 pub(crate) fn verify(connection: &Connection, version: i32) -> Result<(), StoreFault> {
     let present: i64 = connection
         .query_row(
             "SELECT count(*) FROM sqlite_master
-                 WHERE type = 'table' AND name IN ('campaign', 'entities', 'feed')",
+                 WHERE type = 'table' AND name IN ('campaign', 'entities', 'feed', 'chat')",
             [],
             |row| row.get(0),
         )
         .map_err(|error| StoreFault::Backend {
             message: format!("checking the schema tables failed: {error}"),
         })?;
-    let matches = (version == 0 && present == 0) || (version > 0 && present == 3);
-    if !matches {
+    let expected = match version {
+        0 => 0,
+        1 => 3,
+        _ => 4,
+    };
+    if present != expected {
         return Err(StoreFault::Corrupt {
             message: format!(
-                "DDL version {version} does not match the schema: {present} of the expected tables are present"
+                "DDL version {version} does not match the schema: {present} of {expected} tables are present"
             ),
         });
     }
@@ -170,6 +183,34 @@ mod tests {
                      VALUES (1, 1750000000, 0, 'public', '{}');",
             )
             .expect("the v1 schema accepts the documented columns");
+    }
+
+    #[test]
+    fn a_v1_store_gets_the_chat_and_keeps_its_rows() {
+        let connection = connection();
+        create_v1(&connection).expect("the first schema");
+        set_user_version(&connection, 1).expect("a version is set");
+        verify(&connection, 1).expect("a v1 store is whole without a chat");
+        connection
+            .execute_batch(
+                "INSERT INTO feed (id, ts, clock_s, audience, doc) VALUES (7, 0, 0, 'public', '{}');",
+            )
+            .expect("a feed row");
+
+        migrate(&connection).expect("a v1 store migrates");
+
+        verify(&connection, SUPPORTED_DDL_VERSION).expect("every table is there");
+        let kept: i64 = connection
+            .query_row("SELECT id FROM feed", [], |row| row.get(0))
+            .expect("the row is still there");
+        assert_eq!(kept, 7);
+        connection
+            .execute_batch("INSERT INTO chat (id, doc) VALUES (1, '{}');")
+            .expect("the chat takes messages");
+        connection
+            .execute_batch("DROP TABLE chat;")
+            .expect("somebody tampers with the file");
+        assert!(verify(&connection, SUPPORTED_DDL_VERSION).is_err());
     }
 
     #[test]

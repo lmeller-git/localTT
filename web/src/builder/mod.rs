@@ -86,6 +86,7 @@ impl Builder {
             campaign,
             entities,
             feed: Vec::new(),
+            chat: Vec::new(),
         });
         let env = Env {
             rules: Arc::clone(&rules),

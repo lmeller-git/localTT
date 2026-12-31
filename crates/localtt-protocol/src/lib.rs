@@ -16,6 +16,7 @@
 #![deny(missing_docs)]
 
 mod casting;
+mod chat;
 mod command;
 mod content;
 #[cfg(feature = "engine")]
@@ -50,6 +51,7 @@ pub use self::{
         SpellMaterialDto,
         SpellRollKindDto,
     },
+    chat::{ChatCursorDto, ChatMessageDto, ChatPageDto, VoiceDto},
     command::{
         CommandDto,
         ItemMoveDto,

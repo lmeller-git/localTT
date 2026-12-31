@@ -285,6 +285,7 @@ mod tests {
             campaign,
             entities: Vec::new(),
             feed: Vec::new(),
+            chat: Vec::new(),
         };
 
         // Act

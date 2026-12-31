@@ -1,6 +1,15 @@
 //! A command's owned effect and the events it produces.
 
-use localtt_core::types::{AnyEntity, Campaign, EntityId, EntityKind, FeedEntry, FeedEntryId};
+use localtt_core::types::{
+    AnyEntity,
+    Campaign,
+    ChatMessage,
+    ChatMessageId,
+    EntityId,
+    EntityKind,
+    FeedEntry,
+    FeedEntryId,
+};
 
 use crate::{error::Warning, ports::store::StatePatch};
 
@@ -21,6 +30,10 @@ pub struct Transition {
     pub(crate) feed_appends: Vec<FeedEntry>,
     /// When set, drop stored feed entries with `id < keep_from` (5.6).
     pub(crate) feed_keep_from: Option<FeedEntryId>,
+    /// Chat messages to append, ascending id.
+    pub(crate) chat_appends: Vec<ChatMessage>,
+    /// When set, drop stored messages with `id < keep_from`.
+    pub(crate) chat_keep_from: Option<ChatMessageId>,
     /// Non-blocking rule outcomes, in the order the rules produced them.
     pub(crate) warnings: Vec<Warning>,
     /// The ordered delivery hint for U7 (5.7).
@@ -38,6 +51,8 @@ impl Transition {
             removals: self.removals.clone(),
             feed_appends: self.feed_appends.iter().collect(),
             feed_keep_from: self.feed_keep_from,
+            chat_appends: self.chat_appends.iter().collect(),
+            chat_keep_from: self.chat_keep_from,
         }
     }
 
@@ -49,6 +64,8 @@ impl Transition {
             removals: Vec::new(),
             feed_appends: Vec::new(),
             feed_keep_from: None,
+            chat_appends: Vec::new(),
+            chat_keep_from: None,
             warnings: Vec::new(),
             events: Vec::new(),
         }
@@ -79,5 +96,10 @@ pub enum Event {
     FeedAppended {
         /// The kept appends, ascending (5.6).
         ids: Vec<FeedEntryId>,
+    },
+    /// Somebody said something; for whom is up to the message.
+    ChatAppended {
+        /// The message.
+        id: ChatMessageId,
     },
 }

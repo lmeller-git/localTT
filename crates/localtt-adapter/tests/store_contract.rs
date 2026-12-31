@@ -6,7 +6,11 @@
 //! (`open`/`backup`/`sync`, DDL checks, raw-SQL fabrication) drives the
 //! concrete store through this crate's own `rusqlite` dependency.
 
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 use localtt_adapter::store::{
     ExportBundle,
@@ -25,6 +29,8 @@ use localtt_core::{
         BodyKind,
         Campaign,
         CampaignTime,
+        ChatMessage,
+        ChatMessageId,
         Entity,
         EntityId,
         EntityKind,
@@ -35,7 +41,9 @@ use localtt_core::{
         HandoutContent,
         NoteBody,
         PlayerId,
+        Recipients,
         SchemaVersion,
+        Speaker,
         UnixTime,
     },
 };
@@ -63,6 +71,7 @@ fn store_contract(harness: &mut dyn StoreHarness) {
     upserts_and_removals_change_the_stored_state(harness);
     every_precondition_is_refused_without_writing(harness);
     trimming_runs_before_appends(harness);
+    messages_are_kept_trimmed_and_checked(harness);
     version_gate(harness);
     bundles_round_trip(harness);
     bundles_refuse_unloadable_envelopes(harness);
@@ -409,6 +418,46 @@ fn trimming_runs_before_appends(harness: &mut dyn StoreHarness) {
     );
 }
 
+fn messages_are_kept_trimmed_and_checked(harness: &mut dyn StoreHarness) {
+    let fixture = Fixture::new();
+    let mut store = harness.fresh();
+    store
+        .apply(&fixture.creation_patch())
+        .expect("setup: the fixture lands");
+    let said: Vec<ChatMessage> = (1..=4).map(message).collect();
+    let append = |messages, keep_from: Option<u64>| StatePatch {
+        chat_appends: messages,
+        chat_keep_from: keep_from.map(ChatMessageId::new),
+        ..StatePatch::default()
+    };
+
+    store
+        .apply(&append(said[..2].iter().collect(), None))
+        .expect("two messages land");
+    store
+        .apply(&append(vec![&said[2]], Some(2)))
+        .expect("a third one replaces the first");
+    let kept = store.load().expect("the messages were committed");
+    assert_eq!(kept.chat, said[1..3]);
+    assert_eq!(kept.feed, fixture.feed, "the feed is not the chat");
+
+    for (what, refused) in [
+        ("out of order", append(vec![&said[3], &said[2]], None)),
+        ("already stored", append(vec![&said[2]], None)),
+        ("below the cutoff", append(vec![&said[3]], Some(5))),
+    ] {
+        let fault = store.apply(&refused).expect_err(what);
+        assert!(matches!(fault, StoreFault::InvalidPatch { .. }), "{what}");
+        let unchanged = store.load().expect("the store still loads");
+        assert_eq!(unchanged.chat, kept.chat, "{what}");
+    }
+    let mut empty = harness.fresh();
+    assert!(matches!(
+        empty.apply(&append(vec![&said[0]], None)),
+        Err(StoreFault::InvalidPatch { .. })
+    ));
+}
+
 fn version_gate(harness: &mut dyn StoreHarness) {
     let fixture = Fixture::new();
     let mut future = fixture.campaign.clone();
@@ -454,6 +503,12 @@ fn bundles_round_trip(harness: &mut dyn StoreHarness) {
     source
         .apply(&fixture.creation_patch())
         .expect("setup: the fixture lands");
+    source
+        .apply(&StatePatch {
+            chat_appends: fixture.chat.iter().collect(),
+            ..StatePatch::default()
+        })
+        .expect("setup: the whisper lands");
     let first = ExportBundle::from_snapshot(
         &source.load().expect("setup: the fixture loads"),
         UnixTime::from_seconds(FIXED_TIME),
@@ -467,6 +522,15 @@ fn bundles_round_trip(harness: &mut dyn StoreHarness) {
     let mut second = ExportBundle::from_snapshot(&loaded, UnixTime::from_seconds(FIXED_TIME + 1));
     second.exported_at = first.exported_at;
     assert_eq!(bytes(&second), bytes(&first));
+    assert_eq!(loaded.chat, fixture.chat);
+
+    let mut older = serde_json::to_value(&first).expect("the bundle serializes");
+    older
+        .as_object_mut()
+        .expect("a bundle is an object")
+        .remove("chat");
+    let older = decode_bundle(&older.to_string()).expect("a bundle from before the chat loads");
+    assert!(older.chat.is_empty());
 }
 
 fn bundles_refuse_unloadable_envelopes(harness: &mut dyn StoreHarness) {
@@ -545,6 +609,7 @@ fn import_propagates_a_non_empty_fault(harness: &mut dyn StoreHarness) {
         campaign: fixture.campaign.clone(),
         entities: fixture.entities.clone(),
         feed: fixture.feed.clone(),
+        chat: Vec::new(),
     };
     let bundle = ExportBundle::from_snapshot(&snapshot, UnixTime::from_seconds(FIXED_TIME));
 
@@ -869,11 +934,12 @@ fn assert_corrupt(result: Result<SqliteStore, StoreFault>, what: &str) {
 const FIXED_TIME: i64 = 1_750_000_000;
 
 /// The adapter-local cast: the campaign, one entity per `BodyKind`, two feed
-/// entries (ids 10 and 20).
+/// entries (ids 10 and 20) and, only for bundles, a whisper.
 struct Fixture {
     campaign: Campaign,
     entities: Vec<AnyEntity>,
     feed: Vec<FeedEntry>,
+    chat: Vec<ChatMessage>,
 }
 
 impl Fixture {
@@ -885,6 +951,7 @@ impl Fixture {
             campaign: campaign.build(),
             entities: vec![statblock(owner), note(owner), handout(owner)],
             feed: vec![feed_entry(10), feed_entry(20)],
+            chat: vec![message(7)],
         }
     }
 
@@ -978,6 +1045,23 @@ fn handout(owner: PlayerId) -> AnyEntity {
     )
 }
 
+fn message(id: u64) -> ChatMessage {
+    ChatMessage {
+        id: ChatMessageId::new(id),
+        ts: UnixTime::from_seconds(FIXED_TIME),
+        clock_s: CampaignTime::from_seconds(0),
+        by: PlayerId::new(),
+        speaker: Some(Speaker {
+            entity: None,
+            name: "A stranger".to_owned(),
+        }),
+        to: Recipients::People {
+            players: BTreeSet::from([PlayerId::new()]),
+        },
+        text: format!("message {id}"),
+    }
+}
+
 fn feed_entry(id: u64) -> FeedEntry {
     FeedEntry {
         id: FeedEntryId::new(id),
@@ -1005,6 +1089,7 @@ fn patch<'a>(
         removals,
         feed_appends,
         feed_keep_from,
+        ..StatePatch::default()
     }
 }
 
@@ -1021,6 +1106,7 @@ fn snapshot_docs(snapshot: &CampaignSnapshot) -> Vec<String> {
     let mut docs = vec![bytes(&snapshot.campaign)];
     docs.extend(snapshot.entities.iter().map(bytes));
     docs.extend(snapshot.feed.iter().map(bytes));
+    docs.extend(snapshot.chat.iter().map(bytes));
     docs
 }
 

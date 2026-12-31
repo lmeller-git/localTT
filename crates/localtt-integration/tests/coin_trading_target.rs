@@ -82,10 +82,7 @@ fn seed(store: &mut MemoryStore, campaign: &Campaign) {
     store
         .apply(&StatePatch {
             campaign: Some(campaign),
-            upserts: Vec::new(),
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         })
         .expect("the campaign seeds the store");
 }
@@ -1028,10 +1025,7 @@ fn coin_transfers_survive_a_store_reopen() {
     store
         .apply(&StatePatch {
             campaign: Some(&campaign),
-            upserts: Vec::new(),
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         })
         .expect("the campaign seeds the store");
     let snapshot = store.load().expect("the campaign loads");

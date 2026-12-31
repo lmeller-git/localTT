@@ -181,3 +181,24 @@ impl FeedEntryId {
         self.0
     }
 }
+
+/// Monotonic per-campaign position of a chat message; not a UUID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ChatMessageId(u64);
+
+impl ChatMessageId {
+    /// Wraps a position in the chat.
+    #[must_use]
+    #[inline]
+    pub fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    /// Returns the position in the chat.
+    #[must_use]
+    #[inline]
+    pub fn get(self) -> u64 {
+        self.0
+    }
+}

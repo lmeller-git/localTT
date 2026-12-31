@@ -765,6 +765,7 @@ fn holding(campaign: Campaign, character: StatblockEntity) -> LoadedCampaign {
         campaign,
         entities: vec![AnyEntity::from(character)],
         feed: Vec::new(),
+        chat: Vec::new(),
     })
 }
 
