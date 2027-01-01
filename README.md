@@ -129,8 +129,8 @@ claude mcp add --transport http localtt http://127.0.0.1:8787/mcp \
 
 The agent sees and does what its seat may, and everybody sees that the seat is played by an
 agent. It can look around, wait for something to happen, talk, read the reference, roll dice and
-checks, attack, cast spells, and keep the sheets of its creatures: use things up, change hit
-points and give items and coins away. With `--diagnostics` the DM's debug panel also lists
+checks, attack, cast spells, create a character, level it up, and keep its sheet: use things
+up, change hit points and give items and coins away. With `--diagnostics` the DM's debug panel also lists
 what it did. Give every agent a seat of its own, because two at one seat take each other's news.
 
 To call the tools by hand, open the MCP Inspector (needs Node.js). It marks the seat as an

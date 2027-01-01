@@ -25,6 +25,7 @@ use localtt_core::{
 use localtt_engine::{
     chat::{ChatCursor, ChatMessageView},
     commands::{Command, Voice},
+    content::ReferenceSource,
 };
 use localtt_server::{
     compose::{
@@ -55,6 +56,8 @@ use tokio::time::{sleep, timeout};
 
 #[path = "mcp_target/battle.rs"]
 mod battle;
+#[path = "mcp_target/growth.rs"]
+mod growth;
 #[path = "mcp_target/sheet.rs"]
 mod sheet;
 
@@ -84,12 +87,16 @@ type Answer = Result<Value, String>;
 
 impl Table {
     async fn set(mcp: bool) -> Self {
+        Self::with(mcp, Arc::new(FixtureSource::new())).await
+    }
+
+    async fn with(mcp: bool, content: Arc<dyn ReferenceSource>) -> Self {
         let data = TempDir::new().expect("a directory for the campaign");
         let options = SessionOptions::new()
             .data(data.path())
             .campaign(data.path().join("inn.db"))
             .backup(false)
-            .content(Arc::new(FixtureSource::new()))
+            .content(content)
             .create(CreateCampaign {
                 name: "The inn".to_owned(),
                 dm_name: "Dana".to_owned(),

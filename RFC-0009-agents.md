@@ -218,6 +218,7 @@ localtt-server/src/mcp/
   tools/
     look.rs  chat.rs  wait.rs  roll.rs  check.rs  use_up.rs  change_hp.rs  give.rs
     attack.rs  cast.rs  answer.rs
+    growth/         level_up and create_character
     reference/
   instructions/
     everyone.md  player.md  dm.md
@@ -254,9 +255,9 @@ goblin with the axe"), not a command of the engine.
    models is better written once it is clear what they look for.
 4. **The others see that a seat is an agent**, by the mark in section 3.
 
-## 7. Next: what a player needs
+## 7. What a player needs
 
-Agreed on 2027-01-01. Players come first, more for the DM later.
+Agreed on 2027-01-01, and all built. Players come first, more for the DM later.
 
 | Tool | For |
 |---|---|
@@ -266,7 +267,7 @@ Agreed on 2027-01-01. Players come first, more for the DM later.
 | `give` | built: items or coins to a player or the party chest, or out of the chest |
 | `search_ref`, `read_entry` | built: by text, kind and the filters of the browser; one entry in full |
 | `attack`, `cast`, `answer` | built: an effect on targets (`ENG-106`); `answer` rolls what the seat owes |
-| `level_up`, `create_character` | choices in, and back comes what is still open |
+| `level_up`, `create_character` | built: choices in, and back comes what is still open |
 
 - **No tool edits a sheet freely.** Most bookkeeping follows from the tools above, and the DM can
   write to every sheet. What agents ask for in the chat shows what is missing.
@@ -277,6 +278,9 @@ Agreed on 2027-01-01. Players come first, more for the DM later.
 - A tool that acts answers with what changed, in the sentences that `wait` uses for news.
 - `use` only counts down, except for a hit die. What a potion does stands in a text, and the agent
   does that with `roll` and `change_hp`, as a person does.
+- `level_up` and `create_character` write nothing down without `confirm`. Until then they tell what
+  the choices bring, what is open with the names to choose from, and what does not fit. A player
+  buys scores with 27 points: rolled ones would be numbers that the model names. The DM is free.
 - `check` takes advantage from the sheet only. For any other the agent uses `roll`, because the
   command behind it has no field for that.
 - A player can give only to players and the chest, so an agent cannot pay a merchant.
