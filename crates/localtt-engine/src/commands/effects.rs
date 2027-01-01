@@ -777,8 +777,8 @@ fn apply_result(
     Ok((creature, blow))
 }
 
-/// Says to everybody who was hit, missed, failed or saved. Hidden creatures and
-/// those that the DM took out are not in it.
+/// Says to everybody who was hit, missed, failed or saved, and by whom. Hidden
+/// creatures and those that the DM took out are not in it.
 fn public_line(
     state: &dyn WorkingSet,
     effect: &PendingEffect,
@@ -805,7 +805,12 @@ fn public_line(
         EffectCheck::Attack { .. } => ("Hit", "Missed"),
         EffectCheck::Save { .. } => ("Failed", "Saved"),
     };
-    let mut text = format!("{}.", effect.name);
+    let by = effect.entity.map(|id| load_statblock(state, id, None));
+    // Whoever started it can be deleted by now.
+    let by = by.and_then(Result::ok);
+    let by = by.and_then(|creature| public_name(campaign, &creature));
+    let by = by.map_or_else(String::new, |name| format!("{name}: "));
+    let mut text = format!("{by}{}.", effect.name);
     for (word, names) in [(reached_word, reached), (spared_word, spared)] {
         if !names.is_empty() {
             text = format!("{text} {word}: {}.", names.join(", "));
@@ -1593,7 +1598,7 @@ mod tests {
         // Assert
         assert_eq!(
             texts(&settled),
-            ["Test. Failed: Ogre 1. Saved: Ogre 2, Ada."]
+            ["Ada: Test. Failed: Ogre 1. Saved: Ogre 2, Ada."]
         );
         let audiences = rolled.feed_appends.iter().map(|entry| entry.audience);
         assert!(audiences.eq([Audience::RollerAndDm; 3]));
@@ -1637,6 +1642,33 @@ mod tests {
         assert_eq!(warning.code, WarningCode::NegativeHp);
         assert!(warning.message.contains("-14"), "{}", warning.message);
         assert_eq!(settled.upserts.len(), 1, "the other ogre is untouched");
+    }
+
+    #[test]
+    fn a_hidden_attacker_is_not_named() {
+        let mut world = World::new();
+        let [lurker, _] = world.ogres;
+        for (hidden, line) in [
+            (false, "Ogre 1: Test. Failed: Ada."),
+            (true, "Test. Failed: Ada."),
+        ] {
+            let hide = Command::SetInitiative {
+                entity: lurker,
+                value: 9,
+                hidden: Some(hidden),
+            };
+            world.act(world.dm, &hide, &[]).expect("the DM may");
+            let gas = proposal(Some(lurker), vec![save(vec![damage(1, 6)])], &[world.ada]);
+            world.act(world.dm, &gas, &[]).expect("the DM may");
+            let effect = world.only().id;
+            let answers = vec![engine(world.entry(0))];
+            let answer = Command::AnswerEffect { effect, answers };
+            world.act(world.dm, &answer, &[2]).expect("the DM may");
+
+            let settled = world.settle(vec![hurt(world.ada, 1)]);
+
+            assert_eq!(texts(&settled), [line]);
+        }
     }
 
     #[test]
