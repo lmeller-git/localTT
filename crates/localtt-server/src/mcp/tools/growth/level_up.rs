@@ -127,10 +127,11 @@ impl Table {
             brings: brought(&plan),
             open: unknown.into_iter().chain(open(&plan)).collect(),
             wrong,
+            next: None,
             told: Done::default(),
         };
         if !growth.go(asked.confirm, asked.leave_open)? {
-            return Ok(Answer(growth));
+            return Ok(Answer(growth.with_next()));
         }
         if asked.roll_hit_die
             && let Some(sides) = plan.hit_points.die

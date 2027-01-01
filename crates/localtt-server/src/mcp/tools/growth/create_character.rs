@@ -41,11 +41,10 @@ use super::{
     open,
     picks::{Pool, beyond, name, on_list, options, spells},
     same,
-    skill_name,
     skills,
     skills_of,
 };
-use crate::mcp::{Answer, Mistake, Reply, Seat, Table, acting::Done};
+use crate::mcp::{Answer, Mistake, Reply, Seat, Table, acting::Done, tools::short::skill_name};
 
 /// The scores that everybody can use, from the highest.
 const STANDARD_ARRAY: [i32; 6] = [15, 14, 13, 12, 10, 8];
@@ -187,7 +186,7 @@ impl Table {
             ));
         }
         if !growth.go(asked.confirm, asked.leave_open)? {
-            return Ok(Answer(growth));
+            return Ok(Answer(growth.with_next()));
         }
         let entity = Box::new(AnyEntity::from(draft.sheet));
         growth.told = self
@@ -610,6 +609,7 @@ fn growth(draft: &CharacterDraft, unknown: Vec<String>, wrong: Vec<String>) -> G
         brings,
         open: asked,
         wrong,
+        next: None,
         told: Done::default(),
     }
 }

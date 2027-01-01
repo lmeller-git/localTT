@@ -43,6 +43,7 @@ impl Table {
     pub(super) async fn act(&self, seat: &Seat, command: Command) -> Result<Acted, Mistake> {
         let before = self.things(seat).await?;
         let outcome = self.app.execute(seat.id, command).await?;
+        self.memory.has_done(seat, &outcome.feed);
         let after = self.things(seat).await?;
         let (rolls, others): (Vec<_>, Vec<_>) = outcome
             .feed

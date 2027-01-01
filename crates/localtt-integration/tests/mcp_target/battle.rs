@@ -19,7 +19,7 @@ use localtt_core::types::{
 };
 use localtt_engine::{
     commands::{NewSpell, SpellPlacement, StatblockEdit},
-    effects::Verdict,
+    effects::{HpResult, Verdict},
 };
 
 use super::*;
@@ -420,4 +420,50 @@ async fn creatures_with_the_same_name_can_be_told_apart() {
 
     let effects = table.session.app().effects(dm).await.expect("the DM");
     assert_eq!(effects[0].targets[0].entity, other);
+}
+
+#[tokio::test]
+async fn an_agent_hears_how_its_attack_ended() {
+    // Arrange
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    table.wields(table.grim, "longsword", "Longsword").await;
+    table
+        .gives_initiative(&[(table.grim, 12), (table.assassin, 5)])
+        .await;
+    agent.wait(0).await;
+    let attack = json!({"with": "Longsword", "targets": ["The assassin"]});
+    agent.call("attack", attack).await.expect("it is armed");
+    assert_eq!(agent.wait(0).await["news"], json!([]), "it knows its roll");
+
+    // Act: the DM lets it miss.
+    let dm = table.session.actor();
+    let effects = table.session.app().effects(dm).await.expect("the DM");
+    let effect = effects.last().expect("one waits");
+    let verdicts = effect.targets.iter().map(|target| Verdict {
+        target: target.id,
+        landed: false,
+    });
+    let judge = Command::JudgeEffect {
+        effect: effect.id,
+        verdicts: verdicts.collect(),
+    };
+    table.run(dm, judge).await;
+    let settle = Command::SettleEffect {
+        effect: effect.id,
+        results: vec![HpResult {
+            entity: table.assassin,
+            damage: 0,
+            healing: 0,
+            temp_hp: 0,
+            exhaustion: 0,
+        }],
+        next: Vec::new(),
+    };
+    table.run(dm, settle).await;
+    let happened = agent.wait(20).await;
+
+    // Assert
+    let news = lines(&happened["news"]);
+    assert_eq!(news, ["Grim: Longsword. Missed: The assassin."]);
 }

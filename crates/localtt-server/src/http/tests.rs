@@ -2553,7 +2553,7 @@ async fn the_dm_sees_what_agents_did_only_where_the_server_runs_to_debug() {
 async fn an_agent_sees_the_battle_and_its_papers() {
     let fixture = fixture();
     let look = async |token, what: Value| {
-        let call = json!({"name": "look", "arguments": {"what": what}});
+        let call = json!({"name": "look", "arguments": {"what": what, "full": true}});
         let answer = rpc(&fixture.router, token, "tools/call", call).await;
         (
             answer["structuredContent"].clone(),
@@ -2839,6 +2839,7 @@ async fn an_agent_that_mixes_something_up_is_told() {
             "may not",
         ),
         ("look", json!({"who": "Aria"}), "unknown field"),
+        ("look", json!({"who": "Aria"}), "connect again"),
         (
             "search_ref",
             json!({"kind": "dragon"}),

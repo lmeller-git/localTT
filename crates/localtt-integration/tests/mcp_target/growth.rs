@@ -100,8 +100,10 @@ async fn an_agent_creates_its_character_step_by_step() {
     let plan = create(elf.clone()).await.expect("a plan");
     assert_eq!(plan.get("open"), None, "{plan}");
     assert_eq!(plan.get("wrong"), None, "{plan}");
+    assert!(plan["next"].to_string().contains("confirm"), "{plan}");
     let made = create(with(&elf, &json!({"confirm": true}))).await;
     let made = made.expect("it is complete");
+    assert!(made.get("next").is_none(), "{made}");
     assert_eq!(
         (&made["done"], &made["becomes"]),
         (&json!(true), &json!("High Elf Wizard 1"))
@@ -147,7 +149,7 @@ async fn what_does_not_fit_makes_no_character() {
         ),
         (json!({"languages": ["Draconic", "Klingon"]}), "Klingon"),
         (json!({"tools": ["drum"]}), "drum"),
-        (json!({"expertise": ["arcana"]}), "Expertise"),
+        (json!({"expertise": ["arcana"]}), "no expertise"),
         (json!({"race_abilities": ["strength"]}), "free points"),
         (json!({"feat": "Grappler"}), "no feat"),
         (json!({"subclass": "School of Evocation"}), "no subclass"),
@@ -307,7 +309,7 @@ async fn an_agent_levels_up_its_character() {
         (json!({"abilities": {"intelligence": 2}}), "0 points"),
         (json!({"feat": "Grappler"}), "no feat"),
         (json!({"skills": ["stealth"]}), "no skills"),
-        (json!({"expertise": ["arcana"]}), "Expertise"),
+        (json!({"expertise": ["arcana"]}), "no expertise"),
         (json!({"forget": "Sleep"}), "trade"),
         (json!({"spells": ["Wish"]}), "too low for Wish"),
         (
@@ -497,4 +499,44 @@ async fn a_new_wizard_can_cast_and_is_warned() {
     let fog = cast(json!({"spell": "Fog Cloud", "anyway": true})).await;
     let fog = fog.expect("the second slot").to_string();
     assert!(fog.contains("0 left of"), "{fog}");
+}
+
+#[tokio::test]
+async fn a_name_is_understood_in_other_words() {
+    let table = Table::with_free_rules().await;
+    let agent = table.agent(AGENT).await;
+    for (race, becomes) in [
+        ("dwarf, hill", "Hill Dwarf"),
+        ("srd2014:race/half-orc", "Half-Orc"),
+        ("Elf High", "High Elf"),
+    ] {
+        let plan = agent.call("create_character", json!({"race": race})).await;
+        let plan = plan.expect("a plan");
+        assert_eq!(plan["becomes"], becomes);
+        assert!(plan["next"].to_string().contains("open"), "{plan}");
+    }
+
+    let wrong = json!({"expertise": ["arcana"], "class": "Wizard"});
+    let wrong = agent.call("create_character", wrong).await.expect("a plan");
+    assert!(wrong["next"].to_string().contains("wrong"), "{wrong}");
+}
+
+#[tokio::test]
+async fn a_wizard_reads_its_sheet_in_short() {
+    let table = Table::with_free_rules().await;
+    let agent = table.agent(AGENT).await;
+    let elf = with(&elf(), &json!({"confirm": true}));
+    agent.call("create_character", elf).await.expect("a wizard");
+
+    let liam = agent.call("look", json!({"what": "Liam"})).await;
+    let liam = liam.expect("its own");
+
+    assert_eq!(liam["who"], "High Elf, Wizard 1");
+    assert_eq!(liam["speed"], "30 ft");
+    assert_eq!(liam["spell_save_dc"], 13);
+    assert!(all(&liam["good_at"]).contains("int save +5"), "{liam}");
+    assert!(all(&liam["good_at"]).contains("arcana +5"), "{liam}");
+    let spells = all(&liam["spells"]);
+    assert!(spells.contains("Light (cantrip)"), "{liam}");
+    assert!(spells.contains("Sleep (level 1, not prepared)"), "{liam}");
 }

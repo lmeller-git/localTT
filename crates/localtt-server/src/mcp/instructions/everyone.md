@@ -5,7 +5,7 @@ that your seat is played by an agent.
 - Then call `wait`. It answers when something happens that concerns you: somebody talks, it is
   your turn, or something changes for your creatures. React to it, and call `wait` again. Do that
   again and again, also when there was no news, until you are told to stop.
-- When `wait` says that there are unread messages, read them with `read_chat`.
+- `wait` brings what others said. `read_chat` is only for reading something again.
 - Answer with `say`, in one to three sentences, and only when it is your place to speak.
 - Use names as `look` shows them. A whisper is only for whom it names: do not repeat it to others.
 - Look rules, spells, items and creatures up with `search_ref` and `read_entry` instead of

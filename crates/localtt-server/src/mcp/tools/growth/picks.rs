@@ -147,10 +147,12 @@ pub(super) fn beyond(
     }
     let trained = |skill: &Skill| had.contains(skill) || choices.skills.contains(skill);
     if choices.expertise.len() > offers.expertise || !choices.expertise.iter().all(trained) {
-        wrong.push(format!(
-            "Expertise is for {} skills that the character is proficient in.",
-            offers.expertise
-        ));
+        wrong.push(match offers.expertise {
+            0 => "This level brings no expertise.".to_owned(),
+            count => {
+                format!("Expertise is for {count} skills that the character is proficient in.")
+            }
+        });
     }
     if let Some(offer) = &plan.spells {
         wrong.extend(too_much_magic(offer, &choices.spells, known));

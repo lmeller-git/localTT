@@ -4,6 +4,7 @@
 use localtt_core::types::{
     Coins,
     DeathSaves,
+    Defences,
     Ext,
     FeatureCategory,
     FeatureEntry,
@@ -285,6 +286,68 @@ async fn an_agent_gives_and_takes() {
     let knife = json!({"from": "The assassin", "to": "Grim", "item": "Knife"});
     master.call("give", knife).await.expect("the DM may");
     assert_eq!(table.has(table.grim).await.0.len(), 2);
+}
+
+#[tokio::test]
+async fn a_look_at_a_sheet_is_short() {
+    // Arrange
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    let dm = table.session.actor();
+    table.creature(dm, EntityKind::Chest, "Party chest").await;
+    table.gets(table.grim, "Torch", 5).await;
+    table.gets(table.grim, "Rope", 1).await;
+    let uses = ResourceKind::Feature;
+    table.tracks(table.grim, "Second Wind", uses, 1).await;
+    let hit_die = ResourceKind::HitDie { sides: 6 };
+    table.tracks(table.grim, "Hit dice", hit_die, 2).await;
+    let edit = StatblockEdit {
+        hp_temp: Some(3),
+        senses: Some("darkvision 60 ft".to_owned()),
+        defences: Some(Defences {
+            resistances: "poison".to_owned(),
+            conditions: "charmed".to_owned(),
+            ..Defences::default()
+        }),
+        ..StatblockEdit::default()
+    };
+    table.edits(table.grim, edit).await;
+
+    // Act
+    let around = agent.call("look", json!({})).await.expect("the overview");
+    let short = agent.call("look", json!({"what": "Grim"})).await;
+    let short = short.expect("its own");
+    let full = json!({"what": "Grim", "full": true});
+    let full = agent.call("look", full).await.expect("its own");
+
+    // Assert
+    let yours = around["things"].as_array().expect("a list").iter();
+    let yours: Vec<_> = yours.map(|it| (&it["name"], &it["yours"])).collect();
+    assert!(
+        yours.contains(&(&json!("Party chest"), &json!(false))),
+        "{around}"
+    );
+    assert!(yours.contains(&(&json!("Grim"), &json!(true))), "{around}");
+
+    assert_eq!(short["hit_points"], "8 of 8 and 3 temporary", "{short}");
+    assert_eq!(short["armor_class"], 10);
+    assert_eq!(short["senses"], "darkvision 60 ft");
+    assert_eq!(
+        short["defences"],
+        json!(["resists poison", "immune to charmed"])
+    );
+    assert_eq!(short["abilities"][0], "str 10 (+0)");
+    assert_eq!(short["carries"], json!(["5 x Torch", "Rope"]));
+    assert_eq!(
+        short["left"],
+        json!(["Second Wind: 1 of 1", "Hit dice (d6): 2 of 2"])
+    );
+    assert!(
+        short.get("spells").is_none(),
+        "nothing is said about nothing"
+    );
+    let (short, full) = (short.to_string().len(), full.to_string().len());
+    assert!(short * 10 < full, "{short} against {full}");
 }
 
 #[tokio::test]
