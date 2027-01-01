@@ -819,8 +819,8 @@ step, such as the poison of a bite. `WithdrawEffect` ends the effect without a r
 - Deleting a creature takes it off the targets, and the last one ends the effect. Removing a
   player ends theirs.
 - Engine rolls go to the feed. Saves of the DM's creatures are for the DM only. A settled
-  step adds one public line with who was hit, missed, failed or saved, without totals and
-  without creatures the players cannot see.
+  step adds one public line with who was hit, missed, failed or saved and by whom, without
+  totals and without creatures the players cannot see.
 
 `services::effects` reads what concerns the viewer, oldest first:
 
