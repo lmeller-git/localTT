@@ -129,9 +129,7 @@ impl Fight {
             .apply(&StatePatch {
                 campaign: Some(&party.campaign),
                 upserts: entities.iter().collect(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             })
             .expect("a fresh store accepts the seed");
         let cast = Cast {

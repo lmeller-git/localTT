@@ -7,6 +7,7 @@ use std::{
 
 use localtt_core::types::{
     CampaignTime,
+    ChatMessageId,
     EntityId,
     EntityKind,
     FeedEntryId,
@@ -17,6 +18,7 @@ use localtt_core::types::{
 };
 use localtt_protocol::{
     CampaignViewDto,
+    ChatPageDto,
     ContentEntryDto,
     DiagnosticsDto,
     EffectViewDto,
@@ -33,6 +35,7 @@ use localtt_protocol::{
 
 use super::{detail::Detail, popover::Popover};
 use crate::{
+    chat::{self, ChatLog},
     combat,
     effects::Rolls,
     format,
@@ -120,6 +123,13 @@ pub(super) struct AppState {
     pub(super) concentration: Vec<ConcentrationPrompt>,
     pub(super) feed: Vec<FeedEntryViewDto>,
     pub(super) feed_trimmed_before: Option<FeedEntryId>,
+    pub(super) chat: ChatLog,
+    /// The last message that was on the screen of this browser.
+    pub(super) chat_read: Option<ChatMessageId>,
+    /// The last message of somebody else, in one line.
+    pub(super) chat_slip: Option<(ChatMessageId, String)>,
+    /// Everybody's messages, once the debug panel asked for them.
+    pub(super) inspection: Option<ChatLog>,
     pub(super) sources: Vec<SourceInfoDto>,
     pub(super) content: Option<ContentEntryDto>,
     pub(super) status: String,
@@ -189,6 +199,10 @@ impl AppState {
         self.last_roll = None;
         self.effects.clear();
         self.feed_trimmed_before = None;
+        self.chat = ChatLog::default();
+        self.chat_read = None;
+        self.chat_slip = None;
+        self.inspection = None;
         self.sources.clear();
         self.content = None;
         self.status.clear();
@@ -233,7 +247,7 @@ impl AppState {
             }
             Screen::Home if !self.is_dm() => {}
             Screen::Home | Screen::Papers => self.selected = None,
-            Screen::Log => {}
+            Screen::Talk | Screen::Log => {}
         }
     }
 
@@ -267,7 +281,7 @@ impl AppState {
             open: match self.screen {
                 Screen::Home | Screen::Papers => self.selected.map(|id| id.to_string()),
                 Screen::Reference => self.reading.as_ref().map(ToString::to_string),
-                Screen::Log => None,
+                Screen::Talk | Screen::Log => None,
             },
         }
     }
@@ -281,6 +295,31 @@ impl AppState {
                 .campaign
                 .as_ref()
                 .is_some_and(|campaign| campaign.viewer != entity.owner)
+    }
+
+    /// Who is signed in, once the campaign is loaded.
+    pub(super) fn viewer(&self) -> Option<PlayerId> {
+        self.campaign.as_ref().map(|campaign| campaign.viewer)
+    }
+
+    /// Takes messages that were just said and points out the last one of
+    /// somebody else.
+    pub(super) fn hear(&mut self, page: ChatPageDto) {
+        let new = self.chat.follow(page);
+        let Some(campaign) = &self.campaign else {
+            return;
+        };
+        let mut others = new.iter().rev();
+        if let Some(message) = others.find(|message| message.by != campaign.viewer) {
+            let line = chat::line(message, campaign.viewer, &campaign.roster);
+            self.chat_slip = Some((message.id, chat::notice(&line)));
+        }
+    }
+
+    /// How many messages wait on the "Talk" screen.
+    pub(super) fn unread_messages(&self) -> usize {
+        let viewer = self.viewer();
+        viewer.map_or(0, |viewer| self.chat.unread(self.chat_read, viewer))
     }
 
     /// The visible view of one entity.

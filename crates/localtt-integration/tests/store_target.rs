@@ -64,9 +64,8 @@ fn party_patch<'a>(
     StatePatch {
         campaign: Some(campaign),
         upserts: entities.iter().collect(),
-        removals: Vec::new(),
         feed_appends: feed.iter().collect(),
-        feed_keep_from: None,
+        ..StatePatch::default()
     }
 }
 
@@ -171,10 +170,7 @@ fn newer_schema_major_is_refused() {
     let mut store = SqliteStore::open(&path).expect("a new file opens");
     let patch = StatePatch {
         campaign: Some(&future),
-        upserts: Vec::new(),
-        removals: Vec::new(),
-        feed_appends: Vec::new(),
-        feed_keep_from: None,
+        ..StatePatch::default()
     };
     store
         .apply(&patch)
@@ -221,9 +217,7 @@ fn failing_patch_applies_nothing() {
     let patch = StatePatch {
         campaign: Some(&other_campaign),
         upserts: vec![&goblin],
-        removals: Vec::new(),
-        feed_appends: Vec::new(),
-        feed_keep_from: None,
+        ..StatePatch::default()
     };
     assert!(matches!(
         store.apply(&patch),

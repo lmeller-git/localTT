@@ -3,7 +3,7 @@
 //! `CommandOutcome` and `FeedPage` come from the engine's services and
 //! `StreamEvent` from `localtt-server`; they become these shapes at the edge.
 
-use localtt_core::types::{EntityId, FeedEntryId};
+use localtt_core::types::{ChatMessageId, EntityId, FeedEntryId};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -65,6 +65,11 @@ pub enum StreamEventDto {
     FeedAppended {
         /// The newest appended feed id.
         id: FeedEntryId,
+    },
+    /// Somebody said something that the viewer may read.
+    ChatAppended {
+        /// The message.
+        id: ChatMessageId,
     },
     /// The credential behind this stream is no longer valid; stop reconnecting.
     Revoked,

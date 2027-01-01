@@ -98,7 +98,7 @@ production, and the home of the end-to-end scenario suite.
   feature), `load` (the one document pipeline: schema gate, migrations, parse),
   `reference/` (snapshot reader, index, aliases; `FixtureSource` under `testing`
   and the Open5e converter under `convert`), `rng` (`ChaChaRng`).
-- **protocol**: `command`, `effect`, `event`, `outcome`, `content`, `sheet`, `view`, `health`,
+- **protocol**: `command`, `chat`, `effect`, `event`, `outcome`, `content`, `sheet`, `view`, `health`,
   `diagnostics`, `roster`, `error`, `endpoint` (the typed route table); DTOs only,
   plus `convert/` (the engine conversions, behind the `engine` feature).
 - **server**: `app` (actor and `AppHandle`), `compose` (`open_session`,
@@ -208,7 +208,9 @@ production, and the home of the end-to-end scenario suite.
   edge. Core provides only the `AclEntry`/`FieldMask`/`ViewField` data.
 - **Audience, not secrecy by cryptography.** Rolls and feed entries carry an
   audience (`Public`, `RollerAndDm`, `RollerOnly`); "secret" means hidden from
-  other players, and the DM can read the file.
+  other players, and the DM can read the file. A whisper in the chat names its readers and
+  leaves out the DM unless they are one of them; privacy among friends, not from whoever has
+  the file or an export (`ENG-109`).
 
 ## 5. Command and runtime model
 
@@ -321,6 +323,8 @@ auth failures and unknown API paths.
 | `POST /api/v1/import/sheet` | reads the PDF in the body, up to 20 MB: a character it carries, or else the filled-in 2014 character sheet; answers `ImportedSheetDto`, or `null` for another file; stores nothing |
 | `POST /api/v1/commands` | tagged `CommandDto`; returns `CommandOutcomeDto` |
 | `GET /api/v1/feed?after=&limit=` | `FeedPageDto` with `trimmed_before`, ascending; without `after` the newest entries; default limit 100, capped at 500 |
+| `GET /api/v1/chat?after=&before=&limit=` | `ChatPageDto`: the messages for the viewer, oldest first; without a cursor the newest, and both at once are malformed; default limit 100, capped at 500. `more` says that the limit left some out, `inspected` that the server runs with `--diagnostics` |
+| `GET /api/v1/diagnostics/chat?after=&before=&limit=` | the same with everybody's messages, whispers included; DM only, and 404 without `--diagnostics` |
 | `GET /api/v1/reference/search?q=&kind=&limit=` | content summaries; comma-separated kinds, default limit 20, capped at 100 |
 | `GET /api/v1/reference/browse?q=&kind=` | `CatalogEntryDto` list: every entry of the comma-separated kinds with the facts it can be filtered and sorted by; with a text only what it finds, best match first; without the `dm_only` ones for a player |
 | `GET /api/v1/reference/{*id}` | `ContentEntryDto`; the ref id may contain `/` |
@@ -340,6 +344,9 @@ bases are chosen in this order (`identity::InviteSite`): `--lan-host`, an allowe
 non-loopback request `Origin`/`Host`, the first detected LAN address
 (default-route interface first), then loopback. A loopback invite is flagged in the banner and the roster panel
 because it only works on the DM's machine.
+
+A new message sends `{"type":"chat_appended","id":7}` to those who may read it, and they fetch
+it with `after`. Ids count for everybody, so a gap shows that others whispered.
 
 The WebSocket handler subscribes the viewer before completing the upgrade and
 sends projected `StreamEventDto` frames. A lagged client gets `Lagged` and
@@ -366,6 +373,9 @@ each start. `--lan` is the only way to bind a non-loopback address.
   with only the queried columns (`id`, `kind`, `body_kind`, `owner`, `parent`,
   `name`, `rev`, `schema_version_major`, `schema_version_minor`) extracted. ACL
   entries are not projected in v1 (no query needs them).
+- **Two DDL versions.** The second adds the table `chat` when a file is opened, after the
+  startup backup. An older build refuses the file from then on instead of losing the chat, so
+  the way back is a backup from before, of which only the last five starts are kept.
 - **Schema versioning from day one**: every entity and the campaign carry a
   `SchemaVersion`. A loader refuses a newer major rather than partially loading
   it; a newer minor is accepted and its unknown fields dropped; a loaded document

@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path, time::Duration};
 
-use localtt_core::types::{AnyEntity, Campaign, FeedEntry};
+use localtt_core::types::{AnyEntity, Campaign, ChatMessage, FeedEntry};
 use localtt_engine::ports::store::{CampaignSnapshot, CampaignStore, StatePatch, StoreFault};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, TransactionBehavior, params};
 use serde::{Serialize, de::DeserializeOwned};
@@ -141,7 +141,7 @@ impl SqliteStore {
 impl CampaignStore for SqliteStore {
     #[inline]
     fn load(&self) -> Result<CampaignSnapshot, StoreFault> {
-        // One read transaction covers all three queries, so a concurrent
+        // One read transaction covers every query, so a concurrent
         // commit cannot tear the snapshot (`docs/architecture.md` section 7).
         let transaction = self
             .connection
@@ -159,6 +159,7 @@ impl CampaignStore for SqliteStore {
             campaign: parse_document(&campaign_doc)?,
             entities: Self::load_documents(&transaction, "SELECT doc FROM entities ORDER BY id")?,
             feed: Self::load_documents(&transaction, "SELECT doc FROM feed ORDER BY id")?,
+            chat: Self::load_documents(&transaction, "SELECT doc FROM chat ORDER BY id")?,
         })
     }
 
@@ -200,6 +201,17 @@ impl CampaignStore for SqliteStore {
         for entry in &patch.feed_appends {
             write_feed(&transaction, entry)?;
         }
+        if let Some(keep_from) = patch.chat_keep_from {
+            transaction
+                .execute(
+                    "DELETE FROM chat WHERE id < ?1",
+                    params![sql_integer(keep_from.get(), "chat cutoff")?],
+                )
+                .map_err(|error| fault("trimming the chat", error))?;
+        }
+        for message in &patch.chat_appends {
+            write_message(&transaction, message)?;
+        }
 
         transaction
             .commit()
@@ -229,11 +241,13 @@ fn validate_state(connection: &Connection, patch: &StatePatch<'_>) -> Result<(),
         .optional()
         .map_err(|error| fault("reading the stored campaign id", error))?;
 
-    let carries_documents =
-        !patch.upserts.is_empty() || !patch.removals.is_empty() || !patch.feed_appends.is_empty();
+    let carries_documents = !patch.upserts.is_empty()
+        || !patch.removals.is_empty()
+        || !patch.feed_appends.is_empty()
+        || !patch.chat_appends.is_empty();
     if stored_campaign.is_none() && patch.campaign.is_none() && carries_documents {
         return Err(invalid_patch(
-            "entities and feed entries require a stored campaign",
+            "entities, feed entries and messages require a stored campaign",
         ));
     }
     if let (Some(stored), Some(campaign)) = (&stored_campaign, patch.campaign)
@@ -263,6 +277,18 @@ fn validate_state(connection: &Connection, patch: &StatePatch<'_>) -> Result<(),
             return Err(invalid_patch(format!(
                 "feed entry {} is already stored",
                 entry.id.get()
+            )));
+        }
+    }
+    for message in &patch.chat_appends {
+        if exists(
+            connection,
+            "SELECT EXISTS(SELECT 1 FROM chat WHERE id = ?1)",
+            params![sql_integer(message.id.get(), "chat id")?],
+        )? {
+            return Err(invalid_patch(format!(
+                "message {} is already stored",
+                message.id.get()
             )));
         }
     }
@@ -347,6 +373,18 @@ fn write_feed(connection: &Connection, entry: &FeedEntry) -> Result<(), StoreFau
             ],
         )
         .map_err(|error| fault("writing a feed entry", error))?;
+    Ok(())
+}
+
+/// Writes one message.
+fn write_message(connection: &Connection, message: &ChatMessage) -> Result<(), StoreFault> {
+    let doc = to_document(message)?;
+    connection
+        .execute(
+            "INSERT INTO chat (id, doc) VALUES (?1, ?2)",
+            params![sql_integer(message.id.get(), "chat id")?, doc],
+        )
+        .map_err(|error| fault("writing a message", error))?;
     Ok(())
 }
 
@@ -452,9 +490,8 @@ mod tests {
         StatePatch {
             campaign: Some(campaign),
             upserts: entities.iter().collect(),
-            removals: Vec::new(),
             feed_appends: feed.iter().collect(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         }
     }
 
@@ -546,10 +583,7 @@ mod tests {
         let refused = store
             .apply(&StatePatch {
                 campaign: Some(&other),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             })
             .expect_err("a campaign id that does not match is refused");
 

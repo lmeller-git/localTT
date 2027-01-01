@@ -60,10 +60,7 @@ impl CommandEnv for Env {
 fn campaign_only(campaign: &Campaign) -> StatePatch<'_> {
     StatePatch {
         campaign: Some(campaign),
-        upserts: Vec::new(),
-        removals: Vec::new(),
-        feed_appends: Vec::new(),
-        feed_keep_from: None,
+        ..StatePatch::default()
     }
 }
 

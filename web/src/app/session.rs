@@ -17,6 +17,7 @@ use super::{
     roster::load_roster,
     screens,
     state::{AppState, DebugLevel, Session},
+    talk::{load_chat, refresh_chat},
 };
 use crate::{
     BUILDER,
@@ -206,6 +207,9 @@ pub(super) async fn load_initial(state: RwSignal<AppState>, token: String) -> bo
             }
             spawn_local(refresh_sheets(state, token.clone()));
             spawn_local(refresh_effects(state, token.clone()));
+            if !BUILDER {
+                spawn_local(load_chat(state, token.clone()));
+            }
             if let Ok(sources) =
                 http::get::<endpoint::ReferenceSources>(endpoint::ReferenceSources::ROUTE, &token)
                     .await
@@ -264,6 +268,9 @@ pub(super) fn handle_stream_event(state: RwSignal<AppState>, token: String, even
         }
         StreamEventDto::FeedAppended { .. } => {
             spawn_local(refresh_feed(state, token));
+        }
+        StreamEventDto::ChatAppended { .. } => {
+            spawn_local(refresh_chat(state, token));
         }
         StreamEventDto::Revoked => {
             expire_session(state, "the server revoked this session; sign in again");

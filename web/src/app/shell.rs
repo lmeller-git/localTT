@@ -23,6 +23,7 @@ use super::{
     selection::{Selection, SelectionBar},
     state::AppState,
     table::FeedPanel,
+    talk::{TalkScreen, TalkSlip},
     theme::Theme,
 };
 use crate::{BUILDER, groups, url::Screen};
@@ -292,9 +293,18 @@ pub(super) fn Shell(
         {move || match screen.get() {
             Screen::Papers => Some(view! { <PapersScreen state /> }.into_any()),
             Screen::Log => Some(view! { <FeedPanel state /> }.into_any()),
-            Screen::Home | Screen::Reference => None,
+            Screen::Home | Screen::Reference | Screen::Talk => None,
         }}
-        // These two keep what is typed in them while another screen shows.
+        // These keep what is typed in them while another screen shows.
+        {(!BUILDER)
+            .then(|| {
+                view! {
+                    <div hidden=move || screen.get() != Screen::Talk>
+                        <TalkScreen state />
+                    </div>
+                    <TalkSlip state />
+                }
+            })}
         <div hidden=move || screen.get() != Screen::Reference>
             <ReferenceScreen state />
         </div>
@@ -319,6 +329,7 @@ const fn screen_name(screen: Screen) -> &'static str {
         Screen::Home => "home",
         Screen::Reference => "reference",
         Screen::Papers => "papers",
+        Screen::Talk => "talk",
         Screen::Log => "log",
     }
 }

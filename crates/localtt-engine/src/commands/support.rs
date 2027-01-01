@@ -101,12 +101,8 @@ pub(super) fn stamp(entity: &mut AnyEntity, now: UnixTime) {
 pub(super) fn campaign_change(campaign: Campaign) -> Transition {
     Transition {
         campaign: Some(campaign),
-        upserts: Vec::new(),
-        removals: Vec::new(),
-        feed_appends: Vec::new(),
-        feed_keep_from: None,
-        warnings: Vec::new(),
         events: vec![Event::CampaignChanged],
+        ..Transition::empty()
     }
 }
 
@@ -119,13 +115,10 @@ pub(super) fn one_upsert(entity: AnyEntity, warnings: Vec<Warning>) -> Transitio
         kind: entity.kind(),
     }];
     Transition {
-        campaign: None,
         upserts: vec![entity],
-        removals: Vec::new(),
-        feed_appends: Vec::new(),
-        feed_keep_from: None,
         warnings,
         events,
+        ..Transition::empty()
     }
 }
 
@@ -152,13 +145,10 @@ pub(super) fn two_upserts(
         })
         .collect();
     Transition {
-        campaign: None,
         upserts,
-        removals: Vec::new(),
-        feed_appends: Vec::new(),
-        feed_keep_from: None,
         warnings,
         events,
+        ..Transition::empty()
     }
 }
 
@@ -184,13 +174,12 @@ pub(super) fn stamped_with_feed(
         });
     }
     Transition {
-        campaign: None,
         upserts: vec![document],
-        removals: Vec::new(),
         feed_appends,
         feed_keep_from,
         warnings,
         events,
+        ..Transition::empty()
     }
 }
 

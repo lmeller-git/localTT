@@ -342,6 +342,7 @@ mod tests {
                 campaign: CampaignBuilder::new("The Vault").build(),
                 entities: cast.into_iter().map(AnyEntity::from).collect(),
                 feed: Vec::new(),
+                chat: Vec::new(),
             };
             Self {
                 state: LoadedCampaign::from_snapshot(snapshot),
@@ -455,6 +456,7 @@ mod tests {
             campaign: builder.build(),
             entities: cast.into_iter().map(AnyEntity::from).collect(),
             feed: Vec::new(),
+            chat: Vec::new(),
         });
 
         let transition = split_command(&state, "Scouts", &[bo], &mut Env).expect("Bo may leave");

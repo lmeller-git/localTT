@@ -192,6 +192,7 @@ mod tests {
             campaign: CampaignBuilder::new("Vault").build(),
             entities: vec![document],
             feed: Vec::new(),
+            chat: Vec::new(),
         })
     }
 
@@ -209,6 +210,7 @@ mod tests {
             campaign: builder.build(),
             entities: vec![AnyEntity::from(page)],
             feed: Vec::new(),
+            chat: Vec::new(),
         });
         (state, id)
     }

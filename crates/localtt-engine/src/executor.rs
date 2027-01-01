@@ -3,7 +3,7 @@
 use localtt_core::types::{EntityId, PlayerId};
 
 use crate::{
-    commands::{Command, CommandEnv, Event, Transition},
+    commands::{Command, CommandEnv, Event, Transition, Voice},
     content::ReferenceSource,
     error::{EngineError, Warning},
     ports::store::{CampaignStore, StatePatch},
@@ -370,6 +370,11 @@ fn classify(command: &Command) -> Requirement {
             entity: Some(id), ..
         } => Requirement::Read(*id),
         Command::Roll { entity: None, .. } => Requirement::Member,
+        Command::Say { voice, .. } => match voice {
+            Voice::Own => Requirement::Member,
+            Voice::Creature { entity } => Requirement::Write(*entity),
+            Voice::Name { .. } => Requirement::Dm,
+        },
         Command::ProposeEffect {
             entity: Some(id), ..
         } => Requirement::Write(*id),
@@ -594,6 +599,7 @@ mod tests {
                 campaign,
                 entities: self.entities.values().cloned().collect(),
                 feed: self.feed.clone(),
+                chat: Vec::new(),
             })
         }
 
@@ -1031,6 +1037,7 @@ mod tests {
                 }],
             )],
             feed: Vec::new(),
+            chat: Vec::new(),
         });
 
         owner_or_dm(&state, owner, id).expect("the owner passes");

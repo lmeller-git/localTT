@@ -17,6 +17,7 @@ use localtt_core::{
         CampaignTime,
         CasterProgression,
         ChallengeRating,
+        ChatMessageId,
         Coins,
         ContentRef,
         D20Result,
@@ -51,6 +52,7 @@ use localtt_core::{
         OverrideValue,
         PlayerId,
         Recharge,
+        Recipients,
         RefId,
         RefOrText,
         ResourceId,
@@ -85,7 +87,17 @@ use localtt_engine::{
         RosterEntryView,
     },
     casting::{CastEffect, CastPlan, CastRoll, CastSave, CastSlot, LeveledRolls, SlotChoice},
-    commands::{Command, Event, ItemMove, NewSpell, RollSpec, SpellPlacement, StatblockEdit},
+    chat::{ChatMessageView, ChatPage},
+    commands::{
+        Command,
+        Event,
+        ItemMove,
+        NewSpell,
+        RollSpec,
+        SpellPlacement,
+        StatblockEdit,
+        Voice,
+    },
     content::{
         ChoiceOption,
         ClassChoice,
@@ -2866,6 +2878,7 @@ fn stream_events_round_trip_for_browser_clients() {
         json!({"type": "forgotten", "id": entity_id()}),
         json!({"type": "campaign_changed"}),
         json!({"type": "feed_appended", "id": 9}),
+        json!({"type": "chat_appended", "id": 9}),
         json!({"type": "revoked"}),
         json!({"type": "lagged"}),
     ];
@@ -3711,4 +3724,75 @@ fn look() -> ItemLook {
         name: "Plain ring".to_owned(),
         text: "It is warm.".to_owned(),
     }
+}
+
+#[test]
+fn a_message_travels_as_a_command_an_event_and_a_page() {
+    let (entity, player) = (entity_id(), PlayerId::new());
+    let people = json!({"type": "people", "players": [player]});
+    let table = json!({"type": "table"});
+    for (voice, to, spoken) in [
+        (json!({"type": "own"}), &table, Voice::Own),
+        (
+            json!({"type": "creature", "entity": entity}),
+            &people,
+            Voice::Creature { entity },
+        ),
+        (
+            json!({"type": "name", "name": "A stranger"}),
+            &people,
+            Voice::Name {
+                name: "A stranger".to_owned(),
+            },
+        ),
+    ] {
+        let wire = json!({"type": "say", "voice": voice, "to": to, "text": "Hm"});
+        let command: CommandDto = serde_json::from_value(wire.clone()).expect("a command");
+        assert_eq!(serde_json::to_value(&command).expect("serializes"), wire);
+        assert_eq!(
+            Command::try_from(command).expect("a known command"),
+            Command::Say {
+                voice: spoken,
+                to: serde_json::from_value(to.clone()).expect("recipients"),
+                text: "Hm".to_owned(),
+            }
+        );
+    }
+
+    let event = Event::ChatAppended {
+        id: ChatMessageId::new(7),
+    };
+    assert_eq!(
+        serde_json::to_value(EventDto::from(event)).expect("serializes"),
+        json!({"type": "chat_appended", "id": 7})
+    );
+
+    let page = ChatPage {
+        messages: vec![ChatMessageView {
+            id: ChatMessageId::new(7),
+            ts: UnixTime::from_seconds(5),
+            clock_s: CampaignTime::from_seconds(60),
+            by: player,
+            speaker: None,
+            to: Recipients::Table,
+            text: "Hm".to_owned(),
+        }],
+        more: true,
+    };
+    let wire = serde_json::to_value(ChatPageDto::new(page, true)).expect("serializes");
+    assert_eq!(
+        wire,
+        json!({
+            "messages": [{
+                "id": 7,
+                "ts": 5,
+                "clock_s": 60,
+                "by": player,
+                "to": {"type": "table"},
+                "text": "Hm",
+            }],
+            "more": true,
+            "inspected": true,
+        })
+    );
 }

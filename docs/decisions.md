@@ -196,6 +196,12 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-25: schema `1.20` adds the chat, in a table of its own.** -- `ChatMessage` is a new
+  document, so nothing older changes and an old bundle has an empty chat. The table is the
+  second DDL version: an older build refuses the file, because it would otherwise go on
+  without the messages and number new ones from the start. The price is that the way back is a
+  backup from before, and five starts replace those. A message keeps the name of its speaker,
+  because creatures are renamed and deleted. -- Accepted (2026-12-31).
 - **DATA-24: schema `1.19` adds `portrait` to the sheet, which names an attached file.** -- The
   picture is an ordinary attached file, so storing, serving, limits and cleanup exist already
   (`STORE-18`), and the mark is one id. Finding the picture by a name such as `portrait.png`
@@ -259,6 +265,16 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-109: a chat beside the log, and whispers that the DM does not read.** -- An agent has to
+  hear the table and answer it, and notes were a detour. Levels of detail in the log would not
+  help: an `Audience` cannot name a person, and the ring drops talk whenever many dice roll.
+  Whispers go to people only. A creature that is worth whispering to belongs to somebody or is
+  played by an agent, which has a seat, and who may read an old whisper would otherwise change
+  when a creature changes hands. The DM reads what others whisper only in the debug panel of a
+  server with `--diagnostics`, to find out what agents and tools tell each other. "Talk" says
+  so on such a server, to everybody. This is an exception to `PROC-7` for the diagnostics
+  route; logs and counters still hold no text. Typed names are for the DM, because a joke in
+  the name of the king would mislead an agent. -- Accepted (2026-12-31).
 - **ENG-108: the saves of a forced march wait like a spell (schema `1.18`).** -- `Travel` rolled
   them for everybody, which `PROC-14` forbids. They now are an effect of `ENG-106`: each
   player gives the save on their own screen, the DM those of the others, and "Rolls" in the
@@ -1668,6 +1684,11 @@ Design and rationale: the approved content design; the as-built pipeline is in
   Players may create entities without DM approval; an entity uses the campaign's
   ruleset, with no mixing; maximum hit points are typed in, not computed; a rest
   moves the clock only when asked. -- Accepted (2026-12-26).
+- **PROC-17: "Talk" is in both views, and a whisper is announced without its text.** -- A player
+  must not miss somebody who speaks to them because of the view they chose. The notice on
+  another screen names who whispers and no more, because somebody may look over the shoulder.
+  The browser remembers what was read, as it does with papers; the server does not know.
+  -- Accepted (2026-12-31).
 - **PROC-16: CI tests the client and the builder side by side, and pull requests skip LTO.** --
   One job did everything for the web in 21 minutes, most of it compiling. The client and the
   builder are the same crate with other features and share next to nothing, so each has a job

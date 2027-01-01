@@ -17,6 +17,8 @@ use localtt_core::{
         AttackQuality,
         Audience,
         CampaignTime,
+        ChatMessage,
+        ChatMessageId,
         D20Result,
         DamageType,
         Defences,
@@ -31,7 +33,9 @@ use localtt_core::{
         FeedPayload,
         FileId,
         PendingEffect,
+        Recipients,
         SchemaVersion,
+        Speaker,
         UnixTime,
         Uuid,
     },
@@ -77,6 +81,7 @@ fn party_bundle() -> ExportBundle {
     entities.sort_by_key(localtt_core::types::AnyEntity::id);
     let snapshot = CampaignSnapshot {
         entities,
+        chat: chat_of(&party),
         feed: vec![FeedEntry {
             id: FeedEntryId::new(1),
             ts: UnixTime::from_seconds(FIXED_TIME),
@@ -91,6 +96,35 @@ fn party_bundle() -> ExportBundle {
         campaign: party.campaign,
     };
     ExportBundle::from_snapshot(&snapshot, UnixTime::from_seconds(FIXED_TIME))
+}
+
+/// A line of the DM to the table and a whisper of the character to the DM.
+fn chat_of(party: &Party) -> Vec<ChatMessage> {
+    let message = |id, by, speaker, to, text: &str| ChatMessage {
+        id: ChatMessageId::new(id),
+        ts: UnixTime::from_seconds(FIXED_TIME),
+        clock_s: CampaignTime::from_seconds(0),
+        by,
+        speaker,
+        to,
+        text: text.to_owned(),
+    };
+    let stranger = Speaker {
+        entity: None,
+        name: "A hooded stranger".to_owned(),
+    };
+    let aria = Speaker {
+        entity: Some(party.pc.id),
+        name: party.pc.name.clone(),
+    };
+    let to_the_dm = Recipients::People {
+        players: BTreeSet::from([party.dm]),
+    };
+    vec![
+        message(1, party.dm, Some(stranger), Recipients::Table, "Turn back."),
+        message(2, party.player, Some(aria), to_the_dm, "I know that voice."),
+        message(3, party.player, None, Recipients::Table, "Back in five."),
+    ]
 }
 
 /// An attack of the DM on the character that waits for the verdict.
@@ -187,6 +221,7 @@ fn every_committed_version_loads() {
         assert_eq!(loaded.campaign, bundle.campaign);
         assert_eq!(loaded.entities, bundle.entities);
         assert_eq!(loaded.feed, bundle.feed);
+        assert_eq!(loaded.chat, bundle.chat);
         versions += 1;
     }
     assert!(versions > 0, "at least one version is committed");

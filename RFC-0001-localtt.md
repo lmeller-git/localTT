@@ -367,6 +367,9 @@ Internally audiences are sets, so "DM reveals to one player" is a later addition
 - One ring buffer (last N entries, persisted) carries rolls and system messages (`StatusExpired`, `ConcentrationEnded`, `Hint`, ...). Same audience model, same persistence, same `view_of` delivery path, so there is still exactly one egress point.
 - The feed is deliberately temporary. It is not an audit log.
 
+**Chat**
+- Talk has a list of its own: rolls would push it out of the feed, talk would bury the rolls, and an audience cannot name a person. People and agents speak as themselves or in character, to the table or to some people. The DM reads a whisper between others only when the server runs to debug (`ENG-109`).
+
 ### 5.7 Permissions and `view_of`
 
 **Model**

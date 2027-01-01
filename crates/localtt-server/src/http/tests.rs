@@ -202,9 +202,7 @@ fn fixture_with(content: Arc<dyn ReferenceSource>) -> Fixture {
         &StatePatch {
             campaign: Some(&campaign),
             upserts: vec![&entity],
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         },
     )
     .expect("the fixture is a valid patch");
@@ -2284,6 +2282,177 @@ async fn diagnostics_are_gated_and_report_actor_counters() {
     fixture.app.shutdown().await.expect("the actor stops");
 }
 
+/// What `token` says, as a `say` command, and the answer.
+async fn say(fixture: &Fixture, token: &str, voice: Value, to: Value, text: &str) -> StatusCode {
+    let command = json!({"type": "say", "voice": voice, "to": to, "text": text});
+    let mut request = auth_json("/api/v1/commands", command);
+    let bearer = format!("Bearer {token}").parse().expect("a header");
+    request.headers_mut().insert(AUTHORIZATION, bearer);
+    send(&fixture.router, request).await.0
+}
+
+/// The texts on one page of the chat, and the whole page.
+async fn chat(router: &axum::Router, token: &str, uri: &str) -> (Vec<String>, Value) {
+    let (status, page) = send(router, player_request(Method::GET, uri, token)).await;
+    assert_eq!(status, StatusCode::OK, "{uri}: {page}");
+    let messages = page["messages"].as_array().expect("a list");
+    let texts = messages
+        .iter()
+        .map(|message| message["text"].as_str().expect("a text").to_owned())
+        .collect();
+    (texts, page)
+}
+
+#[tokio::test]
+async fn a_whisper_is_read_and_announced_only_where_it_belongs() {
+    // Arrange
+    let fixture = fixture();
+    let (dm_server, mut dm_socket) = open_websocket(&fixture, TOKEN).await;
+    let (server, mut socket) = open_websocket(&fixture, PLAYER_TOKEN).await;
+    let table = json!({"type": "table"});
+    let own = json!({"type": "own"});
+    let other = fixture
+        .app
+        .campaign(fixture.actor)
+        .await
+        .expect("the DM reads the campaign")
+        .roster
+        .iter()
+        .find(|seat| seat.display_name == "Other")
+        .expect("the third seat")
+        .id;
+    let to_other = json!({"type": "people", "players": [other]});
+    let to_owner = json!({"type": "people", "players": [fixture.owner]});
+
+    // Act
+    let hello = say(&fixture, PLAYER_TOKEN, own.clone(), table.clone(), "Hello").await;
+    let secret = say(&fixture, PLAYER_TOKEN, own, to_other, "A secret").await;
+    let stranger = json!({"type": "name", "name": "A stranger"});
+    let warning = say(&fixture, TOKEN, stranger.clone(), to_owner, "Beware").await;
+    let refused = say(&fixture, PLAYER_TOKEN, stranger, table, "I am fake").await;
+
+    // Assert
+    assert_eq!(
+        [hello, secret, warning, refused],
+        [
+            StatusCode::OK,
+            StatusCode::OK,
+            StatusCode::OK,
+            StatusCode::FORBIDDEN
+        ]
+    );
+    let (texts, page) = chat(&fixture.router, PLAYER_TOKEN, "/api/v1/chat").await;
+    assert_eq!(texts, ["Hello", "A secret", "Beware"]);
+    assert_eq!(page["more"], false);
+    assert_eq!(page["inspected"], false);
+    assert_eq!(page["messages"][2]["speaker"]["name"], "A stranger");
+    let (texts, page) = chat(&fixture.router, TOKEN, "/api/v1/chat").await;
+    assert_eq!(texts, ["Hello", "Beware"]);
+    assert!(!page.to_string().contains("secret"));
+
+    for id in [1, 2, 3] {
+        assert_eq!(
+            next_event(&mut socket).await,
+            json!({"type": "chat_appended", "id": id})
+        );
+    }
+    for id in [1, 3] {
+        assert_eq!(
+            next_event(&mut dm_socket).await,
+            json!({"type": "chat_appended", "id": id})
+        );
+    }
+
+    server.stop();
+    dm_server.stop();
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[tokio::test]
+async fn the_dm_reads_whispers_only_where_the_server_runs_to_debug() {
+    // Arrange
+    let fixture = fixture();
+    let own = || json!({"type": "own"});
+    let players = fixture
+        .app
+        .campaign(fixture.actor)
+        .await
+        .expect("the DM reads the campaign")
+        .roster;
+    let other = players.iter().find(|seat| seat.display_name == "Other");
+    let other = other.expect("the third seat").id;
+    let whisper = json!({"type": "people", "players": [other]});
+    say(&fixture, PLAYER_TOKEN, own(), whisper, "A secret").await;
+    let debugging = routes::router(state_for(
+        fixture.app.clone(),
+        OriginPolicy::new([ALLOWED_ORIGIN.to_owned()]),
+        true,
+        test_bound(),
+    ));
+    let uri = "/api/v1/diagnostics/chat";
+
+    // Act and assert
+    let (status, _) = send(&fixture.router, auth_request(Method::GET, uri)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(&debugging, player_request(Method::GET, uri, PLAYER_TOKEN)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(chat(&debugging, TOKEN, uri).await.0, ["A secret"]);
+
+    // Whoever whispers there is told, and the chat of the DM stays as it was.
+    let (texts, page) = chat(&debugging, PLAYER_TOKEN, "/api/v1/chat").await;
+    assert_eq!(texts, ["A secret"]);
+    assert_eq!(page["inspected"], true);
+    assert!(chat(&debugging, TOKEN, "/api/v1/chat").await.0.is_empty());
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[test]
+fn a_page_of_the_chat_has_a_default_and_a_largest_size() {
+    let size = |limit| {
+        let query = routes::ChatQuery {
+            after: None,
+            before: None,
+            limit,
+        };
+        query.page().expect("one cursor at most").1
+    };
+
+    assert_eq!(size(None), 100);
+    assert_eq!(size(Some(500)), 500);
+    assert_eq!(size(Some(501)), 500);
+    assert_eq!(size(Some(0)), 0);
+}
+
+#[tokio::test]
+async fn the_chat_is_read_in_pages() {
+    let fixture = fixture();
+    for text in ["one", "two", "three", "four"] {
+        let own = json!({"type": "own"});
+        say(&fixture, TOKEN, own, json!({"type": "table"}), text).await;
+    }
+
+    for (query, texts, more) in [
+        ("limit=2", vec!["three", "four"], true),
+        ("before=3&limit=2", vec!["one", "two"], false),
+        ("after=1&limit=2", vec!["two", "three"], true),
+        ("after=4", vec![], false),
+    ] {
+        let uri = format!("/api/v1/chat?{query}");
+        let (found, page) = chat(&fixture.router, TOKEN, &uri).await;
+        assert_eq!(found, texts, "{query}");
+        assert_eq!(page["more"], more, "{query}");
+    }
+    for query in ["after=1&before=3", "after=x", "limit=-1"] {
+        let uri = format!("/api/v1/chat?{query}");
+        let (status, body) = send(&fixture.router, auth_request(Method::GET, &uri)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(body["code"], "malformed");
+    }
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
 #[tokio::test]
 async fn a_level_is_previewed_before_it_is_added() {
     let fixture = fixture();
@@ -2927,39 +3096,44 @@ async fn a_configured_web_dir_must_contain_an_index() {
 
 #[tokio::test]
 async fn every_endpoint_is_mounted_under_its_method_and_template() {
-    use crate::protocol::endpoint::{
-        Campaign,
-        CharacterDraft,
-        ChoosePacks,
-        Commands,
-        Diagnostics,
-        DraftEntry,
-        Effects,
-        Endpoint,
-        Entities,
-        EntityCastPlan,
-        EntityCheck,
-        EntityDetail,
-        EntityExport,
-        EntityLevelUp,
-        EntitySheet,
-        EntryFile,
-        Feed,
-        Health,
-        KeepEntry,
-        Method as EndpointMethod,
-        Packs,
-        ReferenceBrowse,
-        ReferenceEntry,
-        ReferenceSearch,
-        ReferenceSources,
-        ReferenceSpells,
-        RosterCreate,
-        RosterList,
-        RosterReissueInvite,
-        RosterRemove,
-        RosterRevokeInvite,
-        SaveCampaign,
+    use crate::protocol::{
+        ChatCursorDto,
+        endpoint::{
+            Campaign,
+            CharacterDraft,
+            Chat,
+            ChatInspection,
+            ChoosePacks,
+            Commands,
+            Diagnostics,
+            DraftEntry,
+            Effects,
+            Endpoint,
+            Entities,
+            EntityCastPlan,
+            EntityCheck,
+            EntityDetail,
+            EntityExport,
+            EntityLevelUp,
+            EntitySheet,
+            EntryFile,
+            Feed,
+            Health,
+            KeepEntry,
+            Method as EndpointMethod,
+            Packs,
+            ReferenceBrowse,
+            ReferenceEntry,
+            ReferenceSearch,
+            ReferenceSources,
+            ReferenceSpells,
+            RosterCreate,
+            RosterList,
+            RosterReissueInvite,
+            RosterRemove,
+            RosterRevokeInvite,
+            SaveCampaign,
+        },
     };
 
     // Arrange
@@ -3022,6 +3196,12 @@ async fn every_endpoint_is_mounted_under_its_method_and_template() {
         ),
         (Commands::METHOD, Commands::ROUTE.to_owned(), true),
         (Feed::METHOD, Feed::path(None, 10), true),
+        (Chat::METHOD, Chat::path(ChatCursorDto::Latest, 10), true),
+        (
+            ChatInspection::METHOD,
+            ChatInspection::path(ChatCursorDto::Latest, 10),
+            false,
+        ),
         (
             ReferenceSearch::METHOD,
             ReferenceSearch::path("a", None, 5),

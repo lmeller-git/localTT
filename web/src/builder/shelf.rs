@@ -193,6 +193,7 @@ impl CampaignStore for Kept {
             campaign,
             entities,
             feed: Vec::new(),
+            chat: Vec::new(),
         })
     }
 

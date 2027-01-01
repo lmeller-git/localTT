@@ -14,6 +14,7 @@ use localtt_core::types::{
 use crate::{
     authz::{self, Acquaintance, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
     casting::{self, CastPlan},
+    chat::{self, ChatCursor, ChatPage},
     commands::Event,
     content::{ReferenceSource, materialize_content, weapon_named},
     effects::{self, EffectView},
@@ -517,6 +518,43 @@ pub fn feed_page(
     }
 }
 
+/// The messages that `viewer` wrote or that are for them.
+#[must_use]
+#[inline]
+pub fn chat_page(
+    state: &dyn WorkingSet,
+    viewer: PlayerId,
+    cursor: ChatCursor,
+    limit: usize,
+) -> ChatPage {
+    let messages = state.chat().into_iter();
+    let visible =
+        messages.filter(|message| authz::message_visible(state.campaign(), message, viewer));
+    chat::page(visible, cursor, limit)
+}
+
+/// Every message, whoever it is for. To debug how people and agents talk; the
+/// server offers it only when it was started for that.
+///
+/// # Errors
+///
+/// [`EngineError::Unauthorized`] for anybody but the DM.
+#[inline]
+pub fn inspect_chat(
+    state: &dyn WorkingSet,
+    viewer: PlayerId,
+    cursor: ChatCursor,
+    limit: usize,
+) -> Result<ChatPage, EngineError> {
+    if !authz::dm(state.campaign(), viewer) {
+        return Err(EngineError::Unauthorized {
+            actor: viewer,
+            entity: None,
+        });
+    }
+    Ok(chat::page(state.chat().into_iter(), cursor, limit))
+}
+
 /// What `actor` sees of a command that was just committed to `state`.
 #[must_use]
 #[inline]
@@ -533,7 +571,8 @@ pub fn outcome(state: &dyn WorkingSet, actor: PlayerId, executed: Executed) -> C
                     views.push(view);
                 }
             }
-            Event::EntityRemoved { .. } => {}
+            // The author knows what they said, and reads the chat for the rest.
+            Event::EntityRemoved { .. } | Event::ChatAppended { .. } => {}
             Event::CampaignChanged => {
                 if campaign.is_none() {
                     campaign = campaign_view(state, actor).ok();
@@ -587,6 +626,7 @@ mod tests {
             Audience,
             Campaign,
             CampaignTime,
+            ChatMessage,
             Clock,
             Entity,
             EntityKind,
@@ -705,6 +745,7 @@ mod tests {
             campaign: campaign.clone(),
             entities: entities.to_vec(),
             feed: feed.to_vec(),
+            chat: Vec::new(),
         })
     }
 
@@ -1053,6 +1094,14 @@ mod tests {
         }
 
         fn next_feed_id(&self) -> u64 {
+            0
+        }
+
+        fn chat(&self) -> Vec<&ChatMessage> {
+            Vec::new()
+        }
+
+        fn next_chat_id(&self) -> u64 {
             0
         }
 

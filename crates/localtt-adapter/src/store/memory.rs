@@ -2,7 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use localtt_core::types::{AnyEntity, CampaignId, EntityId, FeedEntry, FeedEntryId};
+use localtt_core::types::{
+    AnyEntity,
+    CampaignId,
+    ChatMessage,
+    ChatMessageId,
+    EntityId,
+    FeedEntry,
+    FeedEntryId,
+};
 use localtt_engine::ports::store::{CampaignSnapshot, CampaignStore, StatePatch, StoreFault};
 
 use crate::store::{invalid_patch, parse_document, to_document, validate_shape};
@@ -27,6 +35,7 @@ struct StoredState {
     campaign: Option<StoredCampaign>,
     entities: BTreeMap<EntityId, String>,
     feed: BTreeMap<FeedEntryId, String>,
+    chat: BTreeMap<ChatMessageId, String>,
 }
 
 /// A stored campaign document plus its id.
@@ -68,10 +77,18 @@ impl CampaignStore for MemoryStore {
             .map(String::as_str)
             .map(parse_document::<FeedEntry>)
             .collect::<Result<Vec<_>, _>>()?;
+        let chat = self
+            .state
+            .chat
+            .values()
+            .map(String::as_str)
+            .map(parse_document::<ChatMessage>)
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(CampaignSnapshot {
             campaign: parse_document(&stored.doc)?,
             entities,
             feed,
+            chat,
         })
     }
 
@@ -98,6 +115,12 @@ impl CampaignStore for MemoryStore {
         for entry in patch.feed_appends.iter().copied() {
             next.feed.insert(entry.id, to_document(entry)?);
         }
+        if let Some(keep_from) = patch.chat_keep_from {
+            next.chat = next.chat.split_off(&keep_from);
+        }
+        for message in patch.chat_appends.iter().copied() {
+            next.chat.insert(message.id, to_document(message)?);
+        }
 
         self.state = next;
         Ok(())
@@ -114,11 +137,13 @@ impl CampaignStore for MemoryStore {
 fn validate(state: &StoredState, patch: &StatePatch<'_>) -> Result<(), StoreFault> {
     validate_shape(patch)?;
 
-    let carries_documents =
-        !patch.upserts.is_empty() || !patch.removals.is_empty() || !patch.feed_appends.is_empty();
+    let carries_documents = !patch.upserts.is_empty()
+        || !patch.removals.is_empty()
+        || !patch.feed_appends.is_empty()
+        || !patch.chat_appends.is_empty();
     if state.campaign.is_none() && patch.campaign.is_none() && carries_documents {
         return Err(invalid_patch(
-            "entities and feed entries require a stored campaign",
+            "entities, feed entries and messages require a stored campaign",
         ));
     }
 
@@ -141,6 +166,14 @@ fn validate(state: &StoredState, patch: &StatePatch<'_>) -> Result<(), StoreFaul
             return Err(invalid_patch(format!(
                 "feed entry {} is already stored",
                 entry.id.get()
+            )));
+        }
+    }
+    for message in &patch.chat_appends {
+        if state.chat.contains_key(&message.id) {
+            return Err(invalid_patch(format!(
+                "message {} is already stored",
+                message.id.get()
             )));
         }
     }
@@ -222,9 +255,8 @@ mod tests {
         StatePatch {
             campaign: Some(campaign),
             upserts: entities.iter().collect(),
-            removals: Vec::new(),
             feed_appends: feed.iter().collect(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         }
     }
 
@@ -299,9 +331,7 @@ mod tests {
         let patch = StatePatch {
             campaign: Some(&other_campaign),
             upserts: vec![&goblin],
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         };
         assert!(matches!(
             CampaignStore::apply(&mut store, &patch),
@@ -329,10 +359,7 @@ mod tests {
             &mut store,
             &StatePatch {
                 campaign: Some(&future),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             },
         )
         .expect("apply writes documents as given; the gate is on load");
@@ -358,11 +385,9 @@ mod tests {
         CampaignStore::apply(
             &mut store,
             &StatePatch {
-                campaign: None,
-                upserts: Vec::new(),
-                removals: Vec::new(),
                 feed_appends: vec![&appended],
                 feed_keep_from: Some(FeedEntryId::new(2)),
+                ..StatePatch::default()
             },
         )
         .expect("trimming below the cutoff and appending above it");
@@ -385,11 +410,9 @@ mod tests {
             CampaignStore::apply(
                 &mut store,
                 &StatePatch {
-                    campaign: None,
-                    upserts: Vec::new(),
-                    removals: Vec::new(),
                     feed_appends: vec![&trimmed_away],
                     feed_keep_from: Some(FeedEntryId::new(3)),
+                    ..StatePatch::default()
                 }
             ),
             Err(StoreFault::InvalidPatch { .. })

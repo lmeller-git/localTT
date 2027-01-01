@@ -48,6 +48,7 @@ mod shell;
 mod spells;
 mod state;
 mod table;
+mod talk;
 mod text;
 mod theme;
 mod uses;

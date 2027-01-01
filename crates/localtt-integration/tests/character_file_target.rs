@@ -78,6 +78,7 @@ fn holding(campaign: &Campaign, entities: Vec<AnyEntity>) -> LoadedCampaign {
         campaign: campaign.clone(),
         entities,
         feed: Vec::new(),
+        chat: Vec::new(),
     })
 }
 
@@ -106,10 +107,7 @@ fn travel(character: &StatblockEntity, home: &Campaign) -> (StatblockEntity, Lef
     store
         .apply(&StatePatch {
             campaign: Some(&campaign),
-            upserts: Vec::new(),
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         })
         .expect("an empty store takes a campaign");
     let state = Box::new(holding(&campaign, Vec::new()));

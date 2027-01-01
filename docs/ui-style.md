@@ -41,11 +41,11 @@ An override is written beside its struck-through pencilled value. Never show an 
 
 ## The two views
 
-- **One screen at a time.** The top bar (at the bottom on phones) switches between home, Reference, Things and Log. Never add a standing side panel; a new area is a screen or part of one.
+- **One screen at a time.** The top bar (at the bottom on phones) switches between home, Reference, Things, Talk and Log. Never add a standing side panel; a new area is a screen or part of one.
 - **DM home (`/dm`):** an overview built for a laptop: a running battle, the party and the cast. One open sheet sits *beside* it on wide screens, so hit points stay visible, and covers it below 1100px.
 - **Player home (`/play`):** the sheet, and nothing else. Tabs above it appear only when there is more than one.
 - **Every screen has an address**, down to the open document or entry, and Back returns. The address is written from the state (`app/screens.rs`), so a new screen needs a `Screen` variant in `url.rs` and no code of its own for history.
-- **Home and Reference stay mounted** while hidden, so half-typed text survives a look at the rules.
+- **Home, Reference and Talk stay mounted** while hidden, so half-typed text survives a look at the rules.
 - **Popovers** (`app/popover.rs`) hold what is needed rarely or from everywhere: "New...", dice, the clock and the packs. One at a time; Escape or a press outside closes it and keeps what was typed. A form closes itself when the server accepts it.
 - **"Things" says who has what**, in both views: items under their holder (not handed out yet, the party chest, each player, what the DM runs), then papers with their owner and readers. An item shows in one place only; a card leads to the sheet that holds it. A reader sees who a paper is from, not who else reads it.
 - Making things starts at "New...". Do not put another create form on a screen.
@@ -113,6 +113,12 @@ An override is written beside its struck-through pencilled value. Never show an 
 - **"Use" crosses one off.** It is on the row of whatever looks like a consumable by its name; every other item has "Use one up" under "Edit". Both views have it, because paper does.
 - **Ammunition** is on the attack line with what is left, and a roll to hit takes one. "Collect half" is on its row once something was shot.
 - **A critical hit** is a switch on the attack line: a natural 20 sets it, the next damage roll doubles the dice and clears it.
+- **"Talk" is the chat** (`app/talk.rs`), in both views. The form is on top and the newest
+  message right under it. Who speaks and to whom keep their choice, and the button says "Say"
+  or "Whisper". Nobody ticked is a mistake and never the whole table. A line names the
+  character first and the person in small print; a whisper says in words whom it is for, and
+  "Answer" picks the same people. On other screens a new message shows for a few seconds at the
+  top, a whisper without its text, and the tab counts what is unread (`PROC-17`).
 - **Every roll shows its result on the page** in the roll slip, whatever screen is open. The log is for looking back.
 - Light is day, candles, or game time, which follows the campaign clock and its dawn hour.
 - **Simple or expanded:** each browser starts in the simple view and remembers its choice. If it is on a paper sheet, it is in the simple view; if the app does bookkeeping for the person, it goes inside `<ExpandedOnly>` (RFC-0001 section 1.2). The guided forms for a new character and a level-up (`PROC-11`) and casting a spell (`PROC-12`) are in both. Hide controls, never facts: if something already affects a creature, show it in both views. A flow that needs an answer (a prompt, a selection) must not start in the simple view, except a roll that another person waits for (`PROC-15`).

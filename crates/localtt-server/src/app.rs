@@ -38,8 +38,9 @@ use localtt_core::types::{
     UnixTime,
 };
 use localtt_engine::{
-    authz::{CampaignView, EntityView, EntityViewBody, HandoutView, RosterAdminEntry},
+    authz::{self, CampaignView, EntityView, EntityViewBody, HandoutView, RosterAdminEntry},
     casting::CastPlan,
+    chat::{ChatCursor, ChatPage},
     commands::{Command, CommandEnv, Event},
     content::{
         BrowseQuery,
@@ -407,6 +408,52 @@ impl AppHandle {
             viewer,
             cursor,
             limit,
+            reply,
+        })
+        .await
+    }
+
+    /// The messages that `viewer` wrote or that are for them.
+    ///
+    /// # Errors
+    ///
+    /// [`AppError::ActorGone`] when the actor is no longer running.
+    #[inline]
+    pub async fn chat(
+        &self,
+        viewer: PlayerId,
+        cursor: ChatCursor,
+        limit: usize,
+    ) -> Result<ChatPage, AppError> {
+        self.request(|reply| Request::Chat {
+            viewer,
+            cursor,
+            limit,
+            inspect: false,
+            reply,
+        })
+        .await
+    }
+
+    /// Every message, whoever it is for. A caller offers this only when the
+    /// server was started to debug.
+    ///
+    /// # Errors
+    ///
+    /// Propagates [`EngineError::Unauthorized`] for anybody but the DM;
+    /// [`AppError::ActorGone`] when the actor is no longer running.
+    #[inline]
+    pub async fn inspect_chat(
+        &self,
+        viewer: PlayerId,
+        cursor: ChatCursor,
+        limit: usize,
+    ) -> Result<ChatPage, AppError> {
+        self.request(|reply| Request::Chat {
+            viewer,
+            cursor,
+            limit,
+            inspect: true,
             reply,
         })
         .await
@@ -1228,6 +1275,14 @@ enum Request {
         limit: usize,
         reply: oneshot::Sender<Result<FeedPage, AppError>>,
     },
+    Chat {
+        viewer: PlayerId,
+        cursor: ChatCursor,
+        limit: usize,
+        /// Everybody's messages instead of the viewer's.
+        inspect: bool,
+        reply: oneshot::Sender<Result<ChatPage, AppError>>,
+    },
     Campaign {
         viewer: PlayerId,
         reply: oneshot::Sender<Result<CampaignView, AppError>>,
@@ -1330,6 +1385,7 @@ impl Request {
             Self::ListEntities { .. }
             | Self::GetEntity { .. }
             | Self::FeedAfter { .. }
+            | Self::Chat { .. }
             | Self::Campaign { .. }
             | Self::Effects { .. }
             | Self::RosterAdmin { .. }
@@ -1449,6 +1505,23 @@ where
                     limit,
                 )));
                 (false, false)
+            }
+            Request::Chat {
+                viewer,
+                cursor,
+                limit,
+                inspect,
+                reply,
+            } => {
+                let state = self.working_set();
+                let result = if inspect {
+                    services::inspect_chat(state, viewer, cursor, limit).map_err(AppError::Engine)
+                } else {
+                    Ok(services::chat_page(state, viewer, cursor, limit))
+                };
+                let failed = result.is_err();
+                let _ = reply.send(result);
+                (false, failed)
             }
             Request::Campaign { viewer, reply } => {
                 let result =
@@ -1665,6 +1738,7 @@ where
         let mut changed = BTreeSet::new();
         let mut removed = BTreeSet::new();
         let mut feed = BTreeSet::new();
+        let mut said = BTreeSet::new();
         let mut campaign_changed = false;
         for event in &executed.events {
             match event {
@@ -1676,6 +1750,9 @@ where
                 }
                 Event::CampaignChanged => campaign_changed = true,
                 Event::FeedAppended { ids } => feed.extend(ids.iter().copied()),
+                Event::ChatAppended { id } => {
+                    said.insert(*id);
+                }
                 _ => {}
             }
         }
@@ -1696,6 +1773,11 @@ where
             ..
         } = self;
         let state = executor.state();
+        let mut messages = Vec::new();
+        if !said.is_empty() {
+            messages = state.chat();
+            messages.retain(|message| said.contains(&message.id));
+        }
         for subscriber in subscribers {
             for id in &changed {
                 if services::get_entity(state, *id, subscriber.viewer).is_ok() {
@@ -1716,6 +1798,13 @@ where
             for id in &feed {
                 if services::feed_entry(state, subscriber.viewer, *id).is_some() {
                     let _ = subscriber.sender.send(StreamEvent::FeedAppended(*id));
+                }
+            }
+            for message in &messages {
+                if authz::message_visible(state.campaign(), message, subscriber.viewer) {
+                    let _ = subscriber
+                        .sender
+                        .send(StreamEvent::ChatAppended(message.id));
                 }
             }
         }
@@ -1895,9 +1984,7 @@ mod tests {
             &StatePatch {
                 campaign: Some(&fixture.campaign),
                 upserts: vec![&fixture.entity],
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             },
         )
         .expect("the fixture is a valid patch");
@@ -2178,10 +2265,7 @@ mod tests {
         }
         actor.executor.state_mut().apply(&StatePatch {
             campaign: Some(&campaign),
-            upserts: Vec::new(),
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         });
 
         // Act
@@ -2582,11 +2666,8 @@ mod tests {
             known: BTreeSet::from([fixture.entity_id]),
         });
         actor.executor.state_mut().apply(&StatePatch {
-            campaign: None,
-            upserts: Vec::new(),
             removals: vec![fixture.entity_id],
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         });
 
         actor.dispatch(&Executed {
@@ -2638,9 +2719,8 @@ mod tests {
             &StatePatch {
                 campaign: Some(&fixture.campaign),
                 upserts: vec![&fixture.entity],
-                removals: Vec::new(),
                 feed_appends: feed.iter().collect(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             },
         )
         .expect("the feed is a valid patch");

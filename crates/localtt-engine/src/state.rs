@@ -7,6 +7,7 @@ use localtt_core::types::{
     AnyEntity,
     Campaign,
     CampaignTime,
+    ChatMessage,
     EntityId,
     FeedEntry,
     StatusDuration,
@@ -34,6 +35,10 @@ pub trait WorkingSet: Send {
     /// The id the next feed append receives; stays at `u64::MAX` once the
     /// positions are exhausted (they are never reused, 5.6).
     fn next_feed_id(&self) -> u64;
+    /// The chat, ascending id.
+    fn chat(&self) -> Vec<&ChatMessage>;
+    /// The id the next message receives; never reused, like the feed's.
+    fn next_chat_id(&self) -> u64;
     /// Every indexed `(entity, status)` whose `expires_at <= until`, in an
     /// unspecified order; the caller filters and sorts.
     fn expiry_candidates_until(&self, until: CampaignTime) -> Vec<(EntityId, StatusId)>;
@@ -41,8 +46,8 @@ pub trait WorkingSet: Send {
 
 /// Mutated only by the executor, after the store commit.
 pub trait WorkingSetMut: WorkingSet {
-    /// Applies one durable transition: upserts, removals, feed appends and
-    /// trimming; keeps the expiry index and `next_feed_id` in sync.
+    /// Applies one durable transition: upserts, removals, feed and chat appends
+    /// and trimming; keeps the expiry index and the next ids in sync.
     fn apply(&mut self, patch: &StatePatch<'_>);
 }
 
@@ -53,12 +58,14 @@ pub struct LoadedCampaign {
     entities: BTreeMap<EntityId, AnyEntity>,
     feed: VecDeque<FeedEntry>,
     next_feed_id: u64,
+    chat: VecDeque<ChatMessage>,
+    next_chat_id: u64,
     expiries: BTreeMap<CampaignTime, Vec<(EntityId, StatusId)>>,
 }
 
 impl LoadedCampaign {
     /// Wraps a loaded snapshot: builds the entity map, recomputes the expiry
-    /// index from the documents and `next_feed_id` from the feed tail.
+    /// index from the documents and the next ids from the tails of feed and chat.
     ///
     /// A tail at the position ceiling saturates the counter: positions are
     /// never reused and never wrap (5.6), so there is no fresh position left.
@@ -76,11 +83,17 @@ impl LoadedCampaign {
         let next_feed_id = feed
             .back()
             .map_or(1, |entry| entry.id.get().saturating_add(1));
+        let chat: VecDeque<ChatMessage> = snapshot.chat.into();
+        let next_chat_id = chat
+            .back()
+            .map_or(1, |message| message.id.get().saturating_add(1));
         Self {
             campaign: snapshot.campaign,
             entities,
             feed,
             next_feed_id,
+            chat,
+            next_chat_id,
             expiries,
         }
     }
@@ -110,6 +123,16 @@ impl WorkingSet for LoadedCampaign {
     #[inline]
     fn next_feed_id(&self) -> u64 {
         self.next_feed_id
+    }
+
+    #[inline]
+    fn chat(&self) -> Vec<&ChatMessage> {
+        self.chat.iter().collect()
+    }
+
+    #[inline]
+    fn next_chat_id(&self) -> u64 {
+        self.next_chat_id
     }
 
     #[inline]
@@ -155,6 +178,17 @@ impl WorkingSetMut for LoadedCampaign {
         // and a tail at the position ceiling saturates instead of wrapping.
         if let Some(last) = self.feed.back() {
             self.next_feed_id = last.id.get().saturating_add(1);
+        }
+        if let Some(keep_from) = patch.chat_keep_from {
+            while self.chat.front().is_some_and(|kept| kept.id < keep_from) {
+                self.chat.pop_front();
+            }
+        }
+        for &message in &patch.chat_appends {
+            self.chat.push_back(message.clone());
+        }
+        if let Some(last) = self.chat.back() {
+            self.next_chat_id = last.id.get().saturating_add(1);
         }
     }
 }
@@ -288,6 +322,7 @@ mod tests {
             campaign: campaign(0),
             entities,
             feed,
+            chat: Vec::new(),
         }
     }
 
@@ -349,9 +384,9 @@ mod tests {
         state.apply(&StatePatch {
             campaign: Some(&campaign),
             upserts: vec![&revised],
-            removals: Vec::new(),
             feed_appends: vec![&appended],
             feed_keep_from: Some(FeedEntryId::new(2)),
+            ..StatePatch::default()
         });
 
         assert_eq!(
@@ -380,11 +415,8 @@ mod tests {
         assert_eq!(state.next_feed_id(), 5);
 
         state.apply(&StatePatch {
-            campaign: None,
-            upserts: Vec::new(),
             removals: vec![id],
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         });
 
         assert_eq!(
@@ -411,11 +443,8 @@ mod tests {
             LoadedCampaign::from_snapshot(snapshot(Vec::new(), vec![feed_entry(1), feed_entry(2)]));
 
         state.apply(&StatePatch {
-            campaign: None,
-            upserts: Vec::new(),
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
             feed_keep_from: Some(FeedEntryId::new(3)),
+            ..StatePatch::default()
         });
 
         assert!(state.feed().is_empty());
@@ -448,11 +477,8 @@ mod tests {
 
         let appended = feed_entry(u64::MAX);
         state.apply(&StatePatch {
-            campaign: None,
-            upserts: Vec::new(),
-            removals: Vec::new(),
             feed_appends: vec![&appended],
-            feed_keep_from: None,
+            ..StatePatch::default()
         });
 
         assert_eq!(feed_ids(&state), vec![u64::MAX - 1, u64::MAX]);

@@ -110,9 +110,7 @@ fn seeding_patch<'a>(campaign: &'a Campaign, entities: &'a [AnyEntity]) -> State
     StatePatch {
         campaign: Some(campaign),
         upserts: entities.iter().collect(),
-        removals: Vec::new(),
-        feed_appends: Vec::new(),
-        feed_keep_from: None,
+        ..StatePatch::default()
     }
 }
 

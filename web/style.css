@@ -3560,6 +3560,73 @@ button.pip:disabled {
   color: var(--ink-soft);
 }
 
+/* A new message, above the page so that it covers neither dice nor tabs. */
+.talk-slip-place {
+  position: fixed;
+  z-index: 20;
+  top: 0.8rem;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.talk-slip {
+  display: block;
+  max-width: min(34rem, calc(100vw - 2rem));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The chat: the form, then the messages, newest first. */
+.talk-form textarea {
+  resize: vertical;
+}
+
+.talk-form > button {
+  justify-self: start;
+}
+
+.talk-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+}
+
+.command-form .talk-people label.check {
+  padding-top: 0;
+}
+
+.talk-line {
+  padding: 0.4rem 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.talk-line:nth-of-type(odd) {
+  background: var(--row);
+}
+
+.talk-line.whisper {
+  border-left: 3px double var(--gold);
+}
+
+.talk-line > header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.6rem;
+}
+
+.talk-line > .written {
+  font-size: 1.1rem;
+}
+
+.talk-line > header > button {
+  margin-left: auto;
+}
+
 /* Giving from a sheet: amount, recipient and button in one line. */
 .give-line {
   display: flex;

@@ -216,11 +216,8 @@ pub(crate) fn remove_player_command(
     Ok(Transition {
         campaign: Some(campaign),
         upserts,
-        removals: Vec::new(),
-        feed_appends: Vec::new(),
-        feed_keep_from: None,
-        warnings: Vec::new(),
         events,
+        ..Transition::empty()
     })
 }
 
@@ -335,6 +332,7 @@ mod tests {
             campaign,
             entities,
             feed: Vec::new(),
+            chat: Vec::new(),
         })
     }
 

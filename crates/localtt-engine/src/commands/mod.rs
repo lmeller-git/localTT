@@ -13,6 +13,7 @@
 //! (`docs/engine.md` section 2).
 
 mod casting;
+mod chat;
 mod clock;
 mod command;
 mod consumption;
@@ -70,6 +71,7 @@ pub use self::{
         SpellPlacement,
         StatblockEdit,
         StatusSpec,
+        Voice,
     },
     env::CommandEnv,
     transition::{Event, Transition},

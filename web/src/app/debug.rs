@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
-use super::{api::load_diagnostics, state::AppState};
+use super::{api::load_diagnostics, state::AppState, talk::ChatInspector};
 use crate::format;
 
 #[component]
@@ -78,6 +78,7 @@ pub(super) fn DebugPanel(state: RwSignal<AppState>) -> impl IntoView {
                     .into_any()
                 }
             }}
+            <ChatInspector state />
             <ol class="debug-ring" data-testid="debug-ring">
                 <For
                     each=entries

@@ -9,6 +9,7 @@
 pub mod builder;
 pub mod cast;
 pub mod catalog;
+pub mod chat;
 pub mod check;
 pub mod combat;
 pub mod commands;

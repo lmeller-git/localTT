@@ -125,10 +125,7 @@ pub(crate) fn start<S: CampaignStore>(
             let campaign = builder.build();
             let patch = StatePatch {
                 campaign: Some(&campaign),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             };
             store.apply(&patch)?;
             store.load()?
@@ -243,10 +240,7 @@ mod tests {
         store
             .apply(&StatePatch {
                 campaign: Some(&campaign),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             })
             .expect("the campaign is valid");
 
@@ -270,10 +264,7 @@ mod tests {
         store
             .apply(&StatePatch {
                 campaign: Some(&campaign),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             })
             .expect("the campaign is valid");
 
@@ -297,10 +288,7 @@ mod tests {
         store
             .apply(&StatePatch {
                 campaign: Some(&campaign),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             })
             .expect("the campaign is valid");
 
@@ -325,10 +313,7 @@ mod tests {
         store
             .apply(&StatePatch {
                 campaign: Some(&campaign),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             })
             .expect("the campaign is valid");
 
@@ -359,10 +344,7 @@ mod tests {
         store
             .apply(&StatePatch {
                 campaign: Some(&campaign),
-                upserts: Vec::new(),
-                removals: Vec::new(),
-                feed_appends: Vec::new(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             })
             .expect("the campaign is valid");
 

@@ -8,6 +8,7 @@ use crate::{
         CommandEnv,
         Transition,
         casting,
+        chat,
         clock,
         consumption,
         creation,
@@ -465,6 +466,7 @@ fn transition_of(
             };
             dice_cmd::roll_command(state, &request, actor, env)
         }
+        Command::Say { voice, to, text } => chat::say_command(state, voice, to, text, actor, env),
         Command::CastSpell {
             entity,
             spell,

@@ -43,7 +43,7 @@ why a WASM build needs `uuid`'s `js` feature. `Id::from_uuid` is the injected pa
 
   | Submodule | Contents |
   |---|---|
-  | `ids` | `Id<T>` and its aliases, `FeedEntryId` |
+  | `ids` | `Id<T>` and its aliases, `FeedEntryId`, `ChatMessageId` |
   | `time` | `CampaignTime`, `TimeOfDay`, `UnixTime`, calendar constants |
   | `version` | `SchemaVersion` |
   | `refs` | `RulesetId`, `Namespace`, `RefId`, `ContentRef`, `RefOrText`, `Ext`, `Json` |
@@ -58,6 +58,7 @@ why a WASM build needs `uuid`'s `js` feature. `Id::from_uuid` is the injected pa
   | `resources` | `Resource`, `Status` |
   | `dice` | `DiceExpr`, `Roll` and its result records |
   | `feed` | `Audience`, `FeedEntry`, `FeedPayload` |
+  | `chat` | `ChatMessage`, `Speaker`, `Recipients` |
   | `error` | the construction and parse errors |
 
 - `src/builders/` -- `CampaignBuilder`, `StatblockBuilder` and constructor sugar
@@ -79,7 +80,7 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   `InventoryEntryId`, `AttackEntryId`, `FeatureEntryId`, `RollId`, ...).
   `EntityId = Id<AnyEntity>` (an id of an entity of whichever body) avoids a
   marker type.
-- `FeedEntryId`: a per-campaign `u64` counter, not a UUID.
+- `FeedEntryId`, `ChatMessageId`: per-campaign `u64` counters, not UUIDs.
 - All trait impls (`Clone`/`Copy`/`Hash`/`Ord`/`Display`/serde) are written by
   hand without a `T: Trait` bound; `Id<T>` is always `Copy`, `Send + Sync`.
 
@@ -282,6 +283,9 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   `FeedPayload::{Roll { roll }, StatusExpired { status, name }, ConcentrationEnded
   { name }, Hint { text }}`. The feed is a persisted ring buffer
   (`feed_capacity`), not an audit log.
+- `ChatMessage { id, ts, clock_s, by, speaker, to, text }` (schema `1.20`);
+  `Speaker { entity, name }` with the name at that time; `Recipients::{Table, People {
+  players }}`. A stored `People` names somebody and never the author.
 - `TermResult::source` is a label snapshot (not an id): the source may be gone by
   the time the entry is read. `Roll.expr` stores the composed expression actually
   rolled, so a persisted roll is self-contained.
@@ -312,7 +316,7 @@ Tagging is part of the public contract:
 | Plain enums | `snake_case` string |
 | Payload enums | internally tagged, key `"type"` (`"op"` for `ModifierOp`) |
 | `Formula`, `RefOrText`, `OverrideValue` | untagged (bare number/string/bool is the shorthand; objects are unambiguous) |
-| `Id<T>`, `RefId`, `RulesetId`, `Namespace`, `TokenHash`, `CampaignTime`, `UnixTime`, `FeedEntryId` | transparent (string or number) |
+| `Id<T>`, `RefId`, `RulesetId`, `Namespace`, `TokenHash`, `CampaignTime`, `UnixTime`, `FeedEntryId`, `ChatMessageId` | transparent (string or number) |
 | `SchemaVersion` | object `{"major","minor"}` |
 | `FieldMask` | transparent, sorted array of section strings in `ViewField` order |
 | Entity documents | flat header + `"body"` object, top-level `"kind"` |

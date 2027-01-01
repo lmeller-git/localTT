@@ -7,7 +7,16 @@
 
 use std::collections::BTreeSet;
 
-use localtt_core::types::{AnyEntity, Campaign, EntityId, FeedEntry, FeedEntryId, SchemaVersion};
+use localtt_core::types::{
+    AnyEntity,
+    Campaign,
+    ChatMessage,
+    ChatMessageId,
+    EntityId,
+    FeedEntry,
+    FeedEntryId,
+    SchemaVersion,
+};
 use thiserror::Error;
 
 /// Everything the store holds, materialized; startup and export use this.
@@ -19,14 +28,16 @@ pub struct CampaignSnapshot {
     pub entities: Vec<AnyEntity>,
     /// Ascending `FeedEntryId`.
     pub feed: Vec<FeedEntry>,
+    /// Ascending `ChatMessageId`.
+    pub chat: Vec<ChatMessage>,
 }
 
 /// One command's durable effect, applied in a single transaction.
 ///
 /// Constructed by the engine; the store treats the documents opaquely. The
 /// fields are public because the workspace constructs patches by literal
-/// (workspace-internal DTO).
-#[derive(Debug)]
+/// (workspace-internal DTO); the default changes nothing.
+#[derive(Debug, Default)]
 pub struct StatePatch<'a> {
     /// Present when the campaign document changed (clock, settings, players).
     pub campaign: Option<&'a Campaign>,
@@ -39,12 +50,16 @@ pub struct StatePatch<'a> {
     /// When set, drop stored feed entries with `id < keep_from` (ring
     /// trimming); appends below the cutoff are rejected (section 5.3).
     pub feed_keep_from: Option<FeedEntryId>,
+    /// Chat messages to append, strictly ascending id.
+    pub chat_appends: Vec<&'a ChatMessage>,
+    /// When set, drop stored messages with `id < keep_from`, as with the feed.
+    pub chat_keep_from: Option<ChatMessageId>,
 }
 
 impl StatePatch<'_> {
     /// Checks the shape preconditions every store enforces: no entity upserted
-    /// twice, none both upserted and removed, feed appends strictly ascending
-    /// and never below the trim cutoff.
+    /// twice, none both upserted and removed, feed and chat appends strictly
+    /// ascending and never below their trim cutoff.
     ///
     /// The engine asserts this before it hands a patch to the store, and the
     /// adapters call it again as a guard, so the rule lives in one place. It
@@ -71,24 +86,28 @@ impl StatePatch<'_> {
                 return Err(invalid(format!("entity {id} is both upserted and removed")));
             }
         }
-        for pair in self.feed_appends.windows(2) {
-            if pair[0].id >= pair[1].id {
-                return Err(invalid(
-                    "feed appends are not strictly ascending".to_owned(),
-                ));
-            }
-        }
-        if let Some(keep_from) = self.feed_keep_from {
-            for entry in &self.feed_appends {
-                if entry.id < keep_from {
-                    return Err(invalid(format!(
-                        "feed entry {} is below the trim cutoff",
-                        entry.id.get()
-                    )));
-                }
-            }
-        }
+        let feed = self.feed_appends.iter().map(|entry| entry.id.get());
+        appends_in_order("feed", feed, self.feed_keep_from.map(FeedEntryId::get))?;
+        let chat = self.chat_appends.iter().map(|message| message.id.get());
+        appends_in_order("chat", chat, self.chat_keep_from.map(ChatMessageId::get))?;
         Ok(())
+    }
+}
+
+/// Checks the positions that a patch appends to `list`.
+fn appends_in_order(
+    list: &str,
+    ids: impl Iterator<Item = u64> + Clone,
+    keep_from: Option<u64>,
+) -> Result<(), StoreFault> {
+    let invalid = |message: String| Err(StoreFault::InvalidPatch { message });
+    if ids.clone().zip(ids.clone().skip(1)).any(|(a, b)| a >= b) {
+        return invalid(format!("{list} appends are not strictly ascending"));
+    }
+    let mut ids = ids;
+    match ids.find(|id| keep_from.is_some_and(|keep_from| *id < keep_from)) {
+        Some(id) => invalid(format!("{list} append {id} is below the trim cutoff")),
+        None => Ok(()),
     }
 }
 
@@ -251,11 +270,11 @@ mod tests {
         feed_keep_from: Option<FeedEntryId>,
     ) -> StatePatch<'a> {
         StatePatch {
-            campaign: None,
             upserts,
             removals,
             feed_appends,
             feed_keep_from,
+            ..StatePatch::default()
         }
     }
 

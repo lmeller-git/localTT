@@ -255,9 +255,8 @@ fn seeding_patch<'a>(
     StatePatch {
         campaign: Some(campaign),
         upserts: entities.iter().collect(),
-        removals: Vec::new(),
         feed_appends: feed.iter().collect(),
-        feed_keep_from: None,
+        ..StatePatch::default()
     }
 }
 
@@ -282,6 +281,7 @@ fn loaded_state(campaign: &Campaign, entities: &[AnyEntity], feed: &[FeedEntry])
         campaign: campaign.clone(),
         entities: entities.to_vec(),
         feed: feed.to_vec(),
+        chat: Vec::new(),
     })
 }
 

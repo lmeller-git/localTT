@@ -5,6 +5,7 @@
 //! future additive variant cannot silently disappear.
 
 use localtt_core::types::{
+    ChatMessageId,
     EntityId,
     EntityKind,
     FeatureEntryId,
@@ -147,6 +148,11 @@ pub enum EventDto {
     FeedAppended {
         /// The appended ids, ascending.
         ids: Vec<FeedEntryId>,
+    },
+    /// Somebody said something.
+    ChatAppended {
+        /// The message.
+        id: ChatMessageId,
     },
     /// An engine event kind this build does not know.
     #[serde(other)]

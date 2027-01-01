@@ -116,10 +116,7 @@ fn play(
     store
         .apply(&StatePatch {
             campaign: Some(&campaign),
-            upserts: Vec::new(),
-            removals: Vec::new(),
-            feed_appends: Vec::new(),
-            feed_keep_from: None,
+            ..StatePatch::default()
         })
         .expect("a fresh store accepts the campaign");
     let state = LoadedCampaign::from_snapshot(store.load().expect("it was just committed"));

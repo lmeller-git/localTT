@@ -23,6 +23,8 @@ use crate::{
     CatalogEntryDto,
     CharacterDraftDto,
     CharacterUpdateDto,
+    ChatCursorDto,
+    ChatPageDto,
     CommandDto,
     CommandOutcomeDto,
     ContentEntryDto,
@@ -222,6 +224,15 @@ endpoint!(
     /// `GET /api/v1/feed`: one ascending page of visible feed entries, the
     /// newest ones without a cursor.
     Feed, Get, "/api/v1/feed", () => FeedPageDto
+);
+endpoint!(
+    /// `GET /api/v1/chat`: one ascending page of the messages for the viewer.
+    Chat, Get, "/api/v1/chat", () => ChatPageDto
+);
+endpoint!(
+    /// `GET /api/v1/diagnostics/chat`: the same for every message; opt-in, for
+    /// the DM.
+    ChatInspection, Get, "/api/v1/diagnostics/chat", () => ChatPageDto
 );
 endpoint!(
     /// `GET /api/v1/reference/search`: reference search hits.
@@ -439,6 +450,34 @@ impl Feed {
     }
 }
 
+/// `route` with the query for one page of messages.
+fn chat_path(route: &str, cursor: ChatCursorDto, limit: usize) -> String {
+    let cursor = match cursor {
+        ChatCursorDto::Latest => String::new(),
+        ChatCursorDto::After(id) => format!("after={}&", id.get()),
+        ChatCursorDto::Before(id) => format!("before={}&", id.get()),
+    };
+    format!("{route}?{cursor}limit={limit}")
+}
+
+impl Chat {
+    /// The request path for one page of messages.
+    #[must_use]
+    #[inline]
+    pub fn path(cursor: ChatCursorDto, limit: usize) -> String {
+        chat_path(Self::ROUTE, cursor, limit)
+    }
+}
+
+impl ChatInspection {
+    /// The request path for one page of everybody's messages.
+    #[must_use]
+    #[inline]
+    pub fn path(cursor: ChatCursorDto, limit: usize) -> String {
+        chat_path(Self::ROUTE, cursor, limit)
+    }
+}
+
 impl ReferenceSearch {
     /// The request path for a search, optionally limited to one kind.
     #[must_use]
@@ -494,7 +533,7 @@ pub fn websocket_url(host: &str, secure: bool, token: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::Id;
+    use localtt_core::types::{ChatMessageId, Id};
     use uuid::Uuid;
 
     use super::*;
@@ -590,6 +629,7 @@ mod tests {
     fn parameterless_builders_stay_under_their_route() {
         assert_eq!(bare(&Feed::path(None, 100)), Feed::ROUTE);
         assert_eq!(bare(&Feed::path(Some(FeedEntryId::new(7)), 5)), Feed::ROUTE);
+        assert_eq!(bare(&Chat::path(ChatCursorDto::Latest, 5)), Chat::ROUTE);
         assert_eq!(
             bare(&ReferenceSearch::path("fire", None, 20)),
             ReferenceSearch::ROUTE
@@ -602,6 +642,19 @@ mod tests {
         assert_eq!(
             Feed::path(Some(FeedEntryId::new(7)), 5),
             "/api/v1/feed?after=7&limit=5"
+        );
+        let message = ChatMessageId::new(7);
+        assert_eq!(
+            Chat::path(ChatCursorDto::Latest, 100),
+            "/api/v1/chat?limit=100"
+        );
+        assert_eq!(
+            Chat::path(ChatCursorDto::After(message), 5),
+            "/api/v1/chat?after=7&limit=5"
+        );
+        assert_eq!(
+            ChatInspection::path(ChatCursorDto::Before(message), 5),
+            "/api/v1/diagnostics/chat?before=7&limit=5"
         );
         assert_eq!(
             ReferenceSearch::path("magic missile", None, 20),

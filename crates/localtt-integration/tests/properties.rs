@@ -121,9 +121,7 @@ fn seeding_patch<'a>(campaign: &'a Campaign, entities: &'a [AnyEntity]) -> State
     StatePatch {
         campaign: Some(campaign),
         upserts: entities.iter().collect(),
-        removals: Vec::new(),
-        feed_appends: Vec::new(),
-        feed_keep_from: None,
+        ..StatePatch::default()
     }
 }
 
@@ -569,9 +567,8 @@ proptest! {
             .apply(&StatePatch {
                 campaign: Some(&world.campaign),
                 upserts: world.entities.iter().collect(),
-                removals: Vec::new(),
                 feed_appends: stored.iter().collect(),
-                feed_keep_from: None,
+                ..StatePatch::default()
             })
             .expect("a fresh store accepts the party");
         let mut snapshot = store.load().expect("the party was just committed");
@@ -627,9 +624,8 @@ fn a_ring_overflow_through_the_store_keeps_both_copies_equal() {
         .apply(&StatePatch {
             campaign: Some(&campaign),
             upserts: entities.iter().collect(),
-            removals: Vec::new(),
             feed_appends: vec![&feed(1), &feed(2)],
-            feed_keep_from: None,
+            ..StatePatch::default()
         })
         .expect("a fresh store accepts the campaign and its feed");
     let state =
