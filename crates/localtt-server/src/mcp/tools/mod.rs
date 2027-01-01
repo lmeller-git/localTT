@@ -1,5 +1,8 @@
 //! The tools of an agent, by topic.
 
+mod answer;
+mod attack;
+mod cast;
 mod change_hp;
 mod chat;
 mod check;

@@ -13,8 +13,6 @@ use localtt_core::types::{
     D20Result,
     DamageType,
     Defence,
-    DiceExpr,
-    Effect,
     EffectAmount,
     EffectCheck,
     EffectStep,
@@ -23,6 +21,14 @@ use localtt_core::types::{
     PlayerId,
     RolledAmount,
     damage_taken,
+};
+pub use localtt_protocol::play::{
+    damage_of,
+    propose,
+    spell,
+    weapon,
+    written_amounts,
+    written_attack,
 };
 use localtt_protocol::{
     AmountRollDto,
@@ -36,17 +42,11 @@ use localtt_protocol::{
     HpResultDto,
     RollHintDto,
     RollViewDto,
-    SpellRollKindDto,
     VerdictDto,
     parse_dice,
 };
 
-use crate::{
-    cast::SpellEffect,
-    check::ability_name,
-    combat::{leading_dice, written_damage},
-    format,
-};
+use crate::{check::ability_name, format};
 
 /// Which rolls the browser leaves to the server without asking.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -147,83 +147,6 @@ pub const fn repeats(step: &EffectStep) -> bool {
     }
 }
 
-/// A spell that is paid for as an effect on targets. `None` when it does
-/// nothing to anybody that the table rolls for.
-///
-/// A spell with an attack and a save has two steps, such as Ice Knife: the first
-/// roll belongs to the attack, the others to the save.
-#[must_use]
-pub fn spell(name: &str, spell: &SpellEffect, ability: Option<Ability>) -> Option<Effect> {
-    let mut amounts = spell.rolls.iter().filter_map(|roll| {
-        let kind = match roll.kind {
-            SpellRollKindDto::Damage => AmountKind::Damage,
-            SpellRollKindDto::Healing => AmountKind::Healing,
-            SpellRollKindDto::TempHp => AmountKind::TempHp,
-            SpellRollKindDto::Affected => return None,
-        };
-        let one = <[DamageType; 1]>::try_from(roll.types.clone()).ok();
-        Some(EffectAmount {
-            kind,
-            damage_type: one.map(|[kind]| kind),
-            dice: roll.dice.clone(),
-        })
-    });
-    let save = spell.save.as_ref().and_then(|save| {
-        let ability = ability.filter(|ability| save.abilities.contains(ability));
-        Some(EffectCheck::Save {
-            ability: ability.or(save.abilities.first().copied())?,
-            dc: save.dc,
-            half: save.half,
-        })
-    });
-    let mut steps = Vec::new();
-    if let Some(attack) = spell.attack {
-        let check = EffectCheck::Attack {
-            kind: AttackKind::Spell,
-            bonus: attack.bonus,
-            ammunition: None,
-        };
-        steps.push(EffectStep {
-            check,
-            amounts: if save.is_some() {
-                amounts.next().into_iter().collect()
-            } else {
-                amounts.by_ref().collect()
-            },
-            exhaustion: 0,
-            everybody: false,
-        });
-    }
-    let amounts: Vec<_> = amounts.collect();
-    if let Some(check) = save {
-        steps.push(EffectStep::new(check, amounts));
-    } else if !amounts.is_empty() {
-        let each = spell.rolls.iter().any(|roll| roll.count > 1);
-        let check = EffectCheck::None { each };
-        steps.push(EffectStep::new(check, amounts));
-    }
-    (!steps.is_empty()).then(|| Effect {
-        name: name.to_owned(),
-        qualities: BTreeSet::from([AttackQuality::Magical]),
-        steps,
-    })
-}
-
-/// An attack line as an effect on targets.
-#[must_use]
-pub fn attack(
-    name: String,
-    check: EffectCheck,
-    amounts: Vec<EffectAmount>,
-    qualities: BTreeSet<AttackQuality>,
-) -> Effect {
-    Effect {
-        name,
-        qualities,
-        steps: vec![EffectStep::new(check, amounts)],
-    }
-}
-
 /// What a weapon is, such as `magical, silvered`; empty for plain steel.
 #[must_use]
 pub fn qualities_text(qualities: &BTreeSet<AttackQuality>) -> String {
@@ -243,48 +166,6 @@ pub fn weapon_text(effect: &EffectViewDto) -> Option<String> {
         }
     );
     (weapon && !effect.qualities.is_empty()).then(|| qualities_text(&effect.qualities))
-}
-
-/// The amounts of a written damage line such as `1d8+3 slashing plus 2d6 fire`.
-/// Empty when not all of it reads, so that nobody rolls only half.
-#[must_use]
-pub fn written_amounts(line: &str) -> Vec<EffectAmount> {
-    if written_damage(line).is_none() {
-        return Vec::new();
-    }
-    let parts = line.split(" plus ").filter_map(leading_dice);
-    parts
-        .map(|(dice, rest)| damage_of(dice, damage_type(&rest)))
-        .collect()
-}
-
-/// Damage of one type.
-#[must_use]
-pub fn damage_of(dice: DiceExpr, damage_type: Option<DamageType>) -> EffectAmount {
-    EffectAmount {
-        kind: AmountKind::Damage,
-        damage_type,
-        dice,
-    }
-}
-
-/// The first damage type that a text names.
-fn damage_type(text: &str) -> Option<DamageType> {
-    let words = text.split(|c: char| !c.is_ascii_alphabetic());
-    words
-        .map(str::to_ascii_lowercase)
-        .find_map(|word| serde_json::from_value(word.into()).ok())
-}
-
-/// Starts `effect` on `targets`.
-#[must_use]
-pub fn propose(entity: EntityId, effect: Effect, targets: Vec<EntityId>) -> CommandDto {
-    CommandDto::ProposeEffect {
-        entity: Some(entity),
-        effect,
-        targets,
-        audience: None,
-    }
 }
 
 /// What somebody types to let a further step follow, such as the poison of a
@@ -898,14 +779,8 @@ pub fn extra_dice(line: &str) -> Result<Vec<EffectAmount>, String> {
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::EffectId;
-    use localtt_protocol::{
-        AmountAskDto,
-        CastAttackDto,
-        CastRollDto,
-        CastSaveDto,
-        DamageDefenceDto,
-    };
+    use localtt_core::types::{DiceExpr, EffectId};
+    use localtt_protocol::{AmountAskDto, DamageDefenceDto};
 
     use super::*;
 
@@ -1003,99 +878,7 @@ mod tests {
     }
 
     #[test]
-    fn a_spell_becomes_steps() {
-        // Arrange
-        let roll = |kind, types: Vec<DamageType>, count| CastRollDto {
-            kind,
-            types,
-            dice: dice(2, 6),
-            count,
-        };
-        let one = |rolls| SpellEffect {
-            rolls,
-            ..SpellEffect::default()
-        };
-        let save = CastSaveDto {
-            abilities: vec![Ability::Strength, Ability::Dexterity],
-            dc: 13,
-            half: false,
-        };
-        let damage = |types, count| roll(SpellRollKindDto::Damage, types, count);
-        let steps = |effect: &SpellEffect, ability| {
-            let effect = spell("Test", effect, ability).expect("it does something");
-            let steps = effect.steps.iter().map(step_text);
-            (repeats(&effect.steps[0]), steps.collect::<Vec<_>>())
-        };
-
-        // Act and assert
-        let knife = SpellEffect {
-            attack: Some(CastAttackDto {
-                ranged: true,
-                bonus: 5,
-            }),
-            save: Some(save.clone()),
-            rolls: vec![
-                damage(vec![DamageType::Piercing], 1),
-                damage(vec![DamageType::Cold], 1),
-            ],
-            higher: None,
-        };
-        let expected = ["+5 to hit: 2d6 piercing", "Dexterity save, DC 13: 2d6 cold"];
-        assert_eq!(
-            steps(&knife, Some(Ability::Dexterity)),
-            (true, expected.map(str::to_owned).to_vec())
-        );
-        let rays = SpellEffect {
-            save: None,
-            ..knife.clone()
-        };
-        assert_eq!(
-            steps(&rays, None).1,
-            ["+5 to hit: 2d6 piercing and 2d6 cold"]
-        );
-        let hold = SpellEffect {
-            save: Some(save),
-            ..SpellEffect::default()
-        };
-        assert_eq!(
-            steps(&hold, Some(Ability::Wisdom)),
-            (false, vec!["Strength save, DC 13".to_owned()])
-        );
-        let choice = vec![DamageType::Cold, DamageType::Fire];
-        let missiles = one(vec![damage(choice, 3)]);
-        assert_eq!(
-            steps(&missiles, None),
-            (true, vec!["2d6 damage".to_owned()])
-        );
-        let cure = one(vec![
-            roll(SpellRollKindDto::Healing, Vec::new(), 1),
-            roll(SpellRollKindDto::TempHp, Vec::new(), 1),
-        ]);
-        assert_eq!(
-            steps(&cure, None),
-            (
-                false,
-                vec!["2d6 healing and 2d6 temporary hit points".to_owned()]
-            )
-        );
-        let sleep = one(vec![roll(SpellRollKindDto::Affected, Vec::new(), 1)]);
-        assert_eq!(spell("Sleep", &sleep, None), None);
-    }
-
-    #[test]
-    fn a_damage_line_is_read_by_type_or_not_at_all() {
-        let read = |line: &str| {
-            let amounts = written_amounts(line);
-            amounts.iter().map(amount_text).collect::<Vec<_>>()
-        };
-        assert_eq!(
-            read("1d8+3 Slashing damage plus 2d6 (fire)"),
-            ["1d8+3 slashing", "2d6 fire"]
-        );
-        assert_eq!(read("1d4"), ["1d4 damage"]);
-        assert!(read("see the text").is_empty());
-        assert!(read("1d8 plus half of 2d6").is_empty());
-
+    fn dice_on_top_are_typed() {
         assert_eq!(extra_dice(" "), Ok(Vec::new()));
         let smite = extra_dice("2d8 radiant").expect("it reads");
         assert_eq!(smite[0].damage_type, Some(DamageType::Radiant));

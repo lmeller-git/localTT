@@ -1,0 +1,423 @@
+//! How an agent fights: attacks and spells that the DM judges, and the rolls that
+//! everybody owes.
+
+use localtt_core::types::{
+    Ability,
+    AttackEntry,
+    AttackEntryId,
+    ContentRef,
+    Effect,
+    EffectCheck,
+    EffectId,
+    EffectStep,
+    EffectTargetId,
+    Formula,
+    Recharge,
+    RefId,
+    RefOrText,
+    ResourceKind,
+};
+use localtt_engine::{
+    commands::{NewSpell, SpellPlacement, StatblockEdit},
+    effects::Verdict,
+};
+
+use super::*;
+
+impl Table {
+    async fn wields(&self, entity: EntityId, slug: &str, name: &str) {
+        let item = InventoryItem::Ref(content(&format!("item/{slug}"), name));
+        self.holds(entity, item, 1, ItemState::Equipped).await;
+    }
+
+    async fn holds(&self, entity: EntityId, item: InventoryItem, qty: i32, state: ItemState) {
+        let command = Command::AddInventoryItem {
+            entity,
+            item: Box::new(item),
+            qty,
+            state,
+            attuned: false,
+            notes: String::new(),
+            unidentified: None,
+            expected_rev: None,
+        };
+        self.run(self.session.actor(), command).await;
+    }
+
+    /// Teaches Grim a wizard's spell.
+    async fn learns(&self, slug: &str, name: &str, level: u8, prepared: bool) {
+        let command = Command::AddSpell {
+            entity: self.grim,
+            placement: SpellPlacement::New {
+                source: RefOrText::Text("Wizard".to_owned()),
+                ability: Ability::Intelligence,
+            },
+            spell: NewSpell {
+                name: name.to_owned(),
+                reference: Some(id(&format!("spell/{slug}"))),
+                level: Some(level),
+                prepared,
+            },
+            expected_rev: None,
+        };
+        self.run(self.session.actor(), command).await;
+    }
+
+    async fn has_slots(&self, level: i32, max: i32) {
+        let command = Command::AddResource {
+            entity: self.grim,
+            name: format!("Level {level} slots"),
+            kind: ResourceKind::SpellSlot { level },
+            max: Formula::Const(max),
+            current: None,
+            recharge: Recharge::Long,
+            expected_rev: None,
+        };
+        self.run(self.session.actor(), command).await;
+    }
+
+    /// The DM says that the latest effect reaches everybody.
+    async fn lands(&self) -> EffectId {
+        let dm = self.session.actor();
+        let effects = self.session.app().effects(dm).await.expect("the DM");
+        let effect = effects.last().expect("one waits");
+        let verdict = |target: EffectTargetId| Verdict {
+            target,
+            landed: true,
+        };
+        let verdicts = effect.targets.iter().map(|target| verdict(target.id));
+        let command = Command::JudgeEffect {
+            effect: effect.id,
+            verdicts: verdicts.collect(),
+        };
+        self.run(dm, command).await;
+        effect.id
+    }
+
+    async fn gives_initiative(&self, order: &[(EntityId, i32)]) {
+        for &(entity, value) in order {
+            let hidden = Some(false);
+            let command = Command::SetInitiative {
+                entity,
+                value,
+                hidden,
+            };
+            self.run(self.session.actor(), command).await;
+        }
+    }
+
+    async fn waiting(&self) -> usize {
+        let effects = self.session.app().effects(self.session.actor()).await;
+        effects.expect("the DM").len()
+    }
+}
+
+fn id(path: &str) -> RefId {
+    RefId::parse(&format!("fixture:{path}")).expect("an id")
+}
+
+fn content(path: &str, name: &str) -> ContentRef {
+    ContentRef {
+        id: id(path),
+        name: name.to_owned(),
+    }
+}
+
+fn lines(list: &Value) -> Vec<&str> {
+    let lines = list.as_array().expect("a list").iter();
+    lines.map(|line| line.as_str().expect("a line")).collect()
+}
+
+fn text(answer: &Value, field: &str) -> String {
+    answer[field].to_string()
+}
+
+#[tokio::test]
+async fn an_agent_attacks_and_rolls_the_damage_of_a_hit() {
+    // Arrange
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    table.wields(table.grim, "longsword", "Longsword").await;
+    table
+        .gives_initiative(&[(table.grim, 12), (table.assassin, 5)])
+        .await;
+    agent.wait(0).await;
+
+    // Act: a swing, and the DM says that it hits.
+    let swing = json!({
+        "with": "longsword", "targets": ["The assassin"], "two_handed": true, "mode": "advantage"
+    });
+    let swing = agent.call("attack", swing).await.expect("it is armed");
+    let rolled = swing["rolled"][0].as_str().expect("a roll");
+    assert!(
+        rolled.starts_with("Longsword: the attack on The assassin: "),
+        "{rolled}"
+    );
+    assert!(text(&swing, "notes").contains("`wait`"));
+    assert!(
+        agent.call("answer", json!({})).await.is_err(),
+        "the DM is asked first"
+    );
+    table.lands().await;
+    let damage = agent.wait(5).await;
+    assert_eq!(
+        lines(&damage["to_roll"]),
+        ["Longsword: the amount for The assassin"]
+    );
+
+    // Act: a smite that does not read costs nothing, and then one that does.
+    let wrong = json!({"extra_damage": "a lot"});
+    assert!(agent.call("answer", wrong).await.is_err());
+    let wrong = json!({"what": "Fireball"});
+    assert!(agent.call("answer", wrong).await.is_err());
+    let smite = json!({"what": "longsword", "extra_damage": "2d8 radiant"});
+    let smite = agent.call("answer", smite).await.expect("it is open");
+
+    // Assert
+    let rolled = smite["rolled"][0].as_str().expect("a roll");
+    assert!(
+        rolled.contains(" slashing and ") && rolled.ends_with(" radiant"),
+        "{rolled}"
+    );
+    assert!(
+        agent.call("answer", json!({})).await.is_err(),
+        "nothing is left"
+    );
+}
+
+#[tokio::test]
+async fn extra_damage_belongs_to_one_hit() {
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    table.wields(table.grim, "shortbow", "Shortbow").await;
+    let arrows = inline_item("Arrow");
+    table.holds(table.grim, arrows, 1, ItemState::Carried).await;
+    table
+        .gives_initiative(&[(table.grim, 12), (table.assassin, 5)])
+        .await;
+
+    let shots = json!({"with": "Shortbow", "targets": ["the assassin", "the assassin"]});
+    let shots = agent.call("attack", shots).await.expect("it has a bow");
+    assert_eq!(shots["rolled"].as_array().expect("a list").len(), 2);
+    table.lands().await;
+    let sneak = json!({"extra_damage": "1d6"});
+    let sneak = agent.call("answer", sneak).await;
+    assert!(sneak.expect_err("which one").contains("what"));
+    let both = agent.call("answer", json!({})).await.expect("both hit");
+    assert_eq!(both["rolled"].as_array().expect("a list").len(), 2);
+
+    for wrong in [
+        json!({"with": "Shortbow", "targets": []}),
+        json!({"with": "Longsword", "targets": ["The assassin"]}),
+        json!({"with": "Shortbow", "targets": ["Nobody"]}),
+        json!({"with": "Shortbow", "targets": ["The assassin"], "creature": "Aria"}),
+    ] {
+        assert!(
+            agent.call("attack", wrong.clone()).await.is_err(),
+            "{wrong}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_written_attack_is_used_as_it_is_written() {
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    let claws = |name: &str, bonus, damage: &str| AttackEntry {
+        id: AttackEntryId::new(),
+        name: name.to_owned(),
+        bonus,
+        damage_text: damage.to_owned(),
+        from_inventory: None,
+    };
+    let edit = StatblockEdit {
+        attacks: Some(vec![
+            claws("Claws", Some(4), "1d6+2 slashing"),
+            claws("Gaze", Some(4), "see the text"),
+            claws("Roar", None, ""),
+        ]),
+        ..StatblockEdit::default()
+    };
+    let command = Command::EditStatblock {
+        entity: table.grim,
+        edit: Box::new(edit),
+        expected_rev: None,
+    };
+    table.run(table.session.actor(), command).await;
+
+    // Without a battle everybody in sight can be a target.
+    let attack = |with| json!({"with": with, "targets": ["Grim"]});
+    let claws = agent
+        .call("attack", attack("claws"))
+        .await
+        .expect("written");
+    assert!(!text(&claws, "notes").contains("no dice"));
+    let gaze = agent.call("attack", attack("gaze")).await.expect("written");
+    assert!(text(&gaze, "notes").contains("no dice"));
+    assert!(agent.call("attack", attack("roar")).await.is_err());
+}
+
+#[tokio::test]
+async fn an_agent_casts_what_it_can_pay_for() {
+    // Arrange
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    table.learns("cinder-fan", "Cinder Fan", 1, true).await;
+    table.learns("fire-bolt", "Fire Bolt", 0, true).await;
+    table.learns("shield", "Shield", 1, false).await;
+    table.learns("recall", "Recall", 3, true).await;
+    table.has_slots(1, 2).await;
+    table
+        .gives_initiative(&[(table.grim, 12), (table.assassin, 5)])
+        .await;
+    agent.wait(0).await;
+    let cast = async |arguments| agent.call("cast", arguments).await;
+
+    // What would go wrong is told before anything is paid.
+    for (wrong, why) in [
+        (json!({"spell": "Cinder Fan"}), "targets"),
+        (
+            json!({"spell": "Cinder Fan", "targets": ["Nobody"]}),
+            "Nobody",
+        ),
+        (
+            json!({"spell": "Cinder Fan", "targets": [], "slot_level": 2}),
+            "left: 1",
+        ),
+        (
+            json!({"spell": "Cinder Fan", "targets": [], "ritual": true}),
+            "ritual",
+        ),
+        (json!({"spell": "Recall"}), "no slot"),
+        (
+            json!({"spell": "Recall", "material": "Diamond", "anyway": true}),
+            "Diamond",
+        ),
+        (json!({"spell": "Wish"}), "Wish"),
+    ] {
+        let refused = cast(wrong.clone()).await.expect_err("it is refused");
+        assert!(refused.contains(why), "{wrong}: {refused}");
+    }
+
+    // Act: fire at somebody, who counts once.
+    let fan = json!({"spell": "cinder fan", "targets": ["The assassin", "The assassin"]});
+    let fan = cast(fan).await.expect("there is a slot");
+    let rolled = fan["rolled"][0].as_str().expect("the damage");
+    assert!(
+        rolled.starts_with("Cinder Fan: the amount for everybody: "),
+        "{rolled}"
+    );
+    assert!(rolled.ends_with(" fire"), "{rolled}");
+    assert!(
+        text(&fan, "changed").contains("1 left of Level 1 slots"),
+        "{fan}"
+    );
+    assert_eq!(table.waiting().await, 1);
+
+    let bolt = json!({"spell": "Fire Bolt", "targets": ["The assassin"], "mode": "disadvantage"});
+    let bolt = cast(bolt).await.expect("a cantrip is free");
+    assert!(
+        text(&bolt, "rolled").contains("the attack on The assassin"),
+        "{bolt}"
+    );
+    assert!(bolt.get("changed").is_none(), "{bolt}");
+
+    // A spell without rolls, one at nobody, and one against all reason.
+    let shield = cast(json!({"spell": "Shield", "slot_level": 1})).await;
+    let shield = text(&shield.expect("the last slot"), "notes");
+    assert!(
+        shield.contains("prepared") && shield.contains("text"),
+        "{shield}"
+    );
+    let spent = cast(json!({"spell": "Cinder Fan", "targets": []})).await;
+    assert!(spent.expect_err("no slot").contains("No slot"));
+    let forced = json!({"spell": "Cinder Fan", "targets": [], "anyway": true});
+    assert!(
+        cast(forced)
+            .await
+            .expect("it insists")
+            .get("rolled")
+            .is_none()
+    );
+    assert_eq!(table.waiting().await, 2);
+}
+
+#[tokio::test]
+async fn an_agent_saves_against_the_dm() {
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    let master = table.agent(DM).await;
+    table.learns("cinder-fan", "Cinder Fan", 1, true).await;
+    let spell = json!({
+        "spell": "Cinder Fan", "creature": "Grim", "targets": ["Grim"], "anyway": true
+    });
+    assert!(
+        master.call("cast", spell).await.is_err(),
+        "the DM does not play Grim"
+    );
+    let blast = Effect {
+        name: "Blast".to_owned(),
+        qualities: BTreeSet::new(),
+        steps: vec![EffectStep::new(
+            EffectCheck::Save {
+                ability: Ability::Dexterity,
+                dc: 13,
+                half: true,
+            },
+            Vec::new(),
+        )],
+    };
+    let blast = Command::ProposeEffect {
+        entity: None,
+        effect: blast,
+        targets: vec![table.grim],
+        audience: None,
+    };
+    table.run(table.session.actor(), blast).await;
+
+    let save = agent.wait(5).await;
+    assert_eq!(lines(&save["to_roll"]), ["Grim: DEX save, DC 13 (Blast)"]);
+    let extra = json!({"extra_damage": "1d6"});
+    assert!(
+        agent.call("answer", extra).await.is_err(),
+        "a save has no damage"
+    );
+    let save = agent
+        .call("answer", json!({"what": "blast", "mode": "normal"}))
+        .await;
+    let save = save.expect("its own creature");
+
+    let rolled = save["rolled"][0].as_str().expect("a roll");
+    assert!(
+        rolled.starts_with("Grim: DEX save, DC 13 (Blast): "),
+        "{rolled}"
+    );
+    assert_eq!(agent.wait(0).await.get("to_roll"), None);
+}
+
+#[tokio::test]
+async fn creatures_with_the_same_name_can_be_told_apart() {
+    let table = Table::set(true).await;
+    let dm = table.session.actor();
+    let agent = table.agent(AGENT).await;
+    table.wields(table.grim, "longsword", "Longsword").await;
+    let one = table.creature(dm, EntityKind::Npc, "Goblin").await;
+    let other = table.creature(dm, EntityKind::Npc, "Goblin").await;
+    table
+        .gives_initiative(&[(one, 9), (other, 8), (table.grim, 2)])
+        .await;
+
+    let around = agent.call("look", json!({})).await.expect("the overview");
+    let order = lines(&around["battle"]["order"]);
+    assert_eq!(order[1], format!("Goblin ({other})"));
+    let attack = |target: &str| json!({"with": "Longsword", "targets": [target]});
+
+    assert!(agent.call("attack", attack("Goblin")).await.is_err());
+    agent
+        .call("attack", attack(order[1]))
+        .await
+        .expect("that one");
+
+    let effects = table.session.app().effects(dm).await.expect("the DM");
+    assert_eq!(effects[0].targets[0].entity, other);
+}

@@ -2473,6 +2473,9 @@ async fn an_agent_is_told_what_its_seat_is_for() {
     assert_eq!(
         names,
         [
+            "answer",
+            "attack",
+            "cast",
             "change_hp",
             "check",
             "give",

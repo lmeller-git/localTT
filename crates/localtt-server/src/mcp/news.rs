@@ -13,8 +13,6 @@ use localtt_core::types::{
     CampaignTime,
     ChatMessageId,
     Coins,
-    EffectCheck,
-    EffectId,
     EntityId,
     FeedEntryId,
     FeedPayload,
@@ -26,13 +24,13 @@ use localtt_core::types::{
 use localtt_engine::{
     authz::{CampaignView, EntityView, EntityViewBody, FeedEntryView, StatblockView},
     chat::ChatCursor,
-    effects::{EffectView, RollView},
 };
 
 use super::{
     Mistake,
     Seat,
     Table,
+    owed::{Owed, owed},
     tools::{clock, people_by_name},
 };
 
@@ -70,7 +68,7 @@ struct Seen {
     clock: CampaignTime,
     battle: bool,
     turn: Option<Turn>,
-    to_roll: Vec<(EffectId, String)>,
+    to_roll: Vec<Owed>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,7 +98,7 @@ impl News {
     /// What the seat has to roll.
     pub(super) fn to_roll(&self) -> Vec<String> {
         let rolls = self.seen.to_roll.iter();
-        rolls.map(|(_, text)| text.clone()).collect()
+        rolls.map(|roll| roll.text.clone()).collect()
     }
 }
 
@@ -215,7 +213,7 @@ impl Table {
             lines.push(format!("It is now {}.", clock(campaign.clock)));
         }
         let turn = turn(seat.id, &campaign);
-        let to_roll = to_roll(seat.id, &effects, &things);
+        let to_roll = owed(seat.id, &effects, &things);
         let unread = chat.messages.iter().filter(|said| said.by != seat.id);
         let unread = unread.count();
         let mut matters = !lines.is_empty()
@@ -278,45 +276,6 @@ fn turn(me: PlayerId, campaign: &CampaignView) -> Option<Turn> {
         entity: now.entity,
         name: now.name.clone(),
     })
-}
-
-/// The rolls that `me` owes: saves of its creatures, and what its own attacks and
-/// spells ask for.
-fn to_roll(
-    me: PlayerId,
-    effects: &[EffectView],
-    things: &BTreeMap<EntityId, EntityView>,
-) -> Vec<(EffectId, String)> {
-    let mut rolls = Vec::new();
-    for effect in effects {
-        let name = &effect.name;
-        let open = effect.targets.iter();
-        for target in open.filter(|target| target.roll == Some(RollView::Open)) {
-            let plays = things.get(&target.entity).is_some_and(|it| it.owner == me);
-            let whom = &target.name;
-            let text = match effect.step.check {
-                EffectCheck::Save { ability, dc, .. } if plays => {
-                    let ability = ability.to_string().to_uppercase();
-                    format!("{whom}: {ability} save, DC {dc} ({name})")
-                }
-                EffectCheck::Attack { .. } if effect.by == me => {
-                    format!("{name}: the attack on {whom}")
-                }
-                _ => continue,
-            };
-            rolls.push((effect.id, text));
-        }
-        if effect.by != me {
-            continue;
-        }
-        for ask in &effect.asks {
-            let mut targets = effect.targets.iter();
-            let whom = targets.find(|target| Some(target.id) == ask.target);
-            let whom = whom.map_or("everybody", |target| &target.name);
-            rolls.push((effect.id, format!("{name}: the amount for {whom}")));
-        }
-    }
-    rolls
 }
 
 fn name_of(
@@ -541,6 +500,7 @@ mod tests {
         DiceResult,
         Effect,
         EffectAmount,
+        EffectCheck,
         EffectStep,
         Entity,
         EntityKind,

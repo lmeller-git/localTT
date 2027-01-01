@@ -52,7 +52,8 @@ impl Table {
     /// talks, your turn comes, you have to roll, or something changes for your
     /// creatures, such as an item, hit points or a rest. What happened since you
     /// last waited counts too. Without news, wait again. "your_turn" is the
-    /// creature of yours whose turn it is; read new messages with `read_chat`.
+    /// creature of yours whose turn it is; read new messages with `read_chat`, and
+    /// roll what is under "to_roll" with `answer`.
     #[tool(annotations(read_only_hint = true, open_world_hint = false))]
     async fn wait(
         &self,

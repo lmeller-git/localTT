@@ -61,6 +61,7 @@ mod acting;
 mod calls;
 mod names;
 mod news;
+mod owed;
 #[cfg(test)]
 mod testing;
 mod tools;
@@ -101,6 +102,9 @@ impl Table {
                 + Self::use_tools()
                 + Self::change_hp_tools()
                 + Self::give_tools()
+                + Self::attack_tools()
+                + Self::cast_tools()
+                + Self::answer_tools()
                 + Self::read_entry_tools()
                 + Self::search_ref_tools(),
         };

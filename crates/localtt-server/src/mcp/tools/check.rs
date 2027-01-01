@@ -74,6 +74,7 @@ impl Table {
     /// counts. Advantage that the sheet does not know of, such as from hiding,
     /// needs `roll` with "2d20kh1" and the bonus. Initiative goes into the order
     /// of the battle if your creature is in it, and a death save onto its sheet.
+    /// For a save that `wait` lists under "to_roll" use `answer`.
     #[tool(annotations(destructive_hint = false, open_world_hint = false))]
     async fn check(
         &self,
@@ -95,7 +96,7 @@ impl Table {
         };
         let roll = rolled(&acted.feed)?;
         // The roll has fields of its own.
-        acted.done.notes.clear();
+        acted.done.rolled.clear();
         if known == KnownStat::Initiative {
             let joined = self.join_battle(&seat, &creature, roll.total).await?;
             acted.done.notes.push(joined);
@@ -169,6 +170,7 @@ impl Table {
             },
         };
         let Acted { done: noted, .. } = self.act(seat, command).await?;
+        done.rolled.clear();
         done.changed = noted.changed;
         done.notes = vec![match after_death_save(roll.total, saves) {
             Some(now) => format!(
