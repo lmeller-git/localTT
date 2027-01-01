@@ -344,7 +344,9 @@ fn classify(command: &Command) -> Requirement {
         | Command::ClearInitiative
         | Command::RemoveInitiative { .. }
         | Command::SetInitiativeTurn { .. } => Requirement::Dm,
-        Command::SetInitiative { entity, .. } => Requirement::Owner(*entity),
+        Command::SetInitiative { entity, .. } | Command::EndTurn { entity } => {
+            Requirement::Owner(*entity)
+        }
         Command::AddPlayer { .. }
         | Command::SetPlayerToken { .. }
         | Command::RotateDmKey { .. }
@@ -1221,6 +1223,7 @@ mod tests {
             (Command::ClearInitiative, Requirement::Dm),
             (Command::AdvanceInitiative, Requirement::Dm),
             (Command::SetInitiativeTurn { entity: id }, Requirement::Dm),
+            (Command::EndTurn { entity: id }, Requirement::Owner(id)),
             (
                 Command::CreateEntity {
                     entity: Box::new(wizard(EntityId::new(), 1, 1)),
@@ -1676,7 +1679,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            62,
+            63,
             "one case per variant, plus the other spellings of Roll and AddInventoryItem"
         );
 

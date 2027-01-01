@@ -1485,6 +1485,11 @@ async fn spring_ambush(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
     };
     unseen("at the start").await?;
 
+    player
+        .wait_count("[data-testid='turn-end']", 0)
+        .await
+        .context("Borin is not theirs to end")?;
+
     // On the goblin's turn the marker stays with Borin.
     dm.click("[data-testid='initiative-advance']").await?;
     dm.wait_for(&row(&goblin, "initiative-current")).await?;
@@ -2313,6 +2318,10 @@ async fn split_and_meet(dm: &Browser, player: &Browser, invite_url: &str) -> any
     dm.wait_text(news, "Scouts: 1 round behind, in another battle")
         .await
         .context("the DM reads whose round is next")?;
+    player
+        .wait_count("[data-testid='turn-end']", 0)
+        .await
+        .context("a paused turn cannot end")?;
     dm.wait_idle().await?;
     dm.click("[data-testid='battle-switch']").await?;
     dm.wait_text(clock, "Scouts: Day 0 00:00:00").await?;
@@ -2323,7 +2332,11 @@ async fn split_and_meet(dm: &Browser, player: &Browser, invite_url: &str) -> any
         .await
         .context("nobody skips a round of a fight")?;
     dm.click("[data-testid='popover-close']").await?;
-    dm.click("[data-testid='initiative-advance']").await?;
+    let end = "[data-testid='turn-end']";
+    player
+        .click(end)
+        .await
+        .context("a player ends their own turn")?;
     dm.wait_text(clock, "Scouts: Day 0 00:00:06").await?;
     dm.wait_idle().await?;
 
@@ -2342,6 +2355,28 @@ async fn split_and_meet(dm: &Browser, player: &Browser, invite_url: &str) -> any
         .await?;
     let time = player.text(clock).await?;
     ensure!(!time.contains("Scouts"), "nobody is split any more: {time}");
+
+    // Somebody in hiding comes next. The player learns only that they are done.
+    dm.wait_idle().await?;
+    let borin = card_id(dm, "Borin").await?;
+    dm.click(&format!("{} summary", row(&borin, "initiative-more")))
+        .await?;
+    dm.click(&row(&borin, "initiative-hide")).await?;
+    player
+        .wait_count("[data-testid='initiative-row']", 1)
+        .await?;
+    player.click(end).await?;
+    dm.wait_for(&row(&borin, "initiative-current")).await?;
+    player
+        .wait_text("[data-testid='turn-text']", "Your turn is over")
+        .await
+        .context("the turn is not theirs again")?;
+    player.wait_count(end, 0).await?;
+    dm.click("[data-testid='initiative-advance']").await?;
+    player
+        .wait_for(end)
+        .await
+        .context("their next turn comes")?;
     Ok(())
 }
 

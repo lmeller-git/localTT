@@ -200,7 +200,7 @@ production, and the home of the end-to-end scenario suite.
 - **One running clock.** Campaign time is a DM-controlled integer (seconds). Status
   durations are absolute expiry times on it; rounds and the in-game calendar
   (day, ten-day week, time of day) are derived, never stored. There is no turn
-  engine, only a plain DM-run initiative queue whose `AdvanceInitiative` moves
+  engine, only a plain initiative queue, run by the DM and by whoever ends their own turn. It moves
   the clock by one round (`SECONDS_PER_ROUND`, 6 seconds) each time the order
   wraps back to the first participant. The groups of a split party that are not
   played have their own clock and queue, which stand still (`ENG-103`). An absolute in-world clock and history

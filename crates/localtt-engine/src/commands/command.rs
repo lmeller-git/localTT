@@ -136,6 +136,15 @@ pub enum Command {
     /// [`SECONDS_PER_ROUND`](localtt_core::types::SECONDS_PER_ROUND) and
     /// increments the round.
     AdvanceInitiative,
+    /// Ends the turn of one participant, for its owner and the DM, and goes on
+    /// as [`Self::AdvanceInitiative`] does.
+    ///
+    /// It names whose turn it ends. Nothing happens when that turn is over
+    /// already, so two people who press at once do not skip anybody.
+    EndTurn {
+        /// The participant whose turn is over.
+        entity: EntityId,
+    },
     /// Makes one participant the current turn without moving the clock; a DM
     /// command. Starting an encounter sets the round to one.
     SetInitiativeTurn {

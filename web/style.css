@@ -3790,6 +3790,18 @@ div.turn > button {
   margin-left: auto;
 }
 
+/* The button must not move the page when a turn comes and goes. */
+.turn-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.turn-row > .turn {
+  flex: 1;
+  min-width: 0;
+}
+
 /* Says what the overview would, while a sheet covers it. */
 @media (min-width: 1101px) {
   div.turn.if-narrow {

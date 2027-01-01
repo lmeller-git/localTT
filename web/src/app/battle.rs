@@ -63,7 +63,8 @@ pub(super) fn BattlePanel(state: RwSignal<AppState>) -> impl IntoView {
     let next_turn = move || {
         let covered = state.with_untracked(|state| state.popover.is_some());
         if active.get_untracked() && !covered {
-            execute_command(state, commands::advance_initiative_command());
+            let command = commands::next_turn_command(current.get_untracked());
+            execute_command(state, command);
         }
     };
     let shortcuts = window_event_listener(leptos::ev::keydown, move |event| {

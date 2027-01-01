@@ -271,6 +271,15 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-110: whoever plays a creature ends its turn, and the command names it.** -- The DM
+  clicked on after everybody, which with three agents was most of the work. `EndTurn` names the
+  creature, so nothing happens when the turn is over already: otherwise the DM and a player who
+  press at the same moment would skip somebody, which is why "Next turn" sends it too. When a
+  hidden creature comes next, the order of the others stays where it was (section 5.2 of the
+  engine contract), and a second press does nothing and says nothing. Whoever ended the turn
+  can still guess that somebody hides, as at a table where the DM pauses. The browser and the
+  MCP server remember by themselves that the turn was ended, so that nobody acts twice.
+  -- Accepted (2027-01-01).
 - **ENG-109: a chat beside the log, and whispers that the DM does not read.** -- An agent has to
   hear the table and answer it, and notes were a detour. Levels of detail in the log would not
   help: an `Audience` cannot name a person, and the ring drops talk whenever many dice roll.

@@ -467,3 +467,55 @@ async fn an_agent_hears_how_its_attack_ended() {
     let news = lines(&happened["news"]);
     assert_eq!(news, ["Grim: Longsword. Missed: The assassin."]);
 }
+
+#[tokio::test]
+async fn an_agent_ends_its_turn() {
+    // Arrange
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    let nobody = agent.call("end_turn", json!({})).await;
+    assert!(nobody.expect_err("no battle").contains("nobody's turn"));
+    table
+        .gives_initiative(&[(table.grim, 12), (table.assassin, 5)])
+        .await;
+    let dm = table.session.actor();
+    table.run(dm, Command::AdvanceInitiative).await;
+    assert_eq!(agent.wait(20).await["your_turn"], "Grim");
+
+    // Act
+    let ended = agent.call("end_turn", json!({})).await;
+    let ended = ended.expect("it is its turn");
+
+    // Assert
+    let told = "The turn of Grim is over. Now it is the turn of The assassin.";
+    assert_eq!(ended["notes"], json!([told]));
+    assert!(agent.wait(0).await.get("your_turn").is_none());
+    let again = agent.call("end_turn", json!({})).await;
+    assert!(
+        again
+            .expect_err("the DM plays that one")
+            .contains("The assassin")
+    );
+    let master = table.agent(DM).await;
+    master
+        .call("end_turn", json!({}))
+        .await
+        .expect("its creature");
+    assert_eq!(agent.wait(20).await["your_turn"], "Grim", "round two");
+
+    // A hidden creature comes next, and nothing says so.
+    let hide = Command::SetInitiative {
+        entity: table.assassin,
+        value: 5,
+        hidden: Some(true),
+    };
+    table.run(dm, hide).await;
+    let ended = agent.call("end_turn", json!({})).await;
+    let ended = ended.expect("it is its turn");
+    assert_eq!(ended["notes"], json!(["The turn of Grim is over."]));
+    assert!(agent.wait(0).await.get("your_turn").is_none(), "not twice");
+    let again = agent.call("end_turn", json!({})).await;
+    assert!(again.expect_err("once is enough").contains("already"));
+    table.run(dm, Command::AdvanceInitiative).await;
+    assert_eq!(agent.wait(20).await["your_turn"], "Grim", "round three");
+}

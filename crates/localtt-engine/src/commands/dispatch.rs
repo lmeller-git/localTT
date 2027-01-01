@@ -94,6 +94,7 @@ fn transition_of(
         }
         Command::ClearInitiative => initiative::clear_initiative_command(state),
         Command::AdvanceInitiative => initiative::advance_initiative_command(state, env),
+        Command::EndTurn { entity } => initiative::end_turn_command(state, *entity, actor, env),
         Command::SetInitiativeTurn { entity } => {
             initiative::set_initiative_turn_command(state, *entity)
         }

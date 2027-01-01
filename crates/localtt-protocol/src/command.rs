@@ -223,6 +223,12 @@ pub enum CommandDto {
     ClearInitiative,
     /// Advances to the next participant and one round of clock; a DM command.
     AdvanceInitiative,
+    /// Ends the turn of one participant; for its owner and the DM. Nothing
+    /// happens when that turn is over already.
+    EndTurn {
+        /// The participant whose turn is over.
+        entity: EntityId,
+    },
     /// Makes one participant the current turn without moving the clock; a DM
     /// command.
     SetInitiativeTurn {

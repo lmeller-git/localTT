@@ -621,6 +621,16 @@ pub fn copy_names(base: &str, count: usize, taken: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// The turn of a creature of `me`, which they can end: the round and who acts.
+#[must_use]
+pub fn own_turn(order: &InitiativeViewDto, me: PlayerId) -> Option<(u32, EntityId)> {
+    let current = order.current?;
+    let mut entries = order.entries.iter();
+    entries
+        .any(|entry| entry.entity == current && entry.owner == me)
+        .then_some((order.round, current))
+}
+
 /// Whose turn it is, as one line. `me` is the player reading it, if any.
 #[must_use]
 pub fn turn_line(order: &InitiativeViewDto, me: Option<PlayerId>) -> String {
@@ -805,6 +815,8 @@ mod tests {
         ] {
             order.current = Some(order.entries[current].entity);
             assert_eq!(turn_line(&order, Some(me)), line);
+            let own = (current == 2).then_some((1, order.entries[current].entity));
+            assert_eq!(own_turn(&order, me), own);
         }
         assert_eq!(turn_line(&order, None), "Aria's turn, then Goblin");
         order.entries.drain(..2);

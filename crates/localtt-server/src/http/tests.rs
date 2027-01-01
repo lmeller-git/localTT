@@ -2479,6 +2479,7 @@ async fn an_agent_is_told_what_its_seat_is_for() {
             "change_hp",
             "check",
             "create_character",
+            "end_turn",
             "give",
             "level_up",
             "look",

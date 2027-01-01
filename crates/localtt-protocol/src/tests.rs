@@ -410,6 +410,10 @@ fn command_golden_json_covers_every_variant() {
         json!({"type": "advance_initiative"}),
     );
     assert_command_json(
+        CommandDto::EndTurn { entity },
+        json!({"type": "end_turn", "entity": entity}),
+    );
+    assert_command_json(
         CommandDto::SetInitiativeTurn { entity },
         json!({"type": "set_initiative_turn", "entity": entity}),
     );
