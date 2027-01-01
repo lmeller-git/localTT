@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use localtt_core::types::{
     AmountKind,
+    DiceExpr,
     EffectAmount,
     EffectCheck,
     EffectId,
@@ -26,6 +27,7 @@ use super::{
     Table,
     acting::{Acted, Done},
 };
+use crate::protocol::play::bonus_dice;
 
 /// How often the rolls are looked through for more that follow from them.
 const ROUNDS: usize = 4;
@@ -72,8 +74,23 @@ impl From<Mode> for RollHint {
 pub(super) struct Manner {
     /// `None` takes what the sheet says.
     pub(super) mode: Option<Mode>,
+    /// What is rolled on top of an attack or a save.
+    pub(super) dice: Option<DiceExpr>,
     /// What is rolled on top of an amount.
     pub(super) extra: Vec<EffectAmount>,
+}
+
+impl Manner {
+    /// For an attack or a save, with the dice that somebody wrote down for it.
+    pub(super) fn on_check(mode: Option<Mode>, dice: Option<&str>) -> Result<Self, Mistake> {
+        let dice = bonus_dice(dice.unwrap_or_default())
+            .map_err(|why| Mistake(format!("\"extra_dice\" is like \"1d4\": {why}")))?;
+        Ok(Self {
+            mode,
+            dice,
+            extra: Vec::new(),
+        })
+    }
 }
 
 impl Owed {
@@ -88,6 +105,7 @@ impl Owed {
                 target,
                 roll: CheckRoll::Engine {
                     mode: manner.mode.map(RollHint::from),
+                    extra: manner.dice.clone(),
                 },
             },
             What::Amounts(target) => EffectAnswer::Amounts {
@@ -211,14 +229,10 @@ impl Table {
         &self,
         seat: &Seat,
         command: Command,
-        mode: Option<Mode>,
+        manner: &Manner,
     ) -> Result<Done, Mistake> {
         let before = self.app.effects(seat.id).await?;
         let Acted { mut done, .. } = self.act(seat, command).await?;
-        let manner = Manner {
-            mode,
-            extra: Vec::new(),
-        };
         // An amount can follow from a roll.
         for _ in 0..ROUNDS {
             let mut rolls = self.owes(seat).await?;
@@ -226,7 +240,7 @@ impl Table {
             if rolls.is_empty() {
                 break;
             }
-            let more = self.settle(seat, &rolls, &manner).await?;
+            let more = self.settle(seat, &rolls, manner).await?;
             done.rolled.extend(more.rolled);
             done.changed.extend(more.changed);
             done.notes.extend(more.notes);

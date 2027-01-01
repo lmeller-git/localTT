@@ -11,6 +11,7 @@ use localtt_core::types::{
     Audience,
     Campaign,
     D20Result,
+    DiceExpr,
     DiceResult,
     Effect,
     EffectAmount,
@@ -61,7 +62,7 @@ use crate::{
         shares_amounts,
     },
     error::{ElementRef, EngineError, Warning},
-    rules::{RollHint, RollParts, hp_maximum},
+    rules::{DiceTerm, RollHint, RollParts, hp_maximum},
     state::WorkingSet,
 };
 
@@ -155,7 +156,7 @@ pub(super) fn answer_effect_command(
     for answer in answers {
         let effect = &mut campaign.effects[index];
         match answer {
-            EffectAnswer::Check { target, roll } => table.check(effect, *target, *roll, env)?,
+            EffectAnswer::Check { target, roll } => table.check(effect, *target, roll, env)?,
             EffectAnswer::Amounts { target, roll } => table.amounts(effect, *target, roll, env)?,
         }
     }
@@ -504,7 +505,7 @@ impl Table<'_> {
         &mut self,
         effect: &mut PendingEffect,
         target: EffectTargetId,
-        roll: CheckRoll,
+        roll: &CheckRoll,
         env: &mut dyn CommandEnv,
     ) -> Result<(), EngineError> {
         let known = entry(effect, target)?.clone();
@@ -528,11 +529,12 @@ impl Table<'_> {
                 if result.natural.is_some_and(|die| !(1..=20).contains(&die)) {
                     return Err(malformed("a d20 shows 1 to 20"));
                 }
-                result
+                *result
             }
             CheckRoll::Engine { .. } if known.roll.is_some() => return Ok(()),
-            CheckRoll::Engine { mode } => {
-                self.roll_check(effect, known.entity, StatKey::Known(stat), mode, env)?
+            CheckRoll::Engine { mode, extra } => {
+                let on_top = (*mode, extra.as_ref());
+                self.roll_check(effect, known.entity, StatKey::Known(stat), on_top, env)?
             }
         };
         if known.roll.is_none() {
@@ -548,7 +550,7 @@ impl Table<'_> {
         effect: &PendingEffect,
         target: EntityId,
         stat: StatKey,
-        mode: Option<RollHint>,
+        (mode, extra): (Option<RollHint>, Option<&DiceExpr>),
         env: &mut dyn CommandEnv,
     ) -> Result<D20Result, EngineError> {
         let (entity, bonus, target_dc) = match effect.step.check {
@@ -565,6 +567,10 @@ impl Table<'_> {
             },
         };
         parts.hint = mode.unwrap_or(parts.hint);
+        parts.dice.extend(extra.map(|dice| DiceTerm {
+            source: None,
+            expr: dice.clone(),
+        }));
         let saves = matches!(effect.step.check, EffectCheck::Save { .. });
         let audience = if saves {
             self.save_audience(target)?
@@ -1108,7 +1114,10 @@ mod tests {
     fn engine(target: EffectTargetId) -> EffectAnswer {
         EffectAnswer::Check {
             target,
-            roll: CheckRoll::Engine { mode: None },
+            roll: CheckRoll::Engine {
+                mode: None,
+                extra: None,
+            },
         }
     }
 
@@ -1491,6 +1500,7 @@ mod tests {
                 target: world.entry(0),
                 roll: CheckRoll::Engine {
                     mode: Some(RollHint::Advantage),
+                    extra: None,
                 },
             }],
         };

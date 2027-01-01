@@ -14,7 +14,7 @@ use crate::{
         Table,
         acting::{Done, sheet_of},
         names::Names,
-        owed::Mode,
+        owed::{Manner, Mode},
     },
     protocol::{
         DerivedAttackDto,
@@ -39,6 +39,9 @@ struct Attack {
     two_handed: bool,
     /// If the situation gives it. What the sheet says counts by itself.
     mode: Option<Mode>,
+    /// Dice on top of every roll to hit, such as "1d4" that somebody gave you.
+    /// Leave out what stands on the sheet, such as Bless: it counts by itself.
+    extra_dice: Option<String>,
     /// Which of your creatures; leave it out if you play only one.
     creature: Option<String>,
 }
@@ -85,13 +88,14 @@ impl Table {
         if effect.steps.iter().all(|step| step.amounts.is_empty()) {
             notes.push("The sheet has no dice for the damage. Tell the DM about it.".to_owned());
         }
+        let manner = Manner::on_check(attack.mode, attack.extra_dice.as_deref())?;
         let command = Command::ProposeEffect {
             entity: Some(creature.id),
             effect,
             targets,
             audience: None,
         };
-        let mut done = self.begin(&seat, command, attack.mode).await?;
+        let mut done = self.begin(&seat, command, &manner).await?;
         done.notes.extend(notes);
         done.notes.push(
             "The DM says whether it hits. Until then the damage is not rolled: `wait`.".to_owned(),

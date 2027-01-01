@@ -26,6 +26,9 @@ struct Answer {
     /// For an attack or a save, if the situation gives it. What the sheet says
     /// counts by itself.
     mode: Option<Mode>,
+    /// Dice on top of one attack or save, such as "1d4" that somebody gave you.
+    /// What stands on the sheet, such as Bless, counts by itself.
+    extra_dice: Option<String>,
     /// Dice on top of the damage of one hit, such as "2d8 radiant" for a smite or
     /// "3d6" for a sneak attack.
     extra_damage: Option<String>,
@@ -46,6 +49,7 @@ impl Table {
         Parameters(Answer {
             what,
             mode,
+            extra_dice,
             extra_damage,
         }): Parameters<Answer>,
     ) -> Reply<Done> {
@@ -76,7 +80,26 @@ impl Table {
                 }
             }
         };
-        let done = self.settle(&seat, &rolls, &Manner { mode, extra }).await?;
+        let mut manner = Manner::on_check(mode, extra_dice.as_deref())?;
+        manner.extra = extra;
+        if manner.dice.is_some() {
+            match rolls.iter().filter(|roll| !roll.is_amount()).count() {
+                1 => {}
+                0 => {
+                    return Err(Mistake(
+                        "No attack and no save is to roll. For damage use \"extra_damage\"."
+                            .to_owned(),
+                    ));
+                }
+                _ => {
+                    return Err(Mistake(format!(
+                        "Say in \"what\" which roll the extra dice belong to: {}.",
+                        texts(&rolls)
+                    )));
+                }
+            }
+        }
+        let done = self.settle(&seat, &rolls, &manner).await?;
         Ok(Told(done))
     }
 }

@@ -795,6 +795,7 @@ The commands, in the order of play:
    it to (`PROC-14`). The engine rolls only what is open, so nobody rolls until they like the
    number; a typed number replaces an older one. An attack takes its arrow with the first
    answer and gets the dice of `attack.*` such as Bless; a save uses the sheet of the target.
+   Either can get `extra` dice for that roll alone, such as a d4 that a bard gives.
 3. `JudgeEffect` is the verdict of the DM and beats every roll. A critical hit then asks for
    double dice. The armor class of that moment counts, so Shield works.
 4. `SettleEffect` applies one `HpResult` per hit, with the code of `ApplyDamage`, `Heal` and

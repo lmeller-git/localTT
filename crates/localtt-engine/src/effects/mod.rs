@@ -14,6 +14,7 @@ use localtt_core::types::{
     D20Result,
     DamageType,
     Defence,
+    DiceExpr,
     EffectAmount,
     EffectCheck,
     EffectId,
@@ -60,7 +61,7 @@ pub enum EffectAnswer {
 }
 
 /// How an attack or a save is rolled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CheckRoll {
     /// A person rolled it. Replaces an earlier number.
     Typed(D20Result),
@@ -68,6 +69,9 @@ pub enum CheckRoll {
     Engine {
         /// Advantage or disadvantage; `None` takes what the sheet gives.
         mode: Option<RollHint>,
+        /// What is rolled on top of this roll alone, such as a d4 that somebody
+        /// gives. What the sheet adds counts by itself.
+        extra: Option<DiceExpr>,
     },
 }
 

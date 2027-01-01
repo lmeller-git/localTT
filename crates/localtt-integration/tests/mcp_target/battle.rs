@@ -168,6 +168,9 @@ async fn an_agent_attacks_and_rolls_the_damage_of_a_hit() {
     // Act: a smite that does not read costs nothing, and then one that does.
     let wrong = json!({"extra_damage": "a lot"});
     assert!(agent.call("answer", wrong).await.is_err());
+    let wrong = json!({"extra_dice": "1d4"});
+    let wrong = agent.call("answer", wrong).await;
+    assert!(wrong.expect_err("that is damage").contains("extra_damage"));
     let wrong = json!({"what": "Fireball"});
     assert!(agent.call("answer", wrong).await.is_err());
     let smite = json!({"what": "longsword", "extra_damage": "2d8 radiant"});
@@ -294,6 +297,10 @@ async fn an_agent_casts_what_it_can_pay_for() {
             "Diamond",
         ),
         (json!({"spell": "Wish"}), "Wish"),
+        (
+            json!({"spell": "Cinder Fan", "targets": ["The assassin"], "extra_dice": "1d4"}),
+            "no attack",
+        ),
     ] {
         let refused = cast(wrong.clone()).await.expect_err("it is refused");
         assert!(refused.contains(why), "{wrong}: {refused}");
@@ -314,7 +321,7 @@ async fn an_agent_casts_what_it_can_pay_for() {
     );
     assert_eq!(table.waiting().await, 1);
 
-    let bolt = json!({"spell": "Fire Bolt", "targets": ["The assassin"], "mode": "disadvantage"});
+    let bolt = json!({"spell": "Fire Bolt", "targets": ["The assassin"], "mode": "disadvantage", "extra_dice": "1d4"});
     let bolt = cast(bolt).await.expect("a cantrip is free");
     assert!(
         text(&bolt, "rolled").contains("the attack on The assassin"),
@@ -373,7 +380,7 @@ async fn an_agent_saves_against_the_dm() {
         targets: vec![table.grim],
         audience: None,
     };
-    table.run(table.session.actor(), blast).await;
+    table.run(table.session.actor(), blast.clone()).await;
 
     let save = agent.wait(5).await;
     assert_eq!(lines(&save["to_roll"]), ["Grim: DEX save, DC 13 (Blast)"]);
@@ -382,9 +389,11 @@ async fn an_agent_saves_against_the_dm() {
         agent.call("answer", extra).await.is_err(),
         "a save has no damage"
     );
-    let save = agent
-        .call("answer", json!({"what": "blast", "mode": "normal"}))
-        .await;
+    let unread = json!({"extra_dice": "a d4 or so"});
+    let unread = agent.call("answer", unread).await;
+    assert!(unread.expect_err("no dice").contains("extra_dice"));
+    let save = json!({"what": "blast", "mode": "normal", "extra_dice": "1d4"});
+    let save = agent.call("answer", save).await;
     let save = save.expect("its own creature");
 
     let rolled = save["rolled"][0].as_str().expect("a roll");
@@ -393,6 +402,13 @@ async fn an_agent_saves_against_the_dm() {
         "{rolled}"
     );
     assert_eq!(agent.wait(0).await.get("to_roll"), None);
+
+    // One die is for one of two saves.
+    for _ in 0..2 {
+        table.run(table.session.actor(), blast.clone()).await;
+    }
+    let die = agent.call("answer", json!({"extra_dice": "1d4"})).await;
+    assert!(die.expect_err("which one").contains("what"));
 }
 
 #[tokio::test]
@@ -550,4 +566,34 @@ async fn an_agent_sees_how_its_opponents_are_doing() {
     ]);
     assert_eq!(around["battle"]["order"], order);
     assert_eq!(agent.wait(0).await["news"], json!([]), "it is told once");
+}
+
+#[tokio::test]
+async fn a_die_of_somebody_else_counts_for_the_roll_to_hit() {
+    // Arrange
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    table.wields(table.grim, "longsword", "Longsword").await;
+    table
+        .gives_initiative(&[(table.grim, 12), (table.assassin, 5)])
+        .await;
+    let swing =
+        |dice: &str| json!({"with": "Longsword", "targets": ["The assassin"], "extra_dice": dice});
+
+    // Act and assert: dice that do not read attack nobody.
+    let unread = agent.call("attack", swing("bardic")).await;
+    assert!(unread.expect_err("no dice").contains("extra_dice"));
+    assert_eq!(table.waiting().await, 0);
+
+    // Act: a bonus that no die of the sheet could reach.
+    let swing = agent
+        .call("attack", swing("+1000"))
+        .await
+        .expect("it reads");
+
+    // Assert
+    let rolled = swing["rolled"][0].as_str().expect("a roll");
+    let words = rolled.rsplit(": ").next().expect("the result");
+    let total = words.split(' ').next().expect("a number");
+    assert!(total.parse::<i32>().expect("a number") > 990, "{rolled}");
 }

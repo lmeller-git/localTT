@@ -1266,16 +1266,39 @@ fn every_way_to_answer_an_effect_has_a_stable_shape() {
             CheckRoll::Typed(result),
         ),
         (
-            CheckRollDto::Engine { mode: None },
+            CheckRollDto::Engine {
+                mode: None,
+                extra: None,
+            },
             json!({"by": "engine"}),
-            CheckRoll::Engine { mode: None },
+            CheckRoll::Engine {
+                mode: None,
+                extra: None,
+            },
+        ),
+        (
+            CheckRollDto::Engine {
+                mode: None,
+                extra: Some(DiceExpr::Const { value: 2 }),
+            },
+            json!({"by": "engine", "extra": {"type": "const", "value": 2}}),
+            CheckRoll::Engine {
+                mode: None,
+                extra: Some(DiceExpr::Const { value: 2 }),
+            },
         ),
     ];
     cases.extend(modes.map(|(dto, name, mode)| {
         (
-            CheckRollDto::Engine { mode: Some(dto) },
+            CheckRollDto::Engine {
+                mode: Some(dto),
+                extra: None,
+            },
             json!({"by": "engine", "mode": name}),
-            CheckRoll::Engine { mode: Some(mode) },
+            CheckRoll::Engine {
+                mode: Some(mode),
+                extra: None,
+            },
         )
     }));
     let checks = cases.into_iter().map(|(dto, json, roll)| {

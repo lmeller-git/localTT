@@ -561,6 +561,57 @@ fn a_step_can_be_added_while_the_effect_waits() {
 }
 
 #[test]
+fn somebody_adds_a_die_to_one_roll() {
+    // Arrange: a d20 and a d4 for the first, a d20 for the second.
+    let mut fight = Fight::new();
+    let (cast, [first, second], _, mut table) = fight.start(&[8, 3, 13]);
+    table
+        .act(
+            cast.player,
+            propose(Some(cast.aria), fire_bolt(), &[first, second]),
+        )
+        .expect("she sees both");
+    let view = table.only(cast.player);
+    let [one, two] = [0, 1].map(|index| view.targets[index].id);
+    let engine = |target, extra| EffectAnswer::Check {
+        target,
+        roll: CheckRoll::Engine { mode: None, extra },
+    };
+
+    // Act
+    let answers = vec![engine(one, Some(dice_pool(1, 4))), engine(two, None)];
+    table.answer(cast.player, view.id, answers);
+
+    // Assert: the bonus of +7 counts in both, and the d20 is still the d20.
+    let rolls = table.only(cast.player).targets;
+    let rolls: Vec<_> = rolls.iter().map(|target| target.roll).collect();
+    let rolled = |total, natural| {
+        Some(RollView::Rolled(D20Result {
+            total,
+            natural: Some(natural),
+        }))
+    };
+    assert_eq!(rolls, [rolled(18, 8), rolled(20, 13)]);
+
+    // Act and assert: dice beyond all limits are refused.
+    let many = CheckRoll::Engine {
+        mode: None,
+        extra: Some(dice_pool(1_000_000, 4)),
+    };
+    let more = table.act(cast.player, propose(Some(cast.aria), fire_bolt(), &[first]));
+    more.expect("another bolt");
+    let bolt = table.waiting(cast.player).pop().expect("the new one");
+    let wrong = Command::AnswerEffect {
+        effect: bolt.id,
+        answers: vec![EffectAnswer::Check {
+            target: bolt.targets[0].id,
+            roll: many,
+        }],
+    };
+    assert!(table.act(cast.player, wrong).is_err());
+}
+
+#[test]
 fn the_engine_rolls_what_is_open_when_it_is_told_to() {
     // Arrange: two attacks, then fire and a smite for one and fire for the other.
     let mut fight = Fight::new();
@@ -575,7 +626,10 @@ fn the_engine_rolls_what_is_open_when_it_is_told_to() {
     let [one, two] = [0, 1].map(|index| view.targets[index].id);
     let engine = |target| EffectAnswer::Check {
         target,
-        roll: CheckRoll::Engine { mode: None },
+        roll: CheckRoll::Engine {
+            mode: None,
+            extra: None,
+        },
     };
 
     // Act: the second time one of them is answered, and keeps its number.

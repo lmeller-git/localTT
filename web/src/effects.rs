@@ -23,6 +23,7 @@ use localtt_core::types::{
     damage_taken,
 };
 pub use localtt_protocol::play::{
+    bonus_dice,
     damage_of,
     propose,
     spell,
@@ -294,23 +295,50 @@ impl Owed {
         }
     }
 
-    /// Leaves the roll to the server.
+    /// Leaves the roll to the server, as the sheet says.
     #[must_use]
-    pub fn by_engine(
-        &self,
-        mode: Option<RollHintDto>,
-        extra: Vec<EffectAmount>,
-    ) -> EffectAnswerDto {
+    pub const fn by_engine(&self) -> EffectAnswerDto {
         match &self.what {
             OwedWhat::Attack(target) | OwedWhat::Save(target) => EffectAnswerDto::Check {
                 target: *target,
-                roll: CheckRollDto::Engine { mode },
+                roll: CheckRollDto::Engine {
+                    mode: None,
+                    extra: None,
+                },
             },
             OwedWhat::Amounts { target, .. } => EffectAnswerDto::Amounts {
                 target: *target,
-                roll: AmountRollDto::Engine { extra },
+                roll: AmountRollDto::Engine { extra: Vec::new() },
             },
         }
+    }
+
+    /// Leaves the roll to the server, with what somebody chose for it: advantage
+    /// for a check, and `extra` dice on top, such as `1d4` or `2d8 radiant`.
+    ///
+    /// # Errors
+    ///
+    /// A display message when the dice do not read.
+    pub fn by_engine_with(
+        &self,
+        mode: Option<RollHintDto>,
+        extra: &str,
+    ) -> Result<EffectAnswerDto, String> {
+        Ok(match &self.what {
+            OwedWhat::Attack(target) | OwedWhat::Save(target) => EffectAnswerDto::Check {
+                target: *target,
+                roll: CheckRollDto::Engine {
+                    mode,
+                    extra: bonus_dice(extra)?,
+                },
+            },
+            OwedWhat::Amounts { target, .. } => EffectAnswerDto::Amounts {
+                target: *target,
+                roll: AmountRollDto::Engine {
+                    extra: extra_dice(extra)?,
+                },
+            },
+        })
     }
 
     /// Gives what was rolled at the table: one total for a check, otherwise one
@@ -428,7 +456,7 @@ pub fn automatic(
         Rolls::Everything => owed.mine,
     };
     let mine = owed(effect, roller).into_iter().filter(by_itself);
-    mine.map(|owed| owed.by_engine(None, Vec::new())).collect()
+    mine.map(|owed| owed.by_engine()).collect()
 }
 
 /// Dice and what they are for, such as `8d6 fire`.
@@ -1046,20 +1074,27 @@ mod tests {
         assert!(damage.by_hand(&typed(&["4", "-7"]), false).is_err());
         let mode = Some(RollHintDto::Advantage);
         assert_eq!(
-            attack.by_engine(mode, Vec::new()),
-            EffectAnswerDto::Check {
+            attack.by_engine_with(mode, " 1d4 "),
+            Ok(EffectAnswerDto::Check {
                 target: entry,
-                roll: CheckRollDto::Engine { mode },
-            }
+                roll: CheckRollDto::Engine {
+                    mode,
+                    extra: Some(dice(1, 4)),
+                },
+            })
         );
+        assert!(attack.by_engine_with(None, "1d4 fire").is_err());
+        assert_eq!(attack.by_engine_with(None, ""), Ok(attack.by_engine()));
+        assert_eq!(damage.by_engine_with(None, ""), Ok(damage.by_engine()));
+        assert!(damage.by_engine_with(None, "much").is_err());
         assert_eq!(
-            damage.by_engine(None, vec![fire(3)]),
-            EffectAnswerDto::Amounts {
+            damage.by_engine_with(None, "3d6 fire"),
+            Ok(EffectAnswerDto::Amounts {
                 target: Some(entry),
                 roll: AmountRollDto::Engine {
                     extra: vec![fire(3)],
                 },
-            }
+            })
         );
     }
 
