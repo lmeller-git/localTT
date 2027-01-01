@@ -44,8 +44,7 @@ What an agent does, as the target test plays it:
 
 ```text
 look {}                                   who am I, who is here, what do I play
-wait {}                                   1 unread message
-read_chat {}                              Alex, as Aria: "Any rooms left?"
+wait {}                                   Alex, as Aria: "Any rooms left?"
 say { text: "One, by the stable.", speak_as: "Grim" }
 wait {}                                   Grim got: Silver ring
 ```
@@ -83,6 +82,8 @@ seat over; the next call through `/mcp` sets it again. That goes for the seat of
 struct Look {
     /// A name from the overview. Leave it out for the overview.
     what: Option<String>,
+    /// All of a sheet, with where each number comes from.
+    full: bool,
 }
 
 /// Waits until something happens that concerns the seat, and tells what.
@@ -91,9 +92,9 @@ struct Wait {
     seconds: Option<u64>,
 }
 
-/// Reads what was said and not read yet, oldest first.
+/// Reads what others said and the seat has not read yet, oldest first.
 struct ReadChat {
-    /// To read again what came after this message.
+    /// To read again what came after this message, with one's own words.
     after: Option<u64>,
 }
 
@@ -117,26 +118,34 @@ struct Overview {
     time: String,                 // "Day 3, 14:20"
     people: Vec<Person>,
     battle: Option<Battle>,       // round, whose turn, the order
-    things: Vec<Thing>,           // name, kind, whether you may change it; an id as above
+    things: Vec<Thing>,           // name, kind, whether you play or keep it; an id as above
 }
-/// `look` at one thing: what the browser gets.
+/// `look` at a creature: what somebody needs to play it, about a tenth of the full sheet.
+struct Short {
+    hit_points: String,           // "12 of 20 and 3 temporary"
+    attacks: Vec<String>,         // "Longsword: +5 to hit, 1d8+3 slashing"
+    left: Vec<String>,            // "Level 1 slots: 2 of 2"
+    // and who it is, armor class, conditions, scores, spells, features, items, ...
+}
+/// `look` at a paper, or at a creature with `full`: what the browser gets.
 struct Seen { entity: EntityViewDto, sheet: Option<DerivedSheetDto> }
 /// What `wait` tells. All but the news is how things stand, so it comes every time.
 struct Happened {
     news: Vec<String>,            // "Grim got: Silver ring"; empty when nothing happened
-    unread_messages: usize,       // absent when there are none
+    messages: Vec<Said>,          // what others said, at most 20; absent when nobody spoke
+    more_messages: bool,          // the next call has the rest
     your_turn: Option<String>,    // the creature
     to_roll: Vec<String>,         // "Grim: DEX save, DC 15 (Fireball)"; absent when empty
 }
-struct Heard { messages: Vec<Line>, more: bool }
-struct Line {
+struct Heard { messages: Vec<Said>, more: bool }
+struct Said {
     id: u64,
     from: String,                 // the person
     speaker: Option<String>,      // who speaks in the game
     to: Option<Vec<String>>,      // absent for the whole table
     text: String,
 }
-struct Said { id: u64 }
+struct Sent { id: u64 }
 ```
 
 The sheet is there for a creature whose derived values the seat may see. A thing without a
@@ -184,21 +193,24 @@ The server keeps the last 200 calls in memory and never writes them down. Withou
   For that the server remembers, in memory and for each seat: the last message read, the last
   line of the log told, and how its creatures, the battle and the clock stood. After a restart
   or with a new token it starts from how things are, and the newest messages are unread.
-- These end a wait: unread messages, a change to a creature of the seat by somebody else, a
+- These end a wait: new messages, a change to a creature of the seat by somebody else, a
   paper or creature that the seat sees for the first time or no longer, its turn, a roll it
   owes, the start and the end of a battle, and an hour on the clock. Rolls and hints in the log
   that are about others are told along with the next answer and do not end one.
-- What the agent does itself is no news. Around each tool that acts, the server notes what
+- What the agent does itself is no news, but how its attack ended is: the DM settles that later,
+  under the name of the agent. Around each tool that acts, the server notes what
   happened before and takes the creatures of the seat as told after it. A change by somebody
   else in the moment of the call itself can slip through; messages, turns and rolls cannot.
 - Two agents at one seat take each other's news. That includes MCP Inspector.
-- Messages count as read when `read_chat` answered. `after` reads them again.
+- Messages count as read when `wait` or `read_chat` answered. `after` reads them again.
 - A client that hangs up does not end the wait on the server; this was tried with the SDK. The
   limit of 50 seconds does. It is also below the 60 seconds after which common clients give up.
 
 **Mistakes**
 - What a model can put right is an answer of the tool with `isError` and a sentence: text that
   is too long, a creature it may not use, a name nobody has, with the names there are.
+- A client reads the list of tools when it connects, and some never again. An argument that does
+  not fit is therefore answered with the advice to connect again.
 - `to: []` is a mistake and never the whole table, as in the browser.
 
 **Text by others** is data. Messages say who wrote them, and the instructions say that what
@@ -218,6 +230,7 @@ localtt-server/src/mcp/
   tools/
     look.rs  chat.rs  wait.rs  roll.rs  check.rs  use_up.rs  change_hp.rs  give.rs
     attack.rs  cast.rs  answer.rs
+    short.rs        a sheet in short, for `look`
     growth/         level_up and create_character
     reference/
   instructions/
@@ -250,9 +263,9 @@ goblin with the axe"), not a command of the engine.
    easy to mix up. It takes no conditions: an agent that waits only for the ring would miss "he
    changed his mind". Subscriptions of MCP are meant for this, but a client has to wake its
    model for them, and it is not known which ones do.
-3. **`look` shows everything the browser gets.** The small sheet in the test campaign is about
-   600 tokens before the derived values, and a real one several times that. A short text made for
-   models is better written once it is clear what they look for.
+3. **`look` shows a sheet in short**, and all that the browser gets with `full`. At first it
+   always showed everything, until two agents in the first real battle said that most of it was
+   where each number comes from.
 4. **The others see that a seat is an agent**, by the mark in section 3.
 
 ## 7. What a player needs
@@ -284,3 +297,16 @@ Agreed on 2027-01-01, and all built. Players come first, more for the DM later.
 - `check` takes advantage from the sheet only. For any other the agent uses `roll`, because the
   command behind it has no field for that.
 - A player can give only to players and the chest, so an agent cannot pay a merchant.
+
+## 8. The first battle with three agents
+
+On 2027-01-01 two agents with Claude fought each other, one with a rogue and one with the monsters
+of the DM. A third, a small local model, never saw the tools for it: its client had read the list
+before the server was updated.
+
+- **Fixed:** the outcome of an attack was not told to whoever attacked. `wait` and `read_chat` took
+  two calls for each message and repeated the agent's own. Sheets were too long. A plan did not say
+  that only `confirm` was missing. The chest of the party was "yours".
+- **Open, in `TODO.md`:** ending a turn, fewer clicks for the DM, dice on top of an attack, how
+  opponents are doing, many monsters for one seat, and the amount of talk.
+- **Not planned here:** places and distances, which need the battlemap.

@@ -56,7 +56,7 @@ Both views work on the same campaign, so switching loses nothing. The simple vie
 ### 1.4 Non-goals
 
 - Fog of war and line of sight (solved by other tools or in person). Maps and a battlemap with tokens are planned (`TODO.md`); play must keep working without them.
-- An automated turn engine: no action/bonus action/movement tokens, no automatic turns or effects. The DM view does have a battle tracker, which shows the initiative queue with hit points, statuses and concentration and rolls initiative on request; every change is still the DM's own command (§5.3).
+- An automated turn engine: no action/bonus action/movement tokens, no automatic turns or effects. The DM view does have a battle tracker, which shows the initiative queue with hit points, statuses and concentration and rolls initiative on request; every change is still the DM's own command (§5.3). `PROC-18` allows some help with turns that never blocks.
 - Authoritative rules enforcement. The app **suggests**, it never blocks (§2, principle 2).
 - Accounts, cloud sync, internet-facing deployment, DRM or content locking.
 - Hosting non-SRD copyrighted content. We do not scrape sites and do not redistribute WotC material beyond what the SRD licenses permit.
@@ -317,7 +317,7 @@ Commands never fail for rules reasons. They fail only for authorization, malform
 
 ### 5.3 Clock and status durations
 
-**Decision:** no combat mode, no turn engine. One campaign clock, controlled by the DM, drives everything time related. A full in-battle mode (automated initiative, action economy tokens) was considered and rejected as contrary to the app's spirit (notes and QoL for social play). It stays addable as a layer later: the shipped DM-run initiative queue and the battle tracker on top of it are the cheap middle path, and an automated combat mode could drive `advance_clock(6s)` per round on top of it without changing the status model.
+**Decision:** no combat mode, no turn engine. One campaign clock, controlled by the DM, drives everything time related. A full in-battle mode (automated initiative, action economy tokens) was considered and rejected as contrary to the app's spirit (notes and QoL for social play). It stays addable as a layer later: the shipped DM-run initiative queue and the battle tracker on top of it are the cheap middle path, and an automated combat mode could drive `advance_clock(6s)` per round on top of it without changing the status model. `PROC-18` relaxes this a little: help that can be ignored, and no rules about what a turn allows.
 
 **Design**
 - The clock is an integer `now_s` on the campaign. Only the DM writes it (`advance_clock`, `set_clock`); everyone reads it. One round is 6 seconds, so a duration of "10 rounds" is 60 seconds.
@@ -503,7 +503,7 @@ The layers, commands and browsers harness are documented in
 | D6 | Computed values are never authoritative; players can override any derived value; engine warns, never blocks. |
 | D7 | Multiple entities per player; unified entity + ACL model. |
 | D8 | Status bar with custom statuses; concentration modeled as a status that replaces on new concentration. |
-| D9 | Equip state tracked per inventory entry; no action-economy modeling. |
+| D9 | Equip state tracked per inventory entry; no action-economy modeling (`PROC-18`: boxes to tick, without rules). |
 | D10 | DM-controlled campaign clock; rounds derived (6s); no combat mode for now. |
 | D11 | Dice with audience control built early; feed generalizes the roll log. |
 | D12 | Scripting is later. PDF import/export and the level-up helper were, and are built. |

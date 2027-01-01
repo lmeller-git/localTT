@@ -7,16 +7,16 @@ mod create_character;
 mod level_up;
 mod picks;
 
-use localtt_core::types::{Ability, ContentRef, KnownStat, RefOrText, Role, Skill, StatKey};
+use localtt_core::types::{Ability, ContentRef, RefOrText, Role, Skill};
 use localtt_engine::{
-    content::{ContentKind, ContentSummary, SkillChoice},
+    content::{CatalogEntry, ContentKind, ContentSummary, SkillChoice},
     level_up::{LevelUpPlan, Missing},
 };
 use serde::Serialize;
 
 use crate::{
     app::ContentQuery,
-    mcp::{Mistake, Seat, Table, acting::Done},
+    mcp::{Mistake, Seat, Table, acting::Done, tools::short::skill_name},
 };
 
 /// The most names that one offer lists.
@@ -37,11 +37,28 @@ struct Growth {
     /// What does not fit the rules and has to change.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     wrong: Vec<String>,
+    /// What to do now, as long as it is only a plan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next: Option<&'static str>,
     #[serde(flatten)]
     told: Done,
 }
 
 impl Growth {
+    /// Says what to do now with a plan.
+    fn with_next(mut self) -> Self {
+        self.next = Some(if !self.wrong.is_empty() {
+            "Nothing is written down. Change what is under \"wrong\" and call it again."
+        } else if self.open.is_empty() {
+            "All is chosen, and nothing is written down yet. Call it again with the same choices \
+             and \"confirm\": true."
+        } else {
+            "Nothing is written down. Choose what is under \"open\" and call it again with all \
+             your choices."
+        });
+        self
+    }
+
     /// Whether to write it down now.
     ///
     /// # Errors
@@ -87,11 +104,15 @@ impl Table {
             dm_only: seat.role == Role::Dm,
         };
         let entries = self.app.browse_content(query).await?;
-        let found = entries.into_iter().find(|entry| same(&entry.name, name));
+        let is_meant =
+            |entry: &CatalogEntry| same(&entry.name, name) || entry.id.to_string() == name;
+        // `Lightfoot Halfling` is what one book calls `Halfling (Lightfoot)`.
+        let found = entries.iter().find(|entry| is_meant(entry));
+        let found = found.or_else(|| entries.iter().find(|entry| alike(&entry.name, name)));
         Ok(Some(match found {
             Some(entry) => RefOrText::Ref(ContentRef {
-                id: entry.id,
-                name: entry.name,
+                id: entry.id.clone(),
+                name: entry.name.clone(),
             }),
             None => {
                 unknown.push(format!("The reference has no {} {name:?}.", kind.as_str()));
@@ -104,6 +125,21 @@ impl Table {
 /// Whether two names mean the same.
 fn same(one: &str, other: &str) -> bool {
     one.trim().to_lowercase() == other.trim().to_lowercase()
+}
+
+/// Whether two names have the same words in any order.
+fn alike(one: &str, other: &str) -> bool {
+    let words = |name: &str| {
+        let name = name.to_lowercase();
+        let words = name.split(|letter: char| !letter.is_alphanumeric());
+        let mut words: Vec<_> = words
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+            .collect();
+        words.sort_unstable();
+        words
+    };
+    words(one) == words(other)
 }
 
 /// Names in one line, as many as somebody reads.
@@ -119,7 +155,15 @@ fn listed<T: AsRef<str>>(names: impl IntoIterator<Item = T>) -> String {
 }
 
 fn names_of(entries: &[ContentSummary]) -> String {
-    listed(entries.iter().map(|entry| entry.name.as_str()))
+    // Two books can have the same. An id is understood as well as a name.
+    let shared = |entry: &ContentSummary| {
+        let others = entries.iter().filter(|other| other.id != entry.id);
+        others.clone().any(|other| same(&other.name, &entry.name))
+    };
+    listed(entries.iter().map(|entry| match shared(entry) {
+        true => entry.id.to_string(),
+        false => entry.name.clone(),
+    }))
 }
 
 fn skills_of(choice: Option<&SkillChoice>) -> String {
@@ -222,12 +266,6 @@ fn spell_list(plan: &LevelUpPlan, cantrips: bool) -> String {
         " from the {} list, level {level}; `search_ref` lists them",
         offer.class
     )
-}
-
-/// A skill as somebody says it, such as `sleight of hand`.
-fn skill_name(skill: Skill) -> String {
-    let key = StatKey::Known(KnownStat::Skill(skill)).to_string();
-    key.trim_start_matches("skill.").replace('_', " ")
 }
 
 /// Reads abilities as somebody names them.

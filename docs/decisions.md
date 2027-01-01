@@ -1690,6 +1690,13 @@ Design and rationale: the approved content design; the as-built pipeline is in
   Players may create entities without DM approval; an entity uses the campaign's
   ruleset, with no mixing; maximum hit points are typed in, not computed; a rest
   moves the clock only when asked. -- Accepted (2026-12-26).
+- **PROC-18: turns get help, and still no engine.** -- The first battle with agents had the DM
+  clicking on after every turn and every hit. RFC-0001 rules out a turn engine, and that stays
+  for the rules: nothing is refused because an action is spent. What may come (`TODO.md`) is
+  ending one's own turn, a switch that settles hits and saves as the rules suggest, and an
+  action, a bonus action and a reaction to tick off. All of it can be left alone at a table
+  with people. A strict mode would be for agents that play by themselves, and is a new
+  decision. -- Accepted (2027-01-01).
 - **PROC-17: "Talk" is in both views, and a whisper is announced without its text.** -- A player
   must not miss somebody who speaks to them because of the view they chose. The notice on
   another screen names who whispers and no more, because somebody may look over the shoulder.

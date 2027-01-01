@@ -45,7 +45,7 @@ struct Attack {
 
 /// An attack line of a sheet.
 #[derive(Clone, Copy)]
-enum Line<'a> {
+pub(super) enum Line<'a> {
     Weapon(&'a DerivedAttackDto),
     Written(&'a AttackEntry),
 }
@@ -121,7 +121,7 @@ impl Table {
 }
 
 /// Every line with a bonus to hit by name. A weapon that can be thrown has two.
-fn lines<'a>(
+pub(super) fn lines<'a>(
     derived: &'a [DerivedAttackDto],
     written: &'a [AttackEntry],
 ) -> Vec<(String, Line<'a>)> {

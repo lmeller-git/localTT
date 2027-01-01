@@ -272,13 +272,11 @@ async fn an_agent_hears_the_table_and_answers_in_character() {
             .say(table.alex, Recipients::Table, "Any rooms left?")
             .await;
     });
-    assert_eq!(happened["unread_messages"], 1);
-    let heard = agent.call("read_chat", json!({})).await;
-    let heard = heard.expect("somebody spoke");
-    let line = &heard["messages"][0];
+    let line = &happened["messages"][0];
     assert_eq!(line["text"], "Any rooms left?");
     assert_eq!(line["from"], "Alex");
     assert!(line.get("to").is_none(), "it was for everybody");
+    assert_eq!(agent.hears(json!({})).await, [""; 0], "it has read that");
 
     let said = agent
         .call(
@@ -308,8 +306,7 @@ async fn nothing_is_lost_between_two_calls() {
     let own = agent.call("say", json!({"text": "Three"})).await;
     own.expect("everybody may talk");
 
-    assert_eq!(agent.wait(20).await["unread_messages"], 1);
-    assert_eq!(agent.hears(json!({})).await, ["Two", "Three"]);
+    assert_eq!(agent.hears(json!({})).await, ["Two"], "without its own");
     let again = json!({"after": last});
     assert_eq!(agent.hears(again).await, ["Two", "Three"]);
 
@@ -319,7 +316,20 @@ async fn nothing_is_lost_between_two_calls() {
     let alone = timeout(Duration::from_secs(10), agent.wait(1)).await;
     let alone = alone.expect("it does not wait for ever");
     assert_eq!(alone, json!({"news": []}));
-    assert_eq!(agent.hears(json!({})).await, ["Four"]);
+    assert_eq!(agent.hears(json!({})).await, [""; 0]);
+
+    // Many messages come in parts.
+    for number in 0..25 {
+        let text = number.to_string();
+        table.say(table.alex, Recipients::Table, &text).await;
+    }
+    let first = agent.wait(20).await;
+    let second = agent.wait(20).await;
+    assert_eq!(first["more_messages"], true);
+    assert_eq!(first["messages"][0]["text"], "0");
+    assert!(second.get("more_messages").is_none(), "{second}");
+    let rest = second["messages"].as_array().expect("a list");
+    assert_eq!(rest.last().expect("a message")["text"], "24");
 }
 
 #[tokio::test]
@@ -407,7 +417,10 @@ async fn an_agent_has_the_rights_of_its_seat() {
     assert!(agent.call("look", assassin.clone()).await.is_err());
     assert!(master.call("look", assassin).await.is_ok());
     let grim = agent.call("look", json!({"what": "Grim"})).await;
-    assert_eq!(grim.expect("its own sheet")["entity"]["name"], "Grim");
+    assert_eq!(grim.expect("its own sheet")["name"], "Grim");
+    let full = json!({"what": "Grim", "full": true});
+    let full = agent.call("look", full).await.expect("its own sheet");
+    assert_eq!(full["entity"]["name"], "Grim");
 
     // Nobody speaks as somebody else's creature, or as the king.
     for (who, arguments) in [

@@ -8,7 +8,7 @@ use tokio::time::{Instant, sleep, timeout_at};
 
 use crate::{
     app::StreamEvent,
-    mcp::{Answer, Mistake, Reply, Seat, Table},
+    mcp::{Answer, Mistake, Reply, Seat, Table, tools::Said},
 };
 
 /// The longest wait. Common clients give up after 60 seconds, and a client that
@@ -30,20 +30,16 @@ struct Wait {
 #[derive(Serialize)]
 struct Happened {
     news: Vec<String>,
-    #[serde(skip_serializing_if = "is_zero")]
-    unread_messages: usize,
+    /// What others said since the last time.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    messages: Vec<Said>,
+    /// Whether more was said than fits here.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    more_messages: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     your_turn: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     to_roll: Vec<String>,
-}
-
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde calls it with a reference"
-)]
-const fn is_zero(count: &usize) -> bool {
-    *count == 0
 }
 
 #[tool_router(router = wait_tools, vis = "pub(in crate::mcp)")]
@@ -52,8 +48,10 @@ impl Table {
     /// talks, your turn comes, you have to roll, or something changes for your
     /// creatures, such as an item, hit points or a rest. What happened since you
     /// last waited counts too. Without news, wait again. "your_turn" is the
-    /// creature of yours whose turn it is; read new messages with `read_chat`, and
-    /// roll what is under "to_roll" with `answer`.
+    /// creature of yours whose turn it is, until the DM goes on to the next one: act
+    /// once, then wait. "messages" is what others said, so there is no need for
+    /// `read_chat` unless "more_messages" is true. Roll what is under "to_roll"
+    /// with `answer`.
     #[tool(annotations(read_only_hint = true, open_world_hint = false))]
     async fn wait(
         &self,
@@ -70,7 +68,8 @@ impl Table {
             if news.matters || Instant::now() >= deadline {
                 let happened = Happened {
                     news: news.lines.clone(),
-                    unread_messages: news.unread,
+                    messages: news.messages.clone(),
+                    more_messages: news.more_messages,
                     your_turn: news.turn().map(str::to_owned),
                     to_roll: news.to_roll(),
                 };

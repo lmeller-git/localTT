@@ -41,13 +41,14 @@ struct Say {
 
 #[derive(Serialize)]
 struct Heard {
-    messages: Vec<Line>,
+    messages: Vec<Said>,
     /// Whether there are newer ones already.
     more: bool,
 }
 
-#[derive(Serialize)]
-struct Line {
+/// A message as an agent reads it.
+#[derive(Clone, Debug, Serialize)]
+pub(in crate::mcp) struct Said {
     id: u64,
     from: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -58,16 +59,17 @@ struct Line {
 }
 
 #[derive(Serialize)]
-struct Said {
+struct Sent {
     id: u64,
 }
 
 #[tool_router(router = chat_tools, vis = "pub(in crate::mcp)")]
 impl Table {
-    /// Reads the messages that you have not read yet, oldest first, with your
-    /// own among them. "from" is the person, "speaker" the character that speaks
-    /// if there is one, and "to" is there only for a whisper. If "more" is true,
-    /// call it again for the rest.
+    /// Reads the messages of others that you have not read yet, oldest first.
+    /// You need it only now and then, because `wait` brings new messages by
+    /// itself. "from" is the person, "speaker" the character that speaks if there
+    /// is one, and "to" is there only for a whisper. If "more" is true, call it
+    /// again for the rest. With "after" it reads again, and your own words too.
     #[tool(annotations(read_only_hint = true, open_world_hint = false))]
     async fn read_chat(
         &self,
@@ -85,9 +87,10 @@ impl Table {
         }
         let campaign = self.app.campaign(seat.id).await?;
         let people = people_by_name(&campaign);
-        let lines = page.messages.into_iter();
+        let others = |message: &ChatMessageView| after.is_some() || message.by != seat.id;
+        let lines = page.messages.into_iter().filter(others);
         Ok(Answer(Heard {
-            messages: lines.map(|message| line(message, &people)).collect(),
+            messages: lines.map(|message| said(message, &people)).collect(),
             more: from.is_some() && page.more,
         }))
     }
@@ -95,7 +98,7 @@ impl Table {
     /// Says something to the table, or whispers to some people. You speak as
     /// yourself unless you name one of your creatures.
     #[tool(annotations(destructive_hint = false, open_world_hint = false))]
-    async fn say(&self, seat: Seat, Parameters(said): Parameters<Say>) -> Reply<Said> {
+    async fn say(&self, seat: Seat, Parameters(said): Parameters<Say>) -> Reply<Sent> {
         let command = Command::Say {
             voice: self.voice(&seat, said.speak_as, said.made_up_name).await?,
             to: self.listeners(&seat, said.to).await?,
@@ -108,7 +111,7 @@ impl Table {
             _ => None,
         });
         let id = id.ok_or_else(|| Mistake("The message was not kept.".to_owned()))?;
-        Ok(Answer(Said { id }))
+        Ok(Answer(Sent { id }))
     }
 }
 
@@ -171,12 +174,13 @@ impl Table {
     }
 }
 
-fn line(message: ChatMessageView, people: &Names<PlayerId>) -> Line {
+/// Puts names to a message.
+pub(in crate::mcp) fn said(message: ChatMessageView, people: &Names<PlayerId>) -> Said {
     let name = |id| {
         let name = people.of(id);
         name.unwrap_or_else(|| "somebody who left".to_owned())
     };
-    Line {
+    Said {
         id: message.id.get(),
         from: name(message.by),
         speaker: message.speaker.map(|speaker| speaker.name),

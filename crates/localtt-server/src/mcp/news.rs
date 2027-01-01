@@ -5,7 +5,7 @@
 //! model thinks.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
@@ -31,14 +31,14 @@ use super::{
     Seat,
     Table,
     owed::{Owed, owed},
-    tools::{clock, people_by_name},
+    tools::{Said, clock, people_by_name, said},
 };
 
 /// How many lines of the log one answer has.
 const LOG_LINES: usize = 30;
 
-/// How many unread messages are counted.
-const COUNTED: usize = 50;
+/// How many messages one answer has.
+const MESSAGES: usize = 20;
 
 /// The clock is news once it moved this far, in seconds. A round of a battle is
 /// not.
@@ -57,6 +57,8 @@ struct Told {
     read: Option<ChatMessageId>,
     /// What happened before the seat did something itself, and is still to tell.
     kept: Vec<String>,
+    /// Lines of the log that the seat was told when it acted.
+    own: BTreeSet<FeedEntryId>,
     seen: Seen,
 }
 
@@ -84,8 +86,11 @@ pub(super) struct News {
     pub(super) lines: Vec<String>,
     /// Whether some of it concerns the seat, so that it should not wait on.
     pub(super) matters: bool,
-    /// How many messages of others it has not read.
-    pub(super) unread: usize,
+    /// What others said that it has not read.
+    pub(super) messages: Vec<Said>,
+    /// Whether they said more than that.
+    pub(super) more_messages: bool,
+    read: Option<ChatMessageId>,
     seen: Seen,
 }
 
@@ -130,11 +135,21 @@ impl Memory {
         self.change(seat, |told| told.read = told.read.max(Some(message)));
     }
 
+    /// Notes the lines of the log that the seat made itself and was told.
+    pub(super) fn has_done(&self, seat: &Seat, feed: &[FeedEntryView]) {
+        self.change(seat, |told| {
+            told.own.extend(feed.iter().map(|entry| entry.id));
+        });
+    }
+
     /// Notes that the seat was told `news`.
     pub(super) fn has_heard(&self, seat: &Seat, news: News) {
         self.change(seat, |told| {
             told.kept.clear();
+            told.read = told.read.max(news.read);
             told.seen = news.seen;
+            let log = told.seen.log;
+            told.own.retain(|entry| Some(*entry) > log);
         });
     }
 }
@@ -152,6 +167,7 @@ impl Table {
             token_hash: seat.token_hash.clone(),
             read: None,
             kept: Vec::new(),
+            own: BTreeSet::new(),
             seen: Seen {
                 log: log.entries.last().map(|entry| entry.id),
                 things: self.things(seat).await?,
@@ -187,16 +203,20 @@ impl Table {
 
     /// What is new for a seat. It stays new until [`Memory::has_heard`].
     pub(super) async fn news(&self, seat: &Seat) -> Result<News, Mistake> {
-        let Some(Told { kept, seen, .. }) = self.memory.told(seat) else {
+        let Some(Told {
+            kept, own, seen, ..
+        }) = self.memory.told(seat)
+        else {
             return Err(Mistake("Another agent took your seat.".to_owned()));
         };
         let campaign = self.app.campaign(seat.id).await?;
         let things = self.things(seat).await?;
         let effects = self.app.effects(seat.id).await?;
         let log = self.app.feed_after(seat.id, seen.log, LOG_LINES).await?;
-        let cursor = self.memory.last_read(seat);
-        let cursor = cursor.map_or(ChatCursor::Latest, ChatCursor::After);
-        let chat = self.app.chat(seat.id, cursor, COUNTED).await?;
+        let read = self.memory.last_read(seat);
+        let cursor = read.map_or(ChatCursor::Latest, ChatCursor::After);
+        let chat = self.app.chat(seat.id, cursor, MESSAGES).await?;
+        let people = people_by_name(&campaign);
 
         let mut lines = kept;
         lines.extend(changes(seat.id, &seen.things, &things));
@@ -214,19 +234,23 @@ impl Table {
         }
         let turn = turn(seat.id, &campaign);
         let to_roll = owed(seat.id, &effects, &things);
-        let unread = chat.messages.iter().filter(|said| said.by != seat.id);
-        let unread = unread.count();
+        let last = chat.messages.last().map(|message| message.id);
+        // What is older than all that somebody new hears is no news.
+        let more_messages = read.is_some() && chat.more;
+        let others = chat.messages.into_iter().filter(|it| it.by != seat.id);
+        let messages: Vec<_> = others.map(|message| said(message, &people)).collect();
         let mut matters = !lines.is_empty()
-            || unread > 0
+            || !messages.is_empty()
+            || more_messages
             || (turn.is_some() && turn != seen.turn)
             || to_roll.iter().any(|roll| !seen.to_roll.contains(roll));
 
-        let people = people_by_name(&campaign);
-        for entry in log
-            .entries
-            .iter()
-            .filter(|entry| entry.actor != Some(seat.id))
-        {
+        // The outcome of its own attack comes later, when the DM has judged it.
+        let is_new = |entry: &&FeedEntryView| {
+            entry.actor != Some(seat.id)
+                || (matches!(entry.payload, FeedPayload::Hint { .. }) && !own.contains(&entry.id))
+        };
+        for entry in log.entries.iter().filter(is_new) {
             let about = entry.entity;
             let own = about
                 .and_then(|id| things.get(&id))
@@ -244,7 +268,9 @@ impl Table {
         Ok(News {
             lines,
             matters,
-            unread,
+            messages,
+            more_messages,
+            read: last,
             seen: Seen {
                 log: log.entries.last().map(|entry| entry.id).or(seen.log),
                 things,
@@ -304,6 +330,8 @@ pub(super) fn log_line(entry: &FeedEntryView, who: Option<&str>, about: Option<&
         FeedPayload::ConcentrationEnded { name } => {
             format!("{whose}concentration on {name} ended.")
         }
+        // The line about an attack names the attacker already.
+        FeedPayload::Hint { text } if text.starts_with(&whose) => text.clone(),
         FeedPayload::Hint { text } => format!("{whose}{text}"),
     }
 }
@@ -371,21 +399,9 @@ fn change(then: &EntityView, now: &EntityView) -> Vec<String> {
 }
 
 fn hit_points(name: &str, then: &StatblockView, now: &StatblockView) -> Option<String> {
-    let of = |sheet: &StatblockView| {
-        let hp = sheet.hp.as_ref()?;
-        let max = sheet.hp_maximum.unwrap_or(hp.max);
-        Some((hp.current, max, hp.temp))
-    };
-    let (then, now) = (of(then)?, of(now)?);
-    let (current, max, temp) = now;
-    let extra = if temp == 0 {
-        String::new()
-    } else {
-        format!(" and {temp} temporary")
-    };
-    let was = then.0;
-    (then != now)
-        .then(|| format!("{name} has {current} of {max}{extra} hit points, and had {was}."))
+    let was = then.hp.as_ref()?.current;
+    let (then, now) = (health(then)?, health(now)?);
+    (then != now).then(|| format!("{name} has {now} hit points, and had {was}."))
 }
 
 fn belongings(name: &str, then: &StatblockView, now: &StatblockView) -> Vec<String> {
@@ -421,7 +437,19 @@ fn inventory(sheet: &StatblockView) -> &[InventoryEntry] {
     sheet.inventory.as_deref().unwrap_or_default()
 }
 
-fn purse(coins: &Coins) -> String {
+/// Hit points, such as `12 of 20 and 3 temporary`.
+pub(super) fn health(sheet: &StatblockView) -> Option<String> {
+    let hp = sheet.hp.as_ref()?;
+    let max = sheet.hp_maximum.unwrap_or(hp.max);
+    let extra = match hp.temp {
+        0 => String::new(),
+        temp => format!(" and {temp} temporary"),
+    };
+    Some(format!("{} of {max}{extra}", hp.current))
+}
+
+/// Coins, such as `5 gp, 3 sp`.
+pub(super) fn purse(coins: &Coins) -> String {
     let all = [
         (coins.pp, "pp"),
         (coins.gp, "gp"),
@@ -735,17 +763,17 @@ mod tests {
         };
         scene.run(scene.dm, hello).await;
         let news = scene.table.news(&scene.seat).await.expect("a member");
-        assert_eq!(news.unread, 1);
+        assert_eq!(news.messages.len(), 1);
         let first = ChatMessageId::new(1);
         scene.table.memory.has_read(&scene.seat, first);
         let news = scene.table.news(&scene.seat).await.expect("a member");
-        assert_eq!(news.unread, 0);
+        assert_eq!(news.messages.len(), 0);
 
         let old = scene.seat.clone();
         scene.seat.token_hash = TokenHash::parse("cd").expect("a digest");
         scene.table.meet(&scene.seat).await.expect("a member");
         let news = scene.table.news(&scene.seat).await.expect("a member");
-        assert_eq!(news.unread, 1, "it read nothing yet");
+        assert_eq!(news.messages.len(), 1, "it read nothing yet");
         assert!(news.lines.is_empty());
         assert!(scene.table.news(&old).await.is_err());
     }

@@ -72,6 +72,10 @@ use news::Memory;
 /// Where the server answers.
 pub(crate) const MCP_ROUTE: &str = "/mcp";
 
+/// What an agent reads when its arguments do not fit.
+const OUT_OF_DATE: &str = "If your list of tools says something else, it is out of date: tell \
+                           whoever runs you to connect again.";
+
 /// The table as agents reach it.
 #[derive(Clone)]
 pub(crate) struct Table {
@@ -292,12 +296,28 @@ impl Table {
             return mistake.into_call_tool_result();
         }
         let context = ToolCallContext::new(self, request, context);
-        let result = self.tools.call(context).await;
+        let result = self.tools.call(context).await.map(with_hint);
         if acts && let Err(Mistake(reason)) = self.after_acting(seat).await {
             // The tool did its work. At worst its own change is told as news.
             tracing::warn!(%reason, "a seat was not looked at after it acted");
         }
         result
+    }
+}
+
+/// Explains arguments that do not fit. A client reads the tools when it
+/// connects, and some never again, also when this server is a newer one.
+fn with_hint(response: CallToolResponse) -> CallToolResponse {
+    let CallToolResponse::Complete(result) = &response else {
+        return response;
+    };
+    let text = result.content.first().and_then(|block| block.as_text());
+    match text {
+        Some(text) if text.text.starts_with("failed to deserialize parameters") => {
+            let text = format!("{}. {OUT_OF_DATE}", text.text);
+            CallToolResult::error(vec![ContentBlock::text(text)]).into()
+        }
+        _ => response,
     }
 }
 

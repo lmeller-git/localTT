@@ -10,9 +10,27 @@ back.
 
 1. Agents at the table, one step after the other:
    - More tools for the MCP server (`localtt --mcp`), so far for looking, waiting, talking,
-     rolling, the reference, the sheet, battles, new characters and levels: section 7 of [`RFC-0009-agents.md`](RFC-0009-agents.md). An agent
-     that is the DM has the rights of a DM and only light protection against what players write
-     to it: the people at the table trust each other.
+     rolling, the reference, the sheet, battles, new characters and levels: section 7 of
+     [`RFC-0009-agents.md`](RFC-0009-agents.md). An agent that is the DM has the rights of a DM
+     and only light protection against what players write to it: the people at the table trust
+     each other.
+   - Battles that need fewer clicks, for people and agents alike (`PROC-18`):
+     - Whoever plays the creature whose turn it is ends the turn, in the browser and with a tool
+       `end_turn`. Now the DM clicks on for everybody.
+     - A switch for the DM that settles attacks by the armor class and saves by the DC, with what
+       the rules suggest already. The DM steps in only to overrule.
+     - An action, a bonus action and a reaction to tick off. They come back each turn and never
+       block anything.
+     - Dice on top of an attack roll, such as a d4, for `attack` as well.
+     - How opponents are doing in the order of the battle: unhurt, bloodied or down.
+   - Monsters for somebody else: first choose several creatures and give them away at once. Then
+     a seat within a seat: the DM or a player hands some of their creatures to an agent or a
+     person, with a token that reaches only those, without adding a player. Needs a short RFC:
+     who sees what, whose name stands in the log and the chat, and how it ends. It also covers
+     the NPCs that belong to a player, below.
+   - The chat beside another screen, in a split window. Rolls that the server made look different
+     there from what somebody only says. Agents that play monsters may talk less, or in a
+     channel of their own; muting a seat may be enough.
    - A command to rename a seat, which an agent with a placeholder name asks for.
    - `localtt agent`, which runs a model on that server, a local Ollama first.
    - Adding, watching and pausing an agent in the browser.
@@ -32,6 +50,7 @@ back.
 
 | Item | Pick it up when |
 |---|---|
+| A strict mode, in which the server knows what a turn allows and refuses the rest. It contradicts RFC-0001 (sections 1.4 and 5.3) and needs rules for every feature that bends a turn, so it starts with a rethink of those sections (`PROC-18`) | agents play much on their own, and the light help of `PROC-18` does not keep them honest |
 | Schema 2.0: store spent slots and hit dice, class choices and proficiency lists, and drop 1.x. Findings and plan are in [`docs/schema-2.md`](docs/schema-2.md) (`VER-5`) | a feature needs another workaround for one of these shapes, or before a first release |
 | Unpacking an equipment pack that is on a sheet into its contents; the reference knows them (`CONTENT-24`) | somebody buys one during play |
 | Homebrew item editor for weapon and armor properties | manual attack lines and overrides prove insufficient |
