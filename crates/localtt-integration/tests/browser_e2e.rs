@@ -2833,7 +2833,7 @@ async fn document_editing(journey: &mut Journey) -> anyhow::Result<()> {
         .fill(&row(&first, "initiative-hp"), &format!("9{ENTER}"))
         .await?;
     browser
-        .wait_text(&row(&first, "overview-hp"), "-2/7")
+        .wait_text(&row(&first, "overview-hp"), "0/7")
         .await?;
     ensure!(
         browser.count("[data-testid='clear-fallen-button']").await? == 0,
