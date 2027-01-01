@@ -9,8 +9,8 @@ back.
 ## Next, in order
 
 1. Agents at the table, one step after the other:
-   - More tools for the MCP server (`localtt --mcp`), so far for looking and talking:
-     [`RFC-0009-agents.md`](RFC-0009-agents.md). The next one that acts needs a way to wait for
+   - More tools for the MCP server (`localtt --mcp`), so far for looking, talking, rolling and
+     the reference: [`RFC-0009-agents.md`](RFC-0009-agents.md). The next one that acts needs a way to wait for
      changes, such as one's own turn. An agent that is the DM has the rights of a DM and only
      light protection against what players write to it: the people at the table trust each
      other.

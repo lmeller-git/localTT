@@ -1893,9 +1893,11 @@ Design and rationale: the approved content design; the as-built pipeline is in
   without being built again, and a better reader helps every book at once. The list is made
   once for each set of packs; for 5,600 entries of nine books that took 0.3 s in a debug build.
   The browser gets a whole kind with its facts and filters it there, so the server knows
-  nothing of filters and every choice can show how many entries it leaves. An area is a guess
-  about a text: a spell that names "the area" without a size counts as one of unknown shape,
-  and nothing that is played depends on it. -- Accepted (2026-12-31).
+  nothing of filters and every choice can show how many entries it leaves. Agents are the
+  exception: `search_ref` takes the same filters and applies them on the server
+  (`mcp/tools/reference/filters.rs`), because a model pays for every entry it reads. An area
+  is a guess about a text: a spell that names "the area" without a size counts as one of
+  unknown shape, and nothing that is played depends on it. -- Accepted (2026-12-31).
 - **CONTENT-33: pasted text becomes a file of a pack, and a person corrects it.** --
   Much of what a table plays with is in a book and in no open source, and the DM types it off
   anyway. `import::draft` does the tedious part: it reads the layouts of a book page and of a
