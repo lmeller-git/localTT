@@ -6,6 +6,7 @@ mod cast;
 mod change_hp;
 mod chat;
 mod check;
+mod end_turn;
 mod give;
 mod growth;
 mod look;

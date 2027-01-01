@@ -87,6 +87,18 @@ impl Scene {
         done.expect("the command is allowed");
     }
 
+    /// A creature of the DM.
+    pub(super) async fn creature(&self, name: &str) -> EntityId {
+        let id = EntityId::new();
+        let mut sheet = StatblockBuilder::character();
+        sheet.abilities(Abilities::all(10)).hp(7, 7);
+        let creature = sheet.build_entity(EntityKind::Npc, id, name, self.dm);
+        let creature = creature.expect("abilities and hit points are set");
+        let entity = Box::new(AnyEntity::from(creature));
+        self.run(self.dm, Command::CreateEntity { entity }).await;
+        id
+    }
+
     /// What the seat is told now, and whether that ends a wait.
     pub(super) async fn hear(&self) -> (Vec<String>, bool) {
         let news = self.table.news(&self.seat).await.expect("a member");

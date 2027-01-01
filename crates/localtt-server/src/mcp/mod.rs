@@ -109,6 +109,7 @@ impl Table {
                 + Self::attack_tools()
                 + Self::cast_tools()
                 + Self::answer_tools()
+                + Self::end_turn_tools()
                 + Self::level_up_tools()
                 + Self::create_character_tools()
                 + Self::read_entry_tools()

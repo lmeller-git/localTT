@@ -3,7 +3,10 @@
 use leptos::prelude::*;
 use localtt_protocol::InitiativeEntryViewDto;
 
-use super::{api::execute_command, state::AppState};
+use super::{
+    api::{execute_command, execute_command_then},
+    state::AppState,
+};
 use crate::{
     combat,
     commands::{self},
@@ -30,8 +33,31 @@ pub(super) fn TurnLine(state: RwSignal<AppState>) -> impl IntoView {
         })
     });
     let shown = Memo::new(move |_| line.with(Option::is_some));
+    let own_turn = Memo::new(move |_| {
+        state.with(|state| {
+            let campaign = state.campaign.as_ref()?;
+            let plays = !state.is_dm() && groups::waiting(campaign).is_none();
+            let turn = combat::own_turn(&campaign.initiative, campaign.viewer);
+            turn.filter(|_| plays)
+        })
+    });
+    // While a hidden creature acts, the page still shows the turn before it.
+    let ended = RwSignal::new(None);
+    Effect::new(move |_| {
+        let now = own_turn.get();
+        if ended.with_untracked(|ended| ended.is_some() && *ended != now) {
+            ended.set(None);
+        }
+    });
+    let is_over = move || ended.with(|ended| ended.is_some() && *ended == own_turn.get());
+    let to_end = move || own_turn.get().filter(|_| !is_over());
     let text = move || {
         line.get().map(|(round, line, paused)| {
+            let line = if is_over() {
+                "Your turn is over".to_owned()
+            } else {
+                line
+            };
             view! {
                 {(round > 0).then(|| view! { <span class="muted">{format!("Round {round}")}</span> })}
                 <strong data-testid="turn-text">{line}</strong>
@@ -45,10 +71,32 @@ pub(super) fn TurnLine(state: RwSignal<AppState>) -> impl IntoView {
                 when=move || is_dm.get()
                 fallback=move || {
                     view! {
+                        <div class="turn-row">
                         <details class="panel turn" data-testid="turn-line">
                             <summary>{text}</summary>
                             <InitiativePanel state />
                         </details>
+                        {move || {
+                            to_end()
+                                .map(|turn| {
+                                    view! {
+                                        <button
+                                            type="button"
+                                            class="primary"
+                                            data-testid="turn-end"
+                                            disabled=move || state.with(|state| state.busy)
+                                            on:click=move |_| execute_command_then(
+                                                state,
+                                                commands::end_turn_command(turn.1),
+                                                move || ended.set(Some(turn)),
+                                            )
+                                        >
+                                            "End turn"
+                                        </button>
+                                    }
+                                })
+                        }}
+                        </div>
                     }
                 }
             >
@@ -61,7 +109,12 @@ pub(super) fn TurnLine(state: RwSignal<AppState>) -> impl IntoView {
                         disabled=move || state.with(|state| state.busy)
                         on:click=move |_| execute_command(
                             state,
-                            commands::advance_initiative_command(),
+                            commands::next_turn_command(
+                                state
+                                    .with_untracked(|state| {
+                                        state.campaign.as_ref()?.initiative.current
+                                    }),
+                            ),
                         )
                     >
                         {move || {

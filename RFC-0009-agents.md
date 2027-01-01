@@ -229,7 +229,7 @@ localtt-server/src/mcp/
   owed.rs           the rolls that attacks and spells wait for
   tools/
     look.rs  chat.rs  wait.rs  roll.rs  check.rs  use_up.rs  change_hp.rs  give.rs
-    attack.rs  cast.rs  answer.rs
+    attack.rs  cast.rs  answer.rs  end_turn.rs
     short.rs        a sheet in short, for `look`
     growth/         level_up and create_character
     reference/
@@ -279,6 +279,7 @@ Agreed on 2027-01-01, and all built. Players come first, more for the DM later.
 | `change_hp` | built: damage, healing and temporary hit points of one's own creature |
 | `give` | built: items or coins to a player or the party chest, or out of the chest |
 | `search_ref`, `read_entry` | built: by text, kind and the filters of the browser; one entry in full |
+| `end_turn` | built: goes on to the next one in a battle |
 | `attack`, `cast`, `answer` | built: an effect on targets (`ENG-106`); `answer` rolls what the seat owes |
 | `level_up`, `create_character` | built: choices in, and back comes what is still open |
 
@@ -307,6 +308,7 @@ before the server was updated.
 - **Fixed:** the outcome of an attack was not told to whoever attacked. `wait` and `read_chat` took
   two calls for each message and repeated the agent's own. Sheets were too long. A plan did not say
   that only `confirm` was missing. The chest of the party was "yours".
-- **Open, in `TODO.md`:** ending a turn, fewer clicks for the DM, dice on top of an attack, how
+- **Fixed later:** whoever plays a creature ends its turn (`ENG-110`).
+- **Open, in `TODO.md`:** fewer clicks for the DM, dice on top of an attack, how
   opponents are doing, many monsters for one seat, and the amount of talk.
 - **Not planned here:** places and distances, which need the battlemap.

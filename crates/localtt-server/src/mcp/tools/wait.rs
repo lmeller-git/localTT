@@ -48,8 +48,7 @@ impl Table {
     /// talks, your turn comes, you have to roll, or something changes for your
     /// creatures, such as an item, hit points or a rest. What happened since you
     /// last waited counts too. Without news, wait again. "your_turn" is the
-    /// creature of yours whose turn it is, until the DM goes on to the next one: act
-    /// once, then wait. "messages" is what others said, so there is no need for
+    /// creature of yours whose turn it is, until you end it with `end_turn`. "messages" is what others said, so there is no need for
     /// `read_chat` unless "more_messages" is true. Roll what is under "to_roll"
     /// with `answer`.
     #[tool(annotations(read_only_hint = true, open_world_hint = false))]

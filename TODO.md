@@ -14,15 +14,16 @@ back.
      [`RFC-0009-agents.md`](RFC-0009-agents.md). An agent that is the DM has the rights of a DM
      and only light protection against what players write to it: the people at the table trust
      each other.
-   - Battles that need fewer clicks, for people and agents alike (`PROC-18`):
-     - Whoever plays the creature whose turn it is ends the turn, in the browser and with a tool
-       `end_turn`. Now the DM clicks on for everybody.
-     - A switch for the DM that settles attacks by the armor class and saves by the DC, with what
-       the rules suggest already. The DM steps in only to overrule.
-     - An action, a bonus action and a reaction to tick off. They come back each turn and never
-       block anything.
-     - Dice on top of an attack roll, such as a d4, for `attack` as well.
-     - How opponents are doing in the order of the battle: unhurt, bloodied or down.
+   - Battles that need fewer clicks, for people and agents alike (`PROC-18`). Ending one's own
+     turn is built (`ENG-110`). Each of these is a step of its own, in this order:
+     1. How opponents are doing in the order of the battle: unhurt, hurt, bloodied or down.
+     2. Dice on top of an attack roll, such as a d4, for `attack` as well.
+     3. An action, a bonus action and a reaction to tick off. They come back each turn and never
+        block anything. Needs a schema version. Open: whether `attack` and `cast` tick them.
+     4. A switch for the DM that settles attacks by the armor class and saves by the DC, with
+        what the rules suggest already. The DM steps in only to overrule. Open: how to take a
+        result back, when a reaction such as Shield gets its chance, and who rolls the saves of
+        the DM's creatures (`PROC-14`).
    - Monsters for somebody else: first choose several creatures and give them away at once. Then
      a seat within a seat: the DM or a player hands some of their creatures to an agent or a
      person, with a token that reaches only those, without adding a player. Needs a short RFC:

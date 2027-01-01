@@ -218,6 +218,41 @@ pub(super) fn advance_initiative_command(
     Ok(super::clock::finish(state, moved, env))
 }
 
+/// Goes on to the next participant when it is the turn of `entity`.
+///
+/// Another turn is an empty transition: somebody else went on already, or a
+/// hidden creature acts, which the answer must not give away.
+pub(super) fn end_turn_command(
+    state: &dyn WorkingSet,
+    entity: EntityId,
+    actor: Option<PlayerId>,
+    env: &mut dyn CommandEnv,
+) -> Result<Transition, EngineError> {
+    let campaign = state.campaign();
+    groups::require_playing(campaign, entity)?;
+    let mut entries = campaign.initiative.entries.iter();
+    if !entries.any(|entry| entry.entity == entity) {
+        return Err(EngineError::Malformed {
+            reason: format!("entity {entity} is not in the initiative order"),
+        });
+    }
+    if campaign.initiative.current != Some(entity) {
+        return Ok(Transition::empty());
+    }
+    let mut transition = advance_initiative_command(state, env)?;
+    // A new round can bring the dawn, with warnings about the sheets of others.
+    if let Some(actor) = actor.filter(|actor| !crate::authz::dm(campaign, *actor)) {
+        let headers = state.headers();
+        let owns = |id| {
+            let mut headers = headers.iter();
+            headers.any(|header| header.id == id && header.owner == actor)
+        };
+        let warnings = &mut transition.warnings;
+        warnings.retain(|warning| warning.entity.is_none_or(owns));
+    }
+    Ok(transition)
+}
+
 /// Whether the participant can act. An entry whose document is gone keeps its
 /// place, so the DM notices and removes it.
 fn takes_turns(state: &dyn WorkingSet, entity: EntityId) -> Result<bool, EngineError> {
@@ -245,12 +280,20 @@ mod tests {
             Campaign,
             CampaignTime,
             DeathSaves,
+            DiceExpr,
             DiceResult,
             Entity,
             EntityId,
             EntityKind,
+            Formula,
+            FormulaExpr,
             NoteBody,
             PlayerId,
+            Recharge,
+            Resource,
+            ResourceId,
+            ResourceKind,
+            SECONDS_PER_DAY,
             Status,
             StatusDuration,
             StatusId,
@@ -265,7 +308,7 @@ mod tests {
         content::{EmptyReference, ReferenceSource},
         dice::RollPlan,
         ports::store::CampaignSnapshot,
-        state::LoadedCampaign,
+        state::{LoadedCampaign, WorkingSetMut},
     };
 
     const FIXED_TIME: i64 = 1_750_000_000;
@@ -297,6 +340,14 @@ mod tests {
         let dm = builder.dm("DM");
         let player = builder.player("Alex");
         (builder.build(), dm, player)
+    }
+
+    fn coin() -> DiceExpr {
+        DiceExpr::Roll {
+            count: 1,
+            sides: 2,
+            keep: None,
+        }
     }
 
     fn statblock(id: EntityId, name: &str, owner: PlayerId) -> AnyEntity {
@@ -402,7 +453,7 @@ mod tests {
         let added = set_initiative_command(&state, id, 12, Some(true), Some(dm))
             .expect("the DM hides an entry as it joins");
         assert!(hidden(&added));
-        crate::state::WorkingSetMut::apply(&mut state, &added.patch());
+        state.apply(&added.patch());
 
         let moved = set(&state, id, 7, Some(player));
         assert!(hidden(&moved), "a new value alone does not reveal");
@@ -758,6 +809,83 @@ mod tests {
         assert_eq!(campaign.initiative.current, Some(id));
         assert_eq!(campaign.initiative.round, 1);
         assert_eq!(campaign.clock.now_s, CampaignTime::from_seconds(0));
+    }
+
+    #[test]
+    fn ending_a_turn_twice_skips_nobody() {
+        let (campaign, dm, player) = party();
+        let [aria, goblin, outsider] = [(); 3].map(|()| EntityId::new());
+        let entities = [
+            statblock(aria, "Aria", player),
+            statblock(goblin, "Goblin", dm),
+            statblock(outsider, "Outsider", player),
+        ];
+        let mut state = state_with(campaign, &entities);
+        for (id, value) in [(aria, 18), (goblin, 9)] {
+            let transition = set(&state, id, value, Some(dm));
+            state.apply(&transition.patch());
+        }
+        let end = |state: &LoadedCampaign, entity| {
+            end_turn_command(state, entity, Some(player), &mut FixedEnv)
+        };
+
+        let early = end(&state, aria).expect("nothing has started");
+        assert!(early.campaign.is_none());
+        let started = advance(&state);
+        state.apply(&started.patch());
+
+        let ended = end(&state, aria).expect("it is her turn");
+        state.apply(&ended.patch());
+        assert_eq!(state.campaign().initiative.current, Some(goblin));
+
+        let again = end(&state, aria).expect("her turn is over already");
+        assert!(again.campaign.is_none() && again.events.is_empty());
+        assert!(matches!(
+            end(&state, outsider),
+            Err(EngineError::Malformed { .. })
+        ));
+    }
+
+    #[test]
+    fn a_player_who_starts_the_day_is_warned_about_their_own_sheets_only() {
+        let (mut campaign, dm, player) = party();
+        campaign.settings.dawn_hour = 0;
+        campaign.clock.now_s = CampaignTime::from_seconds(SECONDS_PER_DAY - 1);
+        let [aria, goblin] = [(); 2].map(|()| EntityId::new());
+        let wand = |id, name: &str, owner| {
+            let mut builder = StatblockBuilder::character();
+            builder
+                .abilities(Abilities::all(10))
+                .hp(12, 12)
+                .resource(Resource {
+                    id: ResourceId::new(),
+                    name: "Wand".to_owned(),
+                    kind: ResourceKind::Feature,
+                    max: Formula::Expr(FormulaExpr::Dice { expr: coin() }),
+                    current: 0,
+                    recharge: Recharge::Dawn,
+                });
+            let entity = builder.build_entity(EntityKind::Pc, id, name, owner);
+            AnyEntity::from(entity.expect("abilities and hp are set"))
+        };
+        let entities = [wand(aria, "Aria", player), wand(goblin, "Goblin", dm)];
+        let mut state = state_with(campaign, &entities);
+        let joined = set(&state, aria, 18, Some(dm));
+        state.apply(&joined.patch());
+        let started = advance(&state);
+        state.apply(&started.patch());
+        let warned = |actor| {
+            let ended = end_turn_command(&state, aria, Some(actor), &mut FixedEnv);
+            let warnings = ended.expect("it is her turn").warnings;
+            warnings
+                .into_iter()
+                .filter_map(|it| it.entity)
+                .collect::<Vec<_>>()
+        };
+
+        assert!(warned(dm).contains(&goblin), "the DM reads all of them");
+        assert!(!warned(player).contains(&goblin));
+        assert!(warned(player).contains(&aria));
     }
 
     #[test]

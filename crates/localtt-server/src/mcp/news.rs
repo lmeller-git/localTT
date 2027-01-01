@@ -59,6 +59,9 @@ struct Told {
     kept: Vec<String>,
     /// Lines of the log that the seat was told when it acted.
     own: BTreeSet<FeedEntryId>,
+    /// The turn that the seat ended and still sees, because a creature acts
+    /// that is hidden from it.
+    ended: Option<Turn>,
     seen: Seen,
 }
 
@@ -73,8 +76,9 @@ struct Seen {
     to_roll: Vec<Owed>,
 }
 
+/// The turn of a creature of the seat.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Turn {
+pub(super) struct Turn {
     round: u32,
     entity: EntityId,
     name: String,
@@ -91,6 +95,7 @@ pub(super) struct News {
     /// Whether they said more than that.
     pub(super) more_messages: bool,
     read: Option<ChatMessageId>,
+    ended: Option<Turn>,
     seen: Seen,
 }
 
@@ -142,11 +147,22 @@ impl Memory {
         });
     }
 
+    /// Whether the seat ended `turn`.
+    pub(super) fn is_over(&self, seat: &Seat, turn: &Turn) -> bool {
+        self.told(seat).and_then(|told| told.ended).as_ref() == Some(turn)
+    }
+
+    /// Notes that the seat ended `turn`.
+    pub(super) fn has_ended(&self, seat: &Seat, turn: Turn) {
+        self.change(seat, |told| told.ended = Some(turn));
+    }
+
     /// Notes that the seat was told `news`.
     pub(super) fn has_heard(&self, seat: &Seat, news: News) {
         self.change(seat, |told| {
             told.kept.clear();
             told.read = told.read.max(news.read);
+            told.ended = news.ended;
             told.seen = news.seen;
             let log = told.seen.log;
             told.own.retain(|entry| Some(*entry) > log);
@@ -168,6 +184,7 @@ impl Table {
             read: None,
             kept: Vec::new(),
             own: BTreeSet::new(),
+            ended: None,
             seen: Seen {
                 log: log.entries.last().map(|entry| entry.id),
                 things: self.things(seat).await?,
@@ -204,7 +221,11 @@ impl Table {
     /// What is new for a seat. It stays new until [`Memory::has_heard`].
     pub(super) async fn news(&self, seat: &Seat) -> Result<News, Mistake> {
         let Some(Told {
-            kept, own, seen, ..
+            kept,
+            own,
+            ended,
+            seen,
+            ..
         }) = self.memory.told(seat)
         else {
             return Err(Mistake("Another agent took your seat.".to_owned()));
@@ -232,7 +253,9 @@ impl Table {
         if long {
             lines.push(format!("It is now {}.", clock(campaign.clock)));
         }
-        let turn = turn(seat.id, &campaign);
+        let now = turn(seat.id, &campaign);
+        let ended = ended.filter(|ended| now.as_ref() == Some(ended));
+        let turn = now.filter(|_| ended.is_none());
         let to_roll = owed(seat.id, &effects, &things);
         let last = chat.messages.last().map(|message| message.id);
         // What is older than all that somebody new hears is no news.
@@ -271,6 +294,7 @@ impl Table {
             messages,
             more_messages,
             read: last,
+            ended,
             seen: Seen {
                 log: log.entries.last().map(|entry| entry.id).or(seen.log),
                 things,
@@ -293,7 +317,7 @@ impl Table {
 }
 
 /// The turn of a creature that `me` plays.
-fn turn(me: PlayerId, campaign: &CampaignView) -> Option<Turn> {
+pub(super) fn turn(me: PlayerId, campaign: &CampaignView) -> Option<Turn> {
     let order = &campaign.initiative;
     let mut entries = order.entries.iter();
     let now = entries.find(|entry| order.current == Some(entry.entity))?;
@@ -819,6 +843,46 @@ mod tests {
         assert_eq!(scene.hear().await.0, ["There is a battle."]);
         scene.run(scene.dm, Command::ClearInitiative).await;
         assert_eq!(scene.hear().await.0, ["The battle is over."]);
+    }
+
+    #[tokio::test]
+    async fn a_hidden_creature_does_not_give_the_turn_back() {
+        // Arrange: a goblin in hiding comes after Aria.
+        let scene = Scene::set().await;
+        let goblin = scene.creature("Goblin").await;
+        for (entity, value, hidden) in [(scene.aria, 12, false), (goblin, 5, true)] {
+            let join = Command::SetInitiative {
+                entity,
+                value,
+                hidden: Some(hidden),
+            };
+            scene.run(scene.dm, join).await;
+        }
+        scene.run(scene.dm, Command::AdvanceInitiative).await;
+        let (table, seat) = (&scene.table, &scene.seat);
+        let shown = async || {
+            let campaign = table.app.campaign(seat.id).await.expect("a member");
+            turn(seat.id, &campaign).expect("the turn stays with Aria")
+        };
+        scene.hear().await;
+
+        // Act
+        let end = Command::EndTurn { entity: scene.aria };
+        scene.run(seat.id, end).await;
+        table.memory.has_ended(seat, shown().await);
+
+        // Assert
+        for _ in 0..2 {
+            let news = table.news(seat).await.expect("a member");
+            assert!(news.turn().is_none() && !news.matters);
+            table.memory.has_heard(seat, news);
+        }
+        scene.run(scene.dm, Command::AdvanceInitiative).await;
+        let news = table.news(seat).await.expect("a member");
+        assert_eq!(news.turn(), Some("Aria"), "the next round");
+        assert!(news.matters);
+        table.memory.has_heard(seat, news);
+        assert!(!table.memory.is_over(seat, &shown().await));
     }
 
     #[test]

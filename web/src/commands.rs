@@ -1038,6 +1038,24 @@ pub const fn advance_initiative_command() -> CommandDto {
     CommandDto::AdvanceInitiative
 }
 
+/// Builds a command that ends the turn of one participant.
+#[must_use]
+#[inline]
+pub const fn end_turn_command(entity: EntityId) -> CommandDto {
+    CommandDto::EndTurn { entity }
+}
+
+/// Builds the command of the DM that goes on in a battle, from the turn that
+/// the page shows. If a player ended that turn a moment ago, nobody is skipped.
+#[must_use]
+#[inline]
+pub const fn next_turn_command(current: Option<EntityId>) -> CommandDto {
+    match current {
+        Some(entity) => end_turn_command(entity),
+        None => advance_initiative_command(),
+    }
+}
+
 /// Builds a command that selects one participant's turn.
 #[must_use]
 #[inline]
@@ -1915,8 +1933,12 @@ mod tests {
             CommandDto::SetInitiativeTurn { entity: actual } if actual == entity
         ));
         assert!(matches!(
-            advance_initiative_command(),
+            next_turn_command(None),
             CommandDto::AdvanceInitiative
+        ));
+        assert!(matches!(
+            next_turn_command(Some(entity)),
+            CommandDto::EndTurn { entity: actual } if actual == entity
         ));
         assert!(matches!(
             clear_initiative_command(),

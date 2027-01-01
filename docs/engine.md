@@ -98,7 +98,10 @@ UUID v7, so ids keep their time order.
 Clock, group, roster, handout and initiative-order commands are DM-only, except
 `SetInitiative`: the DM may add or update any statblock, while a player may only
 update a queued row whose statblock they already own. Its optional `hidden` is for the
-DM alone; without it a row keeps its state. Advancing the initiative
+DM alone; without it a row keeps its state. `EndTurn` is for the owner of the creature and the
+DM. It names whose turn it ends and then advances; when that turn is over already, or a hidden
+creature acts, nothing happens (`ENG-110`). Warnings about the sheets of others, which a dawn
+in a new round can bring, stay out of a player's answer. Advancing the initiative
 queue selects the next participant who can act (section 4.8) without moving the clock; wrapping from the
 last participant back to the first moves the clock by one round
 (`SECONDS_PER_ROUND`, 6 seconds), reusing the clock transition path so status
@@ -737,7 +740,7 @@ otherwise `Dying`; every other kind is `Dead`.
 - `Heal` and `SpendHitDie` heal from zero, whatever the overflow, and clear the
   tally. Nothing blocks healing a dead creature: that is how a DM records a
   revival.
-- `AdvanceInitiative` passes over `Stable` and `Dead` participants. When nobody can
+- `AdvanceInitiative` and `EndTurn` pass over `Stable` and `Dead` participants. When nobody can
   act it moves on by one. `SetInitiativeTurn` still accepts anyone.
 
 ### 4.9 Sharing
@@ -976,7 +979,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 |---|---|---|
 | `AdvanceClock`, `SetClock`, `SplitParty`, `SwitchGroup`, `MeetGroup`, roster commands, `GiveHandout`, `IdentifyItem`, `AddInventoryItem` with a look | `Dm` | `entity: None` |
 | `RemoveInitiative`, `ClearInitiative`, `AdvanceInitiative`, `SetInitiativeTurn` | `Dm` | `entity: None` |
-| `SetInitiative` | `Owner(entity)` | `entity: Some(id)` |
+| `SetInitiative`, `EndTurn` | `Owner(entity)` | `entity: Some(id)` |
 | `CreateEntity`, `ImportCharacter` | `Member` | `entity: None` |
 | `Roll { entity: None, .. }` | `Member` | `entity: None` |
 | `MarkAgent` | `Member`; the handler then asks for the DM, unless a seat marks itself | `entity: None` |
