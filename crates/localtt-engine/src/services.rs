@@ -6,13 +6,22 @@ use localtt_core::types::{
     EntityId,
     FeedEntry,
     FeedEntryId,
+    Health,
     PlayerId,
     SpellEntryId,
     StatblockEntity,
 };
 
 use crate::{
-    authz::{self, Acquaintance, CampaignView, EntityView, FeedEntryView, RosterAdminEntry},
+    authz::{
+        self,
+        Acquaintance,
+        CampaignView,
+        EntityView,
+        FeedEntryView,
+        InitiativeView,
+        RosterAdminEntry,
+    },
     casting::{self, CastPlan},
     chat::{self, ChatCursor, ChatPage},
     commands::Event,
@@ -113,7 +122,9 @@ pub fn campaign_view(
 ) -> Result<CampaignView, EngineError> {
     let campaign = state.campaign();
     if campaign.split.is_none() {
-        return authz::view_of_campaign(campaign, viewer);
+        let mut view = authz::view_of_campaign(campaign, viewer)?;
+        look_at(state, &mut view.initiative, view.clock)?;
+        return Ok(view);
     }
     let mut knows = Acquaintance::default();
     for header in state.headers() {
@@ -127,7 +138,29 @@ pub fn campaign_view(
             knows.owned.insert(header.id);
         }
     }
-    authz::view_of_split_campaign(campaign, viewer, &knows)
+    let mut view = authz::view_of_split_campaign(campaign, viewer, &knows)?;
+    look_at(state, &mut view.initiative, view.clock)?;
+    for group in &mut view.groups {
+        if let Some(battle) = &mut group.initiative {
+            look_at(state, battle, group.clock)?;
+        }
+    }
+    Ok(view)
+}
+
+/// Says how hurt everybody in an order looks.
+fn look_at(
+    state: &dyn WorkingSet,
+    order: &mut InitiativeView,
+    now: CampaignTime,
+) -> Result<(), EngineError> {
+    for entry in &mut order.entries {
+        if let Some(AnyEntity::Statblock(creature)) = state.entity(entry.entity)? {
+            let maximum = rules::hp_maximum(&creature, now);
+            entry.health = Health::of(creature.body.hp.current, maximum);
+        }
+    }
+    Ok(())
 }
 
 /// The DM's roster administration projection.
@@ -878,6 +911,14 @@ mod tests {
         let both = vec![(party, false), (scouts, false)];
         assert_eq!(seen(reader), (at(40), 1, false, both));
         assert_eq!(seen(stranger), (at(100), 3, false, Vec::new()));
+
+        // How hurt somebody looks needs no access to the sheet.
+        let view = campaign_view(&state, stranger).expect("a member");
+        assert_eq!(view.initiative.entries[0].health, Some(Health::Unhurt));
+        let view = campaign_view(&state, dm).expect("the DM");
+        let mut battles = view.groups.iter().filter_map(|it| it.initiative.as_ref());
+        let scouts = battles.next().expect("the battle that waits");
+        assert_eq!(scouts.entries[0].health, Some(Health::Unhurt));
     }
 
     #[test]

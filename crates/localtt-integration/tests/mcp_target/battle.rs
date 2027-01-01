@@ -408,13 +408,15 @@ async fn creatures_with_the_same_name_can_be_told_apart() {
         .await;
 
     let around = agent.call("look", json!({})).await.expect("the overview");
-    let order = lines(&around["battle"]["order"]);
-    assert_eq!(order[1], format!("Goblin ({other})"));
+    let order = around["battle"]["order"].as_array().expect("a list");
+    let order: Vec<_> = order.iter().map(|it| it["name"].as_str()).collect();
+    let second = order[1].expect("a name");
+    assert_eq!(second, format!("Goblin ({other})"));
     let attack = |target: &str| json!({"with": "Longsword", "targets": [target]});
 
     assert!(agent.call("attack", attack("Goblin")).await.is_err());
     agent
-        .call("attack", attack(order[1]))
+        .call("attack", attack(second))
         .await
         .expect("that one");
 
@@ -518,4 +520,34 @@ async fn an_agent_ends_its_turn() {
     assert!(again.expect_err("once is enough").contains("already"));
     table.run(dm, Command::AdvanceInitiative).await;
     assert_eq!(agent.wait(20).await["your_turn"], "Grim", "round three");
+}
+
+#[tokio::test]
+async fn an_agent_sees_how_its_opponents_are_doing() {
+    // Arrange: the assassin has 8 hit points and a closed sheet.
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    table
+        .gives_initiative(&[(table.grim, 12), (table.assassin, 5)])
+        .await;
+    agent.wait(0).await;
+    let hurt = Command::ApplyDamage {
+        entity: table.assassin,
+        amount: 5,
+        expected_rev: None,
+    };
+
+    // Act
+    table.run(table.session.actor(), hurt).await;
+    let happened = agent.wait(0).await;
+    let around = agent.call("look", json!({})).await.expect("the overview");
+
+    // Assert
+    assert_eq!(happened["news"], json!(["The assassin is bloodied."]));
+    let order = json!([
+        {"name": "Grim", "health": "unhurt"},
+        {"name": "The assassin", "health": "bloodied"},
+    ]);
+    assert_eq!(around["battle"]["order"], order);
+    assert_eq!(agent.wait(0).await["news"], json!([]), "it is told once");
 }

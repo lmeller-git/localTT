@@ -271,6 +271,13 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-111: everybody sees how hurt a creature in the battle looks, and never the numbers.** --
+  Players asked the DM for it at every turn, and an agent could not ask well. Most tables say
+  "bloodied" anyway. It is part of the order and not of the sheet, so the access to a document
+  stays as it is, and a hidden row says nothing. The server compares the order that each viewer
+  was last told, so only a visible change sends an event, and not every scratch. Temporary hit
+  points do not count, and a creature without a maximum shows nothing. No switch for it until a
+  table misses one. -- Accepted (2027-01-01).
 - **ENG-110: whoever plays a creature ends its turn, and the command names it.** -- The DM
   clicked on after everybody, which with three agents was most of the work. `EndTurn` names the
   creature, so nothing happens when the turn is over already: otherwise the DM and a player who

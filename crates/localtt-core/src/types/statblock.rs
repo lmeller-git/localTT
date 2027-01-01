@@ -460,6 +460,55 @@ impl LifeState {
     }
 }
 
+/// How hurt a creature looks, which everybody at the table can see.
+///
+/// Derived, never stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Health {
+    /// Has all of its hit points.
+    Unhurt,
+    /// Lost some.
+    Hurt,
+    /// Has half of them left, or less.
+    Bloodied,
+    /// Has none left.
+    Down,
+}
+
+impl Health {
+    /// Reads it from the hit points left and their maximum. `None` without a
+    /// maximum, when nobody wrote the hit points down.
+    #[must_use]
+    #[inline]
+    pub fn of(current: i32, maximum: i32) -> Option<Self> {
+        if maximum <= 0 {
+            return None;
+        }
+        Some(if current <= 0 {
+            Self::Down
+        } else if current <= maximum / 2 {
+            Self::Bloodied
+        } else if current < maximum {
+            Self::Hurt
+        } else {
+            Self::Unhurt
+        })
+    }
+
+    /// The word for it, such as `bloodied`.
+    #[must_use]
+    #[inline]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unhurt => "unhurt",
+            Self::Hurt => "hurt",
+            Self::Bloodied => "bloodied",
+            Self::Down => "down",
+        }
+    }
+}
+
 /// Coin amounts.
 ///
 /// `Default` is an empty purse (docs/decisions.md DATA-10).

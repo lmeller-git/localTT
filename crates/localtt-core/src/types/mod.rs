@@ -142,6 +142,7 @@ pub use self::{
         ClassLevel,
         Coins,
         DeathSaves,
+        Health,
         Hp,
         Identity,
         LifeState,

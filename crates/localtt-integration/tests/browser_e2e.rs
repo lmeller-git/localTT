@@ -1514,6 +1514,16 @@ async fn spring_ambush(dm: &Browser, player: &Browser, invite_url: &str) -> anyh
         .wait_text(&format!("{rows}[data-entity-id='{goblin}']"), "current")
         .await
         .context("it is the goblin's turn")?;
+
+    // Its sheet stays closed, but everybody sees how hurt it looks.
+    let health = format!("{rows}[data-entity-id='{goblin}'] [data-testid='initiative-health']");
+    player.wait_text(&health, "unhurt").await?;
+    dm.fill(&row(&goblin, "initiative-hp"), &format!("4{ENTER}"))
+        .await?;
+    player
+        .wait_text(&health, "bloodied")
+        .await
+        .context("a player sees a wound as it happens")?;
     dm.wait_count("[data-testid='initiative-hidden']", 0)
         .await?;
     Ok(())

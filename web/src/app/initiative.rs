@@ -1,6 +1,7 @@
 //! The initiative order as a player sees it.
 
 use leptos::prelude::*;
+use localtt_core::types::Health;
 use localtt_protocol::InitiativeEntryViewDto;
 
 use super::{
@@ -215,6 +216,13 @@ fn InitiativeRow(state: RwSignal<AppState>, entry: InitiativeEntryViewDto) -> im
                 .is_some_and(|campaign| campaign.viewer == live_owner)
         })
     };
+    let health = move || {
+        state.with(|state| {
+            let order = &state.campaign.as_ref()?.initiative;
+            let mut entries = order.entries.iter();
+            entries.find(|entry| entry.entity == id)?.health
+        })
+    };
     let owner_label = move || {
         state.with(|state| {
             state
@@ -243,6 +251,17 @@ fn InitiativeRow(state: RwSignal<AppState>, entry: InitiativeEntryViewDto) -> im
                 <span class="initiative-value">{stored}</span>
                 <span class="initiative-name">{name}</span>
                 <span class="muted">{owner_label}</span>
+                {move || {
+                    health()
+                        .map(|health| {
+                            let grave = health >= Health::Bloodied;
+                            view! {
+                                <span class="badge" class:grave=grave data-testid="initiative-health">
+                                    {health.label()}
+                                </span>
+                            }
+                        })
+                }}
                 {move || {
                     is_current()
                         .then(|| view! { <span class="badge" data-testid="initiative-current">"current"</span> })

@@ -34,6 +34,7 @@ use localtt_core::types::{
     FileId,
     GroupId,
     HandoutContent,
+    Health,
     Hp,
     Identity,
     InventoryEntry,
@@ -307,6 +308,9 @@ pub struct InitiativeEntryViewDto {
     /// Whether the other players do not see this entry.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// How hurt it looks; absent without hit points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health: Option<Health>,
 }
 
 /// The shared initiative order, current turn and round.

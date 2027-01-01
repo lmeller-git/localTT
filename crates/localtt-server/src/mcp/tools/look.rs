@@ -1,6 +1,6 @@
 //! `look`: what the seat sees.
 
-use localtt_core::types::{CampaignTime, EntityId, EntityKind, PlayerId, Role};
+use localtt_core::types::{CampaignTime, EntityId, EntityKind, Health, PlayerId, Role};
 use localtt_engine::authz::{
     CampaignView,
     EntityView,
@@ -64,7 +64,15 @@ struct Battle {
     round: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     turn: Option<String>,
-    order: Vec<String>,
+    order: Vec<Fighter>,
+}
+
+/// Somebody in the order of a battle.
+#[derive(Serialize)]
+struct Fighter {
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    health: Option<Health>,
 }
 
 #[derive(Serialize)]
@@ -178,6 +186,13 @@ fn battle(order: &InitiativeView) -> Option<Battle> {
     (!order.entries.is_empty()).then(|| Battle {
         round: order.round,
         turn: order.current.and_then(|entity| names.of(entity)),
-        order: entries.filter_map(|entry| names.of(entry.entity)).collect(),
+        order: entries
+            .filter_map(|entry| {
+                Some(Fighter {
+                    name: names.of(entry.entity)?,
+                    health: entry.health,
+                })
+            })
+            .collect(),
     })
 }

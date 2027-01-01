@@ -795,6 +795,7 @@ mod tests {
             owner,
             value: 10,
             hidden: false,
+            health: None,
         };
         let mut order = InitiativeViewDto {
             entries: vec![
