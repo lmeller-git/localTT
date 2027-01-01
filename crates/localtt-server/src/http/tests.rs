@@ -2470,7 +2470,17 @@ async fn an_agent_is_told_what_its_seat_is_for() {
     let tools = rpc(&fixture.router, TOKEN, "tools/list", json!({})).await;
     let tools = tools["tools"].as_array().expect("a list");
     let names: Vec<_> = tools.iter().map(|tool| &tool["name"]).collect();
-    assert_eq!(names, ["look", "read_chat", "roll", "say"]);
+    assert_eq!(
+        names,
+        [
+            "look",
+            "read_chat",
+            "read_entry",
+            "roll",
+            "say",
+            "search_ref"
+        ]
+    );
     for tool in tools {
         assert!(
             tool["description"]
@@ -2665,6 +2675,128 @@ async fn an_agent_rolls_with_the_dice_of_the_server() {
     fixture.app.shutdown().await.expect("the actor stops");
 }
 
+/// What a tool about the reference answers, and whether it failed.
+#[cfg(feature = "mcp")]
+async fn consult(fixture: &Fixture, token: &str, tool: &str, arguments: Value) -> (Value, bool) {
+    let call = json!({"name": tool, "arguments": arguments});
+    let answer = rpc(&fixture.router, token, "tools/call", call).await;
+    (
+        answer["structuredContent"].clone(),
+        answer["isError"] == true,
+    )
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn an_agent_finds_an_entry_and_reads_it() {
+    let fixture = fixture();
+    let search = async |arguments| {
+        let (answer, failed) = consult(&fixture, PLAYER_TOKEN, "search_ref", arguments).await;
+        assert!(!failed, "{answer}");
+        answer
+    };
+    let read = async |raw: &str| {
+        let arguments = json!({ "raw": raw });
+        consult(&fixture, PLAYER_TOKEN, "read_entry", arguments).await
+    };
+
+    let fire = search(json!({"raw": "fire"})).await;
+    let bolt = &fire["entries"][0];
+    assert_eq!(bolt["id"], "fixture:spell/fire-bolt", "the best match");
+    assert_eq!(bolt["facts"]["damage_types"], json!(["fire"]));
+    let spells = search(json!({"kind": "spell", "limit": 3})).await;
+    assert_eq!(spells["found"], 4, "{spells}");
+    assert_eq!(spells["entries"].as_array().map(Vec::len), Some(3));
+    let conditions = search(json!({"kind": "condition"})).await;
+    assert!(conditions["entries"][0].get("facts").is_none());
+    // The limit comes after the filters, and a text goes with them.
+    let filters = json!({"class": "wizard", "damage_type": "fire"});
+    let burning = search(json!({"filters": filters, "limit": 1})).await;
+    assert_eq!(burning["found"], 2, "{burning}");
+    assert_eq!(burning["entries"][0]["name"], "Cinder Fan");
+    let bolt = search(json!({"raw": "bolt", "filters": filters})).await;
+    assert_eq!(bolt["found"], 1, "{bolt}");
+    let nothing = search(json!({"raw": "no such thing"})).await;
+    assert_eq!(nothing, json!({"found": 0, "entries": []}));
+
+    // The spell and the item have one name, and each id leads to its own.
+    let shields = search(json!({"raw": "shield"})).await;
+    for (shield, kind) in [(0, "spell"), (1, "item")] {
+        let shield = &shields["entries"][shield];
+        assert_eq!(
+            (&shield["name"], &shield["kind"]),
+            (&json!("Shield"), &json!(kind))
+        );
+        let (entry, _) = read(shield["id"].as_str().expect("an id")).await;
+        assert_eq!(
+            (&entry["id"], &entry["data"]["type"]),
+            (&shield["id"], &json!(kind))
+        );
+    }
+    let (named, _) = read(" fire bolt ").await;
+    assert_eq!(named["id"], "fixture:spell/fire-bolt");
+    for unknown in ["no such thing", "", "fixture:spell/missing"] {
+        assert!(read(unknown).await.1, "{unknown:?}");
+    }
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn an_agent_that_plays_does_not_find_what_is_hidden_from_players() {
+    let data = tempfile::tempdir().expect("a temporary directory");
+    let pack = data.path().join("pack.home");
+    fs::create_dir_all(pack.join("items")).expect("the pack folders");
+    fs::write(pack.join("pack.toml"), "name = \"Home\"").expect("the manifest");
+    let idol = "+++\nname = \"Idol\"\ndm_only = true\n+++\nIt hums.";
+    fs::write(pack.join("items/idol.md"), idol).expect("the entry");
+    let layered = IndexedSources::layered(&data.path().join("none"), data.path());
+    let fixture = fixture_with(Arc::new(layered.source));
+    let id = "pack.home:item/idol";
+
+    for (token, found) in [(TOKEN, 1), (PLAYER_TOKEN, 0)] {
+        for arguments in [json!({"raw": "idol"}), json!({"kind": "item"})] {
+            let (answer, _) = consult(&fixture, token, "search_ref", arguments).await;
+            assert_eq!(answer["found"], found, "{answer}");
+        }
+        for raw in ["Idol", id] {
+            let (_, failed) = consult(&fixture, token, "read_entry", json!({"raw": raw})).await;
+            assert_eq!(failed, found == 0, "{raw}");
+        }
+    }
+
+    // It is on a sheet of the player now, and sheets show ids.
+    let item = InventoryItem::Ref(ContentRef {
+        id: RefId::parse(id).expect("a literal id"),
+        name: "Idol".to_owned(),
+    });
+    for command in [
+        Command::AddInventoryItem {
+            entity: fixture.entity,
+            item: Box::new(item),
+            qty: 1,
+            state: ItemState::Carried,
+            attuned: false,
+            notes: String::new(),
+            expected_rev: None,
+            unidentified: None,
+        },
+        Command::TransferEntity {
+            entity: fixture.entity,
+            recipient: fixture.owner,
+            expected_rev: None,
+        },
+    ] {
+        let done = fixture.app.execute(fixture.actor, command).await;
+        done.expect("the DM may do that");
+    }
+    let (entry, _) = consult(&fixture, PLAYER_TOKEN, "read_entry", json!({"raw": id})).await;
+    assert_eq!(entry["description"], "It hums.");
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
 #[cfg(feature = "mcp")]
 #[tokio::test]
 async fn an_agent_that_mixes_something_up_is_told() {
@@ -2697,6 +2829,21 @@ async fn an_agent_that_mixes_something_up_is_told() {
             "may not",
         ),
         ("look", json!({"who": "Aria"}), "unknown field"),
+        (
+            "search_ref",
+            json!({"kind": "dragon"}),
+            "expected one of `spell`",
+        ),
+        (
+            "search_ref",
+            json!({"filters": {"damage_type": "ice"}}),
+            "expected one of `acid`",
+        ),
+        (
+            "search_ref",
+            json!({"filters": {"cr": "1"}}),
+            "unknown field",
+        ),
     ] {
         let call = json!({"name": tool, "arguments": arguments});
         let answer = rpc(&fixture.router, PLAYER_TOKEN, "tools/call", call).await;

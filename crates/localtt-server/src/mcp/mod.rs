@@ -85,7 +85,11 @@ impl Table {
         let table = Self {
             app,
             calls,
-            tools: Self::look_tools() + Self::chat_tools() + Self::roll_tools(),
+            tools: Self::look_tools()
+                + Self::chat_tools()
+                + Self::roll_tools()
+                + Self::read_entry_tools()
+                + Self::search_ref_tools(),
         };
         let mut config = StreamableHttpServerConfig::default()
             .with_legacy_session_mode(false)
