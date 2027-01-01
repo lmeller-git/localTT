@@ -472,3 +472,22 @@ fn a_message_says_who_speaks_and_for_whom() {
         assert_eq!(serde_json::to_value(&message).expect("serializes"), wire);
     }
 }
+
+#[test]
+fn health_is_read_from_the_hit_points() {
+    for (current, maximum, health) in [
+        (7, 7, Some(Health::Unhurt)),
+        (9, 7, Some(Health::Unhurt)),
+        (4, 7, Some(Health::Hurt)),
+        (3, 7, Some(Health::Bloodied)),
+        (5, 10, Some(Health::Bloodied)),
+        (1, 1, Some(Health::Unhurt)),
+        (0, 7, Some(Health::Down)),
+        (-2, 7, Some(Health::Down)),
+        (0, 0, None),
+    ] {
+        assert_eq!(Health::of(current, maximum), health, "{current}/{maximum}");
+    }
+    let labels = [Health::Unhurt, Health::Hurt, Health::Bloodied, Health::Down].map(Health::label);
+    assert_eq!(labels, ["unhurt", "hurt", "bloodied", "down"]);
+}

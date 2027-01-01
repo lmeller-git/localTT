@@ -2589,7 +2589,8 @@ async fn an_agent_sees_the_battle_and_its_papers() {
 
     let (table, _) = look(PLAYER_TOKEN, Value::Null).await;
     assert!(quiet.get("battle").is_none(), "{quiet}");
-    let battle = json!({"round": 1, "turn": "Aria", "order": ["Aria"]});
+    let battle =
+        json!({"round": 1, "turn": "Aria", "order": [{"name": "Aria", "health": "unhurt"}]});
     assert_eq!(table["battle"], battle);
     assert_eq!(table["time"], "Day 0, 00:00");
 

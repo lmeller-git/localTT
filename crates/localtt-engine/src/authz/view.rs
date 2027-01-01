@@ -29,6 +29,7 @@ use localtt_core::types::{
     FileId,
     GroupId,
     HandoutContent,
+    Health,
     Hp,
     Identity,
     Initiative,
@@ -306,6 +307,9 @@ pub struct InitiativeEntryView {
     pub value: i32,
     /// Whether the other players do not see this entry.
     pub hidden: bool,
+    /// How hurt it looks, also to those who cannot read its sheet; `None`
+    /// without hit points.
+    pub health: Option<Health>,
 }
 
 /// The initiative order as the viewer may know it.
@@ -519,6 +523,8 @@ fn initiative_of(campaign: &Campaign, initiative: &Initiative, viewer: PlayerId)
                 owner: entry.owner,
                 value: entry.value,
                 hidden: entry.hidden,
+                // The sheets are not at hand here.
+                health: None,
             })
             .collect(),
         current,

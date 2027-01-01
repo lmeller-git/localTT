@@ -38,7 +38,15 @@ use localtt_core::types::{
     UnixTime,
 };
 use localtt_engine::{
-    authz::{self, CampaignView, EntityView, EntityViewBody, HandoutView, RosterAdminEntry},
+    authz::{
+        self,
+        CampaignView,
+        EntityView,
+        EntityViewBody,
+        HandoutView,
+        InitiativeView,
+        RosterAdminEntry,
+    },
     casting::CastPlan,
     chat::{ChatCursor, ChatPage},
     commands::{Command, CommandEnv, Event},
@@ -1410,6 +1418,9 @@ struct Subscriber {
     token_hash: Option<TokenHash>,
     sender: broadcast::Sender<StreamEvent>,
     known: BTreeSet<EntityId>,
+    /// The order of the battle as it was last announced. It says how hurt those
+    /// are whose sheets the viewer cannot read.
+    battle: InitiativeView,
 }
 
 struct Actor<S> {
@@ -1792,7 +1803,14 @@ where
                     let _ = subscriber.sender.send(StreamEvent::Forgotten(*id));
                 }
             }
-            if campaign_changed {
+            let mut looks_different = false;
+            if (campaign_changed || !changed.is_empty())
+                && let Ok(view) = services::campaign_view(state, subscriber.viewer)
+            {
+                looks_different = view.initiative != subscriber.battle;
+                subscriber.battle = view.initiative;
+            }
+            if campaign_changed || looks_different {
                 let _ = subscriber.sender.send(StreamEvent::CampaignChanged);
             }
             for id in &feed {
@@ -1840,7 +1858,7 @@ where
         token_hash: Option<TokenHash>,
     ) -> Result<EventStream, AppError> {
         let state = self.working_set();
-        services::campaign_view(state, viewer).map_err(AppError::Engine)?;
+        let campaign = services::campaign_view(state, viewer).map_err(AppError::Engine)?;
         if let Some(hash) = &token_hash
             && !self.registry.admits(hash, viewer)
         {
@@ -1858,6 +1876,7 @@ where
             token_hash,
             sender,
             known,
+            battle: campaign.initiative,
         });
         Ok(EventStream { receiver })
     }
@@ -1899,6 +1918,7 @@ mod tests {
             FeedEntryId,
             FeedPayload,
             FieldMask,
+            Health,
             KnownStat,
             PlayerId,
             StatKey,
@@ -2256,6 +2276,7 @@ mod tests {
             token_hash: Some(hash.clone()),
             sender,
             known: BTreeSet::new(),
+            battle: InitiativeView::default(),
         });
         let mut campaign = actor.working_set().campaign().clone();
         for seat in &mut campaign.players {
@@ -2605,6 +2626,52 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_stranger_hears_when_somebody_in_a_battle_looks_different() {
+        // Arrange: `other` cannot read Aria's sheet.
+        let fixture = fixture(Vec::new());
+        let (app, _) = start_app(&fixture);
+        let entity = fixture.entity_id;
+        let run = async |command| {
+            let done = app.execute(fixture.dm, command).await;
+            done.expect("the DM may");
+        };
+        let hurt = |amount| Command::ApplyDamage {
+            entity,
+            amount,
+            expected_rev: None,
+        };
+        let join = |hidden| Command::SetInitiative {
+            entity,
+            value: 12,
+            hidden: Some(hidden),
+        };
+        run(join(false)).await;
+        let mut stream = app.subscribe(fixture.other).await.expect("a member");
+        let told = async |stream: &mut EventStream| {
+            let mut events = Vec::new();
+            while let Ok(Some(event)) = timeout(Duration::from_millis(50), stream.recv()).await {
+                events.push(event);
+            }
+            events
+        };
+
+        // Act and assert: 32 hit points at first.
+        run(hurt(1)).await;
+        assert_eq!(told(&mut stream).await, [StreamEvent::CampaignChanged]);
+        run(hurt(1)).await;
+        assert_eq!(told(&mut stream).await, [], "hurt before and hurt now");
+        run(hurt(20)).await;
+        assert_eq!(told(&mut stream).await, [StreamEvent::CampaignChanged]);
+        let view = app.campaign(fixture.other).await.expect("a member");
+        assert_eq!(view.initiative.entries[0].health, Some(Health::Bloodied));
+
+        run(join(true)).await;
+        told(&mut stream).await;
+        run(hurt(20)).await;
+        assert_eq!(told(&mut stream).await, [], "nobody hears of a hidden one");
+    }
+
+    #[tokio::test]
     async fn a_hidden_entity_is_forgotten_by_a_known_subscriber() {
         let fixture = fixture(Vec::new());
         let store = seed(&fixture);
@@ -2624,6 +2691,7 @@ mod tests {
             token_hash: None,
             sender,
             known: BTreeSet::from([fixture.entity_id]),
+            battle: InitiativeView::default(),
         });
 
         actor.dispatch(&Executed {
@@ -2664,6 +2732,7 @@ mod tests {
             token_hash: None,
             sender,
             known: BTreeSet::from([fixture.entity_id]),
+            battle: InitiativeView::default(),
         });
         actor.executor.state_mut().apply(&StatePatch {
             removals: vec![fixture.entity_id],

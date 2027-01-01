@@ -802,6 +802,11 @@ small {
   white-space: nowrap;
 }
 
+.badge.grave {
+  border-color: var(--red);
+  color: var(--red);
+}
+
 .badge.warning {
   border-color: var(--amber);
   color: var(--amber);

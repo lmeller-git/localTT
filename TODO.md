@@ -15,15 +15,17 @@ back.
      and only light protection against what players write to it: the people at the table trust
      each other.
    - Battles that need fewer clicks, for people and agents alike (`PROC-18`). Ending one's own
-     turn is built (`ENG-110`). Each of these is a step of its own, in this order:
-     1. How opponents are doing in the order of the battle: unhurt, hurt, bloodied or down.
-     2. Dice on top of an attack roll, such as a d4, for `attack` as well.
-     3. An action, a bonus action and a reaction to tick off. They come back each turn and never
-        block anything. Needs a schema version. Open: whether `attack` and `cast` tick them.
-     4. A switch for the DM that settles attacks by the armor class and saves by the DC, with
-        what the rules suggest already. The DM steps in only to overrule. Open: how to take a
-        result back, when a reaction such as Shield gets its chance, and who rolls the saves of
-        the DM's creatures (`PROC-14`).
+     turn (`ENG-110`) and how opponents are doing (`ENG-111`) are built. Each of these is a step
+     of its own, in this order:
+     1. Dice on top of an attack roll, such as a d4, for `attack` as well.
+     2. An action, a bonus action and a reaction to tick off. They come back each turn and never
+        block anything. `attack` and `cast` tick the action in one's own turn, and a person can
+        take the tick back. Needs a schema version.
+     3. A mode for the DM in which hits and saves are accepted as the rules suggest. Confirming
+        each of them stays the default. The mode also rolls the saves of the DM's creatures,
+        because turning it on counts as asking (`PROC-14`).
+     4. A question before a hit counts, for a reaction such as Shield, with a switch to leave it
+        out.
    - Monsters for somebody else: first choose several creatures and give them away at once. Then
      a seat within a seat: the DM or a player hands some of their creatures to an agent or a
      person, with a token that reaches only those, without adding a player. Needs a short RFC:
@@ -59,4 +61,4 @@ back.
 | Handwritten sheets: show each box as a picture, type the numbers by hand; no text recognition | there is an exported example with ink |
 | Editing campaign settings (default roll audience, feed capacity, dawn hour) | the defaults get in the way |
 | QR codes for join links | players join on phones; links are enough on tablets and laptops |
-| History and undo: keep the old version of a document in a table when a command changes it. Needs a short RFC first: how long versions stay, who sees them, what deleting a document or a secret means, and what one undo takes back when a command changed several documents (`STORE-20`; kept whole, 2000 changes to a sheet are 17 MB) | somebody misses a change they cannot take back; a PDF update already keeps the sheet before it |
+| History and undo: keep the old version of a document in a table when a command changes it. Needs a short RFC first: how long versions stay, who sees them, what deleting a document or a secret means, and what one undo takes back when a command changed several documents, such as a hit that was accepted by itself (`STORE-20`; kept whole, 2000 changes to a sheet are 17 MB) | somebody misses a change they cannot take back; a PDF update already keeps the sheet before it |

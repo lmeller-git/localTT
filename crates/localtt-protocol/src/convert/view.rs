@@ -189,6 +189,7 @@ impl From<InitiativeEntryView> for InitiativeEntryViewDto {
             owner: view.owner,
             value: view.value,
             hidden: view.hidden,
+            health: view.health,
         }
     }
 }

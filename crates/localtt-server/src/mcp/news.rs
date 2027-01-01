@@ -16,13 +16,21 @@ use localtt_core::types::{
     EntityId,
     FeedEntryId,
     FeedPayload,
+    Health,
     InventoryEntry,
     PlayerId,
     Roll,
     TokenHash,
 };
 use localtt_engine::{
-    authz::{CampaignView, EntityView, EntityViewBody, FeedEntryView, StatblockView},
+    authz::{
+        CampaignView,
+        EntityView,
+        EntityViewBody,
+        FeedEntryView,
+        InitiativeView,
+        StatblockView,
+    },
     chat::ChatCursor,
 };
 
@@ -72,6 +80,8 @@ struct Seen {
     things: BTreeMap<EntityId, EntityView>,
     clock: CampaignTime,
     battle: bool,
+    /// How hurt everybody in the battle looked.
+    health: BTreeMap<EntityId, Health>,
     turn: Option<Turn>,
     to_roll: Vec<Owed>,
 }
@@ -191,6 +201,7 @@ impl Table {
                 clock: campaign.clock,
                 // These matter to somebody who just sat down.
                 battle: false,
+                health: health_of(&campaign.initiative),
                 turn: None,
                 to_roll: Vec::new(),
             },
@@ -268,6 +279,17 @@ impl Table {
             || (turn.is_some() && turn != seen.turn)
             || to_roll.iter().any(|roll| !seen.to_roll.contains(roll));
 
+        // Its own creatures have told their hit points already.
+        let health = health_of(&campaign.initiative);
+        for entry in &campaign.initiative.entries {
+            let (then, now) = (seen.health.get(&entry.entity), entry.health);
+            if let (Some(then), Some(now)) = (then, now)
+                && *then != now
+                && entry.owner != seat.id
+            {
+                lines.push(format!("{} is {}.", entry.name, now.label()));
+            }
+        }
         // The outcome of its own attack comes later, when the DM has judged it.
         let is_new = |entry: &&FeedEntryView| {
             entry.actor != Some(seat.id)
@@ -300,6 +322,7 @@ impl Table {
                 things,
                 clock: if long { campaign.clock } else { seen.clock },
                 battle,
+                health,
                 turn,
                 to_roll,
             },
@@ -314,6 +337,13 @@ impl Table {
         let things = self.app.list_entities(seat.id).await?.into_iter();
         Ok(things.map(|thing| (thing.id, thing)).collect())
     }
+}
+
+fn health_of(order: &InitiativeView) -> BTreeMap<EntityId, Health> {
+    let entries = order.entries.iter();
+    entries
+        .filter_map(|entry| Some((entry.entity, entry.health?)))
+        .collect()
 }
 
 /// The turn of a creature that `me` plays.

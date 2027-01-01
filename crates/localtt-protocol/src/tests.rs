@@ -2987,6 +2987,7 @@ fn view_golden_json_is_per_viewer() {
                 owner: player_id(),
                 value: 18,
                 hidden: false,
+                health: Some(localtt_core::types::Health::Bloodied),
             }],
             current: Some(entity_id()),
             round: 2,
@@ -3019,7 +3020,8 @@ fn view_golden_json_is_per_viewer() {
                     "entity": entity_id(),
                     "name": "Aria",
                     "owner": player_id(),
-                    "value": 18
+                    "value": 18,
+                    "health": "bloodied"
                 }],
                 "current": entity_id(),
                 "round": 2
@@ -3409,6 +3411,7 @@ fn a_group_of_a_split_party_shows_its_battle_only_when_it_has_one() {
                 owner: player_id(),
                 value: 9,
                 hidden: false,
+                health: None,
             }],
             current: Some(goblin),
             round: 2,
