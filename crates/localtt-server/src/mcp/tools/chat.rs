@@ -1,25 +1,15 @@
 //! `read_chat` and `say`: the talk at the table.
 
-use std::time::Duration;
-
 use localtt_core::types::{ChatMessageId, PlayerId, Recipients};
 use localtt_engine::{
-    chat::{ChatCursor, ChatMessageView, ChatPage},
+    chat::{ChatCursor, ChatMessageView},
     commands::{Command, Event, Voice},
 };
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
-use tokio::time::{Instant, timeout_at};
 
 use super::look::{people_by_name, things_by_name};
-use crate::{
-    app::{EventStream, StreamEvent},
-    mcp::{Answer, Mistake, Reply, Seat, Table, names::Names},
-};
-
-/// The longest wait. Common clients give up after 60 seconds, and a client that
-/// hangs up does not end the wait here.
-const LONGEST_WAIT: Duration = Duration::from_secs(50);
+use crate::mcp::{Answer, Mistake, Reply, Seat, Table, names::Names};
 
 /// How many messages one answer has.
 const PAGE: usize = 50;
@@ -28,12 +18,9 @@ const PAGE: usize = 50;
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ReadChat {
-    /// Only what came after the message with this id. Leave it out for the
-    /// newest messages.
+    /// Only to read something again: everything after the message with this id.
+    /// Leave it out for what you have not read yet.
     after: Option<u64>,
-    /// How many seconds to wait until somebody else says something, at most 50.
-    /// Leave it out to get an answer at once.
-    wait_seconds: Option<u64>,
 }
 
 /// What to say, and how.
@@ -77,44 +64,31 @@ struct Said {
 
 #[tool_router(router = chat_tools, vis = "pub(in crate::mcp)")]
 impl Table {
-    /// Reads what was said at the table, oldest first, and can wait for
-    /// something new. "from" is the person, "speaker" the character that speaks
-    /// if there is one, and "to" is there only for a whisper. To follow the
-    /// talk, pass the id of the last message you read as "after".
+    /// Reads the messages that you have not read yet, oldest first, with your
+    /// own among them. "from" is the person, "speaker" the character that speaks
+    /// if there is one, and "to" is there only for a whisper. If "more" is true,
+    /// call it again for the rest.
     #[tool(annotations(read_only_hint = true, open_world_hint = false))]
     async fn read_chat(
         &self,
         seat: Seat,
-        Parameters(ReadChat {
-            after,
-            wait_seconds,
-        }): Parameters<ReadChat>,
+        Parameters(ReadChat { after }): Parameters<ReadChat>,
     ) -> Reply<Heard> {
-        let cursor = after.map_or(ChatCursor::Latest, |id| {
-            ChatCursor::After(ChatMessageId::new(id))
-        });
-        let wait = Duration::from_secs(wait_seconds.unwrap_or(0)).min(LONGEST_WAIT);
-        let deadline = Instant::now() + wait;
-        // Before the first read, so that nothing falls in between.
-        let token = seat.token_hash.clone();
-        let mut events = self.app.subscribe_with_token(seat.id, token).await?;
-        let mut page = self.app.chat(seat.id, cursor, PAGE).await?;
-        if page.messages.is_empty() {
-            self.check_position(&seat, after).await?;
-        }
-        while !has_news(&page, seat.id) {
-            match timeout_at(deadline, somebody_spoke(&mut events)).await {
-                Ok(spoke) => spoke?,
-                Err(_) => break,
-            }
-            page = self.app.chat(seat.id, cursor, PAGE).await?;
+        // No message has this number, and small models like to fill in every field.
+        let after = after.filter(|id| *id != 0).map(ChatMessageId::new);
+        let from = after.or_else(|| self.memory.last_read(&seat));
+        let cursor = from.map_or(ChatCursor::Latest, ChatCursor::After);
+        let page = self.app.chat(seat.id, cursor, PAGE).await?;
+        match page.messages.last() {
+            Some(last) => self.memory.has_read(&seat, last.id),
+            None => self.check_position(&seat, after).await?,
         }
         let campaign = self.app.campaign(seat.id).await?;
         let people = people_by_name(&campaign);
         let lines = page.messages.into_iter();
         Ok(Answer(Heard {
             messages: lines.map(|message| line(message, &people)).collect(),
-            more: after.is_some() && page.more,
+            more: from.is_some() && page.more,
         }))
     }
 
@@ -141,12 +115,17 @@ impl Table {
 impl Table {
     /// Refuses a position that the chat has not reached. A model that makes one
     /// up would never hear anything.
-    async fn check_position(&self, seat: &Seat, after: Option<u64>) -> Result<(), Mistake> {
+    async fn check_position(
+        &self,
+        seat: &Seat,
+        after: Option<ChatMessageId>,
+    ) -> Result<(), Mistake> {
         let page = self.app.chat(seat.id, ChatCursor::Latest, 1).await?;
         let newest = page.messages.last().map_or(0, |message| message.id.get());
         match after {
-            Some(after) if after > newest => Err(Mistake(format!(
-                "There is no message {after} yet. The newest one for you is {newest}."
+            Some(after) if after.get() > newest => Err(Mistake(format!(
+                "There is no message {} yet. The newest one for you is {newest}.",
+                after.get()
             ))),
             _ => Ok(()),
         }
@@ -189,26 +168,6 @@ impl Table {
         Ok(Recipients::People {
             players: players.collect::<Result<_, _>>()?,
         })
-    }
-}
-
-/// Whether there is something to answer with: a message of somebody else, or so
-/// many that the answer is full.
-fn has_news(page: &ChatPage, me: PlayerId) -> bool {
-    page.more || page.messages.iter().any(|message| message.by != me)
-}
-
-/// Waits until the chat may have something new.
-async fn somebody_spoke(events: &mut EventStream) -> Result<(), Mistake> {
-    loop {
-        match events.recv().await {
-            Some(StreamEvent::ChatAppended(_) | StreamEvent::Lagged) => return Ok(()),
-            Some(StreamEvent::Revoked) => {
-                return Err(Mistake("Your seat was taken away. Stop here.".to_owned()));
-            }
-            None => return Err(Mistake("The server stops.".to_owned())),
-            Some(_) => {}
-        }
     }
 }
 

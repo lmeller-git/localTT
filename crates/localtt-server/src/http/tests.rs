@@ -2462,7 +2462,7 @@ async fn an_agent_is_told_what_its_seat_is_for() {
         assert!(player.contains("You are a player") && !player.contains("You are the DM"));
         assert!(dm.contains("You are the DM") && !dm.contains("You are a player"));
         assert!(
-            dm.contains("`read_chat`"),
+            dm.contains("`wait`") && dm.contains("`read_chat`"),
             "{method} has what everybody needs"
         );
     }
@@ -2478,7 +2478,8 @@ async fn an_agent_is_told_what_its_seat_is_for() {
             "read_entry",
             "roll",
             "say",
-            "search_ref"
+            "search_ref",
+            "wait"
         ]
     );
     for tool in tools {
@@ -2600,7 +2601,7 @@ async fn an_agent_sees_the_battle_and_its_papers() {
 #[tokio::test]
 async fn a_wait_outlasts_other_news_and_ends_with_the_server() {
     let fixture = fixture();
-    let call = json!({"name": "read_chat", "arguments": {"wait_seconds": 50}});
+    let call = json!({"name": "wait", "arguments": {"seconds": 50}});
     let wait = rpc(&fixture.router, PLAYER_TOKEN, "tools/call", call.clone());
     let events = async {
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -2854,6 +2855,29 @@ async fn an_agent_that_mixes_something_up_is_told() {
 
     let (texts, _) = chat(&fixture.router, TOKEN, "/api/v1/chat").await;
     assert_eq!(texts, ["Hello"], "nothing else was said");
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn a_zero_in_an_optional_field_does_not_read_the_chat_again() {
+    let fixture = fixture();
+    let read = async || {
+        let call = json!({"name": "read_chat", "arguments": {"after": 0}});
+        let answer = rpc(&fixture.router, PLAYER_TOKEN, "tools/call", call).await;
+        answer["structuredContent"]["messages"].clone()
+    };
+    say(
+        &fixture,
+        TOKEN,
+        json!({"type": "own"}),
+        json!({"type": "table"}),
+        "Hello",
+    )
+    .await;
+
+    assert_eq!(read().await[0]["text"], "Hello");
+    assert_eq!(read().await, json!([]));
     fixture.app.shutdown().await.expect("the actor stops");
 }
 

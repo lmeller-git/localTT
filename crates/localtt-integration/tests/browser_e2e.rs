@@ -1688,15 +1688,20 @@ async fn talk_with_an_agent(journey: &mut Journey) -> anyhow::Result<()> {
     dm.click("[data-testid='dismiss-invite']").await?;
     dm.click_menu("roster-button").await?;
     flows::show_screen(dm, "talk").await?;
-    let wait = CallToolRequestParams::new("read_chat").with_arguments(rmcp::object!({
-        "wait_seconds": 30
+    let look = agent.call_tool(CallToolRequestParams::new("look")).await?;
+    ensure!(look.is_error != Some(true), "it may look around: {look:?}");
+    let wait = CallToolRequestParams::new("wait").with_arguments(rmcp::object!({
+        "seconds": 30
     }));
     let question = "Any rooms left?";
     let typed = format!("{question}{ENTER}");
     let text = "[data-testid='talk-text-box']";
-    let (heard, asked) = tokio::join!(agent.call_tool(wait), dm.fill(text, &typed));
+    let (happened, asked) = tokio::join!(agent.call_tool(wait), dm.fill(text, &typed));
     asked?;
-    let heard = heard?.structured_content.context("an answer")?;
+    let happened = happened?.structured_content.context("an answer")?;
+    ensure!(happened["unread_messages"] == 1, "it was told {happened}");
+    let read = agent.call_tool(CallToolRequestParams::new("read_chat"));
+    let heard = read.await?.structured_content.context("an answer")?;
     ensure!(heard["messages"][0]["text"] == question, "it heard {heard}");
     let say = CallToolRequestParams::new("say").with_arguments(rmcp::object!({
         "text": "One, by the stable."
@@ -1712,7 +1717,7 @@ async fn talk_with_an_agent(journey: &mut Journey) -> anyhow::Result<()> {
     dm.wait_text("[data-testid='tool-call']", "Bea (agent): say")
         .await
         .context("the DM can see what the agent did")?;
-    dm.wait_count("[data-testid='tool-call']", 2).await
+    dm.wait_count("[data-testid='tool-call']", 4).await
 }
 
 async fn handout_sharing(journey: &mut Journey) -> anyhow::Result<()> {

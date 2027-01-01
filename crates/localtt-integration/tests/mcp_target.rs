@@ -8,7 +8,19 @@ use std::{collections::BTreeSet, net::SocketAddr, sync::Arc, time::Duration};
 use localtt_adapter::reference::FixtureSource;
 use localtt_core::{
     builders::StatblockBuilder,
-    types::{Abilities, AnyEntity, EntityId, EntityKind, PlayerId, Recipients},
+    types::{
+        Abilities,
+        AnyEntity,
+        EntityId,
+        EntityKind,
+        Ext,
+        InlineItem,
+        InventoryItem,
+        ItemKind,
+        ItemState,
+        PlayerId,
+        Recipients,
+    },
 };
 use localtt_engine::{
     chat::{ChatCursor, ChatMessageView},
@@ -48,6 +60,9 @@ struct Table {
     alex: PlayerId,
     /// The seat of the agent, which plays the innkeeper.
     agent: PlayerId,
+    /// The innkeeper.
+    grim: EntityId,
+    assassin: EntityId,
     _data: TempDir,
 }
 
@@ -81,11 +96,13 @@ impl Table {
         let http = start_http(&session, options)
             .await
             .expect("the server starts");
-        let table = Self {
+        let mut table = Self {
             session,
             http,
             alex: PlayerId::new(),
             agent: PlayerId::new(),
+            grim: EntityId::new(),
+            assassin: EntityId::new(),
             _data: data,
         };
         let dm = table.session.actor();
@@ -97,8 +114,8 @@ impl Table {
             table.seat(id, name, token).await;
         }
         table.creature(table.alex, EntityKind::Pc, "Aria").await;
-        table.creature(table.agent, EntityKind::Npc, "Grim").await;
-        table.creature(dm, EntityKind::Npc, "The assassin").await;
+        table.grim = table.creature(table.agent, EntityKind::Npc, "Grim").await;
+        table.assassin = table.creature(dm, EntityKind::Npc, "The assassin").await;
         table
     }
 
@@ -116,14 +133,16 @@ impl Table {
         self.run(self.session.actor(), command).await;
     }
 
-    async fn creature(&self, owner: PlayerId, kind: EntityKind, name: &str) {
+    async fn creature(&self, owner: PlayerId, kind: EntityKind, name: &str) -> EntityId {
         let mut sheet = StatblockBuilder::character();
         sheet.abilities(Abilities::all(10)).hp(8, 8);
         let sheet = sheet
             .build_entity(kind, EntityId::new(), name, owner)
             .expect("abilities and hit points are set");
+        let id = sheet.id;
         let entity = Box::new(AnyEntity::from(sheet));
         self.run(owner, Command::CreateEntity { entity }).await;
+        id
     }
 
     /// Somebody talks in the browser.
@@ -177,6 +196,12 @@ impl Agent {
         Ok(result.structured_content.expect("an answer has a shape"))
     }
 
+    /// What a call of `wait` answers with.
+    async fn wait(&self, seconds: u64) -> Value {
+        let happened = self.call("wait", json!({"seconds": seconds})).await;
+        happened.expect("a seat may wait")
+    }
+
     /// The texts that a call of `read_chat` answers with.
     async fn hears(&self, arguments: Value) -> Vec<String> {
         let heard = self.call("read_chat", arguments).await;
@@ -191,6 +216,21 @@ fn whisper(to: PlayerId) -> Recipients {
     Recipients::People {
         players: BTreeSet::from([to]),
     }
+}
+
+fn inline_item(name: &str) -> InventoryItem {
+    InventoryItem::Inline(InlineItem {
+        name: name.to_owned(),
+        description: String::new(),
+        kind: ItemKind::Gear,
+        requires_attunement: false,
+        weight_oz: None,
+        value: None,
+        properties: None,
+        modifiers: Vec::new(),
+        resource: None,
+        ext: Ext::default(),
+    })
 }
 
 /// The names in a list of an answer.
@@ -214,15 +254,14 @@ async fn an_agent_hears_the_table_and_answers_in_character() {
     assert_eq!(names(&around["things"]), ["Grim"], "and no assassin");
 
     // It is waiting when Alex speaks.
-    let (heard, ()) = tokio::join!(
-        agent.call("read_chat", json!({"wait_seconds": 20})),
-        async {
-            sleep(Duration::from_millis(200)).await;
-            table
-                .say(table.alex, Recipients::Table, "Any rooms left?")
-                .await;
-        }
-    );
+    let (happened, ()) = tokio::join!(agent.wait(20), async {
+        sleep(Duration::from_millis(200)).await;
+        table
+            .say(table.alex, Recipients::Table, "Any rooms left?")
+            .await;
+    });
+    assert_eq!(happened["unread_messages"], 1);
+    let heard = agent.call("read_chat", json!({})).await;
     let heard = heard.expect("somebody spoke");
     let line = &heard["messages"][0];
     assert_eq!(line["text"], "Any rooms left?");
@@ -257,16 +296,80 @@ async fn nothing_is_lost_between_two_calls() {
     let own = agent.call("say", json!({"text": "Three"})).await;
     own.expect("everybody may talk");
 
-    let next = json!({"after": last, "wait_seconds": 20});
-    assert_eq!(agent.hears(next).await, ["Two", "Three"]);
+    assert_eq!(agent.wait(20).await["unread_messages"], 1);
+    assert_eq!(agent.hears(json!({})).await, ["Two", "Three"]);
+    let again = json!({"after": last});
+    assert_eq!(agent.hears(again).await, ["Two", "Three"]);
 
     // Its own words do not end a wait, and a wait ends by itself.
     let own = agent.call("say", json!({"text": "Four"})).await;
-    let own = own.expect("everybody may talk");
-    let before = own["id"].as_u64().expect("a number") - 1;
-    let alone = agent.hears(json!({"after": before, "wait_seconds": 1}));
-    let alone = timeout(Duration::from_secs(10), alone).await;
-    assert_eq!(alone.expect("it does not wait for ever"), ["Four"]);
+    own.expect("everybody may talk");
+    let alone = timeout(Duration::from_secs(10), agent.wait(1)).await;
+    let alone = alone.expect("it does not wait for ever");
+    assert_eq!(alone, json!({"news": []}));
+    assert_eq!(agent.hears(json!({})).await, ["Four"]);
+}
+
+#[tokio::test]
+async fn an_agent_waits_for_whatever_concerns_it() {
+    let table = Table::set(true).await;
+    let dm = table.session.actor();
+    let (agent, bea) = (table.agent(AGENT).await, table.agent(BEA).await);
+    agent.call("look", json!({})).await.expect("the overview");
+    bea.call("look", json!({})).await.expect("the overview");
+    let ring = |entity| Command::AddInventoryItem {
+        entity,
+        item: Box::new(inline_item("Silver ring")),
+        qty: 1,
+        state: ItemState::Carried,
+        attuned: false,
+        notes: String::new(),
+        unidentified: None,
+        expected_rev: None,
+    };
+
+    // The DM hands over what was promised, and that ends the wait.
+    let (happened, ()) = tokio::join!(agent.wait(20), async {
+        sleep(Duration::from_millis(200)).await;
+        table.run(dm, ring(table.grim)).await;
+    });
+    let news = happened["news"].to_string();
+    assert!(
+        news.contains("Grim") && news.contains("Silver ring"),
+        "{news}"
+    );
+
+    // What happens between two calls is told by the next one, and once.
+    let damage = Command::ApplyDamage {
+        entity: table.grim,
+        amount: 3,
+        expected_rev: None,
+    };
+    table.run(dm, damage).await;
+    let initiative = Command::SetInitiative {
+        entity: table.grim,
+        value: 12,
+        hidden: None,
+    };
+    table.run(dm, initiative).await;
+    table.run(dm, Command::AdvanceInitiative).await;
+    let talk = agent.call("say", json!({"text": "Ouch!"})).await;
+    talk.expect("everybody may talk");
+    let happened = agent.wait(20).await;
+    assert!(happened["news"].to_string().contains("hit points"));
+    assert_eq!(happened["your_turn"], "Grim");
+    let happened = agent.wait(1).await;
+    assert_eq!(happened, json!({"news": [], "your_turn": "Grim"}));
+
+    // What a seat may not see does not show, and does not end a wait.
+    table.run(dm, ring(table.assassin)).await;
+    let happened = bea.wait(1).await;
+    assert!(happened.get("your_turn").is_none(), "{happened}");
+    let news = happened["news"].to_string();
+    assert!(
+        !news.contains("ring") && !news.contains("hit points"),
+        "{news}"
+    );
 }
 
 #[tokio::test]
@@ -285,7 +388,7 @@ async fn an_agent_has_the_rights_of_its_seat() {
     assert_eq!(master.hears(json!({})).await, ["I steal the ring"]);
     table.say(table.alex, whisper(table.agent), "Psst").await;
     assert_eq!(agent.hears(json!({})).await, ["Psst"]);
-    assert_eq!(master.hears(json!({})).await, ["I steal the ring"]);
+    assert_eq!(master.hears(json!({})).await, [""; 0]);
 
     // Sheets of others are as closed as in the browser.
     let assassin = json!({"what": "The assassin"});
@@ -378,7 +481,7 @@ async fn a_token_that_is_taken_away_ends_it() {
     let (waiting, ()) = tokio::join!(
         timeout(
             Duration::from_secs(10),
-            agent.call("read_chat", json!({"wait_seconds": 40})),
+            agent.call("wait", json!({"seconds": 40})),
         ),
         async {
             sleep(Duration::from_millis(200)).await;
