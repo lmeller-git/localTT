@@ -8,6 +8,7 @@ use localtt_core::types::{
     Hp,
     KnownStat,
     LifeState,
+    Skill,
     StatKey,
 };
 use localtt_engine::{
@@ -236,7 +237,7 @@ fn asked(what: &str) -> Result<Asked, Mistake> {
             Some(name) => ability(name).map(KnownStat::Save),
             None => ability(said)
                 .map(KnownStat::AbilityModifier)
-                .or_else(|| skill(said)),
+                .or_else(|| skill(said).map(KnownStat::Skill)),
         },
     };
     stat.map(Asked::Stat).ok_or_else(|| {
@@ -247,23 +248,22 @@ fn asked(what: &str) -> Result<Asked, Mistake> {
     })
 }
 
-fn ability(name: &str) -> Option<Ability> {
+pub(super) fn ability(name: &str) -> Option<Ability> {
     let mut known = ABILITIES.iter();
     let found = known.find(|(_, full)| *full == name || full.get(..3) == Some(name));
     found.map(|(ability, _)| *ability)
 }
 
-fn skill(name: &str) -> Option<KnownStat> {
+/// Finds a skill by its name in small letters.
+pub(super) fn skill(name: &str) -> Option<Skill> {
     match StatKey::parse(&format!("skill.{}", name.replace(' ', "_"))) {
-        Ok(StatKey::Known(known @ KnownStat::Skill(_))) => Some(known),
+        Ok(StatKey::Known(KnownStat::Skill(skill))) => Some(skill),
         _ => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use localtt_core::types::Skill;
-
     use super::*;
 
     #[test]

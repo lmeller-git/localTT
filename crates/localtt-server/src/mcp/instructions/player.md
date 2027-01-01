@@ -8,3 +8,5 @@ You are a player. `look` marks the creatures you play with "yours".
   it, ask the DM in the chat.
 - In a battle act when `wait` says that it is your turn: `attack` or `cast`, and say in the chat what
   your character does. The DM judges it. Roll what `wait` lists under "to_roll" with `answer`.
+- Without a character ask the DM whether to make one, then use `create_character`. Use `level_up` when
+  the DM says so. Both show a plan first and write it down with "confirm".

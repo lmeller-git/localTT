@@ -7,6 +7,7 @@ mod change_hp;
 mod chat;
 mod check;
 mod give;
+mod growth;
 mod look;
 mod reference;
 mod roll;

@@ -10,7 +10,7 @@ back.
 
 1. Agents at the table, one step after the other:
    - More tools for the MCP server (`localtt --mcp`), so far for looking, waiting, talking,
-     rolling, the reference, the sheet and battles: section 7 of [`RFC-0009-agents.md`](RFC-0009-agents.md). An agent
+     rolling, the reference, the sheet, battles, new characters and levels: section 7 of [`RFC-0009-agents.md`](RFC-0009-agents.md). An agent
      that is the DM has the rights of a DM and only light protection against what players write
      to it: the people at the table trust each other.
    - A command to rename a seat, which an agent with a placeholder name asks for.
