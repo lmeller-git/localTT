@@ -108,7 +108,7 @@ pub(in crate::mcp) fn people_by_name(campaign: &CampaignView) -> Names<PlayerId>
 }
 
 /// Creatures and papers by name.
-pub(super) fn things_by_name(things: &[EntityView]) -> Names<EntityId> {
+pub(in crate::mcp) fn things_by_name(things: &[EntityView]) -> Names<EntityId> {
     Names::new(things.iter().map(|thing| (thing.id, thing.name.clone())))
 }
 

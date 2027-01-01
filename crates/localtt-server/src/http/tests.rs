@@ -2473,12 +2473,16 @@ async fn an_agent_is_told_what_its_seat_is_for() {
     assert_eq!(
         names,
         [
+            "change_hp",
+            "check",
+            "give",
             "look",
             "read_chat",
             "read_entry",
             "roll",
             "say",
             "search_ref",
+            "use",
             "wait"
         ]
     );

@@ -23,9 +23,9 @@ struct Roll {
 }
 
 #[derive(Serialize)]
-struct RollResult {
+pub(super) struct RollResult {
     /// The sum, with everything that is added.
-    total: i32,
+    pub(super) total: i32,
     /// The dice that count.
     dice: Vec<i32>,
     /// The dice that do not count, as with advantage.

@@ -1,9 +1,13 @@
 //! The tools of an agent, by topic.
 
+mod change_hp;
 mod chat;
+mod check;
+mod give;
 mod look;
 mod reference;
 mod roll;
+mod use_up;
 mod wait;
 
-pub(super) use look::{clock, people_by_name};
+pub(super) use look::{clock, people_by_name, things_by_name};

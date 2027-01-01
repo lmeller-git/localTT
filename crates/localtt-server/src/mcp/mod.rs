@@ -57,9 +57,12 @@ use crate::{
     identity::{Credential, Viewer},
 };
 
+mod acting;
 mod calls;
 mod names;
 mod news;
+#[cfg(test)]
+mod testing;
 mod tools;
 
 pub(crate) use calls::CallLog;
@@ -94,6 +97,10 @@ impl Table {
                 + Self::wait_tools()
                 + Self::chat_tools()
                 + Self::roll_tools()
+                + Self::check_tools()
+                + Self::use_tools()
+                + Self::change_hp_tools()
+                + Self::give_tools()
                 + Self::read_entry_tools()
                 + Self::search_ref_tools(),
         };

@@ -213,8 +213,10 @@ localtt-server/src/mcp/
   calls.rs          the list of calls
   names.rs          names to ids and back
   news.rs           what a seat was told, and what is new since
+  acting.rs         runs a command for a creature of the seat and tells what changed
   tools/
-    look.rs  chat.rs  wait.rs
+    look.rs  chat.rs  wait.rs  roll.rs  check.rs  use_up.rs  change_hp.rs  give.rs
+    reference/
   instructions/
     everyone.md  player.md  dm.md
 ```
@@ -256,10 +258,10 @@ Agreed on 2027-01-01. Players come first, more for the DM later.
 
 | Tool | For |
 |---|---|
-| `roll`, `check` | free dice; a skill, save or initiative from the sheet |
-| `use` | a potion, a feature with uses, a hit die |
-| `change_hp` | damage, healing and temporary hit points of one's own creature |
-| `give` | items or coins to a player or the party chest, or out of the chest |
+| `roll`, `check` | built: free dice; a skill, ability, save, initiative or death save from the sheet |
+| `use` | built: a potion, a feature with uses, charges, a slot, a hit die |
+| `change_hp` | built: damage, healing and temporary hit points of one's own creature |
+| `give` | built: items or coins to a player or the party chest, or out of the chest |
 | `search_ref`, `read_entry` | built: by text, kind and the filters of the browser; one entry in full |
 | `attack`, `cast`, `answer` | an effect on targets (`ENG-106`); `answer` rolls what the seat owes |
 | `level_up`, `create_character` | choices in, and back comes what is still open |
@@ -268,5 +270,10 @@ Agreed on 2027-01-01. Players come first, more for the DM later.
   write to every sheet. What agents ask for in the chat shows what is missing.
 - `attack` and `cast` need the code that turns a weapon or a spell into an effect, which only the
   browser client has. It moves to where both can use it.
+- A tool that acts answers with what changed, in the sentences that `wait` uses for news.
+- `use` only counts down, except for a hit die. What a potion does stands in a text, and the agent
+  does that with `roll` and `change_hp`, as a person does.
+- `check` takes advantage from the sheet only. For any other the agent uses `roll`, because the
+  command behind it has no field for that.
 - `look` names the creatures of a battle only, so two goblins cannot be told apart yet.
 - A player can give only to players and the chest, so an agent cannot pay a merchant.
