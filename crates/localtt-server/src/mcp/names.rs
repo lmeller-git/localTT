@@ -53,7 +53,14 @@ impl<I: Copy + PartialEq + Display> Names<I> {
         let by = |fits: &dyn Fn(I, &str) -> bool| {
             let known = self.known.iter();
             let found = known.filter(|(id, name)| fits(*id, name.as_deref().unwrap_or_default()));
-            found.map(|(id, _)| *id).collect::<Vec<_>>()
+            // One thing can have two names.
+            let mut ids = Vec::new();
+            for (id, _) in found {
+                if !ids.contains(id) {
+                    ids.push(*id);
+                }
+            }
+            ids
         };
         let exact = by(&|id, _| id.to_string() == said || self.of(id).as_deref() == Some(said));
         if let [only] = exact[..] {

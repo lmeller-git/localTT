@@ -53,6 +53,9 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 
+#[path = "mcp_target/sheet.rs"]
+mod sheet;
+
 /// The people at the table and what they play.
 struct Table {
     session: Session,
