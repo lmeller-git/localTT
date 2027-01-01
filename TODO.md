@@ -9,11 +9,10 @@ back.
 ## Next, in order
 
 1. Agents at the table, one step after the other:
-   - More tools for the MCP server (`localtt --mcp`), so far for looking, talking, rolling and
-     the reference: [`RFC-0009-agents.md`](RFC-0009-agents.md). The next one that acts needs a way to wait for
-     changes, such as one's own turn. An agent that is the DM has the rights of a DM and only
-     light protection against what players write to it: the people at the table trust each
-     other.
+   - More tools for the MCP server (`localtt --mcp`), so far for looking, waiting, talking,
+     rolling and the reference: section 7 of [`RFC-0009-agents.md`](RFC-0009-agents.md). An agent
+     that is the DM has the rights of a DM and only light protection against what players write
+     to it: the people at the table trust each other.
    - A command to rename a seat, which an agent with a placeholder name asks for.
    - `localtt agent`, which runs a model on that server, a local Ollama first.
    - Adding, watching and pausing an agent in the browser.

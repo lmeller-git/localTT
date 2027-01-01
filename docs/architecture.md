@@ -161,7 +161,7 @@ production, and the home of the end-to-end scenario suite.
   auth rate limit, request-id tracing, REST handlers, diagnostic endpoint,
   WebSocket stream). `mcp`, behind the cargo feature of that name, is the MCP server for
   agents: its tools ask `AppHandle` as the routes do, with the seat that the login check
-  found. `identity` owns every credential concern (token minting and
+  found. It remembers in memory what every seat was told, so that `wait` tells only what is new. `identity` owns every credential concern (token minting and
   hashing, the auth index and the `Registry` the actor refreshes when the campaign
   changes, the DM key file lifecycle, invite minting and the one invite-base
   resolver); `net` owns LAN interface detection and the bases origins, the CSP and

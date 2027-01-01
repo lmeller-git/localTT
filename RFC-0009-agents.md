@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Built (2026-12-31) up to the three tools; more tools and better texts follow. Section 6 has what was decided |
-| **Scope** | An MCP server inside `localtt-server` with three tools, and a list of tool calls for debugging |
+| **Status** | Built up to looking, waiting and talking (2027-01-01); more tools and better texts follow. Section 6 has what was decided, section 7 what comes next |
+| **Scope** | An MCP server inside `localtt-server` with its first tools, and a list of tool calls for debugging |
 | **Target test** | `crates/localtt-integration/tests/mcp_target.rs`, on the branch `feat/agents` |
 | **Afterwards** | As-built details move to `docs/`, decisions to `docs/decisions.md`, and this file goes away |
 
@@ -44,9 +44,10 @@ What an agent does, as the target test plays it:
 
 ```text
 look {}                                   who am I, who is here, what do I play
-read_chat { wait_seconds: 40 }            Alex, as Aria: "Any rooms left?"
+wait {}                                   1 unread message
+read_chat {}                              Alex, as Aria: "Any rooms left?"
 say { text: "One, by the stable.", speak_as: "Grim" }
-read_chat { after: 7, wait_seconds: 40 }  ...
+wait {}                                   Grim got: Silver ring
 ```
 
 ## 3. API sketch
@@ -84,12 +85,16 @@ struct Look {
     what: Option<String>,
 }
 
-/// Reads what was said, oldest first.
+/// Waits until something happens that concerns the seat, and tells what.
+struct Wait {
+    /// How long, at most 50 seconds, which is also the default.
+    seconds: Option<u64>,
+}
+
+/// Reads what was said and not read yet, oldest first.
 struct ReadChat {
-    /// Only what came after this message. Leave it out for the newest messages.
+    /// To read again what came after this message.
     after: Option<u64>,
-    /// How long to wait if there is nothing new, at most 50 seconds.
-    wait_seconds: Option<u64>,
 }
 
 /// Says something.
@@ -116,6 +121,13 @@ struct Overview {
 }
 /// `look` at one thing: what the browser gets.
 struct Seen { entity: EntityViewDto, sheet: Option<DerivedSheetDto> }
+/// What `wait` tells. All but the news is how things stand, so it comes every time.
+struct Happened {
+    news: Vec<String>,            // "Grim got: Silver ring"; empty when nothing happened
+    unread_messages: usize,       // absent when there are none
+    your_turn: Option<String>,    // the creature
+    to_roll: Vec<String>,         // "Grim: DEX save, DC 15 (Fireball)"; absent when empty
+}
 struct Heard { messages: Vec<Line>, more: bool }
 struct Line {
     id: u64,
@@ -168,9 +180,19 @@ The server keeps the last 200 calls in memory and never writes them down. Withou
   person. An agent that never comes through `/mcp` and does not say so stays unknown.
 
 **Waiting**
-- Nothing is lost between two calls: `read_chat` subscribes first and reads then, and `after`
-  is the number of a message. The server keeps nothing about a client.
-- Only messages of others end the wait. One's own are in the answer.
+- `wait` tells what is new since the seat was last told, so nothing is lost between two calls.
+  For that the server remembers, in memory and for each seat: the last message read, the last
+  line of the log told, and how its creatures, the battle and the clock stood. After a restart
+  or with a new token it starts from how things are, and the newest messages are unread.
+- These end a wait: unread messages, a change to a creature of the seat by somebody else, a
+  paper or creature that the seat sees for the first time or no longer, its turn, a roll it
+  owes, the start and the end of a battle, and an hour on the clock. Rolls and hints in the log
+  that are about others are told along with the next answer and do not end one.
+- What the agent does itself is no news. Around each tool that acts, the server notes what
+  happened before and takes the creatures of the seat as told after it. A change by somebody
+  else in the moment of the call itself can slip through; messages, turns and rolls cannot.
+- Two agents at one seat take each other's news. That includes MCP Inspector.
+- Messages count as read when `read_chat` answered. `after` reads them again.
 - A client that hangs up does not end the wait on the server; this was tried with the SDK. The
   limit of 50 seconds does. It is also below the 60 seconds after which common clients give up.
 
@@ -190,8 +212,9 @@ localtt-server/src/mcp/
   mod.rs            the service, the seat of a call and its mark, instructions per role
   calls.rs          the list of calls
   names.rs          names to ids and back
+  news.rs           what a seat was told, and what is new since
   tools/
-    look.rs  chat.rs
+    look.rs  chat.rs  wait.rs
   instructions/
     everyone.md  player.md  dm.md
 ```
@@ -217,11 +240,33 @@ goblin with the axe"), not a command of the engine.
 
 1. **An agent uses names**, and ids only where two share a name. A name that fits twice is
    refused, and the answer lists the ids. Models copy ids badly, and one costs about 20 tokens.
-2. **`read_chat` waits**, and nothing else does for now. A tool `wait_for_change` comes with the
-   first tool that acts, for "it is your turn" and "roll a save"; it needs a counter for changes.
-   Subscriptions of MCP are meant for this, but a client has to wake its model for them, and it
-   is not known which ones do.
+2. **One tool waits, for everything.** At first `read_chat` waited, for messages only. But an
+   agent also waits for a promised ring, a long rest or its turn, and two tools that wait are
+   easy to mix up. It takes no conditions: an agent that waits only for the ring would miss "he
+   changed his mind". Subscriptions of MCP are meant for this, but a client has to wake its
+   model for them, and it is not known which ones do.
 3. **`look` shows everything the browser gets.** The small sheet in the test campaign is about
    600 tokens before the derived values, and a real one several times that. A short text made for
    models is better written once it is clear what they look for.
 4. **The others see that a seat is an agent**, by the mark in section 3.
+
+## 7. Next: what a player needs
+
+Agreed on 2027-01-01. Players come first, more for the DM later.
+
+| Tool | For |
+|---|---|
+| `roll`, `check` | free dice; a skill, save or initiative from the sheet |
+| `use` | a potion, a feature with uses, a hit die |
+| `change_hp` | damage, healing and temporary hit points of one's own creature |
+| `give` | items or coins to a player or the party chest, or out of the chest |
+| `search_ref`, `read_entry` | built: by text, kind and the filters of the browser; one entry in full |
+| `attack`, `cast`, `answer` | an effect on targets (`ENG-106`); `answer` rolls what the seat owes |
+| `level_up`, `create_character` | choices in, and back comes what is still open |
+
+- **No tool edits a sheet freely.** Most bookkeeping follows from the tools above, and the DM can
+  write to every sheet. What agents ask for in the chat shows what is missing.
+- `attack` and `cast` need the code that turns a weapon or a spell into an effect, which only the
+  browser client has. It moves to where both can use it.
+- `look` names the creatures of a battle only, so two goblins cannot be told apart yet.
+- A player can give only to players and the chest, so an agent cannot pay a merchant.

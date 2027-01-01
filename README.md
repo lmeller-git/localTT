@@ -128,8 +128,9 @@ claude mcp add --transport http localtt http://127.0.0.1:8787/mcp \
 ```
 
 The agent sees and does what its seat may, and everybody sees that the seat is played by an
-agent. So far it can look around, read the chat, talk, roll dice, and search, filter and read
-the reference. With `--diagnostics` the DM's debug panel also lists what it did.
+agent. So far it can look around, wait for something to happen, read the chat, talk, roll dice,
+and search, filter and read the reference. With `--diagnostics` the DM's debug panel also lists
+what it did. Give every agent a seat of its own, because two at one seat take each other's news.
 
 To call the tools by hand, open the MCP Inspector (needs Node.js). It marks the seat as an
 agent's too, so take a seat made for testing:

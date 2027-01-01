@@ -7,7 +7,8 @@
 //! To add a tool, write a struct for the arguments and a function with
 //! `#[tool]` in [`tools`]. Their doc comments are what the model reads. What a
 //! model should know before it calls a tool is in the text files under
-//! `instructions/`.
+//! `instructions/`. A tool that changes nothing needs `read_only_hint = true`;
+//! around every other one the server notes what is news for the seat ([`news`]).
 
 use axum::{
     Extension,
@@ -58,9 +59,11 @@ use crate::{
 
 mod calls;
 mod names;
+mod news;
 mod tools;
 
 pub(crate) use calls::CallLog;
+use news::Memory;
 
 /// Where the server answers.
 pub(crate) const MCP_ROUTE: &str = "/mcp";
@@ -70,6 +73,7 @@ pub(crate) const MCP_ROUTE: &str = "/mcp";
 pub(crate) struct Table {
     app: AppHandle,
     calls: CallLog,
+    memory: Memory,
     tools: ToolRouter<Self>,
 }
 
@@ -85,7 +89,9 @@ impl Table {
         let table = Self {
             app,
             calls,
+            memory: Memory::default(),
             tools: Self::look_tools()
+                + Self::wait_tools()
                 + Self::chat_tools()
                 + Self::roll_tools()
                 + Self::read_entry_tools()
@@ -242,10 +248,42 @@ impl ServerHandler for Table {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        let call = self.calls.begin(Seat::of(&context)?.id, &request);
+        let seat = Seat::of(&context)?;
+        let call = self.calls.begin(seat.id, &request);
+        let result = self.answer(&seat, request, context).await;
+        self.calls.finish(call, &result);
+        result
+    }
+}
+
+impl Table {
+    /// Runs a tool and keeps track of what the seat knows. What a tool changes
+    /// that does not say it only reads is no news to whoever called it.
+    async fn answer(
+        &self,
+        seat: &Seat,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let tool = self.tools.get(&request.name);
+        let hints = tool.and_then(|tool| tool.annotations.as_ref());
+        let acts = tool.is_some() && hints.and_then(|hints| hints.read_only_hint) != Some(true);
+        let ready = async {
+            self.meet(seat).await?;
+            if acts {
+                self.before_acting(seat).await?;
+            }
+            Ok::<_, Mistake>(())
+        };
+        if let Err(mistake) = ready.await {
+            return mistake.into_call_tool_result();
+        }
         let context = ToolCallContext::new(self, request, context);
         let result = self.tools.call(context).await;
-        self.calls.finish(call, &result);
+        if acts && let Err(Mistake(reason)) = self.after_acting(seat).await {
+            // The tool did its work. At worst its own change is told as news.
+            tracing::warn!(%reason, "a seat was not looked at after it acted");
+        }
         result
     }
 }

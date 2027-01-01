@@ -102,7 +102,7 @@ impl Table {
 }
 
 /// The people at the table by name.
-pub(super) fn people_by_name(campaign: &CampaignView) -> Names<PlayerId> {
+pub(in crate::mcp) fn people_by_name(campaign: &CampaignView) -> Names<PlayerId> {
     let seats = campaign.roster.iter();
     Names::new(seats.map(|seat| (seat.id, Some(seat.display_name.clone()))))
 }
@@ -137,7 +137,8 @@ fn overview(seat: &Seat, campaign: &CampaignView, things: Vec<EntityView>) -> Ov
     }
 }
 
-fn clock(time: CampaignTime) -> String {
+/// The time in the game, such as `Day 3, 14:20`.
+pub(in crate::mcp) fn clock(time: CampaignTime) -> String {
     let now = time.time_of_day();
     let day = time.days_since_start();
     format!("Day {day}, {:02}:{:02}", now.hour, now.minute)
