@@ -56,6 +56,9 @@ const SMALL_WORDS: [&str; 11] = [
 /// styles of a fighter.
 const OF_THE_RULES: [&str; 9] = ["AI", "AS", "ED", "EI", "FS", "MM", "MV", "PB", "RN"];
 
+/// The feature that doubles the bonus for some skills.
+const EXPERTISE: &str = "Expertise";
+
 /// One feature on its way into the text of a class.
 struct Feature {
     level: u8,
@@ -85,6 +88,7 @@ pub(super) fn class(library: &Library, record: &Value) -> Result<Mapped, String>
         write(feature, &mut text);
         choices.extend(choice_in(feature));
     }
+    choices.extend(expertise(&features));
     let levels = listed(&features, &subclass_levels, &text.join("\n\n"));
     progressions(library, record, &mut text, &mut choices);
     text.push(level_table(library, record));
@@ -255,6 +259,40 @@ fn choice_in(feature: &Feature) -> Option<ClassChoice> {
         kind: ClassChoiceKind::Option,
         counts: from_level(feature.level, count),
         from,
+    })
+}
+
+/// The skills that count twice. Books write in a sentence how many each level
+/// brings, and mark them in no other way.
+fn expertise(features: &[Feature]) -> Option<ClassChoice> {
+    let gains: Vec<(u8, u8)> = features
+        .iter()
+        // A later one is called `Expertise (6th level)`.
+        .filter(|feature| feature.name.split(" (").next() == Some(EXPERTISE))
+        .map(|feature| (feature.level, number_in(&feature.text).unwrap_or(2)))
+        .collect();
+    if gains.is_empty() {
+        return None;
+    }
+    let total = |level: u8| {
+        let reached = gains.iter().filter(|(from, _)| *from <= level);
+        reached.map(|(_, count)| count).sum()
+    };
+    Some(ClassChoice {
+        feature: EXPERTISE.to_owned(),
+        kind: ClassChoiceKind::Expertise,
+        counts: (1..=MAX_LEVEL).map(total).collect(),
+        from: Vec::new(),
+    })
+}
+
+/// The first number that a text writes as a word.
+fn number_in(text: &str) -> Option<u8> {
+    let mut words = text.split(|letter: char| !letter.is_alphabetic());
+    words.find_map(|word| {
+        let mut numbers = (1..).zip(["one", "two", "three", "four"]);
+        let (number, _) = numbers.find(|(_, name)| word.eq_ignore_ascii_case(name))?;
+        Some(number)
     })
 }
 
@@ -1011,6 +1049,53 @@ mod tests {
             (&[2, 3][..], &[6, 8, 10][..])
         );
         assert_eq!(entry.notes.len(), 3, "{:?}", entry.notes);
+    }
+
+    #[test]
+    fn expertise_adds_up_over_the_levels() {
+        // Arrange
+        let feature = |name: &str, level: u8, text: &str| {
+            json!({ "name": name, "source": "X", "className": "Sneak", "classSource": "X",
+                "level": level, "entries": [text] })
+        };
+        let file = json!({ "classFeature": [
+            feature("Expertise", 1, "At 1st level, choose two of your skills, or one and a tool."),
+            feature("Expertise", 6, "At 6th level, you can choose two more."),
+            feature("Expertise", 9, "You gain it in three more skills."),
+            feature("Expertise", 12, "ONE more skill counts twice."),
+            feature("Expertise", 3, "Some skills count twice."),
+            feature("Tool Expertise", 2, "Choose one of your tools."),
+        ] });
+        let mut library = Library::default();
+        library.add(file.as_object().expect("a file").clone());
+        let choices = |features: Value| {
+            let record = json!({ "name": "Sneak", "source": "X", "hd": { "faces": 8 },
+                "classFeatures": features });
+            let ContentData::Class(data) = class(&library, &record).expect("a class").data else {
+                panic!("it is a class");
+            };
+            data.choices
+        };
+
+        // Act
+        let sneak = choices(json!([
+            "Expertise|Sneak|X|1",
+            "Tool Expertise|Sneak|X|2",
+            "Expertise|Sneak|X|6",
+            "Expertise|Sneak|X|9",
+            "Expertise|Sneak|X|12",
+        ]));
+        let silent = choices(json!(["Expertise|Sneak|X|3"]));
+        let without = choices(json!(["Tool Expertise|Sneak|X|2"]));
+
+        // Assert
+        assert_eq!(sneak.len(), 1, "{sneak:?}");
+        let choice = &sneak[0];
+        assert_eq!(choice.kind, ClassChoiceKind::Expertise);
+        let counts = [1, 5, 6, 8, 9, 20].map(|level| choice.count_at(level));
+        assert_eq!(counts, [2, 2, 4, 4, 7, 8]);
+        assert_eq!([2, 3].map(|level| silent[0].count_at(level)), [0, 2]);
+        assert!(without.is_empty());
     }
 
     #[test]
