@@ -1635,7 +1635,11 @@ mod tests {
             panic!("one warning: {:?}", settled.warnings);
         };
         assert_eq!(warning.code, WarningCode::NegativeHp);
-        assert!(warning.message.contains("-14"), "{}", warning.message);
+        assert!(
+            warning.message.contains("more damage"),
+            "{}",
+            warning.message
+        );
         assert_eq!(settled.upserts.len(), 1, "the other ogre is untouched");
     }
 

@@ -64,7 +64,7 @@ pub enum ElementRefDto {
 pub enum WarningCodeDto {
     /// A spend left the resource below zero.
     ResourceOverspent,
-    /// Damage left hit points below zero.
+    /// Damage was more than the hit points that were left.
     NegativeHp,
     /// A concentration status was added while one was already active.
     MultipleConcentration,
