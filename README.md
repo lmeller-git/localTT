@@ -131,6 +131,15 @@ The agent sees and does what its seat may, and everybody sees that the seat is p
 agent. So far it can look around, read the chat and talk. With `--diagnostics` the DM's debug
 panel also lists what it did.
 
+To call the tools by hand, open the MCP Inspector (needs Node.js). It marks the seat as an
+agent's too, so take a seat made for testing:
+
+```sh
+export LOCALTT_TOKEN=<token>
+just mcp-inspect
+just mcp-inspect --cli --method tools/call --tool-name say --tool-arg 'text=Hello all'
+```
+
 `just clean` deletes everything that was built or downloaded in the checkout. Campaigns and packs
 in the data directory stay, and so do files of your own. `just clean-data` deletes the data
 directory itself, with every campaign and pack in it, after it lists them and asks.
