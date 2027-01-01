@@ -289,12 +289,10 @@ fn expertise(features: &[Feature]) -> Option<ClassChoice> {
 /// The first number that a text writes as a word.
 fn number_in(text: &str) -> Option<u8> {
     let mut words = text.split(|letter: char| !letter.is_alphabetic());
-    words.find_map(|word| match word.to_ascii_lowercase().as_str() {
-        "one" => Some(1),
-        "two" => Some(2),
-        "three" => Some(3),
-        "four" => Some(4),
-        _ => None,
+    words.find_map(|word| {
+        let mut numbers = (1..).zip(["one", "two", "three", "four"]);
+        let (number, _) = numbers.find(|(_, name)| word.eq_ignore_ascii_case(name))?;
+        Some(number)
     })
 }
 
@@ -1064,6 +1062,7 @@ mod tests {
             feature("Expertise", 1, "At 1st level, choose two of your skills, or one and a tool."),
             feature("Expertise", 6, "At 6th level, you can choose two more."),
             feature("Expertise", 9, "You gain it in three more skills."),
+            feature("Expertise", 12, "ONE more skill counts twice."),
             feature("Expertise", 3, "Some skills count twice."),
             feature("Tool Expertise", 2, "Choose one of your tools."),
         ] });
@@ -1084,17 +1083,17 @@ mod tests {
             "Tool Expertise|Sneak|X|2",
             "Expertise|Sneak|X|6",
             "Expertise|Sneak|X|9",
+            "Expertise|Sneak|X|12",
         ]));
         let silent = choices(json!(["Expertise|Sneak|X|3"]));
         let without = choices(json!(["Tool Expertise|Sneak|X|2"]));
 
         // Assert
-        let [choice] = &*sneak else {
-            panic!("{sneak:?}");
-        };
+        assert_eq!(sneak.len(), 1, "{sneak:?}");
+        let choice = &sneak[0];
         assert_eq!(choice.kind, ClassChoiceKind::Expertise);
         let counts = [1, 5, 6, 8, 9, 20].map(|level| choice.count_at(level));
-        assert_eq!(counts, [2, 2, 4, 4, 7, 7]);
+        assert_eq!(counts, [2, 2, 4, 4, 7, 8]);
         assert_eq!([2, 3].map(|level| silent[0].count_at(level)), [0, 2]);
         assert!(without.is_empty());
     }
