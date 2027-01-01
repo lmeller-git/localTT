@@ -227,7 +227,8 @@ login form. Other failures keep the shell and set the dismissible banner.
 and returns 404 after auth when the flag is absent. Its `ActorStatsDto` reports
 request/error/command/read/save counts, live subscribers and actor queue
 depth/capacity; it never includes command payloads, tokens or filesystem paths.
-The flag also opens `GET /api/v1/diagnostics/chat`, which has every whisper (`ENG-109`).
+The flag also opens `GET /api/v1/diagnostics/chat`, which has every whisper (`ENG-109`),
+and with `--mcp` also `GET /api/v1/diagnostics/tools`, the latest tool calls of agents.
 Native router tests cover the gate, counters, request-id uniqueness and the
 header on auth failures.
 

@@ -206,6 +206,7 @@ mod tests {
             id: PlayerId::new(),
             display_name: name.to_owned(),
             role: Role::Player,
+            agent: false,
             has_invite: true,
         }
     }
@@ -230,6 +231,7 @@ mod tests {
                 id: viewer,
                 display_name: "Viewer".to_owned(),
                 role,
+                agent: false,
             }],
         };
         AppState {

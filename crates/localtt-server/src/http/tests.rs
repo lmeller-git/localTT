@@ -2407,6 +2407,304 @@ async fn the_dm_reads_whispers_only_where_the_server_runs_to_debug() {
     fixture.app.shutdown().await.expect("the actor stops");
 }
 
+/// One message to the door for agents.
+#[cfg(feature = "mcp")]
+async fn rpc(router: &axum::Router, token: &str, method: &str, params: Value) -> Value {
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+    let mut request = agent_request("127.0.0.1:8787", token, &body);
+    if method == "server/discover" {
+        let headers = request.headers_mut();
+        headers.insert(
+            "mcp-protocol-version",
+            HeaderValue::from_static("2026-07-28"),
+        );
+        headers.insert("mcp-method", HeaderValue::from_static("server/discover"));
+    }
+    let (status, answer) = send(router, request).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    answer["result"].clone()
+}
+
+#[cfg(feature = "mcp")]
+fn agent_request(host: &str, token: &str, body: &Value) -> Request<Body> {
+    Request::builder()
+        .method(Method::POST)
+        .uri("/mcp")
+        .header(HOST, host)
+        .header(AUTHORIZATION, format!("Bearer {token}"))
+        .header(CONTENT_TYPE, "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .body(Body::from(body.to_string()))
+        .expect("the request builds")
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn an_agent_is_told_what_its_seat_is_for() {
+    let fixture = fixture();
+    let older = json!({
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "test", "version": "1"}
+    });
+    let newer = json!({"_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"}
+    }});
+
+    for (method, params) in [("initialize", older), ("server/discover", newer)] {
+        let player = rpc(&fixture.router, PLAYER_TOKEN, method, params.clone()).await;
+        let dm = rpc(&fixture.router, TOKEN, method, params).await;
+
+        let player = player["instructions"].as_str().expect("a text");
+        let dm = dm["instructions"].as_str().expect("a text");
+        assert!(player.contains("You are a player") && !player.contains("You are the DM"));
+        assert!(dm.contains("You are the DM") && !dm.contains("You are a player"));
+        assert!(
+            dm.contains("`read_chat`"),
+            "{method} has what everybody needs"
+        );
+    }
+
+    let tools = rpc(&fixture.router, TOKEN, "tools/list", json!({})).await;
+    let tools = tools["tools"].as_array().expect("a list");
+    let names: Vec<_> = tools.iter().map(|tool| &tool["name"]).collect();
+    assert_eq!(names, ["look", "read_chat", "say"]);
+    for tool in tools {
+        assert!(
+            tool["description"]
+                .as_str()
+                .is_some_and(|text| text.len() > 40),
+            "{tool}"
+        );
+    }
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn the_dm_sees_what_agents_did_only_where_the_server_runs_to_debug() {
+    let fixture = fixture();
+    let debugging = routes::router(state_for(
+        fixture.app.clone(),
+        OriginPolicy::new([ALLOWED_ORIGIN.to_owned()]),
+        true,
+        test_bound(),
+    ));
+    let call = |tool: &str, arguments: Value| json!({"name": tool, "arguments": arguments});
+    for router in [&fixture.router, &debugging] {
+        let good = call("look", json!({"what": null}));
+        rpc(router, PLAYER_TOKEN, "tools/call", good).await;
+        let bad = call("say", json!({"text": "Hm", "to": ["Nobody"]}));
+        rpc(router, PLAYER_TOKEN, "tools/call", bad).await;
+        rpc(router, PLAYER_TOKEN, "tools/call", call("fly", json!({}))).await;
+    }
+    let uri = "/api/v1/diagnostics/tools";
+
+    let (status, _) = send(&fixture.router, auth_request(Method::GET, uri)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(&debugging, player_request(Method::GET, uri, PLAYER_TOKEN)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, calls) = send(&debugging, auth_request(Method::GET, uri)).await;
+
+    assert_eq!(status, StatusCode::OK);
+    let calls = calls.as_array().expect("a list");
+    let told = |call: &Value| (call["tool"].clone(), call["failed"].clone());
+    assert_eq!(
+        calls.iter().map(told).collect::<Vec<_>>(),
+        [
+            (json!("look"), json!(false)),
+            (json!("say"), json!(true)),
+            (json!("fly"), json!(true)),
+        ]
+    );
+    assert_eq!(calls[1]["player"], json!(fixture.owner));
+    assert!(calls[1]["arguments"].to_string().contains("Nobody"));
+    assert!(calls[1]["answer"].to_string().contains("Dungeon Master"));
+    assert!(!json!(calls).to_string().contains(PLAYER_TOKEN));
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn an_agent_sees_the_battle_and_its_papers() {
+    let fixture = fixture();
+    let look = async |token, what: Value| {
+        let call = json!({"name": "look", "arguments": {"what": what}});
+        let answer = rpc(&fixture.router, token, "tools/call", call).await;
+        (
+            answer["structuredContent"].clone(),
+            answer["isError"] == true,
+        )
+    };
+    let (quiet, _) = look(PLAYER_TOKEN, Value::Null).await;
+    let commands = [
+        json!({"type": "set_initiative", "entity": fixture.entity, "value": 12}),
+        json!({"type": "advance_initiative"}),
+    ];
+    for command in commands {
+        let (status, body) = send(&fixture.router, auth_json("/api/v1/commands", command)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let body = NoteBody {
+        text: "The baron lies.".to_owned(),
+    };
+    for _ in 0..2 {
+        let diary = Entity::builder(
+            EntityKind::Note,
+            EntityId::new(),
+            "Diary",
+            fixture.owner,
+            body.clone(),
+        );
+        let entity = Box::new(AnyEntity::from(diary.build().expect("a note")));
+        let create = Command::CreateEntity { entity };
+        let done = fixture.app.execute(fixture.owner, create).await;
+        done.expect("a player keeps a diary");
+    }
+
+    let (table, _) = look(PLAYER_TOKEN, Value::Null).await;
+    assert!(quiet.get("battle").is_none(), "{quiet}");
+    let battle = json!({"round": 1, "turn": "Aria", "order": ["Aria"]});
+    assert_eq!(table["battle"], battle);
+    assert_eq!(table["time"], "Day 0, 00:00");
+
+    // Both papers have the same name, so each has its id.
+    let things = table["things"].as_array().expect("a list");
+    assert_eq!(things.len(), 2, "Aria is closed to the player");
+    assert_eq!(things[0]["yours"], true);
+    assert!(look(PLAYER_TOKEN, json!("Diary")).await.1);
+    let (diary, _) = look(PLAYER_TOKEN, things[0]["id"].clone()).await;
+    assert_eq!(diary["entity"]["body"]["text"], "The baron lies.");
+    assert!(diary.get("sheet").is_none());
+    let (aria, _) = look(TOKEN, json!("aria")).await;
+    assert!(aria["sheet"]["values"].is_object(), "{aria}");
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn a_wait_outlasts_other_news_and_ends_with_the_server() {
+    let fixture = fixture();
+    let call = json!({"name": "read_chat", "arguments": {"wait_seconds": 50}});
+    let wait = rpc(&fixture.router, PLAYER_TOKEN, "tools/call", call.clone());
+    let events = async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let clock = json!({"type": "advance_clock", "by_seconds": 60});
+        let (status, body) = send(&fixture.router, auth_json("/api/v1/commands", clock)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        fixture.app.shutdown().await.expect("the actor stops");
+    };
+
+    let both = async { tokio::join!(wait, events) };
+    let (answer, ()) = timeout(Duration::from_secs(10), both)
+        .await
+        .expect("nobody waits for a server that is gone");
+
+    assert_eq!(answer["isError"], true);
+    let text = answer["content"][0]["text"].as_str().expect("a sentence");
+    assert_eq!(text, "The server stops.");
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call});
+    let late = agent_request("localhost", PLAYER_TOKEN, &body);
+    let (status, _) = send(&fixture.router, late).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn an_agent_that_mixes_something_up_is_told() {
+    let fixture = fixture();
+    let own = json!({"type": "own"});
+    say(
+        &fixture,
+        PLAYER_TOKEN,
+        own,
+        json!({"type": "table"}),
+        "Hello",
+    )
+    .await;
+
+    for (tool, arguments, told) in [
+        (
+            "read_chat",
+            json!({"after": 99}),
+            "The newest one for you is 1",
+        ),
+        ("say", json!({"text": "x".repeat(4001)}), "limit of 4000"),
+        (
+            "say",
+            json!({"text": "Hm", "speak_as": "Aria", "made_up_name": "The king"}),
+            "not both",
+        ),
+        (
+            "say",
+            json!({"text": "Hm", "made_up_name": "The king"}),
+            "may not",
+        ),
+        ("look", json!({"who": "Aria"}), "unknown field"),
+    ] {
+        let call = json!({"name": tool, "arguments": arguments});
+        let answer = rpc(&fixture.router, PLAYER_TOKEN, "tools/call", call).await;
+        assert_eq!(answer["isError"], true, "{tool}: {answer}");
+        let text = answer["content"][0]["text"].as_str().expect("a sentence");
+        assert!(text.contains(told), "{text}");
+    }
+
+    let (texts, _) = chat(&fixture.router, TOKEN, "/api/v1/chat").await;
+    assert_eq!(texts, ["Hello"], "nothing else was said");
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn the_door_for_agents_has_the_locks_of_the_api() {
+    let fixture = fixture();
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    let knock = async |request: Request<Body>| {
+        let response = fixture.router.clone().oneshot(request).await;
+        response.expect("the router responds").status()
+    };
+    let known = "localhost:8787";
+
+    assert_eq!(
+        knock(agent_request(known, TOKEN, &list)).await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        knock(agent_request(known, "wrong", &list)).await,
+        StatusCode::UNAUTHORIZED
+    );
+    // A page elsewhere cannot reach it with a name that points here.
+    assert_eq!(
+        knock(agent_request("evil.example", TOKEN, &list)).await,
+        StatusCode::FORBIDDEN
+    );
+    let mut page = agent_request(known, TOKEN, &list);
+    let origin = HeaderValue::from_static("http://evil.example");
+    page.headers_mut().insert(ORIGIN, origin);
+    assert_eq!(knock(page).await, StatusCode::FORBIDDEN);
+
+    // Others in the network come by the address of the invites.
+    let mut state = state_for(
+        fixture.app.clone(),
+        OriginPolicy::default(),
+        false,
+        test_bound(),
+    );
+    state.lan = LanAccess::new(None, ["192.168.1.5".parse().expect("an address")]);
+    let lan = routes::router(state);
+    let request = agent_request("192.168.1.5:8787", TOKEN, &list);
+    let response = lan.oneshot(request).await.expect("the router responds");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    fixture.app.shutdown().await.expect("the actor stops");
+}
+
 #[test]
 fn a_page_of_the_chat_has_a_default_and_a_largest_size() {
     let size = |limit| {

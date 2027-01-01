@@ -259,6 +259,9 @@ pub struct RosterEntryViewDto {
     pub display_name: String,
     /// Campaign role.
     pub role: Role,
+    /// Whether an AI agent plays the seat.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent: bool,
 }
 
 /// One campaign participant as the DM's roster admin surface exposes them.
@@ -272,6 +275,9 @@ pub struct RosterAdminEntryDto {
     pub display_name: String,
     /// Campaign role.
     pub role: Role,
+    /// Whether an AI agent plays the seat.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent: bool,
     /// Whether the seat currently has an invite hash.
     pub has_invite: bool,
 }

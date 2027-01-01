@@ -2,6 +2,8 @@
 
 use std::{path::PathBuf, time::Duration};
 
+#[cfg(feature = "mcp")]
+use axum::routing::post_service;
 use axum::{
     Json,
     Router,
@@ -155,6 +157,11 @@ use crate::{
     },
     shelf::{NewEntry, Packs},
 };
+#[cfg(feature = "mcp")]
+use crate::{
+    mcp::{MCP_ROUTE, Table, mark_agent},
+    protocol::{ToolCallDto, endpoint::ToolCalls},
+};
 
 /// The largest update from a file, in bytes. It holds two versions of a
 /// character, which a character file limits to a little less.
@@ -203,7 +210,7 @@ fn api_router(state: ApiState) -> Router {
         .expose_headers([HeaderName::from_static(REQUEST_ID_HEADER)])
         .max_age(Duration::from_secs(600));
 
-    Router::new()
+    let router = Router::new()
         .route(Health::ROUTE, get(health).options(preflight))
         .route(Diagnostics::ROUTE, get(diagnostics).options(preflight))
         .route(Campaign::ROUTE, get(campaign).options(preflight))
@@ -294,12 +301,41 @@ fn api_router(state: ApiState) -> Router {
         )
         .route("/api", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
-        .route(WS_ROUTE, get(ws::websocket))
+        .route(WS_ROUTE, get(ws::websocket));
+    #[cfg(feature = "mcp")]
+    let router = with_agents(router, &state);
+    router
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .route_layer(middleware::from_fn_with_state(state.clone(), authorize))
         .layer(cors)
         .layer(middleware::from_fn(correlate))
         .with_state(state)
+}
+
+/// Opens the door for agents, if the server is meant to have one.
+#[cfg(feature = "mcp")]
+fn with_agents(router: Router<ApiState>, state: &ApiState) -> Router<ApiState> {
+    let Some(calls) = state.agents.clone() else {
+        return router;
+    };
+    let app = state.app.clone();
+    let table = Table::service(app.clone(), calls, state.lan.connect_hosts());
+    let mark = middleware::from_fn_with_state(app, mark_agent);
+    router
+        .route(MCP_ROUTE, post_service(table).layer(mark))
+        .route(ToolCalls::ROUTE, get(tool_calls).options(preflight))
+}
+
+#[cfg(feature = "mcp")]
+async fn tool_calls(
+    State(state): State<ApiState>,
+    Extension(viewer): Extension<Viewer>,
+) -> Result<Json<Vec<ToolCallDto>>, ErrorResponse> {
+    require_dm(viewer)?;
+    match state.agents {
+        Some(calls) if state.diagnostics => Ok(Json(calls.latest())),
+        _ => Err(ProtocolErrorResponse::not_found().into()),
+    }
 }
 
 async fn packs(

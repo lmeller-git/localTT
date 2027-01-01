@@ -72,7 +72,7 @@ pub fn table(campaign: &CampaignViewDto, entities: &[EntityViewDto]) -> Table {
         .clone()
         .map(|seat| Group {
             player: Some(seat.id),
-            name: seat.display_name.clone(),
+            name: format::seat_name(seat),
             members: ids(&|entity| entity.owner == seat.id),
         })
         .collect::<Vec<_>>();

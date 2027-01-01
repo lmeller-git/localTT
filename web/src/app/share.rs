@@ -29,7 +29,7 @@ pub(super) fn SharePanel(state: RwSignal<AppState>, entity_id: EntityId) -> impl
                 .iter()
                 .flat_map(|campaign| &campaign.roster)
                 .filter(|seat| seat.role == Role::Player && Some(seat.id) != owner)
-                .map(|seat| (seat.id, seat.display_name.clone()))
+                .map(|seat| (seat.id, format::seat_name(seat)))
                 .collect::<Vec<_>>()
         })
     });

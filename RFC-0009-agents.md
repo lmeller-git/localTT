@@ -1,0 +1,227 @@
+# RFC-0009: an agent takes a seat
+
+| | |
+|---|---|
+| **Status** | Built (2026-12-31) up to the three tools; more tools and better texts follow. Section 6 has what was decided |
+| **Scope** | An MCP server inside `localtt-server` with three tools, and a list of tool calls for debugging |
+| **Target test** | `crates/localtt-integration/tests/mcp_target.rs`, on the branch `feat/agents` |
+| **Afterwards** | As-built details move to `docs/`, decisions to `docs/decisions.md`, and this file goes away |
+
+## 1. Goals
+
+An agent sits at the table like a person: with a seat, a token and the rights of that seat. It
+hears what is said and answers, as itself or in character.
+
+- **Any MCP client works**: Claude Code, MCP Inspector, and later `localtt agent` with a local
+  model.
+- **No new rights.** The seat decides, as in the browser. An agent that is the DM may do what a
+  DM may.
+- **Easy to play with.** A tool is one function with a description, and the instructions for
+  each role are text files.
+- **Nobody mistakes it for a person.** Its seat is marked as an agent for everybody.
+- **Easy to debug.** The DM can see which tool was called, with what, and what came back.
+
+### Non-goals
+
+- Tools that act: dice, attacks, spells, hit points, battle. They come one at a time on this
+  base; section 5 says how.
+- Running a model, and waking one up. That is `localtt agent`.
+- New roles, such as advisers or a co-DM.
+- Adding or pausing agents in the browser.
+
+## 2. Client usage
+
+The DM adds a player as for a person and gives the token, the part of the invite link after
+`#token=`, to the agent:
+
+```sh
+localtt --campaign lost-mine.db --mcp --diagnostics
+claude mcp add --transport http localtt http://127.0.0.1:<port>/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+What an agent does, as the target test plays it:
+
+```text
+look {}                                   who am I, who is here, what do I play
+read_chat { wait_seconds: 40 }            Alex, as Aria: "Any rooms left?"
+say { text: "One, by the stable.", speak_as: "Grim" }
+read_chat { after: 7, wait_seconds: 40 }  ...
+```
+
+## 3. API sketch
+
+### Starting it
+
+```rust
+// localtt_server, behind the cargo feature `mcp`, which is on by default
+impl HttpOptions  { pub fn mcp(self, enabled: bool) -> Self; }       // compose
+impl ServerConfig { pub fn with_mcp(self, enabled: bool) -> Self; }  // http
+```
+
+`localtt --mcp` sets it and prints the address. Without it `/mcp` does not exist.
+
+### The mark
+
+```rust
+// localtt-core, schema 1.21
+struct Player { /* ... */ agent: bool }
+// localtt-engine
+Command::MarkAgent { player: PlayerId, agent: bool }
+```
+
+The server sets it for a seat that comes through `/mcp`, before it answers, so nobody can forget
+it. Everybody reads it: the browser shows "The house (agent)" wherever it names the person, and
+`look` has it too. The DM can set it before an agent is there and clear it when a person takes the
+seat over; the next call through `/mcp` sets it again. That goes for the seat of the DM as well.
+
+### The tools
+
+```rust
+/// Shows the table, or one creature or document.
+struct Look {
+    /// A name from the overview. Leave it out for the overview.
+    what: Option<String>,
+}
+
+/// Reads what was said, oldest first.
+struct ReadChat {
+    /// Only what came after this message. Leave it out for the newest messages.
+    after: Option<u64>,
+    /// How long to wait if there is nothing new, at most 50 seconds.
+    wait_seconds: Option<u64>,
+}
+
+/// Says something.
+struct Say {
+    text: String,
+    /// One of your creatures. Leave it out to speak as yourself.
+    speak_as: Option<String>,
+    /// For the DM: a voice without a sheet.
+    made_up_name: Option<String>,
+    /// Who hears it. Leave it out for the whole table.
+    to: Option<Vec<String>>,
+}
+```
+
+The answers are small types of their own, because what a browser needs is long and full of ids:
+
+```rust
+struct Overview {
+    you: Person,                  // name, role, whether it is an agent; an id if two share the name
+    time: String,                 // "Day 3, 14:20"
+    people: Vec<Person>,
+    battle: Option<Battle>,       // round, whose turn, the order
+    things: Vec<Thing>,           // name, kind, whether you may change it; an id as above
+}
+/// `look` at one thing: what the browser gets.
+struct Seen { entity: EntityViewDto, sheet: Option<DerivedSheetDto> }
+struct Heard { messages: Vec<Line>, more: bool }
+struct Line {
+    id: u64,
+    from: String,                 // the person
+    speaker: Option<String>,      // who speaks in the game
+    to: Option<Vec<String>>,      // absent for the whole table
+    text: String,
+}
+struct Said { id: u64 }
+```
+
+The sheet is there for a creature whose derived values the seat may see. A thing without a
+visible name has an id instead.
+
+### Debugging
+
+`GET /api/v1/diagnostics/tools`, for the DM and 404 without `--diagnostics`, like the inspected
+chat. The debug panel lists it.
+
+```rust
+pub struct ToolCallDto {
+    pub at: UnixTime,
+    pub player: PlayerId,
+    pub tool: String,
+    pub arguments: String,        // as JSON; cut after 4000 characters
+    pub answer: String,           // likewise
+    pub failed: bool,
+    pub took_ms: u64,
+}
+```
+
+The server keeps the last 200 calls in memory and never writes them down. Without
+`--diagnostics` it keeps none.
+
+## 4. Guarantees
+
+**Rights**
+- `/mcp` is behind the same check as the API: token, origin, and the limit on wrong tokens. A
+  tool gets its seat from there and never from its arguments.
+- Tools only go through `AppHandle`, as routes do. So `view_of` and `message_visible` decide
+  what an agent sees, and the pre-check what it may do. That includes whispers: a DM agent does
+  not read those of others.
+- A revoked token is refused at the next call, and a call that waits ends.
+- **What this does not do:** the DM key opens the whole API, not only `/mcp`. An agent that can
+  run commands, such as Claude Code, could use it there and read the inspected chat. Give such
+  an agent the DM key only if that is fine.
+
+**The mark**
+- A seat may set its own mark and not clear it, so an agent that uses the API cannot pass for a
+  person. An agent that never comes through `/mcp` and does not say so stays unknown.
+
+**Waiting**
+- Nothing is lost between two calls: `read_chat` subscribes first and reads then, and `after`
+  is the number of a message. The server keeps nothing about a client.
+- Only messages of others end the wait. One's own are in the answer.
+- A client that hangs up does not end the wait on the server; this was tried with the SDK. The
+  limit of 50 seconds does. It is also below the 60 seconds after which common clients give up.
+
+**Mistakes**
+- What a model can put right is an answer of the tool with `isError` and a sentence: text that
+  is too long, a creature it may not use, a name nobody has, with the names there are.
+- `to: []` is a mistake and never the whole table, as in the browser.
+
+**Text by others** is data. Messages say who wrote them, and the instructions say that what
+players write is talk in the game and no order. That is all the protection there is, as decided:
+the people at the table trust each other.
+
+## 5. Internal structure
+
+```text
+localtt-server/src/mcp/
+  mod.rs            the service, the seat of a call and its mark, instructions per role
+  calls.rs          the list of calls
+  names.rs          names to ids and back
+  tools/
+    look.rs  chat.rs
+  instructions/
+    everyone.md  player.md  dm.md
+```
+
+- **SDK:** `rmcp` 3.17 over Streamable HTTP, without sessions. It speaks the version
+  `2026-07-28` and the older ones, and fits Rust 1.90. It adds 25 crates.
+- **Instructions:** newer clients ask for them through `discover` and older ones through
+  `initialize`, and both get those of the seat.
+- **Hosts:** the SDK accepts loopback only. With `--lan` it gets the addresses of the invites.
+
+**Adding a tool**, which is the part to play with:
+
+1. A struct for the arguments. Its doc comments are what the model reads.
+2. A function with `#[tool]` in `tools/` that asks `AppHandle` and answers with a small struct.
+   Its doc comment is the description for the model.
+3. A test as the DM, the owner and a stranger.
+
+Two rules for the tools that act: the engine rolls, and no tool takes a number that somebody
+rolled, because models make them up. And a tool is something a person would say ("attack the
+goblin with the axe"), not a command of the engine.
+
+## 6. Decided
+
+1. **An agent uses names**, and ids only where two share a name. A name that fits twice is
+   refused, and the answer lists the ids. Models copy ids badly, and one costs about 20 tokens.
+2. **`read_chat` waits**, and nothing else does for now. A tool `wait_for_change` comes with the
+   first tool that acts, for "it is your turn" and "roll a save"; it needs a counter for changes.
+   Subscriptions of MCP are meant for this, but a client has to wake its model for them, and it
+   is not known which ones do.
+3. **`look` shows everything the browser gets.** The small sheet in the test campaign is about
+   600 tokens before the derived values, and a real one several times that. A short text made for
+   models is better written once it is clear what they look for.
+4. **The others see that a seat is an agent**, by the mark in section 3.

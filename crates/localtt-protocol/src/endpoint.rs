@@ -53,6 +53,7 @@ use crate::{
     SheetViewDto,
     SourceInfoDto,
     SpellSummaryDto,
+    ToolCallDto,
     UpdateCharacterRequest,
 };
 
@@ -233,6 +234,11 @@ endpoint!(
     /// `GET /api/v1/diagnostics/chat`: the same for every message; opt-in, for
     /// the DM.
     ChatInspection, Get, "/api/v1/diagnostics/chat", () => ChatPageDto
+);
+endpoint!(
+    /// `GET /api/v1/diagnostics/tools`: the latest tool calls of agents, oldest
+    /// first; opt-in, for the DM.
+    ToolCalls, Get, "/api/v1/diagnostics/tools", () => Vec<ToolCallDto>
 );
 endpoint!(
     /// `GET /api/v1/reference/search`: reference search hits.

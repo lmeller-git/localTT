@@ -290,6 +290,7 @@ async fn boot(
     let mut http_options = HttpOptions::new(addr)
         .web_dir(web_dist()?)
         .diagnostics(true)
+        .mcp(true)
         .dm_key(DmKeyMode::Fixed(ServerToken::from_secret(token.as_str())));
     if !lan_ips.is_empty() {
         http_options = http_options.lan(LanMode::Fixed(LanAccess::new(

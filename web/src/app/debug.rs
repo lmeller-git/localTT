@@ -79,6 +79,7 @@ pub(super) fn DebugPanel(state: RwSignal<AppState>) -> impl IntoView {
                 }
             }}
             <ChatInspector state />
+            <ToolCalls state />
             <ol class="debug-ring" data-testid="debug-ring">
                 <For
                     each=entries
@@ -97,5 +98,38 @@ pub(super) fn DebugPanel(state: RwSignal<AppState>) -> impl IntoView {
                     .then(|| view! { <p class="muted" data-testid="debug-empty">"No events yet."</p> })
             }}
         </section>
+    }
+}
+
+/// What agents asked for and what they got, newest first.
+#[component]
+fn ToolCalls(state: RwSignal<AppState>) -> impl IntoView {
+    let calls = Memo::new(move |_| {
+        state.with(|state| {
+            let campaign = state.campaign.as_ref();
+            let roster = campaign.map_or(&[][..], |campaign| &campaign.roster);
+            let calls = state.tool_calls.iter().enumerate().rev();
+            calls
+                .map(|(index, call)| {
+                    let line = format::tool_call(call, roster);
+                    (index, line, call.answer.clone(), call.failed)
+                })
+                .collect::<Vec<_>>()
+        })
+    });
+    view! {
+        <Show when=move || calls.with(|calls| !calls.is_empty())>
+            <h3>"What agents did"</h3>
+            <ol class="debug-ring" data-testid="tool-calls">
+                <For each=move || calls.get() key=|call| call.clone() let:call>
+                    <li data-testid="tool-call" data-level=if call.3 { "error" } else { "info" }>
+                        <details>
+                            <summary>{call.1}</summary>
+                            {call.2}
+                        </details>
+                    </li>
+                </For>
+            </ol>
+        </Show>
     }
 }

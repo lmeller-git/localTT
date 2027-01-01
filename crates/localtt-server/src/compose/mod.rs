@@ -323,6 +323,8 @@ pub struct HttpOptions {
     diagnostics: bool,
     lan: LanMode,
     dm_key: DmKeyMode,
+    #[cfg(feature = "mcp")]
+    mcp: bool,
 }
 
 impl HttpOptions {
@@ -338,6 +340,8 @@ impl HttpOptions {
             diagnostics: false,
             lan: LanMode::Off,
             dm_key: DmKeyMode::File { rotate: false },
+            #[cfg(feature = "mcp")]
+            mcp: false,
         }
     }
 
@@ -362,6 +366,15 @@ impl HttpOptions {
     #[inline]
     pub fn diagnostics(mut self, enabled: bool) -> Self {
         self.diagnostics = enabled;
+        self
+    }
+
+    /// Lets agents connect at `/mcp` with the token of a seat.
+    #[cfg(feature = "mcp")]
+    #[must_use]
+    #[inline]
+    pub fn mcp(mut self, enabled: bool) -> Self {
+        self.mcp = enabled;
         self
     }
 
@@ -417,6 +430,8 @@ pub async fn start_http(
         diagnostics,
         lan,
         dm_key,
+        #[cfg(feature = "mcp")]
+        mcp,
     } = options;
     let seat = DmSeat {
         actor: session.actor,
@@ -438,6 +453,10 @@ pub async fn start_http(
         .with_lan(lan.host().map(str::to_owned), lan.ips().iter().copied());
     if let Some(web_dir) = web_dir {
         config = config.with_web_dir(web_dir);
+    }
+    #[cfg(feature = "mcp")]
+    {
+        config = config.with_mcp(mcp);
     }
     let server = serve(session.app.clone(), config).await?;
     Ok(HttpSession {

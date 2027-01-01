@@ -135,8 +135,8 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
 - `Clock { now_s: CampaignTime }`. Rounds, and the in-game calendar (day, week,
   time of day), are derived from `now_s`, never stored.
 - `CampaignSettings { player_roll_audience_default, feed_capacity, dawn_hour }`.
-- `Player { id, display_name, role, token_hash, created_at, last_seen }`;
-  `Role::{Dm, Player}`; `TokenHash` is a hex digest, never the token.
+- `Player { id, display_name, role, agent, token_hash, created_at, last_seen }`;
+  `agent` (schema `1.21`) says that an AI agent plays the seat; `Role::{Dm, Player}`; `TokenHash` is a hex digest, never the token.
 
 ### 3.4 Entities, bodies, ACL
 

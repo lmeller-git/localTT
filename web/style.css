@@ -484,6 +484,10 @@ small {
   line-height: 1.5;
 }
 
+.debug-ring details {
+  overflow-wrap: anywhere;
+}
+
 .debug-ring li[data-level="error"] {
   color: var(--red);
 }

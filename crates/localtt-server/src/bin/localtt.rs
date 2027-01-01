@@ -73,6 +73,10 @@ struct Cli {
     /// Expose authenticated actor and queue diagnostics.
     #[arg(long, global = true)]
     diagnostics: bool,
+    /// Let agents connect at `/mcp` with the token of a seat.
+    #[cfg(feature = "mcp")]
+    #[arg(long, global = true)]
+    mcp: bool,
     /// Do not keep a DM key file; generate a new key on every start.
     #[arg(long, global = true)]
     no_dm_key_file: bool,
@@ -205,6 +209,10 @@ impl Cli {
         }
         if let Some(web_dir) = &self.web_dir {
             options = options.web_dir(web_dir);
+        }
+        #[cfg(feature = "mcp")]
+        {
+            options = options.mcp(self.mcp);
         }
         Ok(options)
     }
@@ -347,6 +355,10 @@ fn print_banner(cli: &Cli, http: &HttpSession) {
         eprintln!("localtt: API only; pass --web-dir to serve the browser client");
     }
     eprintln!("localtt: HTTP listening on http://{local} (bound {bound})");
+    #[cfg(feature = "mcp")]
+    if cli.mcp {
+        eprintln!("localtt: agents connect to http://{local}/mcp with the token of their seat");
+    }
     if !bound.ip().is_loopback() {
         eprintln!(
             "localtt: LAN binding is cleartext HTTP/WebSocket; use only on a trusted network"
@@ -513,6 +525,16 @@ mod tests {
         let bind = cli.bind_address().expect("the default binds");
         assert_eq!(bind, "127.0.0.1:8787".parse().expect("a socket address"));
         assert!(bind.ip().is_loopback());
+    }
+
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn agents_get_in_only_when_asked_for() {
+        for (arguments, open) in [(&["localtt"][..], false), (&["localtt", "--mcp"], true)] {
+            let cli = Cli::try_parse_from(arguments).expect("the CLI parses");
+            let options = cli.http_options().expect("the options fit");
+            assert!(format!("{options:?}").contains(&format!("mcp: {open}")));
+        }
     }
 
     #[test]

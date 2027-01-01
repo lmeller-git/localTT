@@ -236,6 +236,8 @@ pub struct RosterEntryView {
     pub display_name: String,
     /// Campaign role.
     pub role: Role,
+    /// Whether an AI agent plays the seat.
+    pub agent: bool,
 }
 
 /// One campaign participant as the DM's roster admin surface exposes them.
@@ -250,6 +252,8 @@ pub struct RosterAdminEntry {
     pub display_name: String,
     /// Campaign role.
     pub role: Role,
+    /// Whether an AI agent plays the seat.
+    pub agent: bool,
     /// Whether the seat currently has an invite hash.
     pub has_invite: bool,
 }
@@ -272,6 +276,7 @@ pub(super) fn admin_roster(
             id: player.id,
             display_name: player.display_name.clone(),
             role: player.role,
+            agent: player.agent,
             has_invite: player.token_hash.is_some(),
         })
         .collect())
@@ -411,6 +416,7 @@ pub(super) fn view_of_campaign(
                 id: player.id,
                 display_name: player.display_name.clone(),
                 role: player.role,
+                agent: player.agent,
             })
             .collect(),
     })
@@ -1132,11 +1138,13 @@ mod tests {
                     id: dm,
                     display_name: "Dungeon Master".to_owned(),
                     role: Role::Dm,
+                    agent: false,
                 },
                 RosterEntryView {
                     id: player,
                     display_name: "Aria".to_owned(),
                     role: Role::Player,
+                    agent: false,
                 },
             ]
         );
@@ -1254,6 +1262,7 @@ mod tests {
             .find(|player| player.id == invited)
             .expect("the invited seat exists")
             .token_hash = Some(TokenHash::parse("deadbeef").expect("lowercase hex"));
+        campaign.players[1].agent = true;
 
         // Act
         let entries = admin_roster(&campaign, dm).expect("the DM reads the admin roster");
@@ -1266,21 +1275,36 @@ mod tests {
                     id: dm,
                     display_name: "Dungeon Master".to_owned(),
                     role: Role::Dm,
+                    agent: false,
                     has_invite: false,
                 },
                 RosterAdminEntry {
                     id: invited,
                     display_name: "Aria".to_owned(),
                     role: Role::Player,
+                    agent: true,
                     has_invite: true,
                 },
                 RosterAdminEntry {
                     id: uninvited,
                     display_name: "Borin".to_owned(),
                     role: Role::Player,
+                    agent: false,
                     has_invite: false,
                 },
             ]
+        );
+
+        let seen = view_of_campaign(&campaign, uninvited, &Acquaintance::default());
+        let agents = seen
+            .expect("a member")
+            .roster
+            .into_iter()
+            .map(|seat| seat.agent);
+        assert_eq!(
+            agents.collect::<Vec<_>>(),
+            [false, true, false],
+            "for everybody"
         );
 
         for outsider in [invited, uninvited, PlayerId::new()] {

@@ -24,6 +24,8 @@ use localtt_protocol::{ErrorResponse as ProtocolErrorResponse, UnsupportedComman
 use thiserror::Error;
 use tokio::net::TcpListener;
 
+#[cfg(feature = "mcp")]
+use crate::mcp::CallLog;
 use crate::{app::AppHandle, error::AppError, net::LanAccess};
 
 mod auth;
@@ -90,6 +92,9 @@ pub(crate) struct ApiState {
     pub(crate) diagnostics: bool,
     pub(crate) bound: SocketAddr,
     pub(crate) lan: LanAccess,
+    /// The tool calls of agents, if the server lets them in.
+    #[cfg(feature = "mcp")]
+    pub(crate) agents: Option<CallLog>,
 }
 
 /// How one HTTP listener is configured.
@@ -106,6 +111,9 @@ pub struct ServerConfig {
     /// How other devices reach the listener: the pinned invite host and the
     /// non-loopback interface addresses.
     pub lan: LanAccess,
+    /// Whether agents can connect at `/mcp`.
+    #[cfg(feature = "mcp")]
+    pub mcp: bool,
 }
 
 impl ServerConfig {
@@ -120,6 +128,8 @@ impl ServerConfig {
             web_dir: None,
             diagnostics: false,
             lan: LanAccess::default(),
+            #[cfg(feature = "mcp")]
+            mcp: false,
         }
     }
 
@@ -159,6 +169,15 @@ impl ServerConfig {
     #[inline]
     pub fn with_diagnostics(mut self, enabled: bool) -> Self {
         self.diagnostics = enabled;
+        self
+    }
+
+    /// Lets agents connect at `/mcp` with the token of a seat.
+    #[cfg(feature = "mcp")]
+    #[must_use]
+    #[inline]
+    pub fn with_mcp(mut self, enabled: bool) -> Self {
+        self.mcp = enabled;
         self
     }
 }
@@ -246,6 +265,8 @@ pub async fn serve(app: AppHandle, config: ServerConfig) -> Result<ServerHandle,
         diagnostics: config.diagnostics,
         bound: local_addr,
         lan,
+        #[cfg(feature = "mcp")]
+        agents: config.mcp.then(|| CallLog::new(config.diagnostics)),
     };
     let router = match config.web_dir {
         Some(web_dir) => routes::router_with_web(state, web_dir),
@@ -276,5 +297,7 @@ pub(crate) fn state_for(
         diagnostics,
         bound,
         lan: LanAccess::default(),
+        #[cfg(feature = "mcp")]
+        agents: Some(CallLog::new(diagnostics)),
     }
 }

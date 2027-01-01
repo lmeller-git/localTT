@@ -80,9 +80,9 @@ pub fn recipients(
             player: seat.id,
             sheet: None,
             name: if seat.id == viewer {
-                format!("{} (you)", seat.display_name)
+                format::seat_name_with(seat, &["you".to_owned()])
             } else {
-                seat.display_name.clone()
+                format::seat_name(seat)
             },
         })
         .chain(

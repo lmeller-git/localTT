@@ -6,6 +6,7 @@
 use localtt_core::types::{AnyEntity, Campaign, Player, PlayerId, Role, TokenHash};
 
 use crate::{
+    authz,
     commands::{
         CommandEnv,
         Event,
@@ -68,6 +69,7 @@ pub(crate) fn add_player_command(
         id,
         display_name: name.to_owned(),
         role: Role::Player,
+        agent: false,
         token_hash: token_hash.cloned(),
         created_at: env.now(),
         last_seen: None,
@@ -107,6 +109,38 @@ pub(crate) fn set_player_token_command(
         .find(|seat| seat.id == player)
         .expect("the seat was resolved above");
     seat.token_hash = token_hash.cloned();
+    Ok(campaign_change(campaign))
+}
+
+/// Says whether an agent plays a seat.
+///
+/// The DM decides about every seat. A seat may say of itself that an agent
+/// plays it, but not take that back, so an agent cannot pass for a person.
+pub(crate) fn mark_agent_command(
+    state: &dyn WorkingSet,
+    player: PlayerId,
+    agent: bool,
+    actor: Option<PlayerId>,
+) -> Result<Transition, EngineError> {
+    let mut campaign = state.campaign().clone();
+    if let Some(actor) = actor
+        && !(agent && player == actor)
+        && !authz::dm(&campaign, actor)
+    {
+        return Err(EngineError::Unauthorized {
+            actor,
+            entity: None,
+        });
+    }
+    let seat = campaign
+        .players
+        .iter_mut()
+        .find(|seat| seat.id == player)
+        .ok_or(EngineError::PlayerNotFound { player })?;
+    if seat.agent == agent {
+        return Ok(Transition::empty());
+    }
+    seat.agent = agent;
     Ok(campaign_change(campaign))
 }
 
@@ -437,6 +471,47 @@ mod tests {
 
         // Assert
         assert!(result.is_ok(), "DM seats do not consume the player cap");
+    }
+
+    #[test]
+    fn a_seat_may_call_itself_an_agent_and_only_the_dm_takes_that_back() {
+        let (mut campaign, dm, player) = party();
+        let refused = |result| matches!(result, Err(EngineError::Unauthorized { .. }));
+        let person = state(campaign.clone(), Vec::new());
+
+        let marked = mark_agent_command(&person, player, true, Some(player));
+
+        campaign = marked
+            .expect("a seat speaks for itself")
+            .campaign
+            .expect("a change");
+        let marks: Vec<_> = campaign
+            .players
+            .iter()
+            .map(|seat| (seat.id, seat.agent))
+            .collect();
+        assert_eq!(marks, [(dm, false), (player, true)]);
+        assert!(refused(mark_agent_command(&person, dm, true, Some(player))));
+
+        let agent = state(campaign, Vec::new());
+        let again = mark_agent_command(&agent, player, true, Some(player));
+        let again = again.expect("it is marked already");
+        assert!(again.campaign.is_none() && again.events.is_empty());
+        assert!(refused(mark_agent_command(
+            &agent,
+            player,
+            false,
+            Some(player)
+        )));
+        let cleared = mark_agent_command(&agent, player, false, Some(dm));
+        let cleared = cleared.expect("the DM decides").campaign.expect("a change");
+        assert!(cleared.players.iter().all(|seat| !seat.agent));
+
+        let stranger = PlayerId::new();
+        let missing = mark_agent_command(&agent, stranger, true, Some(dm));
+        assert!(
+            matches!(missing, Err(EngineError::PlayerNotFound { player }) if player == stranger)
+        );
     }
 
     #[test]

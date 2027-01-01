@@ -31,9 +31,10 @@ impl SchemaVersion {
     /// resistances, vulnerabilities and immunities, and whether an effect is magical,
     /// silvered or adamantine. `1.18` adds steps of an effect that exhaust.
     /// `1.19` adds the portrait of a sheet. `1.20` adds the chat.
+    /// `1.21` adds the mark of a seat that an agent plays.
     pub const CURRENT: Self = Self {
         major: 1,
-        minor: 20,
+        minor: 21,
     };
 
     /// True when this build may load `file`: same or older major.

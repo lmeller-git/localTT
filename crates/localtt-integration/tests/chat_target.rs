@@ -86,6 +86,7 @@ fn seat(name: &str) -> Player {
         id: PlayerId::new(),
         display_name: name.to_owned(),
         role: Role::Player,
+        agent: false,
         token_hash: None,
         created_at: now(),
         last_seen: None,

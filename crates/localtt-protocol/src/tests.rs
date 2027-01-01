@@ -2244,6 +2244,22 @@ fn a_missing_required_field_is_rejected() {
 }
 
 #[test]
+fn the_mark_of_an_agent_crosses_the_command_api() {
+    let wire = json!({"type": "mark_agent", "player": player_id(), "agent": true});
+
+    let command: CommandDto = serde_json::from_value(wire.clone()).expect("a command");
+
+    assert_eq!(serde_json::to_value(&command).expect("serializes"), wire);
+    assert_eq!(
+        Command::try_from(command).expect("a known command"),
+        Command::MarkAgent {
+            player: player_id(),
+            agent: true,
+        }
+    );
+}
+
+#[test]
 fn roster_commands_are_not_client_executable() {
     for tag in [
         "add_player",
@@ -2271,6 +2287,7 @@ fn roster_admin_views_never_carry_invite_hashes() {
         id: player_id(),
         display_name: "Aria".to_owned(),
         role: Role::Player,
+        agent: true,
         has_invite: true,
     };
     assert_eq!(
@@ -2279,6 +2296,7 @@ fn roster_admin_views_never_carry_invite_hashes() {
             "id": player_id(),
             "display_name": "Aria",
             "role": "player",
+            "agent": true,
             "has_invite": true
         })
     );
@@ -2975,6 +2993,7 @@ fn view_golden_json_is_per_viewer() {
             id: player_id(),
             display_name: "Dungeon Master".to_owned(),
             role: Role::Dm,
+            agent: false,
         }],
     };
     assert_eq!(

@@ -382,8 +382,10 @@ fn classify(command: &Command) -> Requirement {
         | Command::JudgeEffect { .. }
         | Command::AimEffect { .. }
         | Command::SettleEffect { .. } => Requirement::Dm,
-        // Who owes which roll, and whose effect it is, is up to the command.
+        // Who owes which roll, whose effect it is, and who says of a seat that
+        // an agent plays it, is up to the command.
         Command::AnswerEffect { .. }
+        | Command::MarkAgent { .. }
         | Command::ExtendEffect { .. }
         | Command::WithdrawEffect { .. } => Requirement::Member,
         Command::RenameEntity { entity, .. }
@@ -1651,6 +1653,13 @@ mod tests {
                 Requirement::Dm,
             ),
             (
+                Command::MarkAgent {
+                    player: PlayerId::new(),
+                    agent: true,
+                },
+                Requirement::Member,
+            ),
+            (
                 Command::RotateDmKey {
                     player: PlayerId::new(),
                     token_hash: TokenHash::parse("ab").expect("a lowercase-hex digest"),
@@ -1667,7 +1676,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            61,
+            62,
             "one case per variant, plus the other spellings of Roll and AddInventoryItem"
         );
 

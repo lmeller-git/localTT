@@ -1,9 +1,10 @@
 //! The gated diagnostics DTO (`docs/architecture.md` section 6).
 //!
 //! Diagnostics are authenticated and opt-in. The shape names the campaign and
-//! exposes actor counters without leaking tokens, paths or command payloads.
+//! exposes actor counters without leaking tokens, paths or command payloads. Only
+//! the list of tool calls has contents.
 
-use localtt_core::types::{CampaignId, CampaignTime};
+use localtt_core::types::{CampaignId, CampaignTime, PlayerId, UnixTime};
 use serde::{Deserialize, Serialize};
 
 use crate::view::CampaignViewDto;
@@ -44,6 +45,25 @@ pub struct DiagnosticsDto {
     pub uptime_s: u64,
     /// Actor counters sampled for this response.
     pub actor: ActorStatsDto,
+}
+
+/// One tool call of an agent. The server keeps the latest in memory only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolCallDto {
+    /// When it began.
+    pub at: UnixTime,
+    /// The seat it came from.
+    pub player: PlayerId,
+    /// The name of the tool.
+    pub tool: String,
+    /// The arguments as JSON; cut when they are long.
+    pub arguments: String,
+    /// What the agent got to read; cut when it is long.
+    pub answer: String,
+    /// Whether the answer says what is wrong.
+    pub failed: bool,
+    /// How long it took, waiting included.
+    pub took_ms: u64,
 }
 
 impl DiagnosticsDto {

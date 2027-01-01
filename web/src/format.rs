@@ -45,6 +45,7 @@ use localtt_protocol::{
     RosterEntryViewDto,
     SheetViewDto,
     StatblockViewDto,
+    ToolCallDto,
     WarningCodeDto,
 };
 
@@ -93,8 +94,40 @@ pub fn player_name(id: PlayerId, roster: &[RosterEntryViewDto]) -> String {
     roster
         .iter()
         .find(|entry| entry.id == id)
-        .map(|entry| entry.display_name.clone())
+        .map(seat_name)
         .unwrap_or_else(|| id.to_string())
+}
+
+/// The name of a seat, which says when an agent plays it.
+#[must_use]
+pub fn seat_name(seat: &RosterEntryViewDto) -> String {
+    seat_name_with(seat, &[])
+}
+
+/// [`seat_name`] with more to know about the seat in the same brackets.
+#[must_use]
+pub fn seat_name_with(seat: &RosterEntryViewDto, more: &[String]) -> String {
+    let agent = seat.agent.then(|| "agent".to_owned());
+    let notes: Vec<_> = agent.into_iter().chain(more.iter().cloned()).collect();
+    if notes.is_empty() {
+        seat.display_name.clone()
+    } else {
+        format!("{} ({})", seat.display_name, notes.join(", "))
+    }
+}
+
+/// One tool call of an agent for the debug panel: who asked for what.
+#[must_use]
+pub fn tool_call(call: &ToolCallDto, roster: &[RosterEntryViewDto]) -> String {
+    let who = player_name(call.player, roster);
+    let failed = if call.failed { ", refused" } else { "" };
+    let ToolCallDto {
+        tool,
+        arguments,
+        took_ms,
+        ..
+    } = call;
+    format!("{who}: {tool} {arguments} ({took_ms} ms{failed})")
 }
 
 /// Formats an override or derived value.
@@ -893,6 +926,7 @@ mod tests {
         InlineItem,
         ItemKind,
         Keep,
+        Role,
         UnixTime,
     };
     use localtt_protocol::{DerivedSheetDto, SlotMaximaDto};
@@ -904,6 +938,33 @@ mod tests {
             .into_iter()
             .map(|line| (line.label, line.text))
             .collect()
+    }
+
+    #[test]
+    fn a_tool_call_says_who_asked_for_what() {
+        let house = PlayerId::new();
+        let roster = [RosterEntryViewDto {
+            id: house,
+            display_name: "The house".to_owned(),
+            role: Role::Player,
+            agent: true,
+        }];
+        let mut call = ToolCallDto {
+            at: UnixTime::from_seconds(0),
+            player: house,
+            tool: "say".to_owned(),
+            arguments: r#"{"text":"Hm"}"#.to_owned(),
+            answer: String::new(),
+            failed: false,
+            took_ms: 12,
+        };
+
+        let fine = tool_call(&call, &roster);
+        call.failed = true;
+        let refused = tool_call(&call, &roster);
+
+        assert_eq!(fine, r#"The house (agent): say {"text":"Hm"} (12 ms)"#);
+        assert!(refused.ends_with("(12 ms, refused)"), "{refused}");
     }
 
     #[test]

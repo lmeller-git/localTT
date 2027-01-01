@@ -718,6 +718,14 @@ pub enum CommandDto {
         /// What is said; not blank and at most 4000 characters.
         text: String,
     },
+    /// Says whether an AI agent plays a seat; for the DM, or for one's own seat
+    /// if one does.
+    MarkAgent {
+        /// The seat.
+        player: PlayerId,
+        /// Whether an agent plays it.
+        agent: bool,
+    },
     /// Casts a known spell: spends the slot, uses up the material and starts
     /// concentration.
     CastSpell {

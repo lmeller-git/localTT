@@ -178,6 +178,9 @@ pub struct Player {
     pub display_name: String,
     /// DM or player role.
     pub role: Role,
+    /// Whether an AI agent plays the seat, which everybody sees.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent: bool,
     /// Hex-encoded digest of the join token; never the token itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token_hash: Option<TokenHash>,

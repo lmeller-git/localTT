@@ -1,4 +1,5 @@
 rules := "crates/localtt-adapter/data/srd2014"
+mcp_url := "http://127.0.0.1:8787/mcp"
 
 default:
     @just --list
@@ -86,6 +87,13 @@ web-test: content
 
 web-serve: web-build content
     cargo run -p localtt-server --bin localtt -- serve --web-dir web/dist --lan
+
+# Opens a page; with `--cli --method tools/call --tool-name look` it prints instead.
+# Try the tools of a server that runs with `--mcp`, as the seat whose token is in LOCALTT_TOKEN.
+[positional-arguments]
+mcp-inspect *args:
+    @npx -y @modelcontextprotocol/inspector@2 "$@" --server-url {{mcp_url}} --transport http \
+        --header "Authorization: Bearer ${LOCALTT_TOKEN:?set it to the token of a seat}"
 
 e2e: web-build builder-build
     cargo test --locked -p localtt-integration --test browser_e2e -- --ignored --nocapture --test-threads=4

@@ -925,8 +925,8 @@ snapshot, owner snapshot, value, current turn and round. An entry marked `hidden
 reaches only the DM and its owner. While it has its turn, everyone else sees the
 order as it stood at the last turn they could see, in that turn's round; before any
 such turn the battle reads as not started. Only the campaign clock, which moves when
-the round wraps, runs ahead. Every member sees the same roster (id, display name, role). The join-token hash and last-seen
-stamp never enter the view.
+the round wraps, runs ahead. Every member sees the same roster (id, display
+name, role, whether an agent plays the seat). The join-token hash and last-seen stamp never enter the view.
 
 While the party is split, the clock and the order are those of the group that holds a
 creature of the viewer, and `group` names it. `groups` lists what the viewer may know: the
@@ -979,6 +979,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 | `SetInitiative` | `Owner(entity)` | `entity: Some(id)` |
 | `CreateEntity`, `ImportCharacter` | `Member` | `entity: None` |
 | `Roll { entity: None, .. }` | `Member` | `entity: None` |
+| `MarkAgent` | `Member`; the handler then asks for the DM, unless a seat marks itself | `entity: None` |
 | `Say` | `Member` as oneself, `Write(entity)` as a creature, `Dm` under a typed name | `entity` |
 | `Roll { entity: Some(id), .. }` | `Read(id)`, with `ammunition` `Write(id)` | `entity: Some(id)` |
 | `TransferItems`, `TransferCoins` | `Write(source)`, which every member has on the party chest | `entity: Some(source)` |

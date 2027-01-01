@@ -592,6 +592,9 @@ fn transition_of(
         Command::SetPlayerToken { player, token_hash } => {
             players::set_player_token_command(state, *player, token_hash.as_ref())
         }
+        Command::MarkAgent { player, agent } => {
+            players::mark_agent_command(state, *player, *agent, actor)
+        }
         Command::RotateDmKey { player, token_hash } => {
             players::rotate_dm_key_command(state, *player, token_hash)
         }

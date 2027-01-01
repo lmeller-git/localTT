@@ -385,7 +385,7 @@ where
                         .iter()
                         .filter(|seat| seat.role == Role::Player && seat.id != campaign.viewer)
                 })
-                .map(|seat| (seat.id, seat.display_name.clone()))
+                .map(|seat| (seat.id, format::seat_name(seat)))
                 .collect::<Vec<_>>()
         })
     });
