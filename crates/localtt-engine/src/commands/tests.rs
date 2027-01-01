@@ -401,7 +401,7 @@ fn a_revision_at_the_ceiling_saturates_on_the_next_write() {
 }
 
 #[test]
-fn damage_below_zero_warns_and_still_commits() {
+fn more_damage_than_hit_points_warns_and_stops_at_zero() {
     let id = EntityId::new();
     let state = state_with(vec![wizard(id, 32, 5, 0)]);
 
@@ -414,7 +414,7 @@ fn damage_below_zero_warns_and_still_commits() {
         },
         &mut FixedEnv,
     )
-    .expect("going below zero is warned, never blocked");
+    .expect("too much damage is warned, never blocked");
 
     assert_eq!(transition.warnings.len(), 1);
     let warning = &transition.warnings[0];
@@ -423,7 +423,7 @@ fn damage_below_zero_warns_and_still_commits() {
     assert!(warning.element.is_none());
     assert!(!warning.message.is_empty());
     match &transition.upserts[0] {
-        AnyEntity::Statblock(document) => assert_eq!(document.body.hp.current, -4),
+        AnyEntity::Statblock(document) => assert_eq!(document.body.hp.current, 0),
         other => panic!("the wizard is a statblock, got {other:?}"),
     }
 }
