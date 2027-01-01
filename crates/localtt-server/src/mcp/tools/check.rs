@@ -306,4 +306,37 @@ mod tests {
             assert_eq!(after_death_save(die, before), after, "{die}");
         }
     }
+
+    /// Dice that always show the same.
+    struct Loaded(u32);
+
+    impl localtt_engine::ports::rng::Rng for Loaded {
+        fn roll_die(&mut self, _sides: u32) -> u32 {
+            self.0
+        }
+    }
+
+    #[tokio::test]
+    async fn a_death_save_changes_the_sheet() {
+        for (die, success, note, changed) in [
+            (
+                20,
+                true,
+                "up again with 1 hit point",
+                "has 1 of 20 hit points",
+            ),
+            (1, false, "0 successes, 2 failures", "Aria changed"),
+            (12, true, "1 successes, 0 failures", "Aria changed"),
+        ] {
+            let scene = crate::mcp::testing::Scene::with_dice(Box::new(Loaded(die)), 0).await;
+            let aria = scene.table.creature(&scene.seat, None).await.expect("hers");
+
+            let saved = scene.table.death_save(&scene.seat, &aria).await;
+
+            let saved = saved.expect("she is dying");
+            assert_eq!(saved.success, Some(success));
+            assert!(saved.done.notes[0].contains(note), "{:?}", saved.done);
+            assert!(saved.done.changed[0].contains(changed), "{:?}", saved.done);
+        }
+    }
 }

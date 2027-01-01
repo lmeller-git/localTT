@@ -2,14 +2,17 @@
 
 use std::sync::Arc;
 
-use localtt_adapter::{reference::FixtureSource, store::SqliteStore};
+use localtt_adapter::{reference::FixtureSource, rng::ChaChaRng, store::SqliteStore};
 use localtt_core::{
     builders::{CampaignBuilder, StatblockBuilder},
     types::{Abilities, AnyEntity, EntityId, EntityKind, PlayerId, Role, TokenHash},
 };
 use localtt_engine::{
     commands::Command,
-    ports::store::{CampaignStore, StatePatch},
+    ports::{
+        rng::Rng,
+        store::{CampaignStore, StatePatch},
+    },
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 
@@ -27,11 +30,16 @@ pub(super) struct Scene {
 impl Scene {
     /// A table with Aria, whom the agent plays at 5 of 20 hit points.
     pub(super) async fn set() -> Self {
+        Self::with_dice(Box::new(ChaChaRng::from_seed([7; 32])), 5).await
+    }
+
+    /// The same table with dice of its own, and with Aria at `hp`.
+    pub(super) async fn with_dice(dice: Box<dyn Rng>, hp: i32) -> Self {
         let mut builder = CampaignBuilder::new("The vault");
         let (dm, me) = (builder.dm("Dana"), builder.player("The house"));
         let campaign = builder.build();
         let mut sheet = StatblockBuilder::character();
-        sheet.abilities(Abilities::all(10)).hp(20, 5);
+        sheet.abilities(Abilities::all(10)).hp(20, hp);
         let aria = sheet
             .build_entity(EntityKind::Pc, EntityId::new(), "Aria", me)
             .expect("abilities and hit points are set");
@@ -51,7 +59,7 @@ impl Scene {
         let app = AppHandle::start(
             store,
             VerifiedSnapshot::new(snapshot).expect("a roster"),
-            Box::new(ServerEnv::new(content.clone())),
+            Box::new(ServerEnv::with_rng(content.clone(), dice)),
             content,
         );
         let scene = Self {

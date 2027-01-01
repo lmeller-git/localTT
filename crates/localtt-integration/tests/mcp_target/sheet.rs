@@ -1,7 +1,19 @@
 //! What an agent does with the sheet of its creature: checks, things that get
 //! less, hit points and gifts.
 
-use localtt_core::types::{Coins, DeathSaves, Formula, Recharge, ResourceKind};
+use localtt_core::types::{
+    Coins,
+    DeathSaves,
+    Ext,
+    FeatureCategory,
+    FeatureEntry,
+    FeatureEntryId,
+    Formula,
+    Recharge,
+    Resource,
+    ResourceId,
+    ResourceKind,
+};
 use localtt_engine::{authz::EntityViewBody, commands::StatblockEdit};
 
 use super::*;
@@ -273,4 +285,63 @@ async fn an_agent_gives_and_takes() {
     let knife = json!({"from": "The assassin", "to": "Grim", "item": "Knife"});
     master.call("give", knife).await.expect("the DM may");
     assert_eq!(table.has(table.grim).await.0.len(), 2);
+}
+
+#[tokio::test]
+async fn a_feature_spends_the_uses_it_is_tied_to() {
+    // Arrange
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    let uses = ResourceId::new();
+    let mut monk = StatblockBuilder::character();
+    monk.abilities(Abilities::all(10))
+        .hp(8, 8)
+        .resource(Resource {
+            id: uses,
+            name: "Ki points".to_owned(),
+            kind: ResourceKind::Feature,
+            max: Formula::Const(2),
+            current: 2,
+            recharge: Recharge::Short,
+        })
+        .feature(FeatureEntry {
+            id: FeatureEntryId::new(),
+            category: FeatureCategory::Class,
+            name: "Flurry of Blows".to_owned(),
+            reference: None,
+            text: None,
+            resource_id: Some(uses),
+            modifiers: Vec::new(),
+            ext: Ext::default(),
+        });
+    let monk = monk.build_entity(EntityKind::Pc, EntityId::new(), "Lin", table.agent);
+    let monk = AnyEntity::from(monk.expect("abilities and hit points are set"));
+    let entity = Box::new(monk);
+    table
+        .run(table.agent, Command::CreateEntity { entity })
+        .await;
+    table.gets(table.grim, "Potion", 2).await;
+
+    // Act
+    let flurry = json!({"what": "flurry of blows", "creature": "Lin"});
+    let flurry = agent.call("use", flurry).await.expect("it has uses");
+    let potions = json!({"what": "potion", "amount": 2, "creature": "Grim"});
+    let potions = agent.call("use", potions).await;
+    let healed = json!({"kind": "healing", "amount": 3, "creature": "Lin"});
+    let healed = agent.call("change_hp", healed).await.expect("its own");
+
+    // Assert
+    assert!(
+        flurry.to_string().contains("1 left of Ki points"),
+        "{flurry}"
+    );
+    assert!(
+        potions
+            .expect_err("each is a use of its own")
+            .contains("one at a time")
+    );
+    assert!(
+        healed["notes"].to_string().contains("stay as they were"),
+        "{healed}"
+    );
 }
