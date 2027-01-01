@@ -2,3 +2,4 @@
 
 mod chat;
 mod look;
+mod roll;

@@ -2470,7 +2470,7 @@ async fn an_agent_is_told_what_its_seat_is_for() {
     let tools = rpc(&fixture.router, TOKEN, "tools/list", json!({})).await;
     let tools = tools["tools"].as_array().expect("a list");
     let names: Vec<_> = tools.iter().map(|tool| &tool["name"]).collect();
-    assert_eq!(names, ["look", "read_chat", "say"]);
+    assert_eq!(names, ["look", "read_chat", "roll", "say"]);
     for tool in tools {
         assert!(
             tool["description"]
@@ -2613,6 +2613,56 @@ async fn a_wait_outlasts_other_news_and_ends_with_the_server() {
     let late = agent_request("localhost", PLAYER_TOKEN, &body);
     let (status, _) = send(&fixture.router, late).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[cfg(feature = "mcp")]
+#[tokio::test]
+async fn an_agent_rolls_with_the_dice_of_the_server() {
+    let fixture = fixture();
+    let roll = async |token, expr: &str| {
+        let call = json!({"name": "roll", "arguments": {"expr": expr}});
+        rpc(&fixture.router, token, "tools/call", call).await
+    };
+    let values = |list: &Value| -> Vec<i64> {
+        let list = list.as_array().into_iter().flatten();
+        list.map(|die| die.as_i64().expect("a number")).collect()
+    };
+
+    for token in [TOKEN, PLAYER_TOKEN] {
+        let plain = roll(token, "2d6+3").await["structuredContent"].clone();
+        let dice = values(&plain["dice"]);
+        assert_eq!(dice.len(), 2, "{plain}");
+        assert!(dice.iter().all(|die| (1..=6).contains(die)), "{plain}");
+        assert_eq!(plain["total"], dice.iter().sum::<i64>() + 3);
+        assert!(plain.get("dropped").is_none(), "{plain}");
+
+        let advantage = roll(token, "2d20kh1-30").await["structuredContent"].clone();
+        let (kept, dropped) = (values(&advantage["dice"]), values(&advantage["dropped"]));
+        assert_eq!((kept.len(), dropped.len()), (1, 1), "{advantage}");
+        assert!(kept[0] >= dropped[0], "{advantage}");
+        assert_eq!(advantage["total"], kept[0] - 30, "below zero too");
+    }
+    for (expr, told) in [
+        ("2d", "That did not work"),
+        ("1000000d6", "limit"),
+        ("17", "has no dice"),
+    ] {
+        let answer = roll(PLAYER_TOKEN, expr).await;
+        assert_eq!(answer["isError"], true, "{expr}: {answer}");
+        let text = answer["content"][0]["text"].as_str().expect("a sentence");
+        assert!(text.contains(told), "{expr}: {text}");
+    }
+
+    // The rolls are in the log of the DM, and what was refused is not.
+    let log = player_request(Method::GET, "/api/v1/feed", TOKEN);
+    let (_, log) = send(&fixture.router, log).await;
+    let entries = log["entries"].as_array().expect("a list");
+    assert_eq!(entries.len(), 4, "{log}");
+    let by_player = entries
+        .iter()
+        .filter(|entry| entry["actor"] == json!(fixture.owner));
+    assert_eq!(by_player.count(), 2);
+    fixture.app.shutdown().await.expect("the actor stops");
 }
 
 #[cfg(feature = "mcp")]
