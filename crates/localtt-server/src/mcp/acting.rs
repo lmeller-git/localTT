@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use localtt_core::types::{EntityId, EntityKind};
+use localtt_core::types::{EntityId, EntityKind, FeedPayload};
 use localtt_engine::{
     authz::{EntityView, EntityViewBody, FeedEntryView, StatblockView},
     commands::Command,
@@ -21,6 +21,9 @@ use super::{
 /// What a tool did.
 #[derive(Debug, Default, Serialize)]
 pub(super) struct Done {
+    /// The rolls that were made.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) rolled: Vec<String>,
     /// What is different now for the creatures of the seat.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) changed: Vec<String>,
@@ -41,10 +44,15 @@ impl Table {
         let before = self.things(seat).await?;
         let outcome = self.app.execute(seat.id, command).await?;
         let after = self.things(seat).await?;
+        let (rolls, others): (Vec<_>, Vec<_>) = outcome
+            .feed
+            .iter()
+            .partition(|entry| matches!(entry.payload, FeedPayload::Roll { .. }));
         Ok(Acted {
             done: Done {
+                rolled: lines(&rolls, &after).collect(),
                 changed: changes(seat.id, &before, &after),
-                notes: notes(&outcome.feed, &after)
+                notes: lines(&others, &after)
                     .chain(
                         outcome
                             .executed
@@ -106,8 +114,8 @@ pub(super) fn is_chest(thing: &EntityView) -> bool {
     thing.kind == EntityKind::Chest
 }
 
-fn notes(
-    feed: &[FeedEntryView],
+fn lines(
+    feed: &[&FeedEntryView],
     things: &BTreeMap<EntityId, EntityView>,
 ) -> impl Iterator<Item = String> {
     feed.iter().map(|entry| {

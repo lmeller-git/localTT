@@ -40,6 +40,7 @@ use localtt_core::{
         StatusKind,
     },
 };
+pub use localtt_protocol::play::{with_bonus, written_damage};
 use localtt_protocol::{
     CommandDto,
     ContentDataDto,
@@ -50,7 +51,6 @@ use localtt_protocol::{
     MonsterAttackDto,
     RollSpecDto,
     StatusSpecDto,
-    parse_dice,
 };
 
 use crate::commands::parse_amount;
@@ -257,73 +257,6 @@ pub fn amount(
         audience,
         ammunition: None,
     })
-}
-
-/// Adds a flat bonus to damage dice.
-#[must_use]
-pub fn with_bonus(dice: DiceExpr, bonus: i32) -> DiceExpr {
-    if bonus == 0 {
-        return dice;
-    }
-    DiceExpr::Add {
-        lhs: Box::new(dice),
-        rhs: Box::new(DiceExpr::Const { value: bonus }),
-    }
-}
-
-/// The dice of a written damage line such as `1d8+3 slashing plus 2d6 fire`,
-/// added up.
-///
-/// `None` when the line does not start with a number of dice, or when it has
-/// dice that do not read: a button that rolled only half would mislead.
-#[must_use]
-pub fn written_damage(line: &str) -> Option<DiceExpr> {
-    let mut parts = line.split(" plus ");
-    let (mut sum, rest) = leading_dice(parts.next()?)?;
-    let mut unread = vec![rest];
-    for part in parts {
-        match leading_dice(part) {
-            Some((more, rest)) => {
-                sum = DiceExpr::Add {
-                    lhs: Box::new(sum),
-                    rhs: Box::new(more),
-                };
-                unread.push(rest);
-            }
-            None => unread.push(part.to_owned()),
-        }
-    }
-    let complete = !unread.iter().any(|rest| mentions_dice(rest));
-    (complete && has_dice(&sum)).then_some(sum)
-}
-
-/// The longest start of `text` that is dice or a number, and what follows it.
-pub(crate) fn leading_dice(text: &str) -> Option<(DiceExpr, String)> {
-    let words = text.split_whitespace().collect::<Vec<_>>();
-    (1..=words.len()).rev().find_map(|end| {
-        let expr = parse_dice(&words[..end].join(" ")).ok()?;
-        Some((expr, words[end..].join(" ")))
-    })
-}
-
-fn mentions_dice(text: &str) -> bool {
-    text.split_whitespace().any(|word| {
-        let word = word.trim_matches(|c: char| !c.is_ascii_alphanumeric());
-        word.contains(['d', 'D'])
-            && word.starts_with(|c: char| c.is_ascii_digit() || c == 'd')
-            && word.ends_with(|c: char| c.is_ascii_digit())
-    })
-}
-
-fn has_dice(expr: &DiceExpr) -> bool {
-    match expr {
-        DiceExpr::Const { .. } => false,
-        DiceExpr::Roll { .. } => true,
-        DiceExpr::Advantage { inner } | DiceExpr::Disadvantage { inner } => has_dice(inner),
-        DiceExpr::Add { lhs, rhs } | DiceExpr::Sub { lhs, rhs } | DiceExpr::Mul { lhs, rhs } => {
-            has_dice(lhs) || has_dice(rhs)
-        }
-    }
 }
 
 /// What the d20 of an attack roll shows; `None` for any other roll.
@@ -876,25 +809,6 @@ mod tests {
         assert_eq!(turn_line(&order, None), "Aria's turn, then Goblin");
         order.entries.drain(..2);
         assert_eq!(turn_line(&order, None), "Aria's turn");
-    }
-
-    #[test]
-    fn written_damage_reads_the_leading_dice() {
-        let dice = |line: &str| written_damage(line).map(|expr| crate::format::dice_expr(&expr));
-        assert_eq!(dice("1d8+3 slashing").as_deref(), Some("1d8+3"));
-        assert_eq!(dice("2d6 + 1 fire").as_deref(), Some("2d6+1"));
-        assert_eq!(
-            dice("1d8 + 2 slashing plus 2d6 fire").as_deref(),
-            Some("1d8+2+2d6")
-        );
-        assert_eq!(dice("1d8 slashing plus 3 fire").as_deref(), Some("1d8+3"));
-        assert_eq!(dice("1 slashing plus 1d4 fire").as_deref(), Some("1+1d4"));
-        assert_eq!(dice("1d8 slashing plus Strength").as_deref(), Some("1d8"));
-        assert_eq!(dice("1d8 slashing, or 1d10 with two hands"), None);
-        assert_eq!(dice("1d8 slashing plus up to 2d6 fire"), None);
-        assert_eq!(dice("5 piercing"), None, "nothing to roll");
-        assert_eq!(dice("see text"), None);
-        assert_eq!(dice(""), None);
     }
 
     #[test]

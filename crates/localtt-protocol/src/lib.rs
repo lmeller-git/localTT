@@ -32,6 +32,7 @@ mod level_up;
 mod merge;
 mod outcome;
 mod packs;
+pub mod play;
 mod roster;
 mod sheet;
 mod view;

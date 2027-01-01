@@ -146,12 +146,11 @@ pub(in crate::mcp) fn clock(time: CampaignTime) -> String {
 
 fn battle(order: &InitiativeView) -> Option<Battle> {
     let entries = order.entries.iter();
-    let turn = entries
-        .clone()
-        .find(|entry| order.current == Some(entry.entity));
+    let rows = entries.clone();
+    let names = Names::new(rows.map(|entry| (entry.entity, Some(entry.name.clone()))));
     (!order.entries.is_empty()).then(|| Battle {
         round: order.round,
-        turn: turn.map(|entry| entry.name.clone()),
-        order: entries.map(|entry| entry.name.clone()).collect(),
+        turn: order.current.and_then(|entity| names.of(entity)),
+        order: entries.filter_map(|entry| names.of(entry.entity)).collect(),
     })
 }

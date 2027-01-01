@@ -1,14 +1,7 @@
 //! Attack lines and features a person writes on the sheet.
 
 use leptos::prelude::*;
-use localtt_core::types::{
-    AttackEntry,
-    AttackKind,
-    AttackQuality,
-    EffectCheck,
-    EntityId,
-    FeatureEntry,
-};
+use localtt_core::types::{AttackEntry, AttackKind, EntityId, FeatureEntry};
 use localtt_protocol::CommandDto;
 
 use super::{
@@ -154,18 +147,8 @@ fn ManualAttack(
             </strong>
         }
     });
-    let ways = attack.bonus.filter(|_| rollable).map(|bonus| {
-        let damage = effects::written_amounts(&attack.damage_text);
-        let name = attack.name.clone();
-        let check = EffectCheck::Attack {
-            kind: AttackKind::Melee,
-            bonus,
-            ammunition: None,
-        };
-        let qualities = AttackQuality::named_in(&attack.damage_text);
-        let line = effects::attack(name, check, damage, qualities);
-        vec![("as written", line)]
-    });
+    let ways = rollable.then(|| effects::written_attack(&attack)).flatten();
+    let ways = ways.map(|line| vec![("as written", line)]);
     let dice = combat::written_damage(&attack.damage_text).filter(|_| rollable);
     let twice = dice
         .as_ref()

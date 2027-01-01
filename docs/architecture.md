@@ -99,8 +99,9 @@ production, and the home of the end-to-end scenario suite.
   `reference/` (snapshot reader, index, aliases; `FixtureSource` under `testing`
   and the Open5e converter under `convert`), `rng` (`ChaChaRng`).
 - **protocol**: `command`, `chat`, `effect`, `event`, `outcome`, `content`, `sheet`, `view`, `health`,
-  `diagnostics`, `roster`, `error`, `endpoint` (the typed route table); DTOs only,
-  plus `convert/` (the engine conversions, behind the `engine` feature).
+  `diagnostics`, `roster`, `error`, `endpoint` (the typed route table); DTOs,
+  plus `play/` (from a sheet to an attack or a spell on targets, for the browser and for agents)
+  and `convert/` (the engine conversions, behind the `engine` feature).
 - **server**: `app` (actor and `AppHandle`), `compose` (`open_session`,
   `start_http`, `ServerEnv`, runtime content loading), `identity` (tokens, auth
   index and `Registry`, DM key, invites), `net` (LAN access), `http/` (router,

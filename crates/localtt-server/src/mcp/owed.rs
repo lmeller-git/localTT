@@ -1,0 +1,236 @@
+//! The rolls that attacks and spells wait for, and rolling them.
+
+use std::collections::BTreeMap;
+
+use localtt_core::types::{
+    AmountKind,
+    EffectAmount,
+    EffectCheck,
+    EffectId,
+    EffectTargetId,
+    EntityId,
+    PlayerId,
+};
+use localtt_engine::{
+    authz::EntityView,
+    commands::Command,
+    effects::{AmountRoll, CheckRoll, EffectAnswer, EffectView, RollView},
+    rules::RollHint,
+};
+use rmcp::schemars;
+use serde::Deserialize;
+
+use super::{
+    Mistake,
+    Seat,
+    Table,
+    acting::{Acted, Done},
+};
+
+/// How often the rolls are looked through for more that follow from them.
+const ROUNDS: usize = 4;
+
+/// A roll that a seat owes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Owed {
+    pub(super) effect: EffectId,
+    what: What,
+    /// What it is, such as `Aria: DEX save, DC 15 (Fireball)`.
+    pub(super) text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum What {
+    Check(EffectTargetId),
+    Amounts(Option<EffectTargetId>),
+}
+
+/// Whether the better or the worse of two d20 counts.
+#[derive(Clone, Copy, Debug, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline)]
+pub(super) enum Mode {
+    Advantage,
+    Disadvantage,
+    /// One die, whatever the sheet says.
+    Normal,
+}
+
+impl From<Mode> for RollHint {
+    #[inline]
+    fn from(mode: Mode) -> Self {
+        match mode {
+            Mode::Advantage => Self::Advantage,
+            Mode::Disadvantage => Self::Disadvantage,
+            Mode::Normal => Self::Normal,
+        }
+    }
+}
+
+/// How to roll what is owed.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Manner {
+    /// `None` takes what the sheet says.
+    pub(super) mode: Option<Mode>,
+    /// What is rolled on top of an amount.
+    pub(super) extra: Vec<EffectAmount>,
+}
+
+impl Owed {
+    /// Whether it is an amount such as damage, not an attack or a save.
+    pub(super) const fn is_amount(&self) -> bool {
+        matches!(self.what, What::Amounts(_))
+    }
+
+    fn by_engine(&self, manner: &Manner) -> EffectAnswer {
+        match self.what {
+            What::Check(target) => EffectAnswer::Check {
+                target,
+                roll: CheckRoll::Engine {
+                    mode: manner.mode.map(RollHint::from),
+                },
+            },
+            What::Amounts(target) => EffectAnswer::Amounts {
+                target,
+                roll: AmountRoll::Engine {
+                    extra: manner.extra.clone(),
+                },
+            },
+        }
+    }
+
+    /// The roll in words, once it is made.
+    fn outcome(&self, effects: &[EffectView]) -> Option<String> {
+        let effect = effects.iter().find(|effect| effect.id == self.effect)?;
+        let mut targets = effect.targets.iter();
+        let result = match self.what {
+            What::Check(id) => match targets.find(|target| target.id == id)?.roll? {
+                RollView::Rolled(roll) => match roll.natural {
+                    Some(natural @ (1 | 20)) => format!("{} (a natural {natural})", roll.total),
+                    _ => roll.total.to_string(),
+                },
+                RollView::Open | RollView::Secret => return None,
+            },
+            What::Amounts(id) => {
+                let target = targets.find(|target| id.is_none_or(|id| target.id == id))?;
+                let amounts = target.amounts.iter().map(|amount| {
+                    let kind = match (amount.kind, amount.damage_type) {
+                        (AmountKind::Damage, Some(kind)) => kind.as_str(),
+                        (AmountKind::Damage, None) => "damage",
+                        (AmountKind::Healing, _) => "healing",
+                        (AmountKind::TempHp, _) => "temporary hit points",
+                    };
+                    format!("{} {kind}", amount.total)
+                });
+                amounts.collect::<Vec<_>>().join(" and ")
+            }
+        };
+        Some(format!("{}: {result}", self.text))
+    }
+}
+
+/// The rolls that `me` owes: saves of its creatures, and what its own attacks and
+/// spells ask for.
+pub(super) fn owed(
+    me: PlayerId,
+    effects: &[EffectView],
+    things: &BTreeMap<EntityId, EntityView>,
+) -> Vec<Owed> {
+    let mut rolls = Vec::new();
+    for effect in effects {
+        let name = &effect.name;
+        let open = effect.targets.iter();
+        for target in open.filter(|target| target.roll == Some(RollView::Open)) {
+            let plays = things.get(&target.entity).is_some_and(|it| it.owner == me);
+            let whom = &target.name;
+            let text = match effect.step.check {
+                EffectCheck::Save { ability, dc, .. } if plays => {
+                    let ability = ability.to_string().to_uppercase();
+                    format!("{whom}: {ability} save, DC {dc} ({name})")
+                }
+                EffectCheck::Attack { .. } if effect.by == me => {
+                    format!("{name}: the attack on {whom}")
+                }
+                _ => continue,
+            };
+            rolls.push(Owed {
+                effect: effect.id,
+                what: What::Check(target.id),
+                text,
+            });
+        }
+        if effect.by != me {
+            continue;
+        }
+        for ask in &effect.asks {
+            let mut targets = effect.targets.iter();
+            let whom = targets.find(|target| Some(target.id) == ask.target);
+            let whom = whom.map_or("everybody", |target| &target.name);
+            rolls.push(Owed {
+                effect: effect.id,
+                what: What::Amounts(ask.target),
+                text: format!("{name}: the amount for {whom}"),
+            });
+        }
+    }
+    rolls
+}
+
+impl Table {
+    /// What a seat has to roll now.
+    pub(super) async fn owes(&self, seat: &Seat) -> Result<Vec<Owed>, Mistake> {
+        let effects = self.app.effects(seat.id).await?;
+        Ok(owed(seat.id, &effects, &self.things(seat).await?))
+    }
+
+    /// Has the server roll everything of `rolls`.
+    pub(super) async fn settle(
+        &self,
+        seat: &Seat,
+        rolls: &[Owed],
+        manner: &Manner,
+    ) -> Result<Done, Mistake> {
+        let mut done = Done::default();
+        for of_one in rolls.chunk_by(|one, next| one.effect == next.effect) {
+            let command = Command::AnswerEffect {
+                effect: of_one[0].effect,
+                answers: of_one.iter().map(|roll| roll.by_engine(manner)).collect(),
+            };
+            let Acted { done: more, .. } = self.act(seat, command).await?;
+            let effects = self.app.effects(seat.id).await?;
+            let rolled = of_one.iter().filter_map(|roll| roll.outcome(&effects));
+            done.rolled.extend(rolled);
+            done.changed.extend(more.changed);
+            done.notes.extend(more.notes);
+        }
+        Ok(done)
+    }
+
+    /// Starts an effect and rolls what the seat owes for it.
+    pub(super) async fn begin(
+        &self,
+        seat: &Seat,
+        command: Command,
+        mode: Option<Mode>,
+    ) -> Result<Done, Mistake> {
+        let before = self.app.effects(seat.id).await?;
+        let Acted { mut done, .. } = self.act(seat, command).await?;
+        let manner = Manner {
+            mode,
+            extra: Vec::new(),
+        };
+        // An amount can follow from a roll.
+        for _ in 0..ROUNDS {
+            let mut rolls = self.owes(seat).await?;
+            rolls.retain(|roll| !before.iter().any(|old| old.id == roll.effect));
+            if rolls.is_empty() {
+                break;
+            }
+            let more = self.settle(seat, &rolls, &manner).await?;
+            done.rolled.extend(more.rolled);
+            done.changed.extend(more.changed);
+            done.notes.extend(more.notes);
+        }
+        Ok(done)
+    }
+}

@@ -6,7 +6,6 @@ use localtt_core::types::{
     AttackKind,
     DamageType,
     DiceExpr,
-    EffectCheck,
     EntityId,
     EntityKind,
     InventoryEntry,
@@ -589,17 +588,7 @@ fn DerivedAttacks(
                 line.damage(expr, attack.damage_type)
             };
             let one_handed = rollable.then(|| damage_roll(&attack.damage));
-            let aim = |dice: &DiceExpr| {
-                let dice = combat::with_bonus(dice.clone(), attack.damage_bonus);
-                let damage = vec![effects::damage_of(dice, attack.damage_type)];
-                let name = attack.name.clone();
-                let check = EffectCheck::Attack {
-                    kind,
-                    bonus: attack.attack_bonus,
-                    ammunition: shoots,
-                };
-                effects::attack(name, check, damage, attack.qualities.clone())
-            };
+            let aim = |dice: &DiceExpr| effects::weapon(&attack, dice);
             let mut ways = vec![("one-handed", aim(&attack.damage))];
             ways.extend(attack.versatile_damage.as_ref().map(|dice| ("two-handed", aim(dice))));
             let two_handed = attack

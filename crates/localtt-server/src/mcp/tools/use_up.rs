@@ -55,7 +55,7 @@ impl Table {
     /// Uses up an item, a feature, charges or a hit die of your creature. A hit
     /// die heals at once. Anything else is only counted down: read what it does
     /// with `read_entry` or `look`, and do that too, such as with `roll` and
-    /// `change_hp` for a potion of healing.
+    /// `change_hp` for a potion of healing. To cast a spell use `cast`.
     #[tool(
         name = "use",
         annotations(destructive_hint = false, open_world_hint = false)

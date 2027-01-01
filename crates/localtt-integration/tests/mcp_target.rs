@@ -53,6 +53,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 
+#[path = "mcp_target/battle.rs"]
+mod battle;
 #[path = "mcp_target/sheet.rs"]
 mod sheet;
 
