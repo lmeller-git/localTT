@@ -30,29 +30,32 @@ use crate::{
     state::WorkingSet,
 };
 
-/// Applies `amount` damage: temp HP absorbs first, then current; `current` may
-/// go negative (the engine warns, never blocks - RFC-0001 2.2). The arithmetic
-/// saturates at the `i32` bounds rather than panicking in debug builds or
-/// wrapping in release.
+/// Applies `amount` damage: temp HP absorbs first, then current, which stops at
+/// zero. Hit points that somebody wrote below zero stay where they are. The
+/// arithmetic saturates at the `i32` bounds rather than panicking in debug builds
+/// or wrapping in release.
 #[inline]
 pub(crate) fn apply_damage(entity: &mut StatblockEntity, amount: i32) {
     let hp = &mut entity.body.hp;
     let absorbed = amount.min(hp.temp);
     hp.temp = hp.temp.saturating_sub(absorbed);
-    hp.current = hp.current.saturating_sub(amount.saturating_sub(absorbed));
+    let left = hp.current.saturating_sub(amount.saturating_sub(absorbed));
+    hp.current = left.max(hp.current.min(0));
 }
 
 /// Applies `amount` damage and what it does to a creature's life: a fresh
 /// tally when it drops, a failed death save when it was already down, and
 /// death when the overflow reaches `maximum`, its hit point maximum at the moment.
-fn injure(entity: &mut StatblockEntity, amount: i32, maximum: i32) {
+/// Returns the overflow: the damage for which no hit points were left.
+fn injure(entity: &mut StatblockEntity, amount: i32, maximum: i32) -> i32 {
     let before = LifeState::of(entity.kind(), entity.body.hp, entity.body.death_saves);
     let overflow = amount
         .saturating_sub(entity.body.hp.temp)
-        .saturating_sub(entity.body.hp.current.max(0));
+        .saturating_sub(entity.body.hp.current.max(0))
+        .max(0);
     apply_damage(entity, amount);
     if entity.body.hp.current > 0 || entity.kind() != EntityKind::Pc {
-        return;
+        return overflow;
     }
     let saves = &mut entity.body.death_saves;
     if before == LifeState::Up || before == LifeState::Stable {
@@ -63,6 +66,7 @@ fn injure(entity: &mut StatblockEntity, amount: i32, maximum: i32) {
     } else if overflow > 0 && before != LifeState::Up {
         saves.failures = saves.failures.saturating_add(1).min(3);
     }
+    overflow
 }
 
 /// Heals `amount`; healing does not restore temp HP. A creature that is down
@@ -106,7 +110,7 @@ pub(super) fn follow_maximum(
 }
 
 /// The `ApplyDamage` command (5.4): the prelude runs first, then the
-/// provisional arithmetic; a result below zero warns instead of blocking.
+/// arithmetic; damage for which no hit points were left warns.
 /// Real damage to a concentrating entity appends the concentration-save hint,
 /// and ends the concentration when it drops the entity to 0 hit points (see
 /// `docs/engine.md` section 4).
@@ -155,15 +159,12 @@ pub(super) fn take_damage(
     clock_s: CampaignTime,
 ) -> Blow {
     let maximum = hp_maximum(statblock, clock_s);
-    injure(statblock, amount, maximum);
+    let overflow = injure(statblock, amount, maximum);
     let mut warnings = Vec::new();
-    if statblock.body.hp.current < 0 {
+    if overflow > 0 {
         warnings.push(Warning {
             code: WarningCode::NegativeHp,
-            message: format!(
-                "{} has {} hit points left",
-                statblock.name, statblock.body.hp.current
-            ),
+            message: format!("{} took more damage than it had hit points", statblock.name),
             entity: Some(statblock.id),
             element: None,
         });
@@ -302,6 +303,32 @@ mod tests {
             injure(&mut entity, amount, maximum);
             assert_eq!(tally(&entity), expected, "{amount} at {current} {saves:?}");
             assert_eq!(life(&entity), state, "{amount} at {current} {saves:?}");
+        }
+    }
+
+    #[test]
+    fn damage_stops_at_zero_and_tells_the_rest() {
+        for (current, temp, amount, left, overflow) in [
+            (5, 0, 12, 0, 7),
+            (5, 4, 12, 0, 3),
+            (5, 0, 5, 0, 0),
+            (5, 0, 3, 2, 0),
+            (0, 0, 3, 0, 3),
+            (0, 5, 3, 0, 0),
+            (5, 0, i32::MAX, 0, i32::MAX - 5),
+            // Somebody wrote it down like this.
+            (-4, 0, 3, -4, 3),
+        ] {
+            for kind in [EntityKind::Pc, EntityKind::Monster] {
+                let mut entity = creature(kind, current, (0, 0));
+                entity.body.hp.temp = temp;
+                assert_eq!(
+                    injure(&mut entity, amount, 20),
+                    overflow,
+                    "{amount} at {current}"
+                );
+                assert_eq!(entity.body.hp.current, left, "{amount} at {current}");
+            }
         }
     }
 

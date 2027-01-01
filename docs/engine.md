@@ -728,7 +728,8 @@ engine and the clients cannot disagree. Above 0 hit points a creature is `Up`. A
 or below, a `Pc` is `Dead` with three failures, `Stable` with three successes and
 otherwise `Dying`; every other kind is `Dead`.
 
-- `ApplyDamage` starts a fresh tally when a `Pc` drops. A hit that gets past
+- `ApplyDamage` stops at 0 and warns when there was more damage than hit points. What
+  somebody wrote below 0 stays. It starts a fresh tally when a `Pc` drops. A hit that gets past
   temporary hit points adds one failure while it is dying, and starts over at one
   failure when it was stable. An overflow of at least the maximum sets three
   failures. The engine is not told about critical hits, so the second failure of
@@ -819,8 +820,8 @@ step, such as the poison of a bite. `WithdrawEffect` ends the effect without a r
 - Deleting a creature takes it off the targets, and the last one ends the effect. Removing a
   player ends theirs.
 - Engine rolls go to the feed. Saves of the DM's creatures are for the DM only. A settled
-  step adds one public line with who was hit, missed, failed or saved, without totals and
-  without creatures the players cannot see.
+  step adds one public line with who was hit, missed, failed or saved and by whom, without
+  totals and without creatures the players cannot see.
 
 `services::effects` reads what concerns the viewer, oldest first:
 

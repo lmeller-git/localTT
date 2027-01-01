@@ -500,7 +500,7 @@ fn damage_temp_hp_and_death_saves_are_representable() {
     let mut pc = golden_wizard(PlayerId::new());
     let start = pc.body.hp.current;
 
-    // Act: temp HP absorbs first and does not stack; current may go negative.
+    // Act: temp HP absorbs first and does not stack.
     set_temp_hp(&mut pc, 5);
     assert_eq!(pc.body.hp.temp, 5, "the ward is stored");
     set_temp_hp(&mut pc, 3);
@@ -854,7 +854,7 @@ fn hp_and_resource_arithmetic_saturate_at_the_i32_bounds() {
     pc.body.hp.current = 0;
     pc.body.hp.temp = 0;
     apply_damage(&mut pc, i32::MAX);
-    assert_eq!(pc.body.hp.current, 0i32.saturating_sub(i32::MAX));
+    assert_eq!(pc.body.hp.current, 0, "damage stops at zero");
 
     pc.body.hp.current = i32::MIN;
     heal(&mut pc, i32::MAX);
@@ -1403,7 +1403,8 @@ fn boundary_values_are_storable() {
         successes: 3,
         failures: 3,
     };
-    // Negative current HP, driven through the damage path.
+    // Damage stops at zero, but somebody can write less, and older sheets have it.
+    pc.body.hp.current = -7;
     apply_damage(&mut pc, 100);
 
     assert_eq!(pc.body.inventory.last().unwrap().qty, -1);
@@ -1415,7 +1416,7 @@ fn boundary_values_are_storable() {
             failures: 3
         }
     );
-    assert!(pc.body.hp.current < 0);
+    assert_eq!(pc.body.hp.current, -7);
 
     let back: StatblockEntity = from_json(&to_json(&pc).unwrap()).unwrap();
     assert_eq!(back, pc);
