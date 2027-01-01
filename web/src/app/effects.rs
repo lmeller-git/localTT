@@ -825,7 +825,7 @@ fn RollAll(state: RwSignal<AppState>, effect: Memo<Option<EffectViewDto>>) -> im
             let saves = owed
                 .iter()
                 .filter(|owed| owed.mine && matches!(owed.what, OwedWhat::Save(_)));
-            let answers: Vec<_> = saves.map(|owed| owed.by_engine(None, Vec::new())).collect();
+            let answers: Vec<_> = saves.map(Owed::by_engine).collect();
             (answers.len() > 1).then(|| (effect.id, effect.name.clone(), answers))
         })
     });
@@ -871,13 +871,8 @@ fn OwedRoll(
     let extra = RwSignal::new(String::new());
     let is_check = !matches!(owed.what, OwedWhat::Amounts { .. });
     let is_attack = matches!(owed.what, OwedWhat::Attack(_));
-    let adds = matches!(
-        owed.what,
-        OwedWhat::Amounts {
-            target: Some(_),
-            ..
-        }
-    );
+    // What everybody shares has no hit to add to.
+    let adds = !matches!(owed.what, OwedWhat::Amounts { target: None, .. });
     // Without a title the boxes have to say which dice, doubled or not.
     let named = labels.len() > 1 || !(titled || is_check);
     let label = format!("{name}, {}", owed.text);
@@ -895,12 +890,14 @@ fn OwedRoll(
             Err(message) => state.update(|state| state.fail(message)),
         }
     };
-    let roll = move |_| match effects::extra_dice(&extra.get_untracked()) {
-        Ok(extra) => {
-            let rolled = owed.with_value(|owed| owed.by_engine(mode.get_untracked(), extra));
-            answer(state, id, label.clone(), vec![rolled]);
+    let roll = move |_| {
+        let rolled = owed.with_value(|owed| {
+            extra.with_untracked(|extra| owed.by_engine_with(mode.get_untracked(), extra))
+        });
+        match rolled {
+            Ok(rolled) => answer(state, id, label.clone(), vec![rolled]),
+            Err(message) => state.update(|state| state.fail(message)),
         }
-        Err(message) => state.update(|state| state.fail(message)),
     };
     let boxes = labels.into_iter().enumerate().map(|(index, label)| {
         let described = format!("{title}, {label}");
@@ -969,7 +966,11 @@ fn OwedRoll(
                                 class="extra"
                                 data-testid="owed-extra"
                                 aria-label="Extra dice"
-                                title="Rolled on top, such as 2d8 radiant for a smite"
+                                title=if is_check {
+                                    "Rolled on top, such as 1d4 that somebody gives"
+                                } else {
+                                    "Rolled on top, such as 2d8 radiant for a smite"
+                                }
                                 placeholder="+ extra dice"
                                 prop:value=move || extra.get()
                                 on:input=move |event| extra.set(event_target_value(&event))

@@ -8,6 +8,7 @@ use localtt_core::types::{
     D20Result,
     DamageType,
     Defence,
+    DiceExpr,
     EffectAmount,
     EffectId,
     EffectStep,
@@ -43,7 +44,7 @@ pub enum EffectAnswerDto {
 }
 
 /// How an attack or a save is rolled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "by", rename_all = "snake_case")]
 pub enum CheckRollDto {
     /// A person rolled it. Replaces an earlier number.
@@ -53,6 +54,9 @@ pub enum CheckRollDto {
         /// Advantage or disadvantage; absent for what the sheet gives.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mode: Option<RollHintDto>,
+        /// What is rolled on top of this roll alone, such as a d4.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        extra: Option<DiceExpr>,
     },
 }
 

@@ -908,11 +908,12 @@ async fn hp_temp_and_rest(journey: &mut Journey) -> anyhow::Result<()> {
         .await
         .context("the tenth hour follows for whoever walks on")?;
     browser.wait_idle().await?;
-    browser.fill("[data-testid='owed-number']", "12").await?;
-    browser.click("[data-testid='owed-enter']").await?;
+    browser.fill("[data-testid='owed-extra']", "1000").await?;
+    browser.click("[data-testid='owed-roll']").await?;
     browser
-        .wait_text("[data-testid='effect-target-roll']", "12")
-        .await?;
+        .wait_text("[data-testid='effect-target-roll']", "10")
+        .await
+        .context("the extra counts for the roll of the app")?;
     browser.wait_idle().await?;
     browser.click("[data-testid='effect-apply']").await?;
     browser

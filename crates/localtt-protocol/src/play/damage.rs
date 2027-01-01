@@ -80,6 +80,26 @@ fn has_dice(expr: &DiceExpr) -> bool {
     }
 }
 
+/// Dice that somebody adds to one attack or save, such as `1d4`, `+1d4` or
+/// `-1d4`. `None` for an empty line.
+///
+/// # Errors
+///
+/// A display message when they do not read.
+#[inline]
+pub fn bonus_dice(line: &str) -> Result<Option<DiceExpr>, String> {
+    let line = line.trim();
+    if line.is_empty() {
+        return Ok(None);
+    }
+    let written = match line.strip_prefix('+') {
+        Some(dice) => dice.to_owned(),
+        None if line.starts_with('-') => format!("0{line}"),
+        None => line.to_owned(),
+    };
+    parse_dice(&written).map(Some)
+}
+
 /// The amounts of a written damage line such as `1d8+3 slashing plus 2d6 fire`.
 /// Empty when not all of it reads, so that nobody rolls only half.
 #[must_use]
@@ -155,5 +175,18 @@ mod tests {
         let dice = parse_dice("1d6").expect("dice");
         assert_eq!(with_bonus(dice.clone(), 0), dice);
         assert_eq!(with_bonus(dice, 3), parse_dice("1d6+3").expect("dice"));
+    }
+
+    #[test]
+    fn bonus_dice_are_written_with_or_without_a_sign() {
+        let read = |notation| Ok(Some(parse_dice(notation).expect("dice")));
+
+        assert_eq!(bonus_dice(" 1d4 "), read("1d4"));
+        assert_eq!(bonus_dice("+ 1d4+1"), read("1d4+1"));
+        assert_eq!(bonus_dice("-1d4"), read("0-1d4"));
+        assert_eq!(bonus_dice(" "), Ok(None));
+        for wrong in ["a d4 or so", "+", "-", "1d4 fire", "1000000d4"] {
+            assert!(bonus_dice(wrong).is_err(), "{wrong}");
+        }
     }
 }

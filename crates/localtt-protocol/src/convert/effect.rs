@@ -47,8 +47,9 @@ impl From<CheckRollDto> for CheckRoll {
     fn from(dto: CheckRollDto) -> Self {
         match dto {
             CheckRollDto::Person(result) => Self::Typed(result),
-            CheckRollDto::Engine { mode } => Self::Engine {
+            CheckRollDto::Engine { mode, extra } => Self::Engine {
                 mode: mode.map(Into::into),
+                extra,
             },
         }
     }

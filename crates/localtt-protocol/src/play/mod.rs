@@ -18,4 +18,4 @@ pub use cast::{
     spell,
     usual_payment,
 };
-pub use damage::{damage_of, with_bonus, written_amounts, written_damage};
+pub use damage::{bonus_dice, damage_of, with_bonus, written_amounts, written_damage};

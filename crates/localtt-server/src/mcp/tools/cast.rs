@@ -14,7 +14,7 @@ use crate::{
         Table,
         acting::{Done, sheet_of},
         names::Names,
-        owed::Mode,
+        owed::{Manner, Mode},
     },
     protocol::{
         CastPlanDto,
@@ -45,6 +45,9 @@ struct Cast {
     anyway: bool,
     /// For a spell attack, if the situation gives it.
     mode: Option<Mode>,
+    /// Dice on top of every roll of a spell attack, such as "1d4" that somebody
+    /// gave you. What stands on the sheet, such as Bless, counts by itself.
+    extra_dice: Option<String>,
     /// Which of your creatures; leave it out if you play only one.
     creature: Option<String>,
 }
@@ -95,6 +98,18 @@ impl Table {
             });
         }
 
+        let manner = Manner::on_check(cast.mode, cast.extra_dice.as_deref())?;
+        let attacks = effect
+            .as_ref()
+            .is_some_and(|effect| matches!(effect.steps[0].check, EffectCheck::Attack { .. }));
+        if manner.dice.is_some() && !attacks {
+            return Err(Mistake(
+                "Nothing is cast yet. The spell makes no attack, so \"extra_dice\" has nothing \
+                 to add to."
+                    .to_owned(),
+            ));
+        }
+
         let mut against = problems(&plan, payment, material);
         if !plan.ends.is_empty() {
             against.push(format!(
@@ -142,7 +157,7 @@ impl Table {
         let command: Command = propose(creature.id, effect, targets)
             .try_into()
             .map_err(unsupported)?;
-        let strike = self.begin(&seat, command, cast.mode).await;
+        let strike = self.begin(&seat, command, &manner).await;
         let strike = strike.map_err(|Mistake(why)| {
             Mistake(format!(
                 "The spell is cast and paid for, but the rolls are missing: {why}"
