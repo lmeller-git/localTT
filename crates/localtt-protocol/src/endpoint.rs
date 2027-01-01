@@ -219,7 +219,8 @@ endpoint!(
     Commands, Post, "/api/v1/commands", CommandDto => CommandOutcomeDto
 );
 endpoint!(
-    /// `GET /api/v1/feed`: one ascending page of visible feed entries.
+    /// `GET /api/v1/feed`: one ascending page of visible feed entries, the
+    /// newest ones without a cursor.
     Feed, Get, "/api/v1/feed", () => FeedPageDto
 );
 endpoint!(

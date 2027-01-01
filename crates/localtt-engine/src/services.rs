@@ -488,7 +488,8 @@ fn view_of_entry(entry: FeedEntry) -> FeedEntryView {
     }
 }
 
-/// [`feed_after`] with the sign that the ring dropped entries after `cursor`.
+/// The entries after `cursor`, or the newest ones without a cursor, and the sign
+/// that the ring dropped entries after `cursor`. Ascending in both cases.
 #[must_use]
 #[inline]
 pub fn feed_page(
@@ -504,8 +505,14 @@ pub fn feed_page(
             .map(|entry| entry.id)
             .filter(|oldest| cursor < *oldest)
     });
+    let entries = if cursor.is_some() {
+        feed_after(state, viewer, cursor, limit)
+    } else {
+        let mut visible = feed_after(state, viewer, None, usize::MAX);
+        visible.split_off(visible.len().saturating_sub(limit))
+    };
     FeedPage {
-        entries: feed_after(state, viewer, cursor, limit),
+        entries,
         trimmed_before,
     }
 }
@@ -920,6 +927,16 @@ mod tests {
         // The limit truncates the page; zero is an empty page, not everything.
         assert_eq!(ids(&feed_after(&state, dm, None, 2)), vec![1, 3]);
         assert!(feed_after(&state, dm, None, 0).is_empty());
+
+        // Without a cursor a page is the newest that the viewer may see.
+        let page = |cursor: Option<u64>, limit| {
+            let page = feed_page(&state, dm, cursor.map(FeedEntryId::new), limit);
+            ids(&page.entries)
+        };
+        assert_eq!(page(None, 2), vec![3, 4]);
+        assert_eq!(page(None, 10), vec![1, 3, 4]);
+        assert!(page(None, 0).is_empty());
+        assert_eq!(page(Some(1), 1), vec![3]);
 
         // A non-member sees nothing, however public the entry.
         assert!(feed_after(&state, PlayerId::new(), None, 10).is_empty());
