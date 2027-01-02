@@ -875,6 +875,16 @@ pub enum Command {
         /// Whether an agent plays it.
         agent: bool,
     },
+    /// Chooses whether effects go on by themselves, as the rules suggest; a DM
+    /// command.
+    ///
+    /// Then the engine rolls the saves of the DM's creatures, accepts hits and
+    /// misses, and applies what comes of them. Effects that wait already go on
+    /// at once. What the rules cannot judge still waits for the DM.
+    SetAutomaticEffects {
+        /// Whether they do.
+        on: bool,
+    },
     /// Replaces a DM seat's bearer-token hash; a DM command.
     ///
     /// The target must be a DM seat. The server uses this for the DM key and

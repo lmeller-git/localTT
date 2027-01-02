@@ -167,7 +167,8 @@ impl Table {
         let command: Command = propose(creature.id, effect, targets, None)
             .try_into()
             .map_err(unsupported)?;
-        let strike = self.begin(&seat, command, &manner).await;
+        let waits = "The DM says whom it reaches and applies it: `wait`.";
+        let strike = self.begin(&seat, command, &manner, waits).await;
         let strike = strike.map_err(|Mistake(why)| {
             Mistake(format!(
                 "The spell is cast and paid for, but the rolls are missing: {why}"
@@ -176,8 +177,6 @@ impl Table {
         done.rolled.extend(strike.rolled);
         done.changed.extend(strike.changed);
         done.notes.extend(strike.notes);
-        done.notes
-            .push("The DM says whom it reaches and applies it: `wait`.".to_owned());
         Ok(Answer(done))
     }
 }

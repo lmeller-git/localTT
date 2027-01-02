@@ -625,6 +625,7 @@ pub fn party() -> Party {
             player_roll_audience_default: Audience::RollerAndDm,
             feed_capacity: 200,
             dawn_hour: 6,
+            automatic_effects: false,
         },
         initiative: Initiative::default(),
         split: None,

@@ -1825,4 +1825,52 @@ mod tests {
         assert_eq!(all.entity, Some(ambusher));
         assert_eq!(all.targets.len(), 2);
     }
+
+    /// An environment in which no die can be rolled.
+    struct NoDice;
+
+    impl CommandEnv for NoDice {
+        fn now(&self) -> UnixTime {
+            UnixTime::from_seconds(1_750_000_000)
+        }
+
+        fn reference(&self) -> &dyn ReferenceSource {
+            &EmptyReference
+        }
+
+        fn roll(&mut self, _plan: &RollPlan) -> Result<DiceResult, EngineError> {
+            Err(EngineError::Environment {
+                reason: "there are no dice".to_owned(),
+            })
+        }
+
+        fn new_uuid(&mut self) -> Uuid {
+            Uuid::now_v7()
+        }
+    }
+
+    #[test]
+    fn what_cannot_go_on_by_itself_does_not_stop_the_player() {
+        // Arrange
+        let mut world = World::new();
+        let automatic = Command::SetAutomaticEffects { on: true };
+        world.act(world.dm, &automatic, &[]).expect("the DM may");
+        let again = world.act(world.dm, &automatic, &[]).expect("the DM may");
+        assert!(again.campaign.is_none(), "it is on already");
+        let fire = proposal(
+            Some(world.ada),
+            vec![save(vec![damage(1, 6)])],
+            &world.ogres,
+        );
+
+        // Act
+        let done = apply_as(&world.state, &fire, &mut NoDice, Some(world.player));
+
+        // Assert: her effect waits with the saves of the ogres open.
+        let campaign = done.expect("hers is fine").campaign.expect("it waits");
+        let [effect] = &campaign.effects[..] else {
+            panic!("one effect waits, not {:?}", campaign.effects);
+        };
+        assert!(effect.targets.iter().all(|target| target.roll.is_none()));
+    }
 }

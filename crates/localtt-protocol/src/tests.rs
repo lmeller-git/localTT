@@ -2307,6 +2307,19 @@ fn the_mark_of_an_agent_crosses_the_command_api() {
 }
 
 #[test]
+fn the_dm_lets_effects_go_on_by_themselves() {
+    let command = CommandDto::SetAutomaticEffects { on: true };
+    assert_command_json(
+        command.clone(),
+        json!({"type": "set_automatic_effects", "on": true}),
+    );
+    assert_eq!(
+        Command::try_from(command).expect("a known command"),
+        Command::SetAutomaticEffects { on: true }
+    );
+}
+
+#[test]
 fn roster_commands_are_not_client_executable() {
     for tag in [
         "add_player",
@@ -3022,6 +3035,7 @@ fn view_golden_json_is_per_viewer() {
             player_roll_audience_default: Audience::RollerAndDm,
             feed_capacity: 1000,
             dawn_hour: 6,
+            automatic_effects: false,
         },
         initiative: InitiativeView {
             entries: vec![InitiativeEntryView {
@@ -3429,6 +3443,7 @@ fn health_names_the_campaign_and_clock() {
             player_roll_audience_default: Audience::RollerAndDm,
             feed_capacity: 1000,
             dawn_hour: 6,
+            automatic_effects: false,
         },
         initiative: InitiativeView::default(),
         group: None,
@@ -3504,6 +3519,7 @@ fn diagnostics_pin_the_gated_telemetry_shape() {
             player_roll_audience_default: Audience::RollerAndDm,
             feed_capacity: 1000,
             dawn_hour: 6,
+            automatic_effects: false,
         },
         initiative: InitiativeView::default(),
         group: None,

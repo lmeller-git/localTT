@@ -80,20 +80,20 @@ pub(super) fn load_creature(
 /// revision, and the executor's monotonicity assertion fails fast on it instead
 /// of a wrapped revision slipping into the store.
 pub(super) fn stamp(entity: &mut AnyEntity, now: UnixTime) {
-    let rev = entity.rev().saturating_add(1);
+    set_rev(entity, entity.rev().saturating_add(1));
     match entity {
-        AnyEntity::Statblock(document) => {
-            document.rev = rev;
-            document.updated_at = now;
-        }
-        AnyEntity::Note(document) => {
-            document.rev = rev;
-            document.updated_at = now;
-        }
-        AnyEntity::Handout(document) => {
-            document.rev = rev;
-            document.updated_at = now;
-        }
+        AnyEntity::Statblock(document) => document.updated_at = now,
+        AnyEntity::Note(document) => document.updated_at = now,
+        AnyEntity::Handout(document) => document.updated_at = now,
+    }
+}
+
+/// Writes the revision of a document.
+pub(super) fn set_rev(entity: &mut AnyEntity, rev: u64) {
+    match entity {
+        AnyEntity::Statblock(document) => document.rev = rev,
+        AnyEntity::Note(document) => document.rev = rev,
+        AnyEntity::Handout(document) => document.rev = rev,
     }
 }
 

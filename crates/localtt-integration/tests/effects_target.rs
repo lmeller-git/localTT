@@ -12,6 +12,8 @@ use localtt_core::{
     builders::literal::{dice_pool, stat},
     types::{
         Ability,
+        AclEntry,
+        AclLevel,
         AmountKind,
         AnyEntity,
         AttackKind,
@@ -29,6 +31,7 @@ use localtt_core::{
         EffectStep,
         EffectTargetId,
         EntityId,
+        FeedPayload,
         InitiativeEntry,
         OverrideValue,
         PlayerId,
@@ -40,7 +43,7 @@ use localtt_core::{
     },
 };
 use localtt_engine::{
-    commands::{Command, CommandEnv, StatblockEdit},
+    commands::{Command, CommandEnv, Event, StatblockEdit},
     content::{EmptyReference, ReferenceSource},
     dice::{self, RollPlan},
     effects::{AmountRoll, CheckRoll, EffectAnswer, EffectView, HpResult, RollView, Verdict},
@@ -1019,4 +1022,314 @@ fn a_creature_resists_what_its_sheet_says_and_a_magical_sword_gets_through() {
     let view = table.only(cast.dm);
     let result = view.targets[0].result.expect("nothing is open");
     assert_eq!(result.damage, 9 + 10);
+}
+
+const AUTOMATIC: Command = Command::SetAutomaticEffects { on: true };
+
+/// The hints in the log that `viewer` reads, oldest first.
+fn hints(table: &Table<'_>, viewer: PlayerId) -> Vec<String> {
+    let feed = services::feed_after(table.0.state(), viewer, None, 100);
+    feed.into_iter()
+        .filter_map(|entry| match entry.payload {
+            FeedPayload::Hint { text } => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Writes onto the sheet of a creature.
+fn edit(table: &mut Table<'_>, cast: &Cast, entity: EntityId, edit: StatblockEdit) {
+    let command = Command::EditStatblock {
+        entity,
+        edit: Box::new(edit),
+        expected_rev: None,
+    };
+    table.act(cast.dm, command).expect("the DM may");
+}
+
+#[test]
+fn a_fireball_goes_off_without_the_dm() {
+    // Arrange: the dice are those of the saves of the goblins, +2 each.
+    let mut fight = Fight::new();
+    let (cast, goblins, _, mut table) = fight.start(&[7, 18]);
+    let refused = table.act(cast.player, AUTOMATIC);
+    assert!(matches!(refused, Err(EngineError::Unauthorized { .. })));
+    table.act(cast.dm, AUTOMATIC).expect("the DM may");
+
+    // Act: the saves are rolled at once, and her dice end it.
+    table
+        .act(cast.player, propose(Some(cast.aria), fireball(), &goblins))
+        .expect("she sees both");
+    let hers = table.only(cast.player);
+    assert!(
+        hers.targets
+            .iter()
+            .all(|target| target.roll == Some(RollView::Secret)),
+        "she does not learn what the goblins roll"
+    );
+    table.answer(cast.player, hers.id, vec![shared(29)]);
+
+    // Assert
+    assert_eq!(goblins.map(|goblin| table.hp(goblin)), [11, 26]);
+    assert!(table.waiting(cast.dm).is_empty());
+    let public = "Aria: Fireball. Failed: Goblin 1. Saved: Goblin 2.";
+    assert_eq!(hints(&table, cast.player), [public]);
+    assert_eq!(
+        hints(&table, cast.dm),
+        [public, "Fireball: 29 damage", "Fireball: 14 damage"]
+    );
+    let rolls = |viewer| {
+        let feed = services::feed_after(table.0.state(), viewer, None, 100);
+        let rolls = feed.into_iter();
+        rolls
+            .filter(|entry| matches!(entry.payload, FeedPayload::Roll { .. }))
+            .count()
+    };
+    assert_eq!((rolls(cast.dm), rolls(cast.player)), (2, 0));
+}
+
+#[test]
+fn a_hit_asks_for_its_damage_and_goes_on_with_the_next_step() {
+    // Arrange: a bite with poison, and a goblin that fails its save with a 3.
+    let mut fight = Fight::new();
+    let (cast, [first, second], _, mut table) = fight.start(&[3]);
+    table.act(cast.dm, AUTOMATIC).expect("the DM may");
+    let poison = EffectCheck::Save {
+        ability: Ability::Constitution,
+        dc: 15,
+        half: true,
+    };
+    let mut bite = fire_bolt();
+    let poison = one_step(
+        "",
+        poison,
+        vec![amount(dice_pool(2, 6), DamageType::Poison)],
+    );
+    bite.steps.extend(poison.steps);
+
+    // Act: 15 meets the armor class and 14 does not.
+    let bite = propose(Some(cast.aria), bite, &[first, second]);
+    table.act(cast.player, bite).expect("she sees both");
+    let view = table.only(cast.player);
+    let [one, two] = [0, 1].map(|index| view.targets[index].id);
+    table.answer(cast.player, view.id, vec![check(one, 15), check(two, 14)]);
+
+    // Assert: nobody had to say that it hits.
+    let view = table.only(cast.player);
+    let landed: Vec<_> = view.targets.iter().map(|target| target.landed).collect();
+    assert_eq!(landed, [Some(true), Some(false)]);
+    assert_eq!(view.asks.len(), 1, "only the hit has damage");
+    assert_eq!(table.hp(first), 40);
+
+    // Act
+    table.answer(cast.player, view.id, vec![hit_for(one, 4)]);
+
+    // Assert: the poison is for the one that was bitten, and its save is rolled.
+    assert_eq!((table.hp(first), table.hp(second)), (36, 40));
+    let poison = table.only(cast.player);
+    assert_eq!(poison.targets.len(), 1);
+    assert_eq!(poison.targets[0].entity, first);
+    table.answer(cast.player, poison.id, vec![shared(7)]);
+    assert_eq!(table.hp(first), 29);
+    assert!(table.waiting(cast.dm).is_empty());
+}
+
+#[test]
+fn what_waits_goes_on_when_the_dm_turns_it_on() {
+    // Arrange
+    let mut fight = Fight::new();
+    let (cast, [first, second], _, mut table) = fight.start(&[]);
+    table.burn(cast, &[first, second], &[3, 15]);
+    assert_eq!(table.hp(first), 40, "the DM did not apply it");
+
+    // Act
+    table.act(cast.dm, AUTOMATIC).expect("the DM may");
+
+    // Assert
+    assert_eq!((table.hp(first), table.hp(second)), (12, 26));
+    let view = services::campaign_view(table.0.state(), cast.player).expect("a member");
+    assert!(view.settings.automatic_effects, "the players know of it");
+
+    // Act / Assert: off again, the next one waits.
+    let off = Command::SetAutomaticEffects { on: false };
+    table.act(cast.dm, off).expect("the DM may");
+    table.burn(cast, &[first], &[3]);
+    assert_eq!(table.hp(first), 12);
+    assert_eq!(table.waiting(cast.dm).len(), 1);
+}
+
+#[test]
+fn a_person_still_rolls_for_their_own_creature() {
+    // Arrange: Aria is a player's, and the goblin is lent to her.
+    let mut fight = Fight::new();
+    let (cast, [lent, other], _, mut table) = fight.start(&[20]);
+    table.act(cast.dm, AUTOMATIC).expect("the DM may");
+    let acl = vec![AclEntry {
+        player: cast.player,
+        level: AclLevel::Write,
+        field_mask: None,
+    }];
+    let lend = Command::SetAcl {
+        entity: lent,
+        acl,
+        expected_rev: None,
+    };
+    table.act(cast.dm, lend).expect("the DM may");
+
+    // Act
+    let targets = [cast.aria, lent, other];
+    table
+        .act(cast.dm, propose(None, fireball(), &targets))
+        .expect("the DM may");
+
+    // Assert: only the save of the DM's own goblin is rolled.
+    let view = table.only(cast.dm);
+    let open = view
+        .targets
+        .iter()
+        .map(|it| it.roll == Some(RollView::Open));
+    assert_eq!(open.collect::<Vec<_>>(), [true, true, false]);
+    table.answer(cast.dm, view.id, vec![shared(10)]);
+    let before = table.hp(cast.aria);
+    let hers = table.only(cast.player);
+    let saves = hers.targets.iter().map(|target| check(target.id, 2));
+    table.answer(cast.player, hers.id, saves.collect());
+    assert_eq!(table.hp(cast.aria), before - 10);
+    assert_eq!((table.hp(lent), table.hp(other)), (30, 35));
+    let hers = hints(&table, cast.player);
+    let told = hers.iter().filter(|hint| hint.ends_with("10 damage"));
+    assert_eq!(told.count(), 1, "she reads what Aria loses: {hers:?}");
+}
+
+#[test]
+fn what_the_rules_cannot_judge_waits_for_the_dm() {
+    // Arrange: one goblin with a defence that nobody can read.
+    let mut fight = Fight::new();
+    let (cast, [odd, plain], _, mut table) = fight.start(&[2, 2, 2]);
+    table.act(cast.dm, AUTOMATIC).expect("the DM may");
+    let odd_one = StatblockEdit {
+        defences: Some(Defences {
+            resistances: "damage from spells".to_owned(),
+            ..Defences::default()
+        }),
+        ..StatblockEdit::default()
+    };
+    edit(&mut table, cast, odd, odd_one);
+
+    // Act
+    let burn = propose(Some(cast.aria), fireball(), &[odd, plain]);
+    table.act(cast.player, burn).expect("she sees both");
+    let view = table.only(cast.player);
+    table.answer(cast.player, view.id, vec![shared(10)]);
+
+    // Assert: nobody is hurt by half of it, and the DM applies it.
+    assert_eq!((table.hp(odd), table.hp(plain)), (40, 40));
+    let view = table.only(cast.dm);
+    table
+        .act(cast.dm, apply_as_shown(&view, &[]))
+        .expect("the DM may");
+    assert_eq!((table.hp(odd), table.hp(plain)), (30, 30));
+
+    // Act / Assert: a hit without dice does something that only the DM knows.
+    let shove = one_step("Shove", attack(3), Vec::new());
+    let shove = propose(Some(cast.aria), shove, &[plain]);
+    table.act(cast.player, shove).expect("she sees it");
+    let view = table.only(cast.player);
+    table.answer(cast.player, view.id, vec![check(view.targets[0].id, 19)]);
+    let view = table.only(cast.dm);
+    assert_eq!(view.targets[0].landed, Some(true));
+    table
+        .act(cast.dm, apply_as_shown(&view, &[]))
+        .expect("the DM may");
+}
+
+#[test]
+fn an_immunity_is_told_to_the_dm_alone() {
+    // Arrange
+    let mut fight = Fight::new();
+    let (cast, [first, _], _, mut table) = fight.start(&[2]);
+    table.act(cast.dm, AUTOMATIC).expect("the DM may");
+    let salamander = StatblockEdit {
+        defences: Some(Defences {
+            immunities: "fire".to_owned(),
+            ..Defences::default()
+        }),
+        ..StatblockEdit::default()
+    };
+    edit(&mut table, cast, first, salamander);
+
+    // Act
+    let burn = propose(Some(cast.aria), fireball(), &[first]);
+    table.act(cast.player, burn).expect("she sees it");
+    let view = table.only(cast.player);
+    table.answer(cast.player, view.id, vec![shared(30)]);
+
+    // Assert
+    assert_eq!(table.hp(first), 40);
+    let told = "Fireball: no damage (Damage immunities: fire)";
+    assert!(hints(&table, cast.dm).iter().any(|hint| hint == told));
+    assert!(!hints(&table, cast.player).iter().any(|hint| hint == told));
+}
+
+#[test]
+fn several_steps_in_one_command_write_a_creature_once() {
+    // Arrange: two steps that only exhaust, so nothing is rolled.
+    let mut fight = Fight::new();
+    let (cast, [first, second], _, mut table) = fight.start(&[]);
+    table.act(cast.dm, AUTOMATIC).expect("the DM may");
+    let tiring = EffectStep {
+        check: EffectCheck::None { each: false },
+        amounts: Vec::new(),
+        exhaustion: 1,
+        everybody: true,
+    };
+    let curse = Effect {
+        name: "Curse".to_owned(),
+        qualities: BTreeSet::new(),
+        steps: vec![tiring.clone(), tiring],
+    };
+    let sheet = |table: &Table<'_>, id| match table.0.state().entity(id) {
+        Ok(Some(AnyEntity::Statblock(creature))) => (creature.rev, creature.body.exhaustion),
+        other => panic!("a creature, not {other:?}"),
+    };
+    let (rev, _) = sheet(&table, first);
+
+    // Act
+    let done = table
+        .0
+        .execute_as(cast.dm, &propose(None, curse, &[first, second]))
+        .expect("the DM may");
+
+    // Assert
+    assert_eq!(sheet(&table, first), (rev + 1, 2));
+    assert_eq!(sheet(&table, second).1, 2);
+    let changed = done.events.iter().filter_map(|event| match event {
+        Event::EntityChanged { id, rev, .. } => Some((*id, *rev)),
+        _ => None,
+    });
+    let changed: Vec<_> = changed.collect();
+    assert_eq!(changed.len(), 2, "one event for each: {changed:?}");
+    assert!(changed.contains(&(first, rev + 1)));
+    assert!(table.waiting(cast.dm).is_empty());
+}
+
+#[test]
+fn a_player_is_not_warned_about_the_sheet_of_a_monster() {
+    // Arrange
+    let mut fight = Fight::new();
+    let (cast, [first, second], _, mut table) = fight.start(&[2, 2]);
+    table.act(cast.dm, AUTOMATIC).expect("the DM may");
+    let mut overkill = |actor, target| {
+        let burn = propose(Some(cast.aria), fireball(), &[target]);
+        table.act(actor, burn).expect("it is in sight");
+        let effect = table.only(actor).id;
+        let answers = vec![shared(99)];
+        let command = Command::AnswerEffect { effect, answers };
+        let done = table.0.execute_as(actor, &command).expect("it is owed");
+        done.warnings.len()
+    };
+
+    // Act / Assert: more damage than it has hit points.
+    assert_eq!(overkill(cast.player, first), 0);
+    assert_eq!(overkill(cast.dm, second), 1);
 }

@@ -318,6 +318,16 @@ async fn browser_counts_what_a_turn_costs() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_applies_a_hit_without_asking() {
+    let mut journey = Journey::start("browser-automatic", "Browser Automatic")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = hit_by_itself(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_simple_view_is_enough_to_play() {
     let mut journey = Journey::start("browser-simple", "Browser Simple")
         .await
@@ -5809,6 +5819,82 @@ async fn effects_on_targets(journey: &mut Journey) -> anyhow::Result<()> {
 /// The line of a target on the DM's card.
 fn effect_target(index: usize, testid: &str) -> String {
     format!("[data-testid='effect-target']:nth-child({index}) [data-testid='{testid}']")
+}
+
+async fn hit_by_itself(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    let switch = "[data-testid='automatic-button']";
+    let menu = "[data-testid='menu-button']";
+    dm.enter_simple_campaign(journey.server().token()).await?;
+    dm.click(menu).await?;
+    dm.wait_for("[data-testid='rolls-button']").await?;
+    dm.wait_count(switch, 0)
+        .await
+        .context("the simple view does not offer it")?;
+    dm.click(menu).await?;
+    dm.show_detail("expanded").await?;
+    dm.click("[data-testid='battle-setup'] summary").await?;
+    flows::add_goblins_to_battle(dm, "2").await?;
+    dm.wait_count("[data-testid='initiative-row']", 2).await?;
+    dm.click("[data-testid='initiative-advance']").await?;
+    dm.wait_idle().await?;
+    let second = card_id(dm, "Goblin 2").await?;
+    let attack = async || -> anyhow::Result<()> {
+        dm.wait_idle().await?;
+        dm.click_dom("[data-testid='turn-card'] [data-testid='aim']")
+            .await?;
+        dm.click_dom(&format!(
+            "[data-testid='turn-card'] [data-testid='target'][data-entity-id='{second}']"
+        ))
+        .await?;
+        dm.click_dom("[data-testid='aim-send']").await?;
+        dm.wait_count("[data-testid='aim-form']", 0).await?;
+        dm.scroll_top().await?;
+        dm.fill("[data-testid='owed-number']", "24").await?;
+        dm.click("[data-testid='owed-enter']").await?;
+        Ok(())
+    };
+
+    // As it is, a hit waits for a press. Turning the switch on is that press.
+    attack().await?;
+    dm.wait_for("[data-testid='effect-judge']")
+        .await
+        .context("the DM confirms the hit")?;
+    dm.wait_idle().await?;
+    dm.click_menu("automatic-button").await?;
+    dm.wait_count("[data-testid='effect-judge']", 0)
+        .await
+        .context("it counts as a hit now")?;
+    let damage = async |numbers: [&str; 2]| -> anyhow::Result<()> {
+        for (index, number) in numbers.into_iter().enumerate() {
+            let label = index + 1;
+            dm.fill(
+                &format!("[data-testid='owed'] label:nth-of-type({label}) input"),
+                number,
+            )
+            .await?;
+        }
+        dm.wait_idle().await?;
+        dm.click("[data-testid='owed-enter']").await
+    };
+    damage(["2", "1"]).await?;
+    dm.wait_count("[data-testid='effect-card']", 0)
+        .await
+        .context("nobody had to apply it")?;
+    dm.wait_text(&row(&second, "overview-hp"), "4/7").await?;
+
+    // The next one needs nothing but its dice.
+    attack().await?;
+    damage(["1", "1"]).await?;
+    dm.wait_text(&row(&second, "overview-hp"), "2/7").await?;
+    dm.wait_count("[data-testid='effect-card']", 0).await?;
+
+    // It affects play, so the simple view shows it and can turn it off.
+    dm.show_detail("simple").await?;
+    dm.click(menu).await?;
+    dm.wait_attr(switch, "aria-pressed", "true").await?;
+    dm.click(switch).await?;
+    dm.wait_count(switch, 0).await
 }
 
 async fn count_a_turn(journey: &mut Journey) -> anyhow::Result<()> {

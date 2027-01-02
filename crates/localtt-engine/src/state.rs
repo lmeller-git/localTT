@@ -23,7 +23,7 @@ use crate::{
 ///
 /// Owned return values keep a future lazy implementation possible (ENG-3); the
 /// load-all one never fails.
-pub trait WorkingSet: Send {
+pub trait WorkingSet {
     /// The campaign document.
     fn campaign(&self) -> &Campaign;
     /// One entity document, if any.
@@ -45,7 +45,7 @@ pub trait WorkingSet: Send {
 }
 
 /// Mutated only by the executor, after the store commit.
-pub trait WorkingSetMut: WorkingSet {
+pub trait WorkingSetMut: WorkingSet + Send {
     /// Applies one durable transition: upserts, removals, feed and chat appends
     /// and trimming; keeps the expiry index and the next ids in sync.
     fn apply(&mut self, patch: &StatePatch<'_>);

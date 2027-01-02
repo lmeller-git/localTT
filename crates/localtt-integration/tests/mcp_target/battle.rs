@@ -655,3 +655,73 @@ async fn an_agent_knows_what_is_left_of_its_turn() {
     assert!(text(&ready, "notes").contains("you have 1 bonus action."));
     assert!(agent.wait(0).await.get("you_have").is_none());
 }
+
+#[tokio::test]
+async fn an_attack_goes_through_without_the_dm() {
+    // Arrange
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    table.wields(table.grim, "longsword", "Longsword").await;
+    let dm = table.session.actor();
+    table
+        .gives_initiative(&[(table.grim, 12), (table.assassin, 5)])
+        .await;
+    let automatic = Command::SetAutomaticEffects { on: true };
+    table.run(dm, automatic).await;
+    let armor = async |class: i32| {
+        let command = Command::SetOverride {
+            entity: table.assassin,
+            stat: StatKey::Known(KnownStat::Ac),
+            value: Some(OverrideValue::Int(class)),
+            expected_rev: None,
+        };
+        table.run(dm, command).await;
+    };
+    // A natural 1 misses and a natural 20 hits whatever the armor class is.
+    let strike = async |outcome: &str| {
+        for _ in 0..50 {
+            let swing = json!({"with": "Longsword", "targets": ["The assassin"]});
+            let done = agent.call("attack", swing).await.expect("armed");
+            if text(&done, "notes").contains(outcome) {
+                return done;
+            }
+            let _ = agent.call("answer", json!({})).await;
+        }
+        panic!("no roll of 50 was {outcome:?}");
+    };
+
+    // Act
+    armor(1).await;
+    let hit = strike("To roll now with `answer`").await;
+
+    // Assert: the damage is next, and the agent can add to it.
+    let notes = text(&hit, "notes");
+    assert!(notes.contains("extra_damage"), "{hit}");
+    assert!(!notes.contains("The DM says"), "{hit}");
+    assert!(text(&hit, "rolled").contains("the attack on The assassin"));
+    assert_eq!(table.waiting().await, 1, "the damage is open");
+
+    // Act
+    let smite = json!({"extra_damage": "1d4 radiant"});
+    let damage = agent.call("answer", smite).await.expect("it is owed");
+
+    // Assert
+    assert_eq!(table.waiting().await, 0, "it is applied");
+    assert!(!text(&damage, "rolled").is_empty(), "{damage}");
+    let notes = text(&damage, "notes");
+    assert!(notes.contains("Hit: The assassin"), "{damage}");
+    assert!(
+        !notes.contains(" damage"),
+        "what a monster loses is for the DM: {damage}"
+    );
+
+    // Act: a miss is over at once, and its roll is still told.
+    armor(1000).await;
+    let missed = strike("Missed: The assassin").await;
+
+    // Assert
+    assert!(!text(&missed, "rolled").is_empty(), "{missed}");
+    let notes = text(&missed, "notes");
+    assert!(!notes.contains("The DM says"), "{missed}");
+    assert!(!notes.contains("To roll now"), "{missed}");
+}

@@ -11,6 +11,7 @@ use localtt_core::types::{
     FeedEntryId,
 };
 
+use super::{cap_feed, support::set_rev};
 use crate::{error::Warning, ports::store::StatePatch};
 
 /// One command's owned effect: the durable delta plus the delivery hints.
@@ -54,6 +55,54 @@ impl Transition {
             chat_appends: self.chat_appends.iter().collect(),
             chat_keep_from: self.chat_keep_from,
         }
+    }
+
+    /// This transition with `more`, which was computed on top of it.
+    ///
+    /// A document that both touch keeps the revision it got first: it is written
+    /// once. `capacity` is that of the feed.
+    pub(super) fn then(mut self, more: Self, capacity: u32) -> Self {
+        for mut document in more.upserts {
+            let id = document.id();
+            match self.upserts.binary_search_by_key(&id, AnyEntity::id) {
+                Ok(index) => {
+                    set_rev(&mut document, self.upserts[index].rev());
+                    self.upserts[index] = document;
+                }
+                Err(index) => self.upserts.insert(index, document),
+            }
+        }
+        self.removals.extend(more.removals);
+        self.campaign = more.campaign.or(self.campaign);
+        self.chat_appends.extend(more.chat_appends);
+        self.chat_keep_from = more.chat_keep_from.or(self.chat_keep_from);
+        self.warnings.extend(more.warnings);
+
+        self.feed_appends.extend(more.feed_appends);
+        let (feed, keep_from) = cap_feed(capacity, self.feed_appends);
+        self.feed_appends = feed;
+        self.feed_keep_from = keep_from.or(self.feed_keep_from);
+
+        for event in more.events {
+            let known = match &event {
+                Event::EntityChanged { id, .. } => self.events.iter().any(
+                    |known| matches!(known, Event::EntityChanged { id: known, .. } if known == id),
+                ),
+                Event::CampaignChanged => self.events.contains(&event),
+                Event::FeedAppended { .. } => true,
+                Event::EntityRemoved { .. } | Event::ChatAppended { .. } => false,
+            };
+            if !known {
+                self.events.push(event);
+            }
+        }
+        self.events
+            .retain(|event| !matches!(event, Event::FeedAppended { .. }));
+        if !self.feed_appends.is_empty() {
+            let ids = self.feed_appends.iter().map(|entry| entry.id).collect();
+            self.events.push(Event::FeedAppended { ids });
+        }
+        self
     }
 
     /// An empty transition (5.2): no documents, no events, no warnings.

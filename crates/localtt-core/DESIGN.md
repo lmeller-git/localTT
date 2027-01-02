@@ -136,7 +136,8 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   section 4.11).
 - `Clock { now_s: CampaignTime }`. Rounds, and the in-game calendar (day, week,
   time of day), are derived from `now_s`, never stored.
-- `CampaignSettings { player_roll_audience_default, feed_capacity, dawn_hour }`.
+- `CampaignSettings { player_roll_audience_default, feed_capacity, dawn_hour, automatic_effects }`;
+  the last one (schema `1.23`, absent = off) lets effects go on without the DM.
 - `Player { id, display_name, role, agent, token_hash, created_at, last_seen }`;
   `agent` (schema `1.21`) says that an AI agent plays the seat; `Role::{Dm, Player}`; `TokenHash` is a hex digest, never the token.
 

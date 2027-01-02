@@ -69,8 +69,8 @@ pub(super) enum Line<'a> {
 #[tool_router(router = attack_tools, vis = "pub(in crate::mcp)")]
 impl Table {
     /// Attacks one or more creatures with a weapon of your creature and rolls to
-    /// hit. The DM says whether it hits. After that `wait` lists the damage under
-    /// "to_roll", and `answer` rolls it. For a spell use `cast`.
+    /// hit. Whether it hits says the DM, and then `wait` tells you, or the server
+    /// at once. After a hit `answer` rolls the damage. For a spell use `cast`.
     #[tool(annotations(destructive_hint = false, open_world_hint = false))]
     async fn attack(&self, seat: Seat, Parameters(attack): Parameters<Attack>) -> Reply<Done> {
         let creature = self.creature(&seat, attack.creature.as_deref()).await?;
@@ -114,13 +114,11 @@ impl Table {
                 Some(Takes::Nothing) => None,
             },
         };
-        let mut done = self.begin(&seat, command, &manner).await?;
+        let waits = "The DM says whether it hits. Until then the damage is not rolled: `wait`.";
+        let mut done = self.begin(&seat, command, &manner, waits).await?;
         done.notes.extend(notes);
         done.notes
             .extend(self.what_is_left(&seat, creature.id).await?);
-        done.notes.push(
-            "The DM says whether it hits. Until then the damage is not rolled: `wait`.".to_owned(),
-        );
         Ok(Answer(done))
     }
 }

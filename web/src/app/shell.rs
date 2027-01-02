@@ -11,7 +11,7 @@ use super::{
     desk::Desk,
     detail::{ExpandedOnly, expanded},
     edit::PageDrafts,
-    effects::{self, EffectPanel, RollsButton, WaitingEffects},
+    effects::{self, AutomaticButton, EffectPanel, RollsButton, WaitingEffects},
     entities::{EntityDetail, SheetTabs},
     initiative::TurnLine,
     papers::PapersScreen,
@@ -251,6 +251,7 @@ pub(super) fn Shell(
                             {move || theme.get().label()}
                         </button>
                         {(!BUILDER).then(|| view! { <RollsButton state /> })}
+                        {(!BUILDER).then(|| view! { <AutomaticButton state /> })}
                         {(!BUILDER)
                             .then(|| {
                                 view! {

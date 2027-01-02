@@ -31,7 +31,7 @@ use web_sys::window;
 
 use super::{
     api::{execute_command, execute_command_then, run_task},
-    detail::ExpandedOnly,
+    detail::{Detail, ExpandedOnly},
     rolling,
     session::{active, handle_error},
     state::AppState,
@@ -115,6 +115,34 @@ pub(super) fn RollsButton(state: RwSignal<AppState>) -> impl IntoView {
         >
             {move || state.with(|state| state.rolls.label(state.is_dm()))}
         </button>
+    }
+}
+
+/// Lets the DM choose whether hits, saves and what comes of them count without
+/// their word. Once they do it shows in the simple view too, because it affects
+/// play.
+#[component]
+pub(super) fn AutomaticButton(state: RwSignal<AppState>) -> impl IntoView {
+    let on = Memo::new(move |_| state.with(AppState::automatic_effects));
+    let shown = Memo::new(move |_| {
+        state.with(|state| state.is_dm() && (on.get() || state.detail == Detail::Expanded))
+    });
+    view! {
+        <Show when=move || shown.get()>
+            <button
+                type="button"
+                data-testid="automatic-button"
+                title="Whether attacks and spells are applied as the rules suggest, without asking you"
+                aria-pressed=move || on.get().to_string()
+                disabled=move || state.with(|state| state.busy)
+                on:click=move |_| {
+                    let on = !on.get_untracked();
+                    execute_command(state, CommandDto::SetAutomaticEffects { on });
+                }
+            >
+                {move || effects::automatic_label(on.get())}
+            </button>
+        </Show>
     }
 }
 
@@ -630,7 +658,12 @@ fn PlayerCard(state: RwSignal<AppState>, id: EffectId) -> impl IntoView {
                     effects::owed(effect, roller).iter().any(|owed| owed.mine)
                 })
             });
-            (owes == Some(false)).then_some("Waiting for the DM.")
+            let whom = if state.with(AppState::automatic_effects) {
+                "Waiting for the others."
+            } else {
+                "Waiting for the DM."
+            };
+            (owes == Some(false)).then_some(whom)
         })
     });
     view! {
@@ -1082,6 +1115,10 @@ fn DmCard(state: RwSignal<AppState>, id: EffectId) -> impl IntoView {
         }
     };
     let aiming = RwSignal::new(false);
+    let judges = Memo::new(move |_| {
+        state.with(AppState::automatic_effects)
+            && effect.with(|effect| effect.as_ref().is_some_and(effects::needs_judging))
+    });
     view! {
         <article class="effect-card" data-testid="effect-card">
             <CardHead state effect />
@@ -1102,6 +1139,11 @@ fn DmCard(state: RwSignal<AppState>, id: EffectId) -> impl IntoView {
             </ul>
             <OwedRolls state effect shown=Shown::Shared />
             <RollAll state effect />
+            <Show when=move || judges.get()>
+                <p class="warning" data-testid="effect-judges">
+                    "The rules do not say what this does, so it waits for you."
+                </p>
+            </Show>
             {move || {
                 verdicts
                     .get()

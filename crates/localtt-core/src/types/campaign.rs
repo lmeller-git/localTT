@@ -123,6 +123,10 @@ pub struct CampaignSettings {
     pub feed_capacity: u32,
     /// Hour of day (0 to 23) at which Dawn recharges happen.
     pub dawn_hour: u8,
+    /// Whether effects go on by themselves, as the rules suggest, instead of
+    /// waiting for the word of the DM.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub automatic_effects: bool,
 }
 
 /// The initiative order for the current encounter.

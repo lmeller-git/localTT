@@ -223,6 +223,7 @@ mod tests {
                 player_roll_audience_default: Audience::Public,
                 feed_capacity: 100,
                 dawn_hour: 6,
+                automatic_effects: false,
             },
             initiative: InitiativeViewDto::default(),
             group: None,
