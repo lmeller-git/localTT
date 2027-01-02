@@ -317,6 +317,7 @@ mod tests {
             EntityKind,
             InitiativeEntry,
             NoteBody,
+            TurnUse,
             UnixTime,
             Uuid,
         },
@@ -682,6 +683,7 @@ mod tests {
             owner: player,
             value: 12,
             hidden: false,
+            turn: TurnUse::default(),
         });
         campaign.initiative.entries.push(InitiativeEntry {
             entity: untouched,
@@ -689,6 +691,7 @@ mod tests {
             owner: dm,
             value: 10,
             hidden: false,
+            turn: TurnUse::default(),
         });
         let state = state(
             campaign,

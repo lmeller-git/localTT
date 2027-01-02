@@ -34,6 +34,7 @@ use localtt_core::{
         PlayerId,
         RolledAmount,
         StatblockEntity,
+        TurnUse,
         UnixTime,
         Uuid,
     },
@@ -117,6 +118,7 @@ impl Fight {
                 owner: party.dm,
                 value: 10,
                 hidden: *hidden,
+                turn: TurnUse::default(),
             })
             .collect();
         let [first, second, hidden] = goblins.each_ref().map(|(goblin, _)| goblin.id);
@@ -272,6 +274,7 @@ fn propose(entity: Option<EntityId>, effect: Effect, targets: &[EntityId]) -> Co
         effect,
         targets: targets.to_vec(),
         audience: None,
+        spends: None,
     }
 }
 

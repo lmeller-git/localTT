@@ -26,6 +26,7 @@ mod spells;
 mod statblock;
 mod stats;
 mod time;
+mod turn;
 mod version;
 
 pub use self::{
@@ -165,6 +166,7 @@ pub use self::{
         StatKey,
     },
     time::{CampaignTime, DAYS_PER_WEEK, SECONDS_PER_DAY, SECONDS_PER_ROUND, TimeOfDay, UnixTime},
+    turn::{Tally, TurnPart, TurnUse},
     version::SchemaVersion,
 };
 

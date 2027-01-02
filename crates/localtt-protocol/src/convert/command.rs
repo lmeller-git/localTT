@@ -134,6 +134,15 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::ClearInitiative => Ok(Self::ClearInitiative),
             CommandDto::AdvanceInitiative => Ok(Self::AdvanceInitiative),
             CommandDto::EndTurn { entity } => Ok(Self::EndTurn { entity }),
+            CommandDto::SetTurnUse {
+                entity,
+                part,
+                tally,
+            } => Ok(Self::SetTurnUse {
+                entity,
+                part,
+                tally,
+            }),
             CommandDto::SetInitiativeTurn { entity } => Ok(Self::SetInitiativeTurn { entity }),
             CommandDto::CreateEntity { entity } => Ok(Self::CreateEntity { entity }),
             CommandDto::ImportCharacter { character } => Ok(Self::ImportCharacter { character }),
@@ -535,6 +544,7 @@ impl TryFrom<CommandDto> for Command {
                 upcast_slots,
                 material,
                 concentrate,
+                spends,
                 expected_rev,
             } => Ok(Self::CastSpell {
                 entity,
@@ -543,6 +553,7 @@ impl TryFrom<CommandDto> for Command {
                 upcast_slots,
                 material,
                 concentrate,
+                spends,
                 expected_rev,
             }),
             CommandDto::ProposeEffect {
@@ -550,11 +561,13 @@ impl TryFrom<CommandDto> for Command {
                 effect,
                 targets,
                 audience,
+                spends,
             } => Ok(Self::ProposeEffect {
                 entity,
                 effect,
                 targets,
                 audience,
+                spends,
             }),
             CommandDto::AnswerEffect { effect, answers } => Ok(Self::AnswerEffect {
                 effect,

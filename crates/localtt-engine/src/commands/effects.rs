@@ -32,6 +32,7 @@ use localtt_core::types::{
     RolledAmount,
     StatKey,
     StatblockEntity,
+    TurnPart,
 };
 
 use super::{
@@ -47,6 +48,7 @@ use super::{
     load_statblock,
     notes_of,
     stamp,
+    turn,
 };
 use crate::{
     authz,
@@ -87,6 +89,7 @@ pub(super) struct Proposal<'a> {
     pub(super) effect: &'a Effect,
     pub(super) targets: &'a [EntityId],
     pub(super) audience: Option<Audience>,
+    pub(super) spends: Option<TurnPart>,
 }
 
 /// The `ProposeEffect` command: stores the first step and rolls nothing.
@@ -131,7 +134,19 @@ pub(super) fn propose_effect_command(
         targets: entries(proposal.targets, env),
     };
     wait(&mut campaign, effect)?;
-    Ok(campaign_change(campaign))
+    let warning = match (proposal.entity, proposal.spends) {
+        (Some(entity), Some(part)) => {
+            let times = match part {
+                TurnPart::Attack => proposal.targets.len(),
+                TurnPart::Action | TurnPart::BonusAction | TurnPart::Reaction => 1,
+            };
+            turn::spend(&mut campaign, entity, part, times)
+        }
+        _ => None,
+    };
+    let mut transition = campaign_change(campaign);
+    transition.warnings.extend(warning);
+    Ok(transition)
 }
 
 /// The `AnswerEffect` command: takes all of the rolls or none.
@@ -915,6 +930,7 @@ mod tests {
             StatusDuration,
             StatusId,
             StatusKind,
+            TurnUse,
             UnixTime,
             Uuid,
         },
@@ -974,6 +990,7 @@ mod tests {
             owner: creature.owner,
             value: 10,
             hidden: false,
+            turn: TurnUse::default(),
         }
     }
 
@@ -1074,6 +1091,7 @@ mod tests {
             },
             targets: targets.to_vec(),
             audience: None,
+            spends: None,
         }
     }
 
@@ -1214,6 +1232,7 @@ mod tests {
                 },
                 targets: targets.to_vec(),
                 audience: None,
+                spends: None,
             };
             let refused = world.act(world.dm, &command, &[]);
             assert!(matches!(refused, Err(EngineError::Malformed { .. })));

@@ -381,7 +381,11 @@ async fn an_agent_waits_for_whatever_concerns_it() {
     assert!(happened["news"].to_string().contains("hit points"));
     assert_eq!(happened["your_turn"], "Grim");
     let happened = agent.wait(1).await;
-    assert_eq!(happened, json!({"news": [], "your_turn": "Grim"}));
+    let left = "1 action, 1 bonus action and 1 reaction";
+    assert_eq!(
+        happened,
+        json!({"news": [], "your_turn": "Grim", "you_have": left})
+    );
 
     // What a seat may not see does not show, and does not end a wait.
     table.run(dm, ring(table.assassin)).await;

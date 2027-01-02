@@ -27,6 +27,7 @@ use localtt_core::types::{
     ResourceKind,
     SpellEntryId,
     StatblockEntity,
+    TurnUse,
     UnixTime,
     Uuid,
 };
@@ -170,6 +171,7 @@ fn a_level_from_outside_comes_into_a_running_campaign() {
         owner: start.owner,
         value: 12,
         hidden: false,
+        turn: TurnUse::default(),
     }];
     let campaign = party.campaign;
     let export =

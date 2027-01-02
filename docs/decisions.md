@@ -196,6 +196,9 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-27: schema `1.22` counts what is used of a turn.** -- `InitiativeEntry` gets `turn`,
+  left out while nothing differs from one of each. An older build ignores the field and drops it
+  when it writes the campaign, which costs the ticks of one turn. -- Accepted (2027-01-02).
 - **DATA-26: schema `1.21` marks the seat that an agent plays.** -- `Player` gets `agent`, left
   out when it is false, and everybody reads it with the roster. The name of the seat alone would
   do only as long as nobody forgets to choose a telling one. `MarkAgent` is for the DM, and a
@@ -271,6 +274,14 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-112: a turn has counters, not checkboxes, and they stop nobody.** -- One box each for
+  action, bonus action and reaction is wrong for a fighter with three attacks, for Haste and for
+  Action Surge. How many there are is therefore a derived stat that features and statuses change
+  like any other, and how many are used stands in the order. A limit would be wrong whenever the
+  table knows something that the sheet does not, so there is only a warning. The client says what
+  an attack takes, because nobody can tell a second weapon from an Attack action by looking at
+  the attack. Only Action Surge is known by name; a list of all such features would never be
+  complete, and one press adds a box. -- Accepted (2027-01-02).
 - **ENG-111: everybody sees how hurt a creature in the battle looks, and never the numbers.** --
   Players asked the DM for it at every turn, and an agent could not ask well. Most tables say
   "bloodied" anyway. It is part of the order and not of the sheet, so the access to a document

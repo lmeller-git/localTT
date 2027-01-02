@@ -190,6 +190,7 @@ impl From<InitiativeEntryView> for InitiativeEntryViewDto {
             value: view.value,
             hidden: view.hidden,
             health: view.health,
+            turn: view.turn,
         }
     }
 }

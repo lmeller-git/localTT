@@ -70,7 +70,10 @@ use localtt_core::{
         StatusDuration,
         StatusId,
         StatusKind,
+        Tally,
         TokenHash,
+        TurnPart,
+        TurnUse,
         UnixTime,
     },
 };
@@ -412,6 +415,17 @@ fn command_golden_json_covers_every_variant() {
     assert_command_json(
         CommandDto::EndTurn { entity },
         json!({"type": "end_turn", "entity": entity}),
+    );
+    assert_command_json(
+        CommandDto::SetTurnUse {
+            entity,
+            part: TurnPart::BonusAction,
+            tally: Tally { used: 1, of: 2 },
+        },
+        json!({
+            "type": "set_turn_use", "entity": entity, "part": "bonus_action",
+            "tally": {"used": 1, "of": 2}
+        }),
     );
     assert_command_json(
         CommandDto::SetInitiativeTurn { entity },
@@ -945,6 +959,7 @@ fn command_golden_json_covers_every_variant() {
             upcast_slots: Some(1),
             material: Some(entry_id()),
             concentrate: true,
+            spends: None,
             expected_rev: Some(8),
         },
         json!({
@@ -966,6 +981,7 @@ fn command_golden_json_covers_every_variant() {
             upcast_slots: None,
             material: None,
             concentrate: false,
+            spends: None,
             expected_rev: None,
         },
         json!({
@@ -1144,6 +1160,7 @@ fn effect_commands_have_a_stable_shape_and_map_to_the_engine() {
             effect: burst.clone(),
             targets: vec![entity],
             audience: Some(Audience::Public),
+            spends: None,
         },
         json!({
             "type": "propose_effect",
@@ -1157,6 +1174,7 @@ fn effect_commands_have_a_stable_shape_and_map_to_the_engine() {
             effect: burst,
             targets: vec![entity],
             audience: Some(Audience::Public),
+            spends: None,
         },
     );
     check(
@@ -2109,6 +2127,7 @@ fn every_known_command_maps_to_its_engine_variant() {
             upcast_slots: Some(1),
             material: Some(entry_id()),
             concentrate: true,
+            spends: None,
             expected_rev: Some(8),
         },
         Command::CastSpell {
@@ -2118,6 +2137,7 @@ fn every_known_command_maps_to_its_engine_variant() {
             upcast_slots: Some(1),
             material: Some(entry_id()),
             concentrate: true,
+            spends: None,
             expected_rev: Some(8),
         }
     );
@@ -3011,6 +3031,7 @@ fn view_golden_json_is_per_viewer() {
                 value: 18,
                 hidden: false,
                 health: Some(localtt_core::types::Health::Bloodied),
+                turn: Some(TurnUse::default()),
             }],
             current: Some(entity_id()),
             round: 2,
@@ -3044,7 +3065,13 @@ fn view_golden_json_is_per_viewer() {
                     "name": "Aria",
                     "owner": player_id(),
                     "value": 18,
-                    "health": "bloodied"
+                    "health": "bloodied",
+                    "turn": {
+                        "attacks": {"used": 0, "of": 1},
+                        "actions": {"used": 0, "of": 1},
+                        "bonus_actions": {"used": 0, "of": 1},
+                        "reactions": {"used": 0, "of": 1}
+                    }
                 }],
                 "current": entity_id(),
                 "round": 2
@@ -3435,6 +3462,7 @@ fn a_group_of_a_split_party_shows_its_battle_only_when_it_has_one() {
                 value: 9,
                 hidden: false,
                 health: None,
+                turn: None,
             }],
             current: Some(goblin),
             round: 2,

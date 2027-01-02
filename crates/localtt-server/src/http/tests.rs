@@ -2488,6 +2488,7 @@ async fn an_agent_is_told_what_its_seat_is_for() {
             "roll",
             "say",
             "search_ref",
+            "spend_turn",
             "use",
             "wait"
         ]

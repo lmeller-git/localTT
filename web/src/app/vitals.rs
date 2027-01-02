@@ -1,15 +1,17 @@
 //! Hit points, statuses and death saves as the DM's overview shows them.
 
 use leptos::prelude::*;
-use localtt_core::types::{DeathSaves, EntityId, EntityKind, Hp, LifeState};
+use localtt_core::types::{DeathSaves, EntityId, EntityKind, Hp, LifeState, Tally, TurnPart};
 use localtt_protocol::CommandDto;
 
 use super::{
     api::{execute_command, execute_command_then},
+    detail::ExpandedOnly,
     state::AppState,
 };
 use crate::{
     combat::{self, StatusMark},
+    commands,
     format,
 };
 
@@ -226,6 +228,84 @@ pub(super) fn DeathSaveBoxes(
                 </span>
             }
         })
+    }
+}
+
+/// What a creature in a battle can still do, as boxes to tick: its attacks,
+/// actions, bonus actions and reactions.
+///
+/// Attacks and spells tick them too. Nothing depends on them, so they belong to
+/// the expanded view.
+#[component]
+pub(super) fn TurnBoxes(
+    state: RwSignal<AppState>,
+    id: EntityId,
+    /// Shows the reaction alone, which is all there is in the turn of others.
+    #[prop(into)]
+    only_reaction: Signal<bool>,
+) -> impl IntoView {
+    let turn = Memo::new(move |_| {
+        state.with(|state| combat::turn_use(&state.campaign.as_ref()?.initiative, id))
+    });
+    let write = move |part, tally| {
+        execute_command(state, commands::set_turn_use_command(id, part, tally));
+    };
+    let boxes = move |part: TurnPart, tally: Tally| {
+        let word = part.label();
+        let pips = (0..tally.of).map(|index| {
+            view! {
+                <button
+                    type="button"
+                    class="pip"
+                    class:filled=index < tally.used
+                    data-testid="turn-box"
+                    data-part=word
+                    aria-label=format!("Used {word} {}", index + 1)
+                    aria-pressed=(index < tally.used).to_string()
+                    disabled=move || state.with(|state| state.busy)
+                    on:click=move |_| write(part, combat::toggle_box(tally, index))
+                ></button>
+            }
+        });
+        view! {
+            <span class="turn-part" data-testid="turn-part" data-part=word>
+                <span class="label">{word}</span>
+                {pips.collect_view()}
+                <button
+                    type="button"
+                    class="more"
+                    data-testid="turn-more"
+                    data-part=word
+                    aria-label=format!("One more {word}")
+                    title="One more until the next turn, such as from a feature"
+                    disabled=move || state.with(|state| state.busy)
+                    on:click=move |_| {
+                        write(part, Tally { of: tally.of.saturating_add(1), ..tally });
+                    }
+                >
+                    "+"
+                </button>
+            </span>
+        }
+    };
+    view! {
+        <ExpandedOnly state>
+            {move || {
+                turn.get()
+                    .map(|turn| {
+                        let shown = TurnPart::EVERY
+                            .into_iter()
+                            .filter(move |part| {
+                                !only_reaction.get() || *part == TurnPart::Reaction
+                            });
+                        view! {
+                            <span class="turn-boxes" data-testid="turn-boxes">
+                                {shown.map(|part| boxes(part, turn.of(part))).collect_view()}
+                            </span>
+                        }
+                    })
+            }}
+        </ExpandedOnly>
     }
 }
 

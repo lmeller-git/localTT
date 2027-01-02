@@ -84,7 +84,7 @@ mod tests {
     use super::*;
     use crate::{
         builders::CampaignBuilder,
-        types::{InitiativeEntry, PlayerId},
+        types::{InitiativeEntry, PlayerId, TurnUse},
     };
 
     fn at(seconds: i64) -> CampaignTime {
@@ -110,6 +110,7 @@ mod tests {
                 owner: PlayerId::new(),
                 value: 12,
                 hidden: false,
+                turn: TurnUse::default(),
             }],
             current: Some(goblin),
             round: 2,

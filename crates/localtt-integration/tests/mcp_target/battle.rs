@@ -321,7 +321,10 @@ async fn an_agent_casts_what_it_can_pay_for() {
     );
     assert_eq!(table.waiting().await, 1);
 
-    let bolt = json!({"spell": "Fire Bolt", "targets": ["The assassin"], "mode": "disadvantage", "extra_dice": "1d4"});
+    let bolt = json!({
+        "spell": "Fire Bolt", "targets": ["The assassin"], "mode": "disadvantage",
+        "extra_dice": "1d4", "takes": "bonus_action"
+    });
     let bolt = cast(bolt).await.expect("a cantrip is free");
     assert!(
         text(&bolt, "rolled").contains("the attack on The assassin"),
@@ -379,6 +382,7 @@ async fn an_agent_saves_against_the_dm() {
         effect: blast,
         targets: vec![table.grim],
         audience: None,
+        spends: None,
     };
     table.run(table.session.actor(), blast.clone()).await;
 
@@ -596,4 +600,58 @@ async fn a_die_of_somebody_else_counts_for_the_roll_to_hit() {
     let words = rolled.rsplit(": ").next().expect("the result");
     let total = words.split(' ').next().expect("a number");
     assert!(total.parse::<i32>().expect("a number") > 990, "{rolled}");
+}
+
+#[tokio::test]
+async fn an_agent_knows_what_is_left_of_its_turn() {
+    // Arrange
+    let table = Table::set(true).await;
+    let agent = table.agent(AGENT).await;
+    table.wields(table.grim, "longsword", "Longsword").await;
+    let nowhere = agent.call("spend_turn", json!({"what": "action"})).await;
+    assert!(nowhere.expect_err("no battle").contains("no battle"));
+    table
+        .gives_initiative(&[(table.grim, 12), (table.assassin, 5)])
+        .await;
+    let dm = table.session.actor();
+    table.run(dm, Command::AdvanceInitiative).await;
+    let turn = agent.wait(20).await;
+    assert_eq!(turn["you_have"], "1 action, 1 bonus action and 1 reaction");
+
+    // Act and assert: an attack, a dagger in the other hand, and one too many.
+    let swing = json!({"with": "Longsword", "targets": ["The assassin"]});
+    let first = agent.call("attack", swing.clone()).await.expect("armed");
+    let left = "Until the next turn you have 1 bonus action and 1 reaction.";
+    assert!(text(&first, "notes").contains(left), "{first}");
+    let mut other = swing.clone();
+    other["takes"] = json!("bonus_action");
+    let other = agent.call("attack", other).await.expect("armed");
+    assert!(text(&other, "notes").contains("you have 1 reaction."));
+    let third = agent.call("attack", swing.clone()).await.expect("no wall");
+    assert!(text(&third, "notes").contains("Grim has no attack left"));
+    let mut free = swing.clone();
+    free["takes"] = json!("nothing");
+    let free = agent.call("attack", free).await.expect("armed");
+    assert!(!text(&free, "notes").contains("no attack left"));
+
+    let spend = async |what: &str, change: &str| {
+        let what = json!({"what": what, "change": change});
+        agent.call("spend_turn", what).await
+    };
+    let none = spend("action", "spend").await;
+    assert!(none.expect_err("it is gone").contains("No action is left"));
+    let more = spend("action", "gain").await.expect("a feature");
+    assert!(text(&more, "notes").contains("1 action and 1 reaction"));
+    let dash = spend("action", "spend").await.expect("there is one");
+    assert!(text(&dash, "notes").contains("you have 1 reaction."));
+    let back = spend("bonus_action", "give_back").await.expect("a slip");
+    assert!(text(&back, "notes").contains("1 bonus action and 1 reaction"));
+
+    // Act and assert: in the turn of somebody else it is the reaction.
+    agent.call("end_turn", json!({})).await.expect("its turn");
+    let mut ready = swing;
+    ready["takes"] = json!("reaction");
+    let ready = agent.call("attack", ready).await.expect("armed");
+    assert!(text(&ready, "notes").contains("you have 1 bonus action."));
+    assert!(agent.wait(0).await.get("you_have").is_none());
 }

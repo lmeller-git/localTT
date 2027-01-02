@@ -15,6 +15,7 @@ use localtt_core::types::{
     EffectTargetId,
     EntityId,
     PlayerId,
+    TurnPart,
 };
 use localtt_protocol::{
     CommandDto,
@@ -30,6 +31,7 @@ use web_sys::window;
 
 use super::{
     api::{execute_command, execute_command_then, run_task},
+    detail::ExpandedOnly,
     rolling,
     session::{active, handle_error},
     state::AppState,
@@ -37,6 +39,7 @@ use super::{
 use crate::{
     BUILDER,
     check::ability_name,
+    combat,
     commands,
     editing::ABILITIES,
     effects::{self, Choices, Owed, OwedKey, OwedWhat, Roller, Rolls, StepDraft},
@@ -329,6 +332,19 @@ pub(super) fn AimAt(
             .unwrap_or_default(),
     );
     let ways = StoredValue::new(ways);
+    let spends = RwSignal::new(Some(TurnPart::Attack));
+    let fights = Memo::new(move |_| {
+        state.with(|state| {
+            let order = state.campaign.as_ref().map(|campaign| &campaign.initiative);
+            order.is_some_and(|order| combat::turn_use(order, entity).is_some())
+        })
+    });
+    let costs = [
+        (Some(TurnPart::Attack), "an attack of the action"),
+        (Some(TurnPart::BonusAction), "a bonus action"),
+        (Some(TurnPart::Reaction), "a reaction"),
+        (None, "takes nothing"),
+    ];
     let send = move |_| {
         let chosen = way.get_untracked();
         let Some(mut attack) = ways.with_value(|ways| ways.get(chosen).map(|(_, it)| it.clone()))
@@ -336,7 +352,8 @@ pub(super) fn AimAt(
             return;
         };
         attack.qualities = qualities.get_untracked();
-        let command = effects::propose(entity, attack, targets.get_untracked());
+        let spends = spends.get_untracked();
+        let command = effects::propose(entity, attack, targets.get_untracked(), spends);
         execute_command_then(state, command, move || {
             let _ = targets.try_set(Vec::new());
             let _ = open.try_set(false);
@@ -372,6 +389,34 @@ pub(super) fn AimAt(
                                 </select>
                             }
                         })}
+                    <ExpandedOnly state>
+                        <Show when=move || fights.get()>
+                            <select
+                                data-testid="aim-spends"
+                                aria-label="What it takes of the turn"
+                                on:change=move |event| {
+                                    let index = event_target_value(&event).parse::<usize>();
+                                    let chosen = index.ok().and_then(|index| costs.get(index));
+                                    spends.set(chosen.and_then(|(part, _)| *part));
+                                }
+                            >
+                                {costs
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(index, (part, text))| {
+                                        view! {
+                                            <option
+                                                value=index.to_string()
+                                                selected=move || spends.get() == part
+                                            >
+                                                {text}
+                                            </option>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </select>
+                        </Show>
+                    </ExpandedOnly>
                     <span class="aim-qualities" role="group" aria-label="The weapon is">
                         {AttackQuality::EVERY
                             .map(|quality| {

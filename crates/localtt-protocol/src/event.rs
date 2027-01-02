@@ -103,6 +103,8 @@ pub enum WarningCodeDto {
     MissingMaterial,
     /// A spell was cast in spite of something that prevents it.
     CastHindered,
+    /// Somebody acted without an action, a bonus action or a reaction left.
+    TurnOverspent,
     /// An engine warning kind this build does not know.
     #[serde(other)]
     Unknown,

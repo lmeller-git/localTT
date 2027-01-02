@@ -308,6 +308,16 @@ async fn browser_creates_a_character_step_by_step() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
+async fn browser_counts_what_a_turn_costs() {
+    let mut journey = Journey::start("browser-turns", "Browser Turns")
+        .await
+        .expect("the browser-test server and browser start");
+    let outcome = count_a_turn(&mut journey).await;
+    journey.finish(outcome).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires Firefox and geckodriver; run with `just e2e`"]
 async fn browser_simple_view_is_enough_to_play() {
     let mut journey = Journey::start("browser-simple", "Browser Simple")
         .await
@@ -631,6 +641,7 @@ async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
     browser.click("[data-testid='initiative-advance']").await?;
     browser.wait_idle().await?;
     check("a battle").await?;
+    browser.scroll_to("[data-testid='initiative-open']").await?;
     browser.click("[data-testid='initiative-open']").await?;
     browser.click_dom("[data-testid='aim']").await?;
     browser.click_dom("[data-testid='target']").await?;
@@ -653,6 +664,9 @@ async fn phone(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_count("[data-testid='effects-panel']", 0)
         .await?;
     browser.wait_idle().await?;
+    browser
+        .scroll_to("[data-testid='initiative-select']")
+        .await?;
     browser.click("[data-testid='initiative-select']").await?;
     check("a selection").await?;
 
@@ -2343,6 +2357,16 @@ async fn split_and_meet(dm: &Browser, player: &Browser, invite_url: &str) -> any
         .await
         .context("nobody skips a round of a fight")?;
     dm.click("[data-testid='popover-close']").await?;
+    player.show_detail("expanded").await?;
+    let mine = "[data-testid='own-turn'] [data-testid='turn-box']";
+    let reaction = format!("{mine}[data-part='reaction']");
+    player
+        .wait_count(mine, 4)
+        .await
+        .context("a player sees what is left of their turn")?;
+    player.click(&reaction).await?;
+    player.wait_attr(&reaction, "aria-pressed", "true").await?;
+    player.wait_idle().await?;
     let end = "[data-testid='turn-end']";
     player
         .click(end)
@@ -2350,6 +2374,10 @@ async fn split_and_meet(dm: &Browser, player: &Browser, invite_url: &str) -> any
         .context("a player ends their own turn")?;
     dm.wait_text(clock, "Scouts: Day 0 00:00:06").await?;
     dm.wait_idle().await?;
+    player
+        .wait_attr(&reaction, "aria-pressed", "false")
+        .await
+        .context("the next turn brings the reaction back")?;
 
     dm.wait_text(news, "Party: at the same time").await?;
     dm.click("[data-testid='battle-join']").await?;
@@ -3467,6 +3495,7 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         .wait_text(&row(&goblin, "overview-hp"), "4/7")
         .await?;
     for hidden in [
+        "turn-boxes",
         "initiative-select",
         "card-select",
         "give-form",
@@ -3527,6 +3556,8 @@ async fn simple_view(journey: &mut Journey) -> anyhow::Result<()> {
         "the browser remembers the view"
     );
 
+    // The expanded view was taller, and the row is now behind the top bar.
+    browser.scroll_top().await?;
     browser.click(&row(&borin, "initiative-open")).await?;
     browser
         .wait_text("[data-testid='entity-name']", "Borin")
@@ -5778,6 +5809,72 @@ async fn effects_on_targets(journey: &mut Journey) -> anyhow::Result<()> {
 /// The line of a target on the DM's card.
 fn effect_target(index: usize, testid: &str) -> String {
     format!("[data-testid='effect-target']:nth-child({index}) [data-testid='{testid}']")
+}
+
+async fn count_a_turn(journey: &mut Journey) -> anyhow::Result<()> {
+    let dm = journey.browser();
+    dm.enter_campaign(journey.server().token()).await?;
+    dm.click("[data-testid='battle-setup'] summary").await?;
+    flows::add_goblins_to_battle(dm, "2").await?;
+    dm.wait_count("[data-testid='initiative-row']", 2).await?;
+    dm.wait_count("[data-testid='turn-boxes']", 0)
+        .await
+        .context("nobody acts yet")?;
+    dm.click("[data-testid='initiative-advance']").await?;
+    let part = |testid: &str, part: &str| {
+        format!("[data-testid='turn-card'] [data-testid='{testid}'][data-part='{part}']")
+    };
+    dm.wait_for("[data-testid='turn-card']").await?;
+    let acts = dm
+        .optional_attr("[data-testid='turn-card']", "data-entity-id")
+        .await?
+        .context("the card says who acts")?;
+    dm.wait_attr(&part("turn-box", "action"), "aria-pressed", "false")
+        .await?;
+
+    // An attack takes the action by itself, and a press gives it back.
+    dm.click(&row(&acts, "initiative-open")).await?;
+    dm.click("[data-testid='aim']").await?;
+    dm.wait_for("[data-testid='aim-spends']").await?;
+    dm.click_dom("[data-testid='target']").await?;
+    dm.click("[data-testid='aim-send']").await?;
+    dm.wait_count("[data-testid='aim-form']", 0).await?;
+    dm.click("[data-testid='detail-close']").await?;
+    dm.wait_attr(&part("turn-box", "action"), "aria-pressed", "true")
+        .await
+        .context("the attack took the action")?;
+    dm.wait_attr(&part("turn-box", "bonus action"), "aria-pressed", "false")
+        .await?;
+    dm.wait_idle().await?;
+    dm.click(&part("turn-more", "action")).await?;
+    dm.wait_count(&part("turn-box", "action"), 2)
+        .await
+        .context("a feature gives one more")?;
+    dm.wait_idle().await?;
+    dm.click(&part("turn-box", "action")).await?;
+    dm.wait_attr(&part("turn-box", "action"), "aria-pressed", "false")
+        .await
+        .context("a press takes it back")?;
+
+    // The reaction stands in the row of whoever waits, and all is back later.
+    dm.wait_idle().await?;
+    dm.click("[data-testid='initiative-advance']").await?;
+    let reaction = row(&acts, "turn-box");
+    dm.wait_count(&reaction, 1).await?;
+    dm.wait_idle().await?;
+    dm.click(&reaction).await?;
+    dm.wait_attr(&reaction, "aria-pressed", "true").await?;
+    dm.wait_idle().await?;
+    dm.click("[data-testid='initiative-advance']").await?;
+    dm.wait_count(&part("turn-box", "action"), 1).await?;
+    dm.wait_attr(&part("turn-box", "reaction"), "aria-pressed", "false")
+        .await
+        .context("the next turn brings everything back")?;
+
+    dm.show_detail("simple").await?;
+    dm.wait_count("[data-testid='turn-boxes']", 0)
+        .await
+        .context("the simple view keeps no such books")
 }
 
 /// Ticks these creatures in the open list of targets.

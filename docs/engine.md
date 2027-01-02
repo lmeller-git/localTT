@@ -178,7 +178,7 @@ spell attack; weapon attacks; custom keys; resources; slots; hit dice.
 
 Every statblock derives `proficiency_bonus`, the six `ability.*`, the six
 `ability_mod.*`, the six `save.*`, all `skill.*`, all `passive.*`, `hp.max`, `ac`,
-`initiative` and `speed`. `spell.dc` and `attack.spell` exist only when the
+`initiative`, `speed` and the four `turn.*` (section 3.16). `spell.dc` and `attack.spell` exist only when the
 entity has a spellcasting block; the first block's ability drives both.
 `attack.melee` and `attack.ranged` appear only when a contribution targets them,
 directly or through the `Attack` group.
@@ -191,6 +191,8 @@ Structural bases:
 - skill = ability modifier plus proficiency, doubled with expertise;
 - passive = 10 plus the skill, and 5 more or less with advantage or disadvantage on it;
 - initiative = dexterity modifier;
+- `turn.attacks`, `turn.actions`, `turn.bonus_actions`, `turn.reactions` = 1, and more attacks
+  from Extra Attack or Multiattack (section 3.16);
 - speed = `speed.walk_ft`, less 10 in armor that is too heavy (section 3.5);
 - spell DC = 8 + proficiency + casting ability modifier;
 - spell attack = proficiency + casting ability modifier.
@@ -496,6 +498,28 @@ A status that the creature is immune to is put on it all the same, with the warn
 so is exhaustion. Diseases are statuses whose name says so. Whoever is immune to exhaustion
 takes none from hunger, and owes no saves on a forced march.
 
+### 3.16 What a turn costs
+
+Each row of the initiative order counts the attacks, actions, bonus actions and reactions of
+its creature as `used` of `of` (`ENG-112`). The counts are bookkeeping and refuse nothing:
+whoever acts without one left gets the warning `TurnOverspent`.
+
+- **How many there are** is derived. Attacks start from the best of Extra Attack (the class
+  lines count, and so do the features on the sheet), Thirsting Blade and the Multiattack text
+  of a monster; these do not add up. Where that text offers a choice, the first one counts.
+  Modifiers and overrides of `turn.*` change each number, such as an extra action from Haste.
+- **They come back** when the turn of the creature begins, as many as the sheet says then.
+  A change of the sheet in the middle of a turn counts from the next one.
+- **The first attack takes an action** and opens its other attacks; those take nothing more.
+  When they are used up, the next attack takes another action. An attack counts once per target.
+- **A spell** takes what its casting time says; longer times take an action.
+- **Out of its own turn** whatever a creature does is one reaction. Before the battle has begun
+  nothing counts.
+- **A refill** is for this turn alone. Using a tracker whose name starts with `Action Surge` in
+  one's own turn gives one more action. Anything else is added by hand.
+- `SetTurnUse` writes one count, `used` of `of`, up to 20. Withdrawing an effect gives
+  nothing back; that is a press on the box.
+
 ## 4. Dice
 
 ### 4.1 Grammar
@@ -791,6 +815,8 @@ healing, temporary hit points) and one check:
 The commands, in the order of play:
 
 1. `ProposeEffect` starts it and rolls nothing. `CastSpell` stays separate and comes first.
+   `spends` says what it takes of the turn (section 3.16), and nothing when it is left out,
+   as for the rays of a spell that is paid for.
 2. `AnswerEffect` gives rolls. A person types a number, or the engine rolls because they asked
    it to (`PROC-14`). The engine rolls only what is open, so nobody rolls until they like the
    number; a typed number replaces an older one. An attack takes its arrow with the first
@@ -930,7 +956,8 @@ reaches only the DM and its owner. While it has its turn, everyone else sees the
 order as it stood at the last turn they could see, in that turn's round; before any
 such turn the battle reads as not started. Each row says whether the creature looks unhurt,
 hurt, bloodied (half of its hit points or less) or down, also to those who cannot read its
-sheet, and no numbers (`ENG-111`). Only the campaign clock, which moves when
+sheet, and no numbers (`ENG-111`). What is used of its turn reaches the owner and the DM
+(`ENG-112`). Only the campaign clock, which moves when
 the round wraps, runs ahead. Every member sees the same roster (id, display
 name, role, whether an agent plays the seat). The join-token hash and last-seen stamp never enter the view.
 
@@ -982,7 +1009,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 |---|---|---|
 | `AdvanceClock`, `SetClock`, `SplitParty`, `SwitchGroup`, `MeetGroup`, roster commands, `GiveHandout`, `IdentifyItem`, `AddInventoryItem` with a look | `Dm` | `entity: None` |
 | `RemoveInitiative`, `ClearInitiative`, `AdvanceInitiative`, `SetInitiativeTurn` | `Dm` | `entity: None` |
-| `SetInitiative`, `EndTurn` | `Owner(entity)` | `entity: Some(id)` |
+| `SetInitiative`, `EndTurn`, `SetTurnUse` | `Owner(entity)` | `entity: Some(id)` |
 | `CreateEntity`, `ImportCharacter` | `Member` | `entity: None` |
 | `Roll { entity: None, .. }` | `Member` | `entity: None` |
 | `MarkAgent` | `Member`; the handler then asks for the DM, unless a seat marks itself | `entity: None` |

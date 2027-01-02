@@ -38,6 +38,9 @@ struct Happened {
     more_messages: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     your_turn: Option<String>,
+    /// What that creature can still do.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    you_have: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     to_roll: Vec<String>,
 }
@@ -48,8 +51,9 @@ impl Table {
     /// talks, your turn comes, you have to roll, or something changes for your
     /// creatures, such as an item, hit points or a rest. What happened since you
     /// last waited counts too. Without news, wait again. "your_turn" is the
-    /// creature of yours whose turn it is, until you end it with `end_turn`. "messages" is what others said, so there is no need for
-    /// `read_chat` unless "more_messages" is true. Roll what is under "to_roll"
+    /// creature of yours whose turn it is, until you end it with `end_turn`, and
+    /// "you_have" is what it can still do. "messages" is what others said, so
+    /// there is no need for `read_chat` unless "more_messages" is true. Roll what is under "to_roll"
     /// with `answer`.
     #[tool(annotations(read_only_hint = true, open_world_hint = false))]
     async fn wait(
@@ -70,6 +74,7 @@ impl Table {
                     messages: news.messages.clone(),
                     more_messages: news.more_messages,
                     your_turn: news.turn().map(str::to_owned),
+                    you_have: news.you_have().map(str::to_owned),
                     to_roll: news.to_roll(),
                 };
                 self.memory.has_heard(&seat, news);

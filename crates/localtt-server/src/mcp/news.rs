@@ -39,7 +39,13 @@ use super::{
     Seat,
     Table,
     owed::{Owed, owed},
-    tools::{Said, clock, people_by_name, said},
+    tools::{
+        Said,
+        clock,
+        people_by_name,
+        said,
+        spend_turn::{left, turn_of},
+    },
 };
 
 /// How many lines of the log one answer has.
@@ -106,10 +112,16 @@ pub(super) struct News {
     pub(super) more_messages: bool,
     read: Option<ChatMessageId>,
     ended: Option<Turn>,
+    you_have: Option<String>,
     seen: Seen,
 }
 
 impl News {
+    /// What the creature whose turn it is can still do.
+    pub(super) fn you_have(&self) -> Option<&str> {
+        self.you_have.as_deref()
+    }
+
     /// The creature of the seat whose turn it is.
     pub(super) fn turn(&self) -> Option<&str> {
         self.seen.turn.as_ref().map(|turn| turn.name.as_str())
@@ -317,6 +329,10 @@ impl Table {
             more_messages,
             read: last,
             ended,
+            you_have: turn
+                .as_ref()
+                .and_then(|turn| turn_of(&campaign.initiative, turn.entity))
+                .map(|turn| left(&turn)),
             seen: Seen {
                 log: log.entries.last().map(|entry| entry.id).or(seen.log),
                 things,
@@ -763,6 +779,7 @@ mod tests {
             effect: effect.clone(),
             targets: vec![scene.aria],
             audience: None,
+            spends: None,
         };
         scene.run(scene.dm, propose(None)).await;
 
@@ -850,6 +867,7 @@ mod tests {
             effect: claws.clone(),
             targets: vec![scene.aria],
             audience: None,
+            spends: None,
         };
         scene.run(scene.dm, attack(None)).await;
         let news = scene.table.news(&scene.seat).await.expect("a member");

@@ -201,6 +201,8 @@ pub enum WarningCode {
     MissingMaterial,
     /// A spell was cast in spite of something that prevents it.
     CastHindered,
+    /// Somebody acted without an action, a bonus action or a reaction left.
+    TurnOverspent,
 }
 
 /// One element inside an entity document, for scoped errors and warnings.

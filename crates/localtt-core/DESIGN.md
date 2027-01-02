@@ -128,6 +128,8 @@ Field-level detail lives in the doc comments; this is the shape and the reasonin
   order wraps back to the first entry. The queue carries no automation. The
   field was added in schema `1.1`; older `1.0` documents load with an empty
   queue.
+- `InitiativeEntry.turn: TurnUse` (schema `1.22`, absent = one of each and nothing used) counts
+  attacks, actions, bonus actions and reactions as `Tally { used, of }`.
 - `effects: Vec<PendingEffect>` (schema `1.16`, absent = none) are spells and attacks that
   wait for rolls or for the DM. Each holds its author, the step that is played with its
   targets and rolls, and the `further` steps. The rules are in the engine (`docs/engine.md`

@@ -317,6 +317,7 @@ fn cast_spell(
         upcast_slots: Some(upcast_slots),
         material: None,
         concentrate,
+        spends: None,
         expected_rev: None,
     }
 }

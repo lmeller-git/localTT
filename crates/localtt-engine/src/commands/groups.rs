@@ -249,6 +249,7 @@ mod tests {
             StatusDuration,
             StatusId,
             StatusKind,
+            TurnUse,
             UnixTime,
             Uuid,
         },
@@ -732,6 +733,7 @@ mod tests {
             owner: PlayerId::new(),
             value,
             hidden: false,
+            turn: TurnUse::default(),
         };
         let running = Initiative {
             entries: vec![entry(5)],

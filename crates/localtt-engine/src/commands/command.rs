@@ -53,7 +53,9 @@ use localtt_core::types::{
     StatusId,
     StatusKind,
     StatusSource,
+    Tally,
     TokenHash,
+    TurnPart,
 };
 
 use crate::{
@@ -144,6 +146,16 @@ pub enum Command {
     EndTurn {
         /// The participant whose turn is over.
         entity: EntityId,
+    },
+    /// Writes down how many of a part of the turn are used, and how many there
+    /// are until the next turn; for the owner and the DM.
+    SetTurnUse {
+        /// The participant.
+        entity: EntityId,
+        /// What is used.
+        part: TurnPart,
+        /// How many of how many, at most 20.
+        tally: Tally,
     },
     /// Makes one participant the current turn without moving the clock; a DM
     /// command. Starting an encounter sets the round to one.
@@ -685,6 +697,9 @@ pub enum Command {
         /// The client's concentration request; the resolved spell may
         /// concentrate on its own.
         concentrate: bool,
+        /// What the cast takes of the turn in a battle; `None` for what the
+        /// casting time says.
+        spends: Option<TurnPart>,
         /// Optional compare-and-swap on the entity's revision.
         expected_rev: Option<u64>,
     },
@@ -702,6 +717,10 @@ pub enum Command {
         targets: Vec<EntityId>,
         /// Who sees the rolls of the engine; the campaign default when absent.
         audience: Option<Audience>,
+        /// What it takes of the turn in a battle. An attack counts once for
+        /// each target. `None` for what is paid for already, such as the rays of
+        /// a spell, and for what takes nothing.
+        spends: Option<TurnPart>,
     },
     /// Gives rolls for an effect, all of them or none.
     ///

@@ -38,6 +38,8 @@ use localtt_core::{
         StatusDuration,
         StatusId,
         StatusKind,
+        Tally,
+        TurnUse,
     },
 };
 pub use localtt_protocol::play::{with_bonus, written_damage};
@@ -631,6 +633,22 @@ pub fn own_turn(order: &InitiativeViewDto, me: PlayerId) -> Option<(u32, EntityI
         .then_some((order.round, current))
 }
 
+/// What a creature used of its turn, if `me` may know and the battle has begun.
+#[must_use]
+pub fn turn_use(order: &InitiativeViewDto, entity: EntityId) -> Option<TurnUse> {
+    order.current?;
+    let mut entries = order.entries.iter();
+    entries.find(|entry| entry.entity == entity)?.turn
+}
+
+/// The tally after a press on the box at `index`: a free box and those before it
+/// are ticked, a ticked one and those after it are free again.
+#[must_use]
+pub const fn toggle_box(tally: Tally, index: u8) -> Tally {
+    let used = if index < tally.used { index } else { index + 1 };
+    Tally { used, of: tally.of }
+}
+
 /// Whose turn it is, as one line. `me` is the player reading it, if any.
 #[must_use]
 pub fn turn_line(order: &InitiativeViewDto, me: Option<PlayerId>) -> String {
@@ -796,6 +814,7 @@ mod tests {
             value: 10,
             hidden: false,
             health: None,
+            turn: None,
         };
         let mut order = InitiativeViewDto {
             entries: vec![
@@ -822,6 +841,35 @@ mod tests {
         assert_eq!(turn_line(&order, None), "Aria's turn, then Goblin");
         order.entries.drain(..2);
         assert_eq!(turn_line(&order, None), "Aria's turn");
+    }
+
+    #[test]
+    fn a_box_is_ticked_and_freed_with_those_beside_it() {
+        let two = Tally { used: 2, of: 3 };
+        for (index, used) in [(0, 0), (1, 1), (2, 3)] {
+            assert_eq!(toggle_box(two, index), Tally { used, of: 3 });
+        }
+
+        let (goblin, aria) = (EntityId::new(), EntityId::new());
+        let entry = |entity, turn| InitiativeEntryViewDto {
+            entity,
+            name: "Somebody".to_owned(),
+            owner: PlayerId::new(),
+            value: 10,
+            hidden: false,
+            health: None,
+            turn,
+        };
+        let turn = TurnUse::default();
+        let mut order = InitiativeViewDto {
+            entries: vec![entry(goblin, None), entry(aria, Some(turn))],
+            current: None,
+            round: 0,
+        };
+        assert_eq!(turn_use(&order, aria), None, "nothing has begun");
+        order.current = Some(goblin);
+        assert_eq!(turn_use(&order, aria), Some(turn));
+        assert_eq!(turn_use(&order, goblin), None);
     }
 
     #[test]

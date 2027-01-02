@@ -57,6 +57,8 @@ use localtt_core::types::{
     StatusId,
     StatusKind,
     StatusSource,
+    Tally,
+    TurnPart,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -228,6 +230,16 @@ pub enum CommandDto {
     EndTurn {
         /// The participant whose turn is over.
         entity: EntityId,
+    },
+    /// Writes down how many of a part of the turn are used, and how many there
+    /// are until the next turn; for the owner and the DM.
+    SetTurnUse {
+        /// The participant.
+        entity: EntityId,
+        /// What is used.
+        part: TurnPart,
+        /// How many of how many, at most 20.
+        tally: Tally,
     },
     /// Makes one participant the current turn without moving the clock; a DM
     /// command.
@@ -753,6 +765,10 @@ pub enum CommandDto {
         material: Option<InventoryEntryId>,
         /// The client's concentration request.
         concentrate: bool,
+        /// What the cast takes of the turn in a battle; absent for what the
+        /// casting time says.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spends: Option<TurnPart>,
         /// Optional compare-and-swap on the entity's revision.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_rev: Option<u64>,
@@ -770,6 +786,10 @@ pub enum CommandDto {
         /// Who sees the rolls of the engine; absent means the campaign default.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         audience: Option<Audience>,
+        /// What it takes of the turn in a battle, an attack once for each target;
+        /// absent when it is paid for or takes nothing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spends: Option<TurnPart>,
     },
     /// Gives rolls for an effect, all of them or none.
     AnswerEffect {

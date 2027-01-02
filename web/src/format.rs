@@ -304,6 +304,7 @@ pub fn stat_label(stat: &StatKey) -> String {
         | KnownStat::AbilityScore(_)
         | KnownStat::PassiveScore(_)
         | KnownStat::SpellDc
+        | KnownStat::PerTurn(_)
         | KnownStat::Group(_) => stat.to_string(),
     }
 }

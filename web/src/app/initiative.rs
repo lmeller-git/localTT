@@ -6,7 +6,9 @@ use localtt_protocol::InitiativeEntryViewDto;
 
 use super::{
     api::{execute_command, execute_command_then},
+    detail::Detail,
     state::AppState,
+    vitals::TurnBoxes,
 };
 use crate::{
     combat,
@@ -49,6 +51,23 @@ pub(super) fn TurnLine(state: RwSignal<AppState>) -> impl IntoView {
         if ended.with_untracked(|ended| ended.is_some() && *ended != now) {
             ended.set(None);
         }
+    });
+    let mine = Memo::new(move |_| {
+        state.with(|state| {
+            let campaign = state.campaign.as_ref();
+            let shown = campaign.filter(|campaign| {
+                state.detail == Detail::Expanded && groups::waiting(campaign).is_none()
+            });
+            let order = shown.map(|campaign| (campaign.viewer, &campaign.initiative));
+            let rows = order.into_iter().flat_map(|(me, order)| {
+                let own = order.entries.iter().filter(move |entry| entry.owner == me);
+                own.filter_map(|entry| {
+                    combat::turn_use(order, entry.entity)?;
+                    Some((entry.entity, entry.name.clone()))
+                })
+            });
+            rows.collect::<Vec<_>>()
+        })
     });
     let is_over = move || ended.with(|ended| ended.is_some() && *ended == own_turn.get());
     let to_end = move || own_turn.get().filter(|_| !is_over());
@@ -98,6 +117,25 @@ pub(super) fn TurnLine(state: RwSignal<AppState>) -> impl IntoView {
                                 })
                         }}
                         </div>
+                        <For
+                            each=move || mine.get()
+                            key=|creature| creature.clone()
+                            children=move |(id, name)| {
+                                let acts = move || {
+                                    to_end().is_some_and(|(_, acting)| acting == id)
+                                };
+                                let waits = Signal::derive(move || !acts());
+                                let named = move || {
+                                    (mine.with(Vec::len) > 1).then(|| name.clone())
+                                };
+                                view! {
+                                    <div class="own-turn" data-testid="own-turn">
+                                        <span class="muted">{named}</span>
+                                        <TurnBoxes state id only_reaction=waits />
+                                    </div>
+                                }
+                            }
+                        />
                     }
                 }
             >

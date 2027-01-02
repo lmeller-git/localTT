@@ -1559,6 +1559,7 @@ fn authorization_precedes_validation_and_cas() {
         upcast_slots: Some(0),
         material: None,
         concentrate: false,
+        spends: None,
         expected_rev: None,
     };
 
