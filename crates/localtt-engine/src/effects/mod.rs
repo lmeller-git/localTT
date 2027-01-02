@@ -214,6 +214,20 @@ pub(crate) fn views(
     Ok(views)
 }
 
+/// One effect as the DM `viewer` sees it; `None` when it is over.
+pub(crate) fn dm_view_of(
+    state: &dyn WorkingSet,
+    reference: &dyn ReferenceSource,
+    effect: EffectId,
+    viewer: PlayerId,
+) -> Result<Option<EffectView>, EngineError> {
+    let mut waiting = state.campaign().effects.iter();
+    let Some(effect) = waiting.find(|waiting| waiting.id == effect) else {
+        return Ok(None);
+    };
+    dm_view(state, reference, effect, &Sight::of(state, viewer)?).map(Some)
+}
+
 /// Everything there is to know.
 fn dm_view(
     state: &dyn WorkingSet,

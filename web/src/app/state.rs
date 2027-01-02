@@ -343,6 +343,12 @@ impl AppState {
         })
     }
 
+    /// Whether effects go on without the word of the DM.
+    pub(super) fn automatic_effects(&self) -> bool {
+        let campaign = self.campaign.as_ref();
+        campaign.is_some_and(|campaign| campaign.settings.automatic_effects)
+    }
+
     /// Whether this browser rolls for a creature without asking, because its DM
     /// chose that.
     pub(super) fn rolls_by_itself(&self, id: EntityId) -> bool {

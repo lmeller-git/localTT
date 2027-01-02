@@ -537,6 +537,7 @@ impl TryFrom<CommandDto> for Command {
                 text,
             }),
             CommandDto::MarkAgent { player, agent } => Ok(Self::MarkAgent { player, agent }),
+            CommandDto::SetAutomaticEffects { on } => Ok(Self::SetAutomaticEffects { on }),
             CommandDto::CastSpell {
                 entity,
                 spell,

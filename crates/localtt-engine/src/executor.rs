@@ -382,6 +382,7 @@ fn classify(command: &Command) -> Requirement {
         } => Requirement::Write(*id),
         Command::ProposeEffect { entity: None, .. }
         | Command::JudgeEffect { .. }
+        | Command::SetAutomaticEffects { .. }
         | Command::AimEffect { .. }
         | Command::SettleEffect { .. } => Requirement::Dm,
         // Who owes which roll, whose effect it is, and who says of a seat that
@@ -1673,6 +1674,7 @@ mod tests {
                 },
                 Requirement::Member,
             ),
+            (Command::SetAutomaticEffects { on: true }, Requirement::Dm),
             (
                 Command::RotateDmKey {
                     player: PlayerId::new(),
@@ -1690,7 +1692,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            64,
+            65,
             "one case per variant, plus the other spellings of Roll and AddInventoryItem"
         );
 

@@ -293,6 +293,8 @@ pub struct CampaignSettingsView {
     pub feed_capacity: u32,
     /// Hour of day (0 to 23) at which Dawn recharges happen.
     pub dawn_hour: u8,
+    /// Whether effects go on by themselves, as the rules suggest.
+    pub automatic_effects: bool,
 }
 
 /// One participant in the shared initiative order.
@@ -412,6 +414,7 @@ pub(super) fn view_of_campaign(
             player_roll_audience_default: campaign.settings.player_roll_audience_default,
             feed_capacity: campaign.settings.feed_capacity,
             dawn_hour: campaign.settings.dawn_hour,
+            automatic_effects: campaign.settings.automatic_effects,
         },
         initiative: initiative_of(campaign, initiative, viewer),
         group: own.map(|paused| paused.group.id).or(playing),
@@ -1165,6 +1168,7 @@ mod tests {
                 player_roll_audience_default: campaign.settings.player_roll_audience_default,
                 feed_capacity: campaign.settings.feed_capacity,
                 dawn_hour: campaign.settings.dawn_hour,
+                automatic_effects: false,
             }
         );
 

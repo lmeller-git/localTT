@@ -282,7 +282,7 @@ Agreed on 2027-01-01, and all built. Players come first, more for the DM later.
 | `search_ref`, `read_entry` | built: by text, kind and the filters of the browser; one entry in full |
 | `end_turn` | built: goes on to the next one in a battle |
 | `spend_turn` | built: counts an action, bonus action or reaction that no other tool takes, gives one back or adds one (`ENG-112`) |
-| `attack`, `cast`, `answer` | built: an effect on targets (`ENG-106`); `answer` rolls what the seat owes |
+| `attack`, `cast`, `answer` | built: an effect on targets (`ENG-106`); `answer` rolls what the seat owes, and the notes say when the damage is next because hits count by themselves (`ENG-113`) |
 | `level_up`, `create_character` | built: choices in, and back comes what is still open |
 
 - **No tool edits a sheet freely.** Most bookkeeping follows from the tools above, and the DM can

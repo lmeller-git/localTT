@@ -176,6 +176,7 @@ impl From<CampaignSettingsView> for CampaignSettingsViewDto {
             player_roll_audience_default: view.player_roll_audience_default,
             feed_capacity: view.feed_capacity,
             dawn_hour: view.dawn_hour,
+            automatic_effects: view.automatic_effects,
         }
     }
 }

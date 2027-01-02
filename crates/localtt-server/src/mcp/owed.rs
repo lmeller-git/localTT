@@ -39,6 +39,8 @@ pub(super) struct Owed {
     what: What,
     /// What it is, such as `Aria: DEX save, DC 15 (Fireball)`.
     pub(super) text: String,
+    /// Whether it is the damage of a hit, which somebody can still add to.
+    of_hit: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,6 +177,7 @@ pub(super) fn owed(
                 effect: effect.id,
                 what: What::Check(target.id),
                 text,
+                of_hit: false,
             });
         }
         if effect.by != me {
@@ -188,6 +191,7 @@ pub(super) fn owed(
                 effect: effect.id,
                 what: What::Amounts(ask.target),
                 text: format!("{name}: the amount for {whom}"),
+                of_hit: matches!(effect.step.check, EffectCheck::Attack { .. }),
             });
         }
     }
@@ -216,20 +220,27 @@ impl Table {
             };
             let Acted { done: more, .. } = self.act(seat, command).await?;
             let effects = self.app.effects(seat.id).await?;
-            let rolled = of_one.iter().filter_map(|roll| roll.outcome(&effects));
-            done.rolled.extend(rolled);
+            if effects.iter().any(|effect| effect.id == of_one[0].effect) {
+                let rolled = of_one.iter().filter_map(|roll| roll.outcome(&effects));
+                done.rolled.extend(rolled);
+            } else {
+                // The step is over already, so only the log knows the rolls.
+                done.rolled.extend(more.rolled);
+            }
             done.changed.extend(more.changed);
             done.notes.extend(more.notes);
         }
         Ok(done)
     }
 
-    /// Starts an effect and rolls what the seat owes for it.
+    /// Starts an effect and rolls what the seat owes for it, but not the damage of
+    /// a hit. `waits` is what to say when it waits for the DM.
     pub(super) async fn begin(
         &self,
         seat: &Seat,
         command: Command,
         manner: &Manner,
+        waits: &str,
     ) -> Result<Done, Mistake> {
         let before = self.app.effects(seat.id).await?;
         let Acted { mut done, .. } = self.act(seat, command).await?;
@@ -237,6 +248,7 @@ impl Table {
         for _ in 0..ROUNDS {
             let mut rolls = self.owes(seat).await?;
             rolls.retain(|roll| !before.iter().any(|old| old.id == roll.effect));
+            rolls.retain(|roll| !roll.of_hit);
             if rolls.is_empty() {
                 break;
             }
@@ -245,6 +257,33 @@ impl Table {
             done.changed.extend(more.changed);
             done.notes.extend(more.notes);
         }
+        let open = self.to_roll(seat).await?;
+        let after = self.app.effects(seat.id).await?;
+        let mut new = after
+            .iter()
+            .filter(|effect| !before.iter().any(|old| old.id == effect.id));
+        if open.is_none() && new.any(|effect| effect.by == seat.id) {
+            done.notes.push(waits.to_owned());
+        }
+        done.notes.extend(open);
         Ok(done)
+    }
+
+    /// Says what is still to roll; `None` when nothing is.
+    pub(super) async fn to_roll(&self, seat: &Seat) -> Result<Option<String>, Mistake> {
+        let rolls = self.owes(seat).await?;
+        if rolls.is_empty() {
+            return Ok(None);
+        }
+        let extra = if rolls.iter().any(|roll| roll.of_hit) {
+            " \"extra_damage\" adds a smite or a sneak attack."
+        } else {
+            ""
+        };
+        let texts: Vec<_> = rolls.into_iter().map(|roll| roll.text).collect();
+        Ok(Some(format!(
+            "To roll now with `answer`: {}.{extra}",
+            texts.join("; ")
+        )))
     }
 }

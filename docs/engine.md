@@ -836,6 +836,22 @@ the one before reached a target; the browser ticks everyone for it.
 `AimEffect` replaces the targets and keeps the rolls of whoever stays. `ExtendEffect` adds a
 step, such as the poison of a bite. `WithdrawEffect` ends the effect without a result.
 
+**By themselves.** With `SetAutomaticEffects` the DM lets effects go on without them
+(`ENG-113`, `commands/automatic.rs`). Confirming every one is the default. After a command that
+starts an effect or moves one, and when the choice is made, the engine makes the presses that the
+DM would make next, as the commands above and within the same transition:
+
+1. It rolls the open saves of the DM's creatures. One that a player may write to waits for that
+   player. Attacks and damage are still rolled by whoever started the effect.
+2. It accepts hits and misses as suggested.
+3. It settles the step when nothing is open, and goes on with whoever was reached.
+
+The owner of each creature and the DM read in the log what it lost and which defences counted.
+A warning about a sheet reaches only its owner and the DM. An effect still waits for the DM when
+the rules cannot say what it does: the armor class is no number, the sheet has a defence that
+does not read, or a hit has no dice. What the engine refuses waits as well, and never fails the
+command of the player. Nothing takes a result back; hit points are corrected by hand.
+
 - The view has a suggested result (`damage_taken`). A save halves first. Then each damage type
   that the target has something against counts alone: a resistance halves it, a vulnerability
   doubles it after that, an immunity leaves nothing, each once. The rest is halved together.
@@ -1007,7 +1023,7 @@ actor. A denial produces no transition, no events, no warnings and no writes.
 
 | Command | Requirement | Denial payload |
 |---|---|---|
-| `AdvanceClock`, `SetClock`, `SplitParty`, `SwitchGroup`, `MeetGroup`, roster commands, `GiveHandout`, `IdentifyItem`, `AddInventoryItem` with a look | `Dm` | `entity: None` |
+| `AdvanceClock`, `SetClock`, `SplitParty`, `SwitchGroup`, `MeetGroup`, `SetAutomaticEffects`, roster commands, `GiveHandout`, `IdentifyItem`, `AddInventoryItem` with a look | `Dm` | `entity: None` |
 | `RemoveInitiative`, `ClearInitiative`, `AdvanceInitiative`, `SetInitiativeTurn` | `Dm` | `entity: None` |
 | `SetInitiative`, `EndTurn`, `SetTurnUse` | `Owner(entity)` | `entity: Some(id)` |
 | `CreateEntity`, `ImportCharacter` | `Member` | `entity: None` |

@@ -37,8 +37,8 @@ struct Answer {
 #[tool_router(router = answer_tools, vis = "pub(in crate::mcp)")]
 impl Table {
     /// Rolls what `wait` lists under "to_roll": a save of your creature, or the
-    /// damage once the DM says that your attack hit. The server takes the dice and
-    /// bonuses from the sheets. The DM then applies what comes of it.
+    /// damage once your attack hit. The server takes the dice and bonuses from the
+    /// sheets. The DM then applies what comes of it, or lets the server do it.
     #[tool(
         name = "answer",
         annotations(destructive_hint = false, open_world_hint = false)
@@ -99,7 +99,8 @@ impl Table {
                 }
             }
         }
-        let done = self.settle(&seat, &rolls, &manner).await?;
+        let mut done = self.settle(&seat, &rolls, &manner).await?;
+        done.notes.extend(self.to_roll(&seat).await?);
         Ok(Told(done))
     }
 }

@@ -744,6 +744,12 @@ pub enum CommandDto {
         /// Whether an agent plays it.
         agent: bool,
     },
+    /// Chooses whether effects go on by themselves, as the rules suggest; for the
+    /// DM.
+    SetAutomaticEffects {
+        /// Whether they do.
+        on: bool,
+    },
     /// Casts a known spell: spends the slot, uses up the material and starts
     /// concentration.
     CastSpell {

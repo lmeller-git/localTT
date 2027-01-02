@@ -7,6 +7,7 @@ use crate::{
         Command,
         CommandEnv,
         Transition,
+        automatic,
         casting,
         chat,
         clock,
@@ -54,6 +55,17 @@ pub fn apply(
 /// records the actor for roll attribution, and the actor-requiring handlers
 /// reject `None`.
 pub(crate) fn apply_as(
+    state: &dyn WorkingSet,
+    command: &Command,
+    env: &mut dyn CommandEnv,
+    actor: Option<PlayerId>,
+) -> Result<Transition, EngineError> {
+    let transition = apply_one(state, command, env, actor)?;
+    automatic::follow_up(state, command, transition, actor, env)
+}
+
+/// One command without what follows from it by itself.
+pub(super) fn apply_one(
     state: &dyn WorkingSet,
     command: &Command,
     env: &mut dyn CommandEnv,
@@ -539,6 +551,9 @@ fn transition_of(
         }
         Command::WithdrawEffect { effect } => {
             effects::withdraw_effect_command(state, *effect, actor)
+        }
+        Command::SetAutomaticEffects { on } => {
+            Ok(automatic::set_automatic_effects_command(state, *on))
         }
         Command::AddSpell {
             entity,

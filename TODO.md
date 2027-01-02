@@ -15,13 +15,11 @@ back.
      and only light protection against what players write to it: the people at the table trust
      each other.
    - Battles that need fewer clicks, for people and agents alike (`PROC-18`). Ending one's own
-     turn (`ENG-110`), how opponents are doing (`ENG-111`), extra dice on one attack or save and
-     the boxes of a turn (`ENG-112`) are built. Each of these is a step of its own, in this order:
-     1. A mode for the DM in which hits and saves are accepted as the rules suggest. Confirming
-        each of them stays the default. The mode also rolls the saves of the DM's creatures,
-        because turning it on counts as asking (`PROC-14`).
-     2. A question before a hit counts, for a reaction such as Shield, with a switch to leave it
-        out.
+     turn (`ENG-110`), how opponents are doing (`ENG-111`), extra dice on one attack or save,
+     the boxes of a turn (`ENG-112`) and hits that count without the DM (`ENG-113`) are built.
+     What is left is a question before a hit counts, for a reaction such as Shield, with a
+     switch to leave it out. With `ENG-113` a hit counts at once, so the question has to come
+     before that.
    - Monsters for somebody else: first choose several creatures and give them away at once. Then
      a seat within a seat: the DM or a player hands some of their creatures to an agent or a
      person, with a token that reaches only those, without adding a player. Needs a short RFC:

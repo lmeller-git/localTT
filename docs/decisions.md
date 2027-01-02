@@ -196,6 +196,8 @@ removed; what they led to is in `docs/`.
   reference and the weapon/armor payload; the attack line is a pure derivation
   over equipped inventory and is never stored. `SchemaVersion::CURRENT` stays
   `1.2`. -- Accepted (item links and attacks, 2026-11-17).
+- **DATA-28: schema `1.23` adds `automatic_effects` to the settings of a campaign.** -- Left out
+  while it is off. An older build ignores it and asks the DM again. -- Accepted (2027-01-02).
 - **DATA-27: schema `1.22` counts what is used of a turn.** -- `InitiativeEntry` gets `turn`,
   left out while nothing differs from one of each. An older build ignores the field and drops it
   when it writes the campaign, which costs the ticks of one turn. -- Accepted (2027-01-02).
@@ -274,6 +276,17 @@ removed; what they led to is in `docs/`.
 Design and rationale: the approved engine design (2026-10-17); the
 behavioural contract is in [`docs/engine.md`](engine.md).
 
+- **ENG-113: the DM can let effects go on by themselves, and the engine does it.** -- Confirming
+  each hit is right at a table that wants the last word, and a chore with agents or many
+  monsters. It is a choice for the campaign and off at first. The browser of the DM could have
+  pressed the buttons, as it does for rolls; then nothing would happen without an open browser,
+  and two windows would press twice. So the engine makes the same commands itself, in the
+  transition of the command that came before: nobody sees a half-done step, and a failed write
+  leaves nothing behind. Turning it on counts as asking for the saves of the DM's creatures
+  (`PROC-14`); attacks and damage stay with people, who may have something to add. What the
+  rules cannot judge waits as before rather than being guessed. The numbers go to the log for
+  the DM, who saw no card. There is no way back from a result yet; that is a feature of its own.
+  -- Accepted (2027-01-02).
 - **ENG-112: a turn has counters, not checkboxes, and they stop nobody.** -- One box each for
   action, bonus action and reaction is wrong for a fighter with three attacks, for Haste and for
   Action Surge. How many there are is therefore a derived stat that features and statuses change

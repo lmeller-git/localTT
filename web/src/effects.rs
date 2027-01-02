@@ -735,6 +735,23 @@ pub fn undecided(effect: &EffectViewDto, choices: &Choices) -> usize {
         .count()
 }
 
+/// What the switch says that lets effects go on without the DM.
+#[must_use]
+pub const fn automatic_label(on: bool) -> &'static str {
+    if on {
+        "Hits and saves: by themselves"
+    } else {
+        "Hits and saves: ask me"
+    }
+}
+
+/// Whether an effect that could go on by itself waits for the DM, because the
+/// rules do not say what it does.
+#[must_use]
+pub fn needs_judging(effect: &EffectViewDto) -> bool {
+    !effect.targets.is_empty() && effect.targets.iter().all(|it| it.result.is_some())
+}
+
 /// The creatures of an effect, each one once, with their names.
 #[must_use]
 pub fn creatures(effect: &EffectViewDto) -> Vec<(EntityId, String)> {
@@ -876,6 +893,29 @@ mod tests {
             asks: Vec::new(),
             targets,
         }
+    }
+
+    #[test]
+    fn an_effect_with_every_result_waits_for_the_dm() {
+        let save = EffectCheck::Save {
+            ability: Ability::Dexterity,
+            dc: 15,
+            half: true,
+        };
+        let mut effect = waiting(save, vec![target("Goblin")]);
+        effect.targets[0].result = None;
+        assert!(!needs_judging(&effect), "a roll is open");
+        effect.targets[0].result = Some(HpResultDto {
+            entity: effect.targets[0].entity,
+            damage: 3,
+            healing: 0,
+            temp_hp: 0,
+            exhaustion: 0,
+        });
+        assert!(needs_judging(&effect));
+        effect.targets.clear();
+        assert!(!needs_judging(&effect));
+        assert_ne!(automatic_label(true), automatic_label(false));
     }
 
     fn hit(entity: EntityId, damage: i32) -> HpResultDto {

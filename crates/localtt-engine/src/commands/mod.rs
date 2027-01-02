@@ -12,6 +12,7 @@
 //! `testing` feature; commands reach the working set through the executor
 //! (`docs/engine.md` section 2).
 
+mod automatic;
 mod casting;
 mod chat;
 mod clock;
