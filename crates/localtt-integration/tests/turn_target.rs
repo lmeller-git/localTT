@@ -35,10 +35,10 @@ use localtt_engine::{
     content::{EmptyReference, ReferenceSource},
     dice::RollPlan,
     error::{EngineError, WarningCode},
+    executor::Executor,
     ports::store::{CampaignStore, StatePatch},
     services,
     state::LoadedCampaign,
-    testing::BoundExecutor,
 };
 use localtt_integration::fixtures;
 
@@ -71,7 +71,8 @@ struct Fight {
     aria: EntityId,
     goblin: EntityId,
     surge: ResourceId,
-    table: BoundExecutor<'static>,
+    store: MemoryStore,
+    table: Executor,
 }
 
 impl Fight {
@@ -107,7 +108,7 @@ impl Fight {
         entities.retain(|entity| entity.id() != goblin_id);
         entities.push(AnyEntity::from(goblin));
         entities.sort_by_key(AnyEntity::id);
-        let store = Box::leak(Box::new(MemoryStore::new()));
+        let mut store = MemoryStore::new();
         store
             .apply(&StatePatch {
                 campaign: Some(&party.campaign),
@@ -122,13 +123,14 @@ impl Fight {
             aria,
             goblin: goblin_id,
             surge,
-            table: BoundExecutor::new(Box::new(state), store, Box::new(Quiet)),
+            store,
+            table: Executor::new(Box::new(state), Box::new(Quiet)),
         }
     }
 
     /// Runs a command and returns what the rules have against it.
     fn run(&mut self, actor: PlayerId, command: Command) -> Result<Vec<String>, EngineError> {
-        let done = self.table.execute_as(actor, &command)?;
+        let done = self.table.execute_as(&mut self.store, actor, &command)?;
         let warnings = done.warnings.into_iter();
         Ok(warnings
             .filter(|warning| warning.code == WarningCode::TurnOverspent)
@@ -278,7 +280,9 @@ fn the_boxes_are_ticked_by_hand_by_whoever_plays_the_creature() {
     assert_eq!(fight.turn(aria)[1], (1, 2));
     fight.run(dm, set(aria, 0, 1)).expect("the DM may");
     assert_eq!(fight.turn(aria)[1], (0, 1));
-    let again = fight.table.execute_as(dm, &set(aria, 0, 1));
+    let again = fight
+        .table
+        .execute_as(&mut fight.store, dm, &set(aria, 0, 1));
     assert!(again.expect("no change").events.is_empty());
 
     assert!(matches!(
