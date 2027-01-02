@@ -230,6 +230,7 @@ localtt-server/src/mcp/
   tools/
     look.rs  chat.rs  wait.rs  roll.rs  check.rs  use_up.rs  change_hp.rs  give.rs
     attack.rs  cast.rs  answer.rs  end_turn.rs
+    spend_turn.rs   what is left of a turn, also for `wait`, `attack` and `cast`
     short.rs        a sheet in short, for `look`
     growth/         level_up and create_character
     reference/
@@ -280,6 +281,7 @@ Agreed on 2027-01-01, and all built. Players come first, more for the DM later.
 | `give` | built: items or coins to a player or the party chest, or out of the chest |
 | `search_ref`, `read_entry` | built: by text, kind and the filters of the browser; one entry in full |
 | `end_turn` | built: goes on to the next one in a battle |
+| `spend_turn` | built: counts an action, bonus action or reaction that no other tool takes, gives one back or adds one (`ENG-112`) |
 | `attack`, `cast`, `answer` | built: an effect on targets (`ENG-106`); `answer` rolls what the seat owes |
 | `level_up`, `create_character` | built: choices in, and back comes what is still open |
 

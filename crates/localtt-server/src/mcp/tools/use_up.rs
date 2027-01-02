@@ -73,7 +73,12 @@ impl Table {
         let sheet = sheet_of(&creature)?;
         let supply = Names::new(supplies(sheet)).find(&what)?;
         let command = take(&creature, sheet, supply, amount.unwrap_or(1))?;
-        Ok(Answer(self.act(&seat, command).await?.done))
+        let mut done = self.act(&seat, command).await?.done;
+        if let Supply::Uses(_) = supply {
+            done.notes
+                .extend(self.what_is_left(&seat, creature.id).await?);
+        }
+        Ok(Answer(done))
     }
 }
 

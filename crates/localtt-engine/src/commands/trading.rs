@@ -482,6 +482,7 @@ mod tests {
             ItemLook,
             PlayerId,
             RefId,
+            TurnUse,
             UnixTime,
             Uuid,
         },
@@ -651,6 +652,7 @@ mod tests {
             owner: aria,
             value: 15,
             hidden: false,
+            turn: TurnUse::default(),
         });
         let state = state_with(campaign, vec![pc]);
 

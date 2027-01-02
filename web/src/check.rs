@@ -2,7 +2,7 @@
 //!
 //! A sheet may break a rule on purpose, so no line calls a number wrong.
 
-use localtt_core::types::{Ability, KnownStat, ResourceKind, Skill, StatKey};
+use localtt_core::types::{Ability, KnownStat, ResourceKind, Skill, StatKey, TurnPart};
 use localtt_protocol::{CountDto, FindingDto, SheetCheckDto};
 
 use crate::{
@@ -142,6 +142,13 @@ pub fn stat_name(stat: &StatKey) -> String {
         KnownStat::Initiative => "Initiative".to_owned(),
         KnownStat::Speed => "Speed".to_owned(),
         KnownStat::SpellDc => "Spell save DC".to_owned(),
+        KnownStat::PerTurn(part) => match part {
+            TurnPart::Attack => "Attacks per action",
+            TurnPart::Action => "Actions per turn",
+            TurnPart::BonusAction => "Bonus actions per turn",
+            TurnPart::Reaction => "Reactions per round",
+        }
+        .to_owned(),
         KnownStat::Attack(_) | KnownStat::Group(_) => {
             let label = stat_label(stat);
             let mut letters = label.chars();
@@ -162,7 +169,8 @@ pub(crate) fn stat_number(stat: &StatKey, value: i32) -> String {
             | KnownStat::HpMax
             | KnownStat::Ac
             | KnownStat::Speed
-            | KnownStat::SpellDc,
+            | KnownStat::SpellDc
+            | KnownStat::PerTurn(_),
         ) => value.to_string(),
         _ => signed(value),
     }

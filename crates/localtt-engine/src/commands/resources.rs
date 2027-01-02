@@ -35,6 +35,7 @@ use super::{
     one_upsert,
     stamp,
     stamped_with_feed,
+    turn,
 };
 use crate::{
     content::materialize_content,
@@ -95,9 +96,15 @@ pub(super) fn spend_resource_command(
             element: Some(ElementRef::Resource(resource)),
         });
     }
+    let tracker = spent.name.clone();
     let mut document = AnyEntity::from(statblock);
     stamp(&mut document, env.now());
-    Ok(one_upsert(document, warnings))
+    let done = one_upsert(document, warnings);
+    Ok(if amount > 0 {
+        turn::refill(state, done, entity, &tracker)
+    } else {
+        done
+    })
 }
 
 /// The `RestoreResource` command (5.4): clamped to the maximum; one without a

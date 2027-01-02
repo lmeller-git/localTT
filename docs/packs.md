@@ -97,7 +97,8 @@ published = "2026-03"       # a year, a month or a day
 | `bonus` | item | one block per bonus: `to`, `add`, and `when` (see Conditions) |
 
 `to` takes the names the engine uses: `ac`, `save`, `save.wis`, `check`, `skill.stealth`,
-`attack`, `attack.ranged`, `spell.dc`, `initiative`, `speed` and so on. An item cannot
+`attack`, `attack.ranged`, `spell.dc`, `initiative`, `speed`,
+`turn.attacks`, `turn.actions`, `turn.bonus_actions`, `turn.reactions` and so on. An item cannot
 change `hp.max`, and a pack that tries is refused.
 
 ## Spells and creatures

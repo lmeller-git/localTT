@@ -16,6 +16,7 @@ use crate::types::{
     SchemaVersion,
     Split,
     TokenHashError,
+    TurnUse,
     UnixTime,
 };
 
@@ -167,6 +168,9 @@ pub struct InitiativeEntry {
     /// Whether only the DM and the owner see the entry, such as an ambusher.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// What the participant used since its turn began.
+    #[serde(default, skip_serializing_if = "TurnUse::is_default")]
+    pub turn: TurnUse,
 }
 
 /// A campaign participant.

@@ -12,6 +12,7 @@ use localtt_core::types::{
     EffectCheck,
     EffectStep,
     EntityId,
+    TurnPart,
 };
 
 use super::{damage_of, with_bonus, written_amounts};
@@ -62,15 +63,22 @@ fn attack(
     }
 }
 
-/// Starts `effect` on `targets`.
+/// Starts `effect` on `targets`. `spends` is what it takes of the turn in a
+/// battle; `None` for the effect of a spell, which the cast has paid for.
 #[must_use]
 #[inline]
-pub fn propose(entity: EntityId, effect: Effect, targets: Vec<EntityId>) -> CommandDto {
+pub fn propose(
+    entity: EntityId,
+    effect: Effect,
+    targets: Vec<EntityId>,
+    spends: Option<TurnPart>,
+) -> CommandDto {
     CommandDto::ProposeEffect {
         entity: Some(entity),
         effect,
         targets,
         audience: None,
+        spends,
     }
 }
 
@@ -159,11 +167,11 @@ mod tests {
             steps: Vec::new(),
         };
 
-        let command = propose(entity, effect.clone(), vec![target]);
+        let command = propose(entity, effect.clone(), vec![target], Some(TurnPart::Attack));
 
         assert!(matches!(
             command,
-            CommandDto::ProposeEffect { entity: Some(from), effect: same, targets, audience: None }
+            CommandDto::ProposeEffect { entity: Some(from), effect: same, targets, audience: None, spends: Some(TurnPart::Attack) }
                 if from == entity && same == effect && targets == [target]
         ));
     }

@@ -16,9 +16,10 @@ use localtt_core::types::{
     LifeState,
     PlayerId,
     SECONDS_PER_ROUND,
+    TurnUse,
 };
 
-use super::{CommandEnv, Transition, campaign_change, groups};
+use super::{CommandEnv, Transition, campaign_change, groups, turn};
 use crate::{error::EngineError, state::WorkingSet};
 
 /// Adds a participant or replaces its value; a player may only update a queued
@@ -78,6 +79,7 @@ pub(super) fn set_initiative_command(
             owner: statblock.owner,
             value,
             hidden: hidden.unwrap_or_default(),
+            turn: TurnUse::default(),
         }),
         None => {
             return Err(EngineError::Malformed {
@@ -120,7 +122,9 @@ pub(super) fn remove_entry(initiative: &mut Initiative, entity: EntityId) -> boo
         initiative.round = 0;
     } else if was_current {
         let next = index % initiative.entries.len();
-        initiative.current = Some(initiative.entries[next].entity);
+        let next = &mut initiative.entries[next];
+        next.turn = next.turn.renewed();
+        initiative.current = Some(next.entity);
     }
     true
 }
@@ -139,6 +143,7 @@ pub(super) fn clear_initiative_command(state: &dyn WorkingSet) -> Result<Transit
 pub(super) fn set_initiative_turn_command(
     state: &dyn WorkingSet,
     entity: EntityId,
+    env: &dyn CommandEnv,
 ) -> Result<Transition, EngineError> {
     let mut campaign = state.campaign().clone();
     if !campaign
@@ -158,6 +163,8 @@ pub(super) fn set_initiative_turn_command(
     if campaign.initiative.round == 0 {
         campaign.initiative.round = 1;
     }
+    let now = campaign.time_of(entity);
+    turn::begin(state, &mut campaign.initiative, entity, now, env)?;
     Ok(campaign_change(campaign))
 }
 
@@ -198,6 +205,8 @@ pub(super) fn advance_initiative_command(
         let mut campaign = campaign.clone();
         campaign.initiative.current = Some(next);
         campaign.initiative.round = round;
+        let now = campaign.time_of(next);
+        turn::begin(state, &mut campaign.initiative, next, now, env)?;
         return Ok(campaign_change(campaign));
     }
     let old = campaign.clock.now_s;
@@ -211,10 +220,12 @@ pub(super) fn advance_initiative_command(
         let mut campaign = campaign.clone();
         campaign.initiative.current = Some(next);
         campaign.initiative.round = round;
+        turn::begin(state, &mut campaign.initiative, next, to, env)?;
         return Ok(campaign_change(campaign));
     };
     moved.campaign.initiative.current = Some(next);
     moved.campaign.initiative.round = round;
+    turn::begin(state, &mut moved.campaign.initiative, next, to, env)?;
     Ok(super::clock::finish(state, moved, env))
 }
 
@@ -804,7 +815,8 @@ mod tests {
             &entities,
         );
 
-        let transition = set_initiative_turn_command(&state, id).expect("turns are bookkeeping");
+        let transition =
+            set_initiative_turn_command(&state, id, &FixedEnv).expect("turns are bookkeeping");
         let campaign = transition.campaign.expect("the campaign changed");
         assert_eq!(campaign.initiative.current, Some(id));
         assert_eq!(campaign.initiative.round, 1);
@@ -923,7 +935,7 @@ mod tests {
                 .is_none()
         );
         assert!(matches!(
-            set_initiative_turn_command(&state, missing),
+            set_initiative_turn_command(&state, missing, &FixedEnv),
             Err(EngineError::Malformed { .. })
         ));
     }
@@ -942,8 +954,8 @@ mod tests {
         let started = advance(&state);
         let state = state_with(started.campaign.expect("the campaign changed"), &entities);
 
-        let transition =
-            set_initiative_turn_command(&state, id).expect("selecting the current turn is allowed");
+        let transition = set_initiative_turn_command(&state, id, &FixedEnv)
+            .expect("selecting the current turn is allowed");
         assert!(transition.campaign.is_none());
     }
 

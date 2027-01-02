@@ -4,7 +4,7 @@ use std::{fmt, hash::Hash, str::FromStr};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::types::{AbilityError, StatKeyError, refs::is_segment};
+use crate::types::{AbilityError, StatKeyError, TurnPart, refs::is_segment};
 
 /// How a class or subclass advances the spell slot tables.
 ///
@@ -172,6 +172,9 @@ pub enum KnownStat {
     Attack(AttackKind),
     /// Spell save DC.
     SpellDc,
+    /// How many of a part there are in a turn (e.g. `"turn.actions"`). For
+    /// attacks: how many one Attack action has.
+    PerTurn(TurnPart),
     /// Group target (e.g. `"save"`).
     Group(StatGroup),
 }
@@ -286,6 +289,10 @@ fn known_stat(raw: &str) -> Option<KnownStat> {
         "check" => KnownStat::Group(StatGroup::Check),
         "save" => KnownStat::Group(StatGroup::Save),
         "attack" => KnownStat::Group(StatGroup::Attack),
+        "turn.attacks" => KnownStat::PerTurn(TurnPart::Attack),
+        "turn.actions" => KnownStat::PerTurn(TurnPart::Action),
+        "turn.bonus_actions" => KnownStat::PerTurn(TurnPart::BonusAction),
+        "turn.reactions" => KnownStat::PerTurn(TurnPart::Reaction),
         _ => {
             if let Some(rest) = raw.strip_prefix("ability.") {
                 KnownStat::AbilityScore(Ability::from_str(rest).ok()?)
@@ -321,6 +328,13 @@ fn known_key(known: &KnownStat) -> String {
         KnownStat::PassiveScore(skill) => format!("passive.{}", skill_slug(*skill)),
         KnownStat::Attack(kind) => format!("attack.{}", attack_kind_key(*kind)),
         KnownStat::SpellDc => "spell.dc".to_owned(),
+        KnownStat::PerTurn(part) => match part {
+            TurnPart::Attack => "turn.attacks",
+            TurnPart::Action => "turn.actions",
+            TurnPart::BonusAction => "turn.bonus_actions",
+            TurnPart::Reaction => "turn.reactions",
+        }
+        .to_owned(),
         KnownStat::Group(group) => group_key(*group).to_owned(),
     }
 }

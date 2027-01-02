@@ -55,6 +55,7 @@ use localtt_core::types::{
     StatKey,
     StatblockEntity,
     Status,
+    TurnUse,
     UnixTime,
     ViewField,
 };
@@ -310,6 +311,8 @@ pub struct InitiativeEntryView {
     /// How hurt it looks, also to those who cannot read its sheet; `None`
     /// without hit points.
     pub health: Option<Health>,
+    /// What it used since its turn began, for its owner and the DM.
+    pub turn: Option<TurnUse>,
 }
 
 /// The initiative order as the viewer may know it.
@@ -525,6 +528,7 @@ fn initiative_of(campaign: &Campaign, initiative: &Initiative, viewer: PlayerId)
                 hidden: entry.hidden,
                 // The sheets are not at hand here.
                 health: None,
+                turn: (is_dm || entry.owner == viewer).then_some(entry.turn),
             })
             .collect(),
         current,
@@ -783,6 +787,7 @@ mod tests {
             StatusId,
             StatusKind,
             TokenHash,
+            TurnUse,
         },
     };
 
@@ -1192,6 +1197,7 @@ mod tests {
             owner,
             value,
             hidden,
+            turn: TurnUse::default(),
         };
         campaign.initiative.entries = vec![
             entry("Ambusher", dm, 20, true),

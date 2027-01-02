@@ -51,6 +51,7 @@ use localtt_core::types::{
     SpellcastingBlock,
     StatKey,
     Status,
+    TurnUse,
     UnixTime,
     ViewField,
 };
@@ -311,6 +312,9 @@ pub struct InitiativeEntryViewDto {
     /// How hurt it looks; absent without hit points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<Health>,
+    /// What it used since its turn began; only for its owner and the DM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnUse>,
 }
 
 /// The shared initiative order, current turn and round.

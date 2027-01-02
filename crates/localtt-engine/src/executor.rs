@@ -344,9 +344,9 @@ fn classify(command: &Command) -> Requirement {
         | Command::ClearInitiative
         | Command::RemoveInitiative { .. }
         | Command::SetInitiativeTurn { .. } => Requirement::Dm,
-        Command::SetInitiative { entity, .. } | Command::EndTurn { entity } => {
-            Requirement::Owner(*entity)
-        }
+        Command::SetInitiative { entity, .. }
+        | Command::EndTurn { entity }
+        | Command::SetTurnUse { entity, .. } => Requirement::Owner(*entity),
         Command::AddPlayer { .. }
         | Command::SetPlayerToken { .. }
         | Command::RotateDmKey { .. }
@@ -506,7 +506,9 @@ mod tests {
             StatusDuration,
             StatusId,
             StatusKind,
+            Tally,
             TokenHash,
+            TurnPart,
             UnixTime,
             Uuid,
         },
@@ -1225,6 +1227,14 @@ mod tests {
             (Command::SetInitiativeTurn { entity: id }, Requirement::Dm),
             (Command::EndTurn { entity: id }, Requirement::Owner(id)),
             (
+                Command::SetTurnUse {
+                    entity: id,
+                    part: TurnPart::Reaction,
+                    tally: Tally::fresh(1),
+                },
+                Requirement::Owner(id),
+            ),
+            (
                 Command::CreateEntity {
                     entity: Box::new(wizard(EntityId::new(), 1, 1)),
                 },
@@ -1513,6 +1523,7 @@ mod tests {
                     upcast_slots: Some(0),
                     material: None,
                     concentrate: false,
+                    spends: None,
                     expected_rev: None,
                 },
                 Requirement::Write(id),
@@ -1679,7 +1690,7 @@ mod tests {
         ];
         assert_eq!(
             cases.len(),
-            63,
+            64,
             "one case per variant, plus the other spellings of Roll and AddInventoryItem"
         );
 

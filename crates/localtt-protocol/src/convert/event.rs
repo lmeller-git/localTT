@@ -46,6 +46,7 @@ impl From<WarningCode> for WarningCodeDto {
             WarningCode::ConcentrationUnsupported => Self::ConcentrationUnsupported,
             WarningCode::MissingMaterial => Self::MissingMaterial,
             WarningCode::CastHindered => Self::CastHindered,
+            WarningCode::TurnOverspent => Self::TurnOverspent,
             _ => Self::Unknown,
         }
     }

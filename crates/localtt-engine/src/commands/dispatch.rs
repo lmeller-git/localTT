@@ -28,6 +28,7 @@ use crate::{
         statuses,
         trading,
         travel,
+        turn,
     },
     error::EngineError,
     state::WorkingSet,
@@ -96,8 +97,13 @@ fn transition_of(
         Command::AdvanceInitiative => initiative::advance_initiative_command(state, env),
         Command::EndTurn { entity } => initiative::end_turn_command(state, *entity, actor, env),
         Command::SetInitiativeTurn { entity } => {
-            initiative::set_initiative_turn_command(state, *entity)
+            initiative::set_initiative_turn_command(state, *entity, env)
         }
+        Command::SetTurnUse {
+            entity,
+            part,
+            tally,
+        } => turn::set_turn_use_command(state, *entity, *part, *tally),
         Command::CreateEntity { entity } => {
             creation::create_entity_command(state, entity.as_ref().clone(), actor, env)
         }
@@ -475,6 +481,7 @@ fn transition_of(
             upcast_slots,
             material,
             concentrate,
+            spends,
             expected_rev,
         } => casting::cast_spell_command(
             state,
@@ -485,6 +492,7 @@ fn transition_of(
                 upcast_slots: *upcast_slots,
                 material: *material,
                 concentrate: *concentrate,
+                spends: *spends,
             },
             *expected_rev,
             env,
@@ -494,12 +502,14 @@ fn transition_of(
             effect,
             targets,
             audience,
+            spends,
         } => {
             let proposal = effects::Proposal {
                 entity: *entity,
                 effect,
                 targets,
                 audience: *audience,
+                spends: *spends,
             };
             effects::propose_effect_command(state, &proposal, actor, env)
         }

@@ -693,6 +693,7 @@ fn is_headline(stat: &StatKey) -> bool {
         StatKey::Known(
             KnownStat::ProficiencyBonus
                 | KnownStat::SpellDc
+                | KnownStat::PerTurn(_)
                 | KnownStat::Ac
                 | KnownStat::Initiative
                 | KnownStat::Speed

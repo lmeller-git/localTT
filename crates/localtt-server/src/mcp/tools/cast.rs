@@ -1,6 +1,6 @@
 //! `cast`: a spell from the sheet, with what it takes and what it does.
 
-use localtt_core::types::{EffectCheck, InventoryEntryId, SpellEntry};
+use localtt_core::types::{EffectCheck, InventoryEntryId, SpellEntry, TurnPart};
 use localtt_engine::{authz::StatblockView, commands::Command};
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::Deserialize;
@@ -15,9 +15,11 @@ use crate::{
         acting::{Done, sheet_of},
         names::Names,
         owed::{Manner, Mode},
+        tools::spend_turn::Part,
     },
     protocol::{
         CastPlanDto,
+        CommandDto,
         UnsupportedCommand,
         play::{Payment, cast_command, effect, problems, propose, spell, usual_payment},
     },
@@ -48,6 +50,9 @@ struct Cast {
     /// Dice on top of every roll of a spell attack, such as "1d4" that somebody
     /// gave you. What stands on the sheet, such as Bless, counts by itself.
     extra_dice: Option<String>,
+    /// What it takes of your turn, if not what its casting time says, such as
+    /// "bonus_action" for a quickened spell.
+    takes: Option<Part>,
     /// Which of your creatures; leave it out if you play only one.
     creature: Option<String>,
 }
@@ -130,7 +135,7 @@ impl Table {
             )));
         }
 
-        let command = cast_command(
+        let mut command = cast_command(
             creature.id,
             known.id,
             &plan,
@@ -138,10 +143,15 @@ impl Table {
             material,
             plan.concentration,
         );
+        if let CommandDto::CastSpell { spends, .. } = &mut command {
+            *spends = cast.takes.map(TurnPart::from);
+        }
         let mut done = self
             .act(&seat, command.try_into().map_err(unsupported)?)
             .await?
             .done;
+        done.notes
+            .extend(self.what_is_left(&seat, creature.id).await?);
         if !known.prepared && plan.level != Some(0) {
             done.notes
                 .push("The sheet does not mark it as prepared.".to_owned());
@@ -154,7 +164,7 @@ impl Table {
         if targets.is_empty() {
             return Ok(Answer(done));
         }
-        let command: Command = propose(creature.id, effect, targets)
+        let command: Command = propose(creature.id, effect, targets, None)
             .try_into()
             .map_err(unsupported)?;
         let strike = self.begin(&seat, command, &manner).await;

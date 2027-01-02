@@ -13,6 +13,7 @@ mod look;
 mod reference;
 mod roll;
 mod short;
+pub(super) mod spend_turn;
 mod use_up;
 mod wait;
 

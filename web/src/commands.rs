@@ -40,6 +40,8 @@ use localtt_core::{
         RulesetId,
         SpellEntryId,
         SpellcastingBlockId,
+        Tally,
+        TurnPart,
     },
 };
 use localtt_protocol::{
@@ -1045,6 +1047,17 @@ pub const fn end_turn_command(entity: EntityId) -> CommandDto {
     CommandDto::EndTurn { entity }
 }
 
+/// Builds a command that writes down how much of a turn is used.
+#[must_use]
+#[inline]
+pub const fn set_turn_use_command(entity: EntityId, part: TurnPart, tally: Tally) -> CommandDto {
+    CommandDto::SetTurnUse {
+        entity,
+        part,
+        tally,
+    }
+}
+
 /// Builds the command of the DM that goes on in a battle, from the turn that
 /// the page shows. If a player ended that turn a moment ago, nobody is skipped.
 #[must_use]
@@ -1939,6 +1952,12 @@ mod tests {
         assert!(matches!(
             next_turn_command(Some(entity)),
             CommandDto::EndTurn { entity: actual } if actual == entity
+        ));
+        let tally = Tally { used: 1, of: 1 };
+        assert!(matches!(
+            set_turn_use_command(entity, TurnPart::Reaction, tally),
+            CommandDto::SetTurnUse { part: TurnPart::Reaction, tally: written, .. }
+                if written == tally
         ));
         assert!(matches!(
             clear_initiative_command(),

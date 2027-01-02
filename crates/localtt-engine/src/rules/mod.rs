@@ -16,6 +16,7 @@ mod defences;
 mod formula;
 mod hands;
 mod tables;
+pub(crate) mod turn;
 mod vitality;
 mod weapon_proficiency;
 mod weapons;
@@ -60,6 +61,7 @@ use localtt_core::types::{
     StatKey,
     StatblockEntity,
     StatusId,
+    TurnPart,
 };
 pub(crate) use tables::{ClassLookup, SKILLS, class_name, follow_class_lines};
 pub use vitality::hp_maximum;
@@ -262,6 +264,13 @@ pub fn derive(entity: &StatblockEntity, ctx: &RulesContext<'_>) -> DerivedSheet 
     let mut staged = stage_key(&key, base, &collected.pendings, &resolved);
     vitality::slow_down(entity.body.exhaustion, &mut staged);
     values.insert(key, staged.into_value());
+
+    for part in TurnPart::EVERY {
+        let key = turn::key(part);
+        let base = turn::base(part, entity, ctx);
+        let staged = stage_key(&key, base, &collected.pendings, &resolved);
+        values.insert(key, staged.into_value());
+    }
 
     // The hit point maximum, the same number that the commands use.
     let staged = vitality::staged_hp_maximum(entity, ctx.now);

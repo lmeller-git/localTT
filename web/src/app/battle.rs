@@ -16,7 +16,7 @@ use super::{
     sheet::AttackPanel,
     state::{AppState, ConcentrationPrompt},
     text::typed_text,
-    vitals::{DeathSaveBoxes, HpBar, HpEntry, LifeBadge, StatusChips, Vitals, vitals},
+    vitals::{DeathSaveBoxes, HpBar, HpEntry, LifeBadge, StatusChips, TurnBoxes, Vitals, vitals},
 };
 use crate::{combat, commands, format, trackers};
 
@@ -447,6 +447,7 @@ fn TurnCard(state: RwSignal<AppState>, id: EntityId) -> impl IntoView {
                 <DeathSaveBoxes state id vitals />
                 <StatusChips state id vitals editable=true />
             </div>
+            <TurnBoxes state id only_reaction=false />
             {move || {
                 has_attacks
                     .get()
@@ -628,6 +629,9 @@ fn BattleRow(
                 <LifeBadge vitals />
                 <DeathSaveBoxes state id vitals />
                 <StatusChips state id vitals editable=true />
+                <Show when=move || !is_current.get()>
+                    <TurnBoxes state id only_reaction=true />
+                </Show>
             </div>
             <details class="battle-more" data-testid="initiative-more">
                 <summary>"More"</summary>

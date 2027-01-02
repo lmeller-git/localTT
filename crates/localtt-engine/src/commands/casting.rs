@@ -14,6 +14,7 @@ use localtt_core::types::{
     Status,
     StatusDuration,
     StatusKind,
+    TurnPart,
     UnixTime,
 };
 
@@ -27,6 +28,7 @@ use super::{
     notes_of,
     spend_resource,
     stamped_with_feed,
+    turn,
 };
 use crate::{
     casting::{self, CastSlot},
@@ -49,6 +51,8 @@ pub(super) struct Cast {
     pub(super) material: Option<InventoryEntryId>,
     /// Whether the client asks this cast to concentrate.
     pub(super) concentrate: bool,
+    /// What it takes of a turn, if not what the casting time says.
+    pub(super) spends: Option<TurnPart>,
 }
 
 /// The `CastSpell` command (5.7): validates the spell and the slot, spends the
@@ -171,13 +175,10 @@ pub(super) fn cast_spell_command(
     );
     let minted = notes_of(state, &statblock, now, payloads);
     let (feed_appends, feed_keep_from) = cap_feed(state.campaign().settings.feed_capacity, minted);
-    Ok(stamped_with_feed(
-        statblock,
-        now,
-        feed_appends,
-        feed_keep_from,
-        warnings,
-    ))
+    let time = data.as_ref().and_then(|data| data.casting_time.as_deref());
+    let part = cast.spends.unwrap_or_else(|| turn::of_casting_time(time));
+    let done = stamped_with_feed(statblock, now, feed_appends, feed_keep_from, warnings);
+    Ok(turn::spend_too(state, done, entity, part))
 }
 
 /// A slot that is on the sheet now.

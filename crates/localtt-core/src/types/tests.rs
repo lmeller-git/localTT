@@ -491,3 +491,20 @@ fn health_is_read_from_the_hit_points() {
     let labels = [Health::Unhurt, Health::Hurt, Health::Bloodied, Health::Down].map(Health::label);
     assert_eq!(labels, ["unhurt", "hurt", "bloodied", "down"]);
 }
+
+#[test]
+fn the_parts_of_a_turn_have_their_keys_and_words() {
+    let keys = [
+        "turn.attacks",
+        "turn.actions",
+        "turn.bonus_actions",
+        "turn.reactions",
+    ];
+    let words = ["attack", "action", "bonus action", "reaction"];
+    for ((part, key), word) in TurnPart::EVERY.into_iter().zip(keys).zip(words) {
+        let stat = StatKey::Known(KnownStat::PerTurn(part));
+        assert_eq!(StatKey::parse(key), Ok(stat.clone()));
+        assert_eq!(stat.to_string(), key);
+        assert_eq!(part.label(), word);
+    }
+}

@@ -236,6 +236,7 @@ pub fn cast_command(
         upcast_slots: None,
         material: material.filter(|_| asks_for_material(plan)),
         concentrate,
+        spends: None,
         expected_rev: Some(plan.rev),
     }
 }

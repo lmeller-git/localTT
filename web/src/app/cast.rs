@@ -228,7 +228,7 @@ impl SpellAim {
             return None;
         }
         let spell = effects::spell(&line.name, effect, self.ability.get_untracked())?;
-        Some(effects::propose(line.entity, spell, targets))
+        Some(effects::propose(line.entity, spell, targets, None))
     }
 }
 

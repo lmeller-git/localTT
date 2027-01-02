@@ -1,6 +1,6 @@
 //! `attack`: with a line of the sheet, at creatures in sight.
 
-use localtt_core::types::{AttackEntry, Effect, EntityId};
+use localtt_core::types::{AttackEntry, Effect, EntityId, TurnPart};
 use localtt_engine::commands::Command;
 use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 use serde::Deserialize;
@@ -42,8 +42,21 @@ struct Attack {
     /// Dice on top of every roll to hit, such as "1d4" that somebody gave you.
     /// Leave out what stands on the sheet, such as Bless: it counts by itself.
     extra_dice: Option<String>,
+    /// What it takes of your turn. Leave it out for an attack of the Attack
+    /// action; out of your turn it is always a reaction. "nothing" is for what
+    /// another rule pays for.
+    takes: Option<Takes>,
     /// Which of your creatures; leave it out if you play only one.
     creature: Option<String>,
+}
+
+/// What an attack takes of a turn, if not an attack of an action.
+#[derive(Clone, Copy, Debug, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum Takes {
+    BonusAction,
+    Reaction,
+    Nothing,
 }
 
 /// An attack line of a sheet.
@@ -94,9 +107,17 @@ impl Table {
             effect,
             targets,
             audience: None,
+            spends: match attack.takes {
+                None => Some(TurnPart::Attack),
+                Some(Takes::BonusAction) => Some(TurnPart::BonusAction),
+                Some(Takes::Reaction) => Some(TurnPart::Reaction),
+                Some(Takes::Nothing) => None,
+            },
         };
         let mut done = self.begin(&seat, command, &manner).await?;
         done.notes.extend(notes);
+        done.notes
+            .extend(self.what_is_left(&seat, creature.id).await?);
         done.notes.push(
             "The DM says whether it hits. Until then the damage is not rolled: `wait`.".to_owned(),
         );
